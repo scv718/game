@@ -21,6 +21,10 @@ const FOOD_DEFS := {
 	"berry": {"category": FoodCategory.RAW_EDIBLE, "efficiency": 1},
 	"apple": {"category": FoodCategory.RAW_EDIBLE, "efficiency": 1},
 	"stew": {"category": FoodCategory.COOKED_MEAL, "efficiency": 3},
+	"crop": {"category": FoodCategory.RAW_EDIBLE, "efficiency": 1},
+	"meat": {"category": FoodCategory.RAW_EDIBLE, "efficiency": 2},
+	"meal_cooked_meat": {"category": FoodCategory.COOKED_MEAL, "efficiency": 6},
+	"meal_hearty_stew": {"category": FoodCategory.COOKED_MEAL, "efficiency": 10},
 }
 
 var _amounts: Dictionary = {"wood": 0, "stone": 0}

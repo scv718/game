@@ -2,9 +2,6 @@ extends Node
 class_name CookingProduction
 
 ## TASK-020-2 최소 Cooking Production Path.
-## 기존 worker production pattern을 재사용해 raw ingredient -> cooked meal 전환을
-## 수행한다. VillageResources가 유일한 자원 원장(worker가 반납/소비하는 동일 계약)이고,
-## CookingRecipes.craft가 결정적 소비/생산을 담당한다.
 ##
 ## 확정된 Kitchen building identity(장면/슬롯/배치 지점)는 GAME_DESIGN.md에 최소
 ## 형태(주방/식당 = 생재료를 음식으로 가공하고 요리사를 배치)만 존재할 뿐 구체 설계가
@@ -91,20 +88,18 @@ func craft_recipe(recipe_id: String) -> Dictionary:
 	if not CookingRecipes.can_craft(recipe, _resources):
 		craft_failed.emit(recipe_id, "insufficient_ingredient")
 		return {"success": false, "recipe_id": recipe_id, "output": "", "amount": 0, "reason": "insufficient_ingredient"}
-	var result := CookingRecipes.craft(recipe, _resources)
-	if not result["success"]:
-		craft_failed.emit(recipe_id, str(result["reason"]))
-		return {"success": false, "recipe_id": recipe_id, "output": "", "amount": 0, "reason": str(result["reason"])}
-	var amount: int = int(result["amount"])
-	# craft가 source에서 이미 재료를 소비했다. 출력 meal을 원장에 추가한다
-	# (worker가 생산품을 VillageResources에 반납하는 패턴과 동일).
-	if amount > 0:
-		_resources.add(str(result["output"]), amount)
-		meal_produced.emit(str(result["recipe_id"]), str(result["output"]), amount)
+	if not _resources.has_method("apply_transaction"):
+		craft_failed.emit(recipe_id, "unsupported_source")
+		return {"success": false, "recipe_id": recipe_id, "output": "", "amount": 0, "reason": "unsupported_source"}
+	var result: Dictionary = _resources.apply_transaction(recipe.inputs, {recipe.output: recipe.output_amount})
+	if not result["ok"]:
+		craft_failed.emit(recipe_id, str(result["code"]))
+		return {"success": false, "recipe_id": recipe_id, "output": "", "amount": 0, "reason": str(result["code"])}
+	meal_produced.emit(recipe.recipe_id, recipe.output, recipe.output_amount)
 	return {
 		"success": true,
-		"recipe_id": str(result["recipe_id"]),
-		"output": str(result["output"]),
-		"amount": amount,
+		"recipe_id": recipe.recipe_id,
+		"output": recipe.output,
+		"amount": recipe.output_amount,
 		"reason": "",
 	}

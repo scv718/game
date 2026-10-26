@@ -81,9 +81,10 @@ func spawn_worker_actor(worker: WorkerData) -> Node:
 	if parent == null:
 		return null
 	var spawn := get_node_or_null("SpawnPoint") as Node3D
-	actor.position = spawn.global_position if spawn != null else global_position
-	parent.add_child(actor)
+	var spawn_position: Vector3 = spawn.global_position if spawn != null else global_position
+	actor.position = parent.to_local(spawn_position) if parent is Node3D else spawn_position
 	actor.worker_data = worker
+	parent.add_child(actor)
 	assign_worker(actor)
 	return actor
 

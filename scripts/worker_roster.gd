@@ -36,6 +36,8 @@ func add_worker(worker: WorkerData) -> bool:
 func remove_worker(worker: WorkerData) -> bool:
 	if worker == null or not _workers.has(worker):
 		return false
+	if worker.is_assigned():
+		unassign(worker)
 	worker._clear_assignment()
 	_workers.erase(worker)
 	workers_changed.emit()
@@ -103,7 +105,7 @@ func assign(worker: WorkerData, workplace: Object) -> bool:
 		return false
 	if worker.is_assigned():
 		return false
-	var pending: Node = _actors.get(worker.id)
+	var pending = _actors.get(worker.id)
 	if pending != null and is_instance_valid(pending):
 		return false
 	if workplace.has_method("get_slot_capacity"):
@@ -123,7 +125,7 @@ func unassign(worker: WorkerData) -> bool:
 	if not worker.is_assigned():
 		return false
 	var workplace: Object = worker.get_workplace()
-	var actor: Node = _actors.get(worker.id)
+	var actor = _actors.get(worker.id)
 	worker._clear_assignment()
 	if actor != null and is_instance_valid(actor):
 		_begin_actor_despawn(worker, actor, workplace)
@@ -137,7 +139,7 @@ func unassign(worker: WorkerData) -> bool:
 func get_actor(worker: WorkerData) -> Node:
 	if worker == null:
 		return null
-	var actor: Node = _actors.get(worker.id)
+	var actor = _actors.get(worker.id)
 	if actor != null and is_instance_valid(actor):
 		return actor
 	return null
@@ -171,7 +173,7 @@ func _begin_actor_despawn(worker: WorkerData, actor: Node, workplace: Object) ->
 
 
 func _on_actor_despawned(worker_id: String) -> void:
-	var actor: Node = _actors.get(worker_id)
+	var actor = _actors.get(worker_id)
 	if actor != null and is_instance_valid(actor):
 		_remove_actor_now(worker_id, actor)
 	else:
@@ -191,9 +193,11 @@ func cleanup_freed_workplaces() -> int:
 	for w in _workers:
 		if w._assigned and not is_instance_valid(w._workplace):
 			w._clear_assignment()
-			var actor: Node = _actors.get(w.id)
+			var actor = _actors.get(w.id)
 			if actor != null and is_instance_valid(actor):
 				_remove_actor_now(w.id, actor)
+			else:
+				_actors.erase(w.id)
 			cleaned += 1
 	if cleaned > 0:
 		workers_changed.emit()

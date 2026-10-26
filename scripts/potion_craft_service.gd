@@ -44,9 +44,11 @@ func craft(potion_id: String) -> Dictionary:
 		return {"ok": false, "reason": "no_resources", "potion_id": potion_id, "count": 0}
 	if not _has_all_ingredients(data):
 		return {"ok": false, "reason": "insufficient_ingredients", "potion_id": potion_id, "count": 0}
-	for resource_id in data.ingredients:
-		resources.spend(resource_id, int(data.ingredients[resource_id]))
-	resources.add(stock_key(potion_id), 1)
+	if not resources.has_method("apply_transaction"):
+		return {"ok": false, "reason": "unsupported_source", "potion_id": potion_id, "count": 0}
+	var result: Dictionary = resources.apply_transaction(data.ingredients, {stock_key(potion_id): 1})
+	if not result["ok"]:
+		return {"ok": false, "reason": result["code"], "potion_id": potion_id, "count": 0}
 	return {"ok": true, "reason": "", "potion_id": potion_id, "count": 1}
 
 
