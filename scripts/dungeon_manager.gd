@@ -77,6 +77,9 @@ const ALLOWED_TRANSITIONS := {
 var _definitions: Dictionary = {}
 var _instances: Dictionary = {}
 var _reward_tables: Dictionary = {}
+## dungeon_id -> 마지막으로 발급한 원정 serial. IN_PROGRESS 진입 1회마다 1 증가한다.
+## 원정별 run_id(get_current_run_id)의 근거이며 completion_count와 별개다.
+var _run_serials: Dictionary = {}
 
 
 func _ready() -> void:
@@ -168,8 +171,20 @@ func set_dungeon_state(dungeon_id: String, new_state: int) -> bool:
 		return false
 	if new_state == DungeonDefinition.DungeonState.CLEARED:
 		dungeon.completion_count += 1
+	if new_state == DungeonDefinition.DungeonState.IN_PROGRESS:
+		_run_serials[dungeon_id] = int(_run_serials.get(dungeon_id, 0)) + 1
 	dungeon.set_state(new_state)
 	return true
+
+
+## 가장 최근 IN_PROGRESS 진입으로 발급된 원정별 고유 ID("<dungeon_id>#<serial>").
+## 같은 던전의 반복 원정을 구분하며, 해당 원정의 결과·보상 재시도 동안 유지된다.
+## 아직 원정이 시작된 적이 없으면 "". 위협도 보고의 dungeon_id와는 다른 값이다.
+func get_current_run_id(dungeon_id: String) -> String:
+	var serial := int(_run_serials.get(dungeon_id, 0))
+	if serial <= 0:
+		return ""
+	return "%s#%d" % [dungeon_id, serial]
 
 
 func mark_ready(dungeon_id: String) -> bool:
@@ -177,6 +192,8 @@ func mark_ready(dungeon_id: String) -> bool:
 
 
 func start_run(dungeon_id: String) -> bool:
+	if not _can_transition_dungeon(dungeon_id, DungeonDefinition.DungeonState.IN_PROGRESS):
+		return false
 	# V3-005: Consume food from VillageResources when dungeon run begins
 	var vr := get_node_or_null("/root/VillageResources")
 	if vr != null and vr.has_method("get_food_count"):
@@ -191,6 +208,8 @@ func start_run(dungeon_id: String) -> bool:
 
 
 func complete_run(dungeon_id: String) -> bool:
+	if not _can_transition_dungeon(dungeon_id, DungeonDefinition.DungeonState.CLEARED):
+		return false
 	# V3-005: Return food to VillageResources when dungeon run completes
 	var vr := get_node_or_null("/root/VillageResources")
 	if vr != null and vr.has_method("get_food_count"):
@@ -271,6 +290,12 @@ func complete_boss_encounter(dungeon_id: String) -> bool:
 		return false
 	# For now, just mark the dungeon as having completed a boss encounter 
 	return true
+
+
+## 상태 전환이 거부될 run 호출에서 음식 차감/반환이 먼저 일어나지 않도록 사전 확인한다.
+func _can_transition_dungeon(dungeon_id: String, to_state: int) -> bool:
+	var dungeon: DungeonDefinition = _instances.get(dungeon_id)
+	return dungeon != null and _can_transition(dungeon.state, to_state)
 
 
 func _can_transition(from_state: int, to_state: int) -> bool:

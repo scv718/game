@@ -65,7 +65,7 @@ func _process(_delta: float) -> bool:
 	_frame += 1
 	if _frame > 2600:
 		print("TASK0274_RESULT=TIMEOUT")
-		quit()
+		quit(1)
 		return true
 	match _stage:
 		0:
@@ -123,7 +123,7 @@ func _process(_delta: float) -> bool:
 			return false
 		_:
 			print("TASK0274_RESULT=" + ("FAIL" if _failed else "PASS"))
-			quit()
+			quit(1 if _failed else 0)
 			return true
 
 
@@ -298,28 +298,20 @@ func _all_retreated(alive: Array) -> bool:
 
 
 func _check_idle_and_stale_cleanup() -> void:
-	# 전멸 후 stale target(freed/death) 정리: 파티가 영구 chase 없이 IDLE로 정착
-	var alive: Array = _runtime.get_alive_party_actor_nodes()
-	var idle := alive.size() == 2
-	for a in alive:
-		var md := a as MercenaryActor3D
-		_check(md.get_target() == null or (is_instance_valid(md.get_target()) \
-			and md.get_target().get("alive") != false), \
-			"no stale/freed target held after enemy death")
-		_check(md.get_focus_target() == null, "no stale focus target held after enemy death")
-		var st: int = md.get_state()
-		if st != MercenaryActor3D.MercState.IDLE \
-				and st != MercenaryActor3D.MercState.ACQUIRE_TARGET:
-			idle = false
-	_check(idle, "party settles to IDLE after encounter cleared (영구 chase 없음)")
-	_check(_runtime.get_alive_party_count() == 2, "party both alive after encounter")
+	# V4-003: 적 전멸 시 run이 VICTORY로 자동 해소되어 파티가 복귀·정리된다.
+	# 남은 파티 actor가 없으므로 stale target을 쫓는 zombie chase도 있을 수 없다.
+	_check(_runtime.is_run_active() == false, "encounter auto-resolved after enemies cleared")
+	_check(_runtime.get_last_outcome_name() == "VICTORY", "auto-resolved outcome is VICTORY")
+	_check(_runtime.get_alive_party_actor_nodes().is_empty(), \
+		"no party actor left chasing after encounter cleared (영구 chase 없음)")
+	_check(_dungeon_manager.get_dungeon_state(DUNGEON_ID) \
+		== DungeonDefinition.DungeonState.CLEARED, "dungeon CLEARED by auto resolution")
 
 
 func _run_cleanup_checks() -> void:
-	# enemy는 전투(자동전투)로 사망해 추적에서 이미 제거됐고, end_run은 살아 있는
-	# 파티(2)와 남은 enemy를 정리한다. enemy가 전부 전사했으므로 정리는 파티가 주체.
-	_check(_removed_count >= 2, \
-		"end_run cleaned living party actors (enemies died in combat): %d" % _removed_count)
+	# 자동 해소가 이미 end_run 정리를 수행했으므로 수동 end_run은 멱등 no-op이다.
+	_check(_removed_count == 0, \
+		"manual end_run after auto resolution is an idempotent no-op: %d" % _removed_count)
 	_check(_runtime.is_run_active() == false, "runtime inactive after end_run")
 	_check(_runtime.get_party_count() == 0 and _runtime.get_enemy_count() == 0, \
 		"runtime actor tracking cleared")
@@ -344,13 +336,14 @@ func _run_final_checks() -> void:
 			merc_deaths += 1
 	_check(added == 3, "combat recorded exactly %d enemy deaths (ledger +3)" % added)
 	_check(merc_deaths == 0, "no mercenary death records (party survived)")
-	_dungeon_manager.complete_run(DUNGEON_ID)
+	_check(_dungeon_manager.complete_run(DUNGEON_ID) == false, \
+		"complete_run on an already CLEARED dungeon is rejected")
 	_dungeon_manager.mark_ready(DUNGEON_ID)
 	_check(_runtime.begin_run(DUNGEON_ID) == false, \
 		"begin_run rejected when dungeon not IN_PROGRESS (no illegal run)")
 	_check(_dungeon_manager.get_dungeon(DUNGEON_ID) != null, "dungeon instance preserved")
 	_check(_dungeon_manager.get_completion_count(DUNGEON_ID) == 1, \
-		"completion_count incremented by complete_run (1)")
+		"completion_count incremented once by the resolved victory (1)")
 	_check(_world.get_node_or_null("Ground") != null, "World3D ground preserved")
 	_check(get_nodes_in_group("player").size() == 0, "no runtime player Actor")
 	if _roster3d != null and is_instance_valid(_roster3d):

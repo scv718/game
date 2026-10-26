@@ -1,0 +1,63 @@
+# COMBAT_HANDOFF — Claude 전투·용병팀 인계
+
+브랜치 `ai/combat` (D:\game-combat). 작업 시작 기준 커밋: `2d80cad22f2baed1431ead00518590ddd5d49569`
+(공용 계약 커밋 `9d87492`를 조상으로 포함함을 확인). Godot 4.7.1 headless, 테스트는 모두 `timeout`으로 제한 실행.
+
+테스트 실행 형식:
+
+```
+timeout 300 Godot_v4.7.1-stable_win64_console.exe --headless --path . -s res://tests/<name>.gd
+```
+
+## 환경
+
+- 전투 worktree에서 `--headless --import`를 처음 실행했다(종료 코드 0). import가 추적 중인 `assets/**/*.import` 일부를 다시 썼다. 생성 캐시이므로 커밋하지 않았고 작업 트리에 미커밋으로 남아 있다.
+- `tests/baseline_3d_health_test.gd`: 수정 전 `BASELINE_3D_RESULT=PASS`, 31 PASS, 종료 코드 0. 종료 시 RID/CanvasItem/ObjectDB 누수 경고가 있다(마을 worktree와 동일한 기존 진단).
+- 헤드리스 실행 중 `ERROR: Parameter "material" is null`(dummy renderer, 사망 visual 처리 시점)이 출력된다. 기존 진단이며 게임 로직 실패가 아니다.
+- 기존 문제(이번 변경 전 HEAD 소스에서도 동일하게 실패): `task0222_test`(FAIL 3), `task0223_test`(FAIL 1), `task0224_test`(FAIL 3) — 3D 런타임에 inn core building이 없어 `count_inns()==0`. 이 테스트들은 FAIL이어도 종료 코드 0이다. `task0272_test`는 PASS지만 Tiny Swords 자산 부재로 preload parse 오류 9건을 출력한다(로컬 전용 자산 미설치).
+
+## 1. V4-003 승리·패배 처리 — 검증·복구 완료
+
+### 발견한 실제 결함 (기존 v4003_test는 59/59 PASS였지만 검출하지 못함)
+
+1. **실제 게임에서 결과가 확정되지 않음**: `evaluate_outcome()`/`end_run()`을 호출하는 production 코드가 없었다. 기존 테스트는 판정 함수를 직접 호출해서만 통과했다.
+2. **반복 원정의 적 사망이 Death Ledger에서 누락**: 던전 적 id가 매 원정 `enc_Ruins Guard_0..2`로 같아 DeathLedger의 source_uid 중복 가드가 두 번째 원정부터의 적 사망을 버렸다.
+3. **결과 후 재진입 불가**: 검증 서비스가 CLEARED/FAILED를 준비 불가로 거부하고, production에서 `mark_ready`를 부르는 곳이 없어 준비 UI의 출발 버튼이 영구 비활성화됐다.
+4. **사망 용병이 여관 정원을 영구 점유**: roster 정원 검사가 사망자를 포함해, 영구 사망 후 대체 용병을 고용할 수 없었다.
+5. `get_returned_alive_ids()`가 run마다 초기화되지 않고 누적됐으며 내부 배열을 그대로 반환했다.
+6. `start_run`/`complete_run`이 상태 전환 가능 여부 확인 전에 음식 차감/반환을 수행했다(거부된 호출에서도 재고 변동).
+
+### 바뀐 동작
+
+- `DungeonRuntime`: 파티·적 `died` 신호마다 프레임 끝 1회 `evaluate_outcome()`을 예약한다(`_queue_outcome_check`). 같은 프레임의 피해가 모두 반영된 뒤 판정하며 기존 run당 1회 가드를 그대로 쓴다. begin_run 직후에도 1회 예약해 적이 spawn되지 않은 run이 방치되지 않는다.
+- 원정별 고유 ID: `DungeonManager.get_current_run_id(dungeon_id) -> String` (`"ne_ruins#N"`, IN_PROGRESS 진입마다 증가). `DungeonRuntime.get_run_id()`, `get_last_run_id()`(end_run 후 유지). 던전 적 id는 `"<run_id>/enc_<type>_<idx>"`, 보스는 `"boss_<run_id>"`.
+- WaveManager 위협도 보고 키는 기존대로 `dungeon_id`("ne_ruins"). 바꾸지 않았다.
+- `DungeonPreparationManager.validate()`: FAILED와 one_shot이 아닌 CLEARED는 depart가 READY로 재무장하므로 `DUNGEON_NOT_PREPARABLE`을 제외한다. 순수 `DungeonPreparationService.validate`의 규칙은 그대로(task0272 계약 유지). 결과 상태는 다음 출발 전까지 그대로 보인다.
+- `MercenaryRoster`/`MercenaryRoster3D.add_mercenary`: 정원은 생존자 수로 검사한다. 사망 기록(데이터)은 roster에 남는다.
+- `get_returned_alive_ids()`는 begin_run마다 비우고 복사본을 반환한다.
+- `start_run`/`complete_run`은 전환 불가 시 음식 재고를 건드리지 않고 false를 반환한다. 완료 시 음식 1개 반환이라는 기존 동작 자체는 변경하지 않았다(확정 기획 아님, 아래 결정 필요 항목).
+
+### 명세 그대로 유지한 판단
+
+- 같은 프레임 양측 전멸은 V4-003 명세대로 `""`(미해소). 이 경우 run이 IN_PROGRESS로 남는다. production에서 수동 `end_run`을 부르는 UI가 없어 **소프트락 가능성**이 있다(드묾: 마지막 적과 마지막 용병이 같은 프레임에 사망). → 결정 필요.
+
+### 테스트
+
+| 테스트 | 결과 | 종료 코드 | 비고 |
+| --- | --- | --- | --- |
+| `tests/v4003_test.gd` (확장) | `V4003_ASSERTIONS=123/123`, `V4003_RESULT=PASS` | 0 | 4개 run: 수동 판정 VICTORY / DEFEAT / **판정 함수 직접 호출 없이** died 경로 자동 VICTORY(부분 사망 포함, FAILED 후 재출발) / 동시 전멸 명세 확인 |
+| 동일 테스트 + HEAD의 `dungeon_runtime.gd` | FAIL, 종료 코드 1 | 1 | 새 assertion이 원래 결함을 검출함을 확인 |
+| `tests/task0274_test.gd` (기대값 갱신) | `TASK0274_RESULT=PASS`, 58 PASS | 0 | 실제 AI 자동전투로 적 전멸 → 자동 VICTORY·복귀 |
+| `tests/task0273_test.gd`, `dungeon_runtime_integration_test.gd`, `v3001`, `v3005`, `v3008`, `v3013`, `v3014`, `task0272` | PASS | 0 | |
+| `tests/baseline_3d_health_test.gd` | `BASELINE_3D_RESULT=PASS`, 31 PASS | 0 | 종료 시 기존 누수 경고 |
+
+v4003_test 구조 보강: 모든 stage 함수의 끝 도달을 기록해 스크립트 오류로 중단된 stage가 있으면 FAIL, TIMEOUT은 종료 코드 1. task0274도 FAIL/TIMEOUT 시 종료 코드 1로 바꿨다.
+
+## 통합 요청
+
+- `scripts/inn_roster_ui.gd:215`(공유 UI): 용병 정원 표시가 `MercenaryRoster.get_count()`(사망자 포함)를 쓴다. 정원 규칙과 맞추려면 `get_alive_count()`로 표시해야 한다. 공유 레이아웃 파일이라 수정하지 않았다.
+
+## 결정 필요
+
+- 같은 프레임 양측 전멸의 결과(현재 명세: 미해소). 후보: DEFEAT로 처리(파티 전멸 우선) 또는 수동 철수 UI 제공.
+- 던전 완료 시 준비 음식 1개 반환(V3-005 코드)을 유지할지.

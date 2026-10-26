@@ -358,12 +358,13 @@ func get_rally_point_for_zone(zone: int, world: Node = null) -> Vector3:
 
 ## TASK-022-2: 3D 런타임 roster도 동일 여관 용병 보유 한도를 강제한다.
 ## 주점 UI→autoload→여기 이월 경로와 관계없이 cap은 항상 같은 소스에서 계산된다.
+## 영구 사망한 용병은 여관 자리를 차지하지 않으므로 생존자만 센다.
 func add_mercenary(mercenary: MercenaryData) -> bool:
 	if mercenary == null or not mercenary is MercenaryData:
 		return false
 	if get_mercenary(mercenary.id) != null:
 		return false
-	if get_count() >= InnCapacity.get_mercenary_capacity():
+	if get_alive_count() >= InnCapacity.get_mercenary_capacity():
 		return false
 	_mercenaries.append(mercenary)
 	mercenaries_changed.emit()
