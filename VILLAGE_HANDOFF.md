@@ -3,6 +3,8 @@
 날짜: 2026-10-27 (Asia/Seoul). 작업 폴더: `D:\game-village`, 브랜치: `ai/village`.
 공통 계약: main `9d874924567fa96950c5d557fb9e842e994ab4c0`. 기능 개발 시작: `99b9a29`.
 
+최신 상태: 여관 농부 관리와 실제 목재 업그레이드, 구매·판매 API, 별도 제작/거래 UI까지 추가했다. 여섯 행동 테스트 총 203/203과 3D baseline이 PASS다. 기존 task0222/0223/0224는 메인의 핵심 여관 부재 때문에 FAIL이며 이를 숨기지 않았다. 가격 기본값·main 초기 마을 복원·새 패널 진입 연결·물류·저장은 아직 완료하지 않았다. 아래는 단계별 구현·검증 이력이다.
+
 ## 경제 거래 API
 
 구현 파일: `scripts/village_economy.gd`, `scripts/village_resources.gd`.
@@ -126,3 +128,26 @@ var sold = economy.sell_resource(another_request_id, resource_id, integer_amount
 기존 v3011_test.gd를 실제 거래 행동 테스트로 교체해 36/36, V3011_RESULT=PASS, RESULT=PASS, 종료 0을 확인했다. 이전의 초기 골드 100 기대값이나 VillageResources에 존재하지 않는 함수 존재 검사는 유지하지 않았다. 테스트 fixture로만 가격과 자금을 준비하며 생산 시작 자금·상품 가격을 새로 정하지 않았다. 경제 서비스 45/45와 3D baseline도 재실행해 PASS했다. baseline의 알려진 종료 누수는 남아 있다.
 
 기본 가격표·실제 상점 진입/UI·개별 장비 매매는 아직 연결하지 않았다. 이 절의 서비스 구현은 상점 전체 화면과 밸런스 완료를 뜻하지 않는다. 거래 없는 초기 표에서는 unpriced_resource로 안전하게 거절한다.
+
+## 후속 작업: 실제 제작·거래 패널
+
+구매·판매 API 커밋: `6c7bcd8`.
+
+`ui/village_supply_ui.tscn`과 `scripts/village_supply_ui.gd`를 추가했다. 재고·재료·보관 용량에 맞춰 요리·포션·거래 버튼을 갱신하고 실제 기존 서비스로 처리한다. 배경 클릭과 시그널 재진입 클릭을 차단하고 ESC/닫기와 source 준비 전/후 이탈을 처리한다. source를 재설정하면 이전 구독을 해제한다. 새 `VillageResources.capacity_changed`로 보관 용량 변경도 재고 증감 없이 즉시 반영한다.
+
+```gdscript
+var panel = load("res://ui/village_supply_ui.tscn").instantiate()
+panel.configure(VillageResources, configured_trade_prices)
+ui_parent.add_child(panel)
+panel.open()
+```
+
+이는 통합 단계의 사용 예시다. main·공용 HUD·world selection/camera는 수정하지 않았다. 전체 화면 mouse filter의 GUI 클릭 차단은 확인했지만 새 그룹 village_supply_ui의 전역 모달/단축키 연동은 main 통합 때 검증해야 한다. 기본 가격표는 빈 값이며 요리사·연금술사 건물이나 시간을 소모하는 새 생산 규칙도 임의로 추가하지 않았다. 최종 픽셀 아트 UI가 아닌 기능 검수용 Control 패널이다.
+
+### 추가 실제 검증과 화면
+
+- village_supply_ui_test.gd: 최종 29/29, PASS, 종료 0. 실제 버튼과 거래, 보관 용량, source 변경·해제, 작은 화면, 클릭 차단·복귀를 검증했다.
+- 여섯 기능 테스트 전체(경제 45, 생산 31, 인벤토리 30, 여관 32, 거래 36, 새 UI 29) 총 203/203을 실행해 통과했다. baseline도 종료 0/PASS이며 알려진 종료 누수 3종의 ERROR와 CanvasItem/ObjectDB 경고는 남아 있다. 그 외 새 ERROR/SCRIPT ERROR/FAIL은 없었다.
+- 검증 증거는 `D:\game-wt\village_followup_verification_20261027.json`, `followup_*.stdout.log`, `followup_*.stderr.log`다. 마지막 source 구독 정리 변경 후 UI 29/29도 별도로 다시 실행했다.
+- Godot editor import 종료 0, ERROR/SCRIPT ERROR 없음. 새 소스·테스트의 uid만 추가하며 import 캐시·기존 변경은 커밋에 섞지 않는다.
+- OpenGL 실제 렌더링 검수 종료 0, SUPPLY_PREVIEW_RESULT=PASS. 화면은 `D:\game-wt\village_supply_production_20261027.png`, `D:\game-wt\village_supply_trading_20261027.png`다. 캡처 자원/가격은 테스트 fixture이며 게임의 기본 시작 자금·가격표가 아니다. 두 탭의 문자·배치가 잘리지 않는 것을 확인했다.

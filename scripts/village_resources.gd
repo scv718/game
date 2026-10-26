@@ -36,6 +36,7 @@ var _transaction_busy := false
 const MAX_AMOUNT := 9223372036854775807
 
 signal changed(resource_id: String, amount: int)
+signal capacity_changed(resource_id: String, capacity: int)
 
 
 func add(resource_id: String, amount: int) -> void:
@@ -68,10 +69,13 @@ func get_capacity(resource_id: String) -> int:
 func set_capacity(resource_id: String, capacity: int) -> void:
 	if _transaction_busy or resource_id.is_empty():
 		return
+	var previous := get_capacity(resource_id)
 	if capacity < 0:
 		_capacities.erase(resource_id)
 	else:
 		_capacities[resource_id] = capacity
+	if previous != get_capacity(resource_id):
+		capacity_changed.emit(resource_id, get_capacity(resource_id))
 
 
 func has(resource_id: String, amount: int) -> bool:
