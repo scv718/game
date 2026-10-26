@@ -4,7 +4,7 @@
 
 이 문서는 신규 개발의 공용 인터페이스와 소유권 기준이다. 기존 V3/V4 큐·상태 파일은 과거 이력으로 보존한다. `GAME_DESIGN.md`는 수정하지 않는다. 이 계약 커밋은 게임 기능을 구현하거나 검증 완료를 선언하는 커밋이 아니다.
 
-2026-10-27 `ai/village` 구현 현황: 3절의 `VillageEconomy`는 이제 실제 구현되어 `village_economy_test.gd`의 45/45 행동 검사와 3D baseline을 통과했다. 다른 브랜치에서는 해당 구현 커밋 반영 여부를 확인해야 한다. 아래 기준 소스 설명은 계약 당시의 관찰 기록이며, 신규 구현은 9절을 참조한다. 장비 인벤토리 등 나머지 미구현 항목을 구현된 것으로 해석하지 않는다.
+2026-10-27 `ai/village` 구현 현황: `VillageEconomy`, 생산·식량 연결, `EquipmentInventory`가 실제 구현됐다. 새 행동 테스트는 각각 45/45, 31/31, 30/30이며 3D baseline도 PASS다. 아래 기준 소스 설명은 계약 당시의 관찰 기록이고 현재 구현은 9·10절을 참조한다. 다른 브랜치에서는 구현 커밋 반영 여부를 확인한 뒤 호출한다. 메인/UI 통합, 가격·상점·물류, 저장은 완료되지 않았다.
 
 ## 1. 소유권과 수정 경계
 
@@ -51,9 +51,9 @@
 - 포션 재고 키는 기존 `PotionCraftService.STOCK_PREFIX`를 따라 `potion:<potion_id>`다. 예: `potion:healing_potion`.
 - 개별 옵션이 있는 장비 인스턴스를 수량형 자원 ID로 저장하지 않는다.
 
-## 3. 신규 경제 호출 계약 — 현재 미구현
+## 3. 신규 경제 호출 계약
 
-아래는 앞으로 Codex가 제공할 구현 목표다. 현재 존재하는 함수 목록이 아니다. 이번 계약 작성으로 서비스·autoload·트랜잭션 시스템을 생성하지 않는다.
+아래는 공용 계약 당시 정한 호출 규약이다. 현재 ai/village의 실제 구현과 검증은 9절에 기록한다. 계약 파일만 반영한 다른 브랜치에 서비스가 존재한다고 가정하지 않는다.
 
 예정 위치: `scripts/village_economy.gd`, `VillageEconomy` 서비스. 생성 시 기존 VillageResources를 주입하며, 새 전역 autoload를 상대 팀이 임의로 가정하지 않는다. 서비스 수명과 양쪽 호출부 연결은 통합 단계에서 확정한다. 거래 완료 기록은 경제 소유자 한 곳에서 관리하고, 서비스 재생성으로 동일 요청의 중복 실행이 가능해져서는 안 된다.
 
@@ -100,7 +100,7 @@ grant_dungeon_rewards(run_id: String, entries: Array) -> Dictionary
 
 ## 4. 개별 장비와 수량형 자원의 구분
 
-장비 아이템의 소유·옵션·귀속 원장은 Codex가 구현한다. 현재 기준 소스에는 장비 인벤토리 구현이 없다. 아래 구조는 앞으로의 데이터 계약이며 Node/Actor 참조를 저장하지 않는다.
+장비 아이템의 소유·옵션·귀속 원장은 Codex가 담당한다. 기준 소스 74485ad에는 구현이 없었으며, ai/village에서 구현한 현재 인벤토리는 10절을 참조한다. 아래 데이터는 Node/Actor 참조를 저장하지 않는다.
 
 ```text
 {
@@ -113,7 +113,7 @@ grant_dungeon_rewards(run_id: String, entries: Array) -> Dictionary
 
 - `instance_id`는 개별 실물 식별자, `definition_id`는 Claude 소유의 장비 종류·스탯 정의 식별자다. 같은 종류의 검 두 개도 서로 다른 instance_id를 갖는다. 옵션 값은 인벤토리에 한 번 저장하고 전투팀에 복사본을 제공한다.
 - 비장착 상태의 `bound_to`는 빈 Dictionary다. 한 아이템은 동시에 한 용병의 한 슬롯에만 귀속된다. slot 식별자·슬롯 수·장착 허용 규칙·스탯 계산은 Claude가 정의해 공유한다. 과거 테스트의 weapon/armor/accessory 기대만으로 최종 슬롯 수를 확정하지 않는다.
-- Codex가 제공할 예정인 인벤토리 호출은 `get_item(instance_id: String) -> Dictionary`, `bind_item(instance_id: String, mercenary_id: String, slot: String) -> Dictionary`, `unbind_item(instance_id: String, mercenary_id: String, slot: String) -> Dictionary`다. 조회는 복사본이며 미등록 아이템은 빈 Dictionary다. 변경 결과는 3절의 `ok/code/applied` 의미를 따르고 `item_id`를 포함한다. 아직 구현되지 않았으므로 호출하지 않는다.
+- 인벤토리 호출은 `get_item(instance_id: String) -> Dictionary`, `bind_item(instance_id: String, mercenary_id: String, slot: String) -> Dictionary`, `unbind_item(instance_id: String, mercenary_id: String, slot: String) -> Dictionary`다. 조회는 복사본이며 미등록 아이템은 빈 Dictionary다. 변경 결과는 3절의 `ok/code/applied` 의미를 따르고 `item_id`를 포함한다. 실제 구현 커밋을 반영한 뒤 호출한다.
 - 재고·귀속 원장을 Codex 한 곳에서 변경한다. Claude는 실제 용병 존재·생존·슬롯·교체 가능 여부를 검증하고 원장 변경 성공 후 능력치를 계산한다. 용병 데이터의 장비 ID 참조는 원장의 투영이며 별도의 소유 원장이 아니다.
 - 교체가 실패하면 기존 귀속·능력치를 유지한다. 다른 용병에게 귀속된 실물을 복제하거나, ID 참조를 제거했다는 이유로 실물을 삭제하지 않는다.
 - 용병 사망 시 장비 회수·소실·드롭 규칙은 아직 확정하지 않았다. 임의로 아이템을 복제·환불·삭제하지 않는다. 망령 능력 보존용 스냅샷은 전투 기록이며 소유 가능한 장비 실물을 추가 생성하는 근거가 아니다.
@@ -193,3 +193,14 @@ V4-004는 V4-003의 행동 검증을 통과하기 전에 시작하지 않는다.
 - CookingProduction과 PotionCraftService는 `apply_transaction`으로 재료 차감·완제품 입고를 묶는다. 완제품 용량 부족이면 재료가 보존되며, 제작 결과의 기존 키와 성공 형식은 유지한다. 거래를 지원하지 않는 주입 source는 `unsupported_source`로 거절한다.
 - 농장·벌목장·채석장은 부모 변환을 고려해 작업자를 생성한다. 제거된 주민의 작업자 복귀·정리와 시설 철거 후 freed Actor 조회도 안전하게 처리한다. 벌목 도달 여유는 기존 전역 navigation 정책의 path desired distance와 cell 크기로 계산하며, 전역 정책 자체는 수정하지 않았다.
 - 주점 실제 고용부터 네 작업자의 생산, 인구의 crop/요리 소비, 포션 제작, 배치 해제·재배치·시설 철거까지 31/31 행동 검사로 검증했다. 새 주방·연금술 UI나 건물은 추가하지 않았으며 메인/HUD 통합은 남아 있다.
+
+## 10. 구현된 개별 장비 인벤토리: 2026-10-27 ai/village
+
+- `scripts/equipment_inventory.gd`의 `EquipmentInventory`는 공유 재고를 소유하는 Node다. 통합 시 세션당 하나를 생성해 필요한 서비스에 주입한다. 각 팀·용병마다 별도 소유 인벤토리를 만들지 않는다. 새 autoload·main scene 연결은 추가하지 않았다.
+- `create_item(request_id: String, definition_id: String, options: Dictionary = {}) -> Dictionary`는 원정/제작 등 실제 지급 출처의 ID를 요구한다. 같은 요청·내용은 같은 item_id를 반환하고, 같은 요청의 다른 내용은 request_conflict다. definition_id와 옵션은 전투팀이 정의한 유효한 데이터를 전달해야 하며, 이 모듈은 직업·장비 스탯·희귀도·보상 테이블을 발명하지 않는다.
+- `get_item`, `get_items() -> Array[Dictionary]`, `get_equipped_item_ids(mercenary_id: String) -> Dictionary`는 복사본을 제공한다. 마지막 조회의 값은 slot -> instance_id이며 전투팀 장착 데이터는 이 조회 결과의 투영이다.
+- `bind_item`은 새 실물이 비귀속 상태인지 먼저 확인하고, 지정 슬롯의 기존 실물을 해제한 뒤 새 실물을 한 번에 귀속한다. 성공 결과의 `previous_item_id`는 교체된 실물이다. 먼저 unbind하고 새 bind를 시도하는 순서를 사용하지 않는다. 잘못된 실물/다른 소유자에게 묶인 실물은 기존 슬롯을 바꾸지 않고 거절한다.
+- 이미 같은 곳에 bind했거나 이미 해제된 실물을 unbind하면 already_committed/applied=false다. 기존 binding과 다른 mercenary_id·slot을 지정한 해제는 request_conflict다. 추가 실패 code는 not_found, item_bound, invalid_request, busy다.
+- `item_changed(instance_id: String)`는 귀속 변경이 모두 반영된 뒤 방출된다. 알림 중 쓰기 재진입은 busy로 거절한다. 전투팀은 실제 용병·생존·장착 가능 여부를 먼저 검증하고 성공 결과에만 스탯을 갱신한다. 사망 시 소유·드롭·소실 정책은 구현하지 않았다.
+- 옵션은 중첩 순수 데이터만 허용하고 Object/Actor 참조, 비정상 실수, 과도한 중첩을 거절한다. 식별자와 요청 기록은 현재 메모리 수명 기준이며 save/load 안정 ID로 간주하지 않는다.
+- `tests/equipment_inventory_test.gd`의 30/30 행동 검사를 통과했다. 전체 신규 테스트 106/106과 3D baseline을 다시 실행했고, baseline의 기존 종료 누수 외에 신규 테스트의 ERROR/SCRIPT ERROR/FAIL 진단은 없었다.

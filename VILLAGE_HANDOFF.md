@@ -52,6 +52,43 @@ Godot: `C:\Users\skfnx\AppData\Local\Microsoft\WinGet\Packages\GodotEngine.Godot
 
 초기 새 생산 테스트는 벌목 실패와 철거 후 스크립트 오류를 발견했다. 수정 후 31/31로 통과했다. 기존 worker 회귀도 처음에는 총 생산량이 충분한데 마지막 한 프레임에서 GATHER가 아니라는 이유로 FAIL했다. 상태가 생산 구간 중 실제로 관찰됐는지 추적하도록 수정했고, 생산량 검사도 이전 단계 누적값이 아니라 해당 단계 증가분으로 강화했다. 테스트를 삭제하거나 실패 검사를 건너뛰지 않았다.
 
-## 다음 작업과 한계
+## 개별 장비 인벤토리
 
-장비 인벤토리·가격표·상점·물류는 아직 완료하지 않았다. 생산 시설의 창고 용량·물류와 작업자 carry 초과 처리도 최종 물류 구현으로 간주하지 않는다. 기능 완료를 서비스 단독 테스트와 실제 UI 통합 완료로 혼동하지 않는다. 다음은 전투팀의 장비 연결을 지원할 개별 아이템 소유·귀속 인벤토리다. 장비 스탯·직업·슬롯 수를 임의로 확정하지 않는다.
+생산 루프 커밋: `1fc303684c586e5e338de56dc5a8f3ed2f6152db`.
+
+구현 파일: `scripts/equipment_inventory.gd`의 EquipmentInventory Node. 통합 시 공유 인벤토리 한 개를 생성해 전투팀에 주입한다. 세부 계약은 INTERFACES.md 10절이다.
+
+```gdscript
+var inventory = load("res://scripts/equipment_inventory.gd").new()
+var received = inventory.create_item(source_request_id, definition_id, options)
+var equipped = inventory.bind_item(received.item_id, mercenary_id, slot)
+var released = inventory.unbind_item(received.item_id, mercenary_id, slot)
+```
+
+- 같은 종류의 실물도 instance_id로 구분한다. 지급 출처 request_id가 같으면 실물을 추가 생성하지 않는다. 조회는 깊은 복사본이고, 모든 귀속은 이 인벤토리 하나가 소유한다.
+- bind_item은 빈 실물을 검증하고 기존 슬롯의 실물 해제와 새 실물 귀속을 함께 처리한다. 실패 시 기존 귀속이 보존된다. 성공 결과 previous_item_id로 이전 실물을 확인한다. 먼저 unbind하고 교체를 시도하지 않는다.
+- 전투팀은 실제 용병 생존·슬롯 적합성·장비 정의를 검증한 뒤 호출하고 성공 시에만 스탯을 계산한다. 임의의 장비 스탯·직업·슬롯 개수·사망 드롭 정책은 추가하지 않았다.
+- 새 인벤토리 실물과 수량형 VillageResources는 분리돼 있다. 아직 main/autoload/장비 UI에 연결하지 않았으므로 게임 전체 장비 시스템의 완료를 의미하지 않는다.
+
+## 최종 검증
+
+Godot editor import 종료 0이며 import 로그에 ERROR/SCRIPT ERROR는 없었다. 새 소스·테스트의 Godot uid만 커밋 대상으로 추가하고 기존 import 변경·다른 uid·외부 자산은 제외했다.
+
+마지막으로 stdout/stderr를 모두 캡처하고 timeout·종료 코드·실패 출력·정확한 assertion 수·PASS 마커를 확인했다.
+
+| 테스트 | 최종 결과 |
+| --- | --- |
+| village_economy_test.gd | 종료 0, 45/45, PASS, ERROR/SCRIPT ERROR/FAIL 없음 |
+| village_production_loop_test.gd | 종료 0, 31/31, PASS, ERROR/SCRIPT ERROR/FAIL 없음 |
+| equipment_inventory_test.gd | 종료 0, 30/30, PASS, ERROR/SCRIPT ERROR/FAIL 없음 |
+| baseline_3d_health_test.gd | 종료 0, PASS; 기존 CanvasItem/ObjectDB/DummyTexture/ShapedText/Font 누수 진단은 남음 |
+
+최종 증거: `D:\game-wt\village_final_verification_20261027.json` 및 같은 폴더의 `final_*.stdout.log`, `final_*.stderr.log`. 신규 세 테스트는 총 106/106이다. 기존 요리·음식·포션·작업자 회귀의 별도 결과는 위 표에 기록했다.
+
+## 남은 작업과 통합 순서
+
+1. 전투팀이 경제·인벤토리 구현 커밋을 검토하고, 통합 단계에서 VillageResources 주입·원정별 보상 ID·공유 EquipmentInventory 한 개·실제 roster 연결을 확정한다. Codex는 combat 브랜치의 진행 중 변경을 수정하지 않았다.
+2. 실제 가격표·유료 고용 UI·상점·건설 비용·시설 업그레이드 결제는 아직 구현하지 않았다. 시작 자금 100, 임의 매매 가격, 통과용 buy/sell 함수도 추가하지 않았다. v3011_test.gd의 상점 계약은 완료로 보고하지 않는다.
+3. 요리/연금술 건물·전용 UI 연결과 물류·창고·생산 시설 carry 초과 처리는 남아 있다. 현재 검증을 최종 물류 구현이나 실제 화면 전체의 완성으로 간주하지 않는다.
+4. 기존 Auto Lane·큐·state는 변경하지 않았고, main에 기능을 병합하지 않았다. GameTime·main scene·project.godot·공용 HUD·전투 소스·GAME_DESIGN.md도 수정하지 않았다.
+5. 새 동작을 main으로 옮기기 전 기존 원본 미커밋 변경을 보존하고, 전투팀 변경과 함께 전체 플레이를 검증해야 한다. 세션 간 저장·경제 정산 ID·장비 ID 영속성은 후속 공통 작업이다.
