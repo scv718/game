@@ -130,3 +130,26 @@ v4004_test는 production depart(CLEARED에서 mark_ready 호출 없이 재진입
 
 - 같은 프레임 양측 전멸의 결과(현재 명세: 미해소). 후보: DEFEAT로 처리(파티 전멸 우선) 또는 수동 철수 UI 제공.
 - 던전 완료 시 준비 음식 1개 반환(V3-005 코드)을 유지할지.
+
+## 세션 요약 (2026-10-27 야간)
+
+- 시작 커밋 `2d80cad`. 기능 커밋: `fcd2c46`(V4-003 복구), `a0f678f`(V4-004 전투 측), `3b6d230`(NIGHT 사망 기록), `46df28c`(마을·던전 Actor 단일화), `aa87655`(포션 차감 후 효과), `b3f6952`(v3006/v3007 감사), 그리고 이 인계 갱신 커밋.
+- 최종 HEAD 재검증(모두 종료 0): baseline PASS, `v4003` 123/123, `v4004` 49/49(`V4004_REAL_ECONOMY=NOT_RUN`), `night_death_ledger` 14/14, `dungeon_village_actor` 15/15, `potion_auto_consume` 13/13, `task0274` PASS.
+- 미커밋으로 남긴 것: Godot import가 다시 쓴 `assets/**/*.import`, 생성된 `tests/*.gd.uid`, `.claude/`, 작업 지시문 `NIGHT_PROMPT_COMBAT.md`.
+- 실행하지 못한 검증: 실제 `VillageEconomy`로의 보상 재고 반영. scratchpad에 임시 worktree를 만들어 `ai/village`를 미커밋 병합하려 했으나 권한 분류기가 거부했고 우회하지 않았다.
+
+| 항목 | 상태 |
+| --- | --- |
+| V4-003 승리·패배 | 완료(실제 died 경로 자동 해소, 재진입, 영구 사망, 사망 기록 1회) |
+| V4-004 보상·위협도·귀환 | 부분 완료: 전투 측 결정·1회 청구·재시도·위협도 키 분리·귀환 완료. 재고 정산은 `VillageEconomy` 통합 대기 |
+| Death Ledger·망령 | 반복 NIGHT 사망 누락 수정. eligible_day·미처치 망령 종결은 결정 필요 |
+| 웨이브·Actor 생명주기 | 마을/던전 이중 Actor 수정 |
+| 전술·AI | 기존 테스트 PASS 확인, 결함 근거 없어 변경 없음 |
+| 포션 자동 사용 | 차감 성공 후 효과로 수정 |
+| 장비·스킬 | 미구현(설계·인벤토리 의존). 테스트가 멈춤/허위 PASS 없이 FAIL 보고 |
+
+### 다음 세션 첫 작업
+
+1. 통합 단계에서 `ai/village`의 `VillageEconomy`가 포함된 소스에 이 브랜치를 합친 뒤 `DungeonManager.set_reward_settler(VillageEconomy.new(VillageResources))`를 연결하고 `tests/v4004_test.gd`가 `V4004_REAL_ECONOMY=RUN`으로 통과하는지 확인한다.
+2. 위 “결정 필요” 항목(동시 전멸, 완료 시 음식 반환, eligible_day, 미처치 망령)에 대한 사용자 결정을 받는다.
+3. 장비는 Codex 인벤토리 API와 슬롯 설계가 확정된 뒤 시작한다.
