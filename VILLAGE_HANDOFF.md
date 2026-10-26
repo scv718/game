@@ -109,3 +109,20 @@ Godot editor import 종료 0이며 import 로그에 ERROR/SCRIPT ERROR는 없었
 기존 task0222/0223/0224에 비용 테이블 합계의 목재를 테스트 fixture로 공급하고 실행했지만, 세 테스트 모두 기존 메인의 여관 부재 검사가 FAIL이다. 결제·레벨·용량·UI 검사들은 통과했다. task0224에는 dummy renderer의 null material 진단도 있었다. 종료 코드는 옛 테스트 구조상 0이지만 실패 마커·FAIL 출력이 있으므로 세 테스트를 PASS로 보고하지 않는다. task0223의 최대 레벨 반복은 실패 시 멈추는 bounded 반복으로 바꿔 비용 부족 시 무한 루프를 방지했다.
 
 후속 통합은 실제 초기 거점·주점·여관·식료품점·장비점과 자원/시설을 복원한 뒤 이 세 회귀를 다시 실행해야 한다. 이번 독립 마을 기능 검사 통과는 메인 초기 마을/UI 진입까지 완성됐다는 뜻이 아니다.
+
+## 후속 작업: 실제 구매·판매
+
+여관·결제·배치 커밋: `9a07e2d`.
+
+VillageEconomy에 set_trade_prices/get_trade_prices/get_resource_price/buy_resource/sell_resource를 구현했다. 가격표는 명시적으로 주입하고 실제 초기값은 빈 표다. 단가는 양의 정수, 양방향이면 판매 단가가 구매 단가보다 높지 않아야 한다. 잘못된 표는 이전 표를 보존한다. 양방향/단방향 거래, 재고·골드 부족, 양쪽 용량 초과, 재시도, 중복 요청, 단가 변경 충돌, 정수 최대값/곱셈 overflow, 시그널 재진입을 기존 자원 거래로 처리한다.
+
+```gdscript
+economy.set_trade_prices(configured_prices)
+var quote = economy.get_resource_price(resource_id, "buy")
+var bought = economy.buy_resource(unique_request_id, resource_id, integer_amount)
+var sold = economy.sell_resource(another_request_id, resource_id, integer_amount)
+```
+
+기존 v3011_test.gd를 실제 거래 행동 테스트로 교체해 36/36, V3011_RESULT=PASS, RESULT=PASS, 종료 0을 확인했다. 이전의 초기 골드 100 기대값이나 VillageResources에 존재하지 않는 함수 존재 검사는 유지하지 않았다. 테스트 fixture로만 가격과 자금을 준비하며 생산 시작 자금·상품 가격을 새로 정하지 않았다. 경제 서비스 45/45와 3D baseline도 재실행해 PASS했다. baseline의 알려진 종료 누수는 남아 있다.
+
+기본 가격표·실제 상점 진입/UI·개별 장비 매매는 아직 연결하지 않았다. 이 절의 서비스 구현은 상점 전체 화면과 밸런스 완료를 뜻하지 않는다. 거래 없는 초기 표에서는 unpriced_resource로 안전하게 거절한다.

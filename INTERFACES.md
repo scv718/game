@@ -212,3 +212,21 @@ V4-004는 V4-003의 행동 검증을 통과하기 전에 시작하지 않는다.
 - `can_upgrade()`는 여전히 최대 레벨 도달 여부만 나타낸다. 신규 `can_afford_upgrade() -> bool`는 업그레이드 가능 레벨과 목재 잔액을 함께 검사한다. UI는 자원 변경 때 버튼·부족 사유를 갱신한다.
 - 여관 구성 조회는 복사본이다. 이벤트 기반 재진입으로 업그레이드가 연속 구매되지 않도록 원장의 거래 잠금을 사용한다. 변경 알림 이름·인자는 유지한다.
 - 새 여관 행동 테스트는 32/32와 3D baseline을 통과했다. 기존 task0222/0223/0224는 현재 메인 씬에 여관 인스턴스가 없어 FAIL이다. 메인/월드 bootstrap 복원은 통합 단계이며 독립 브랜치에서 우회 생성하거나 테스트 실패를 숨기지 않는다.
+
+## 12. 실제 구매·판매 API
+
+VillageEconomy에 아래 호출을 추가했다. 수량형 원장에 상점 책임을 넣거나 별도 gold 변수를 만들지 않았다.
+
+```gdscript
+set_trade_prices(prices: Dictionary) -> bool
+get_trade_prices() -> Dictionary
+get_resource_price(resource_id: String, direction: String = "buy") -> int
+buy_resource(request_id: String, resource_id: String, amount: int) -> Dictionary
+sell_resource(request_id: String, resource_id: String, amount: int) -> Dictionary
+```
+
+- 가격표 형태는 resource_id -> {buy: 단가, sell: 단가}다. 한 방향만 정의할 수도 있다. 단가는 양의 정수이며 양방향이면 sell <= buy다. 잘못된 표는 기존 표를 바꾸지 않는다. 원본·조회 복사본의 수정도 내부 표에 영향을 주지 않는다.
+- 기본 표는 비어 있다. 없는 방향·품목의 조회는 -1, 거래는 unpriced_resource다. 아직 실제 게임의 시작 자금·기본 단가를 정하거나 주입하지 않았다. 테스트의 목재 buy=4/sell=2 등은 fixture다.
+- 거래 결과는 기존 경제 API의 ok/code/request_id/applied 형식이다. 골드 부족·재료 부족·입고 용량 부족·금액 overflow는 어느 쪽 재고도 바꾸지 않는다. 실패는 재시도 가능하고, 같은 성공 요청·같은 견적은 한 번만 반영한다. 같은 ID로 수량·방향·단가를 바꾸면 request_conflict다.
+- gold 자체와 equipment: 개별 실물 ID는 거래 품목으로 등록할 수 없다. 개별 장비의 매매는 실물 인벤토리와 결합하는 별도 후속 작업이다. 지금 수량형 거래로 장비를 복제하지 않는다.
+- 테스트 v3011은 시작 골드 100과 함수 존재 검사를 제거하고 실제 구매·판매·용량·재시도·정수 경계·변경 알림 재진입을 검증한다. 36/36 검사와 기존 경제 45/45, 3D baseline을 통과했다. 원장 클래스에 과거 테스트를 위한 가짜 buy/sell 별칭을 추가하지 않았다.
