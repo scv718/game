@@ -4,7 +4,7 @@ These rules supersede the historical V3/V4 execution and implementation-status n
 
 - Codex owns village, workers, production, resource inventory, cooking, potion crafting, construction, logistics, shops and village UI in `D:\game-village` on `ai/village`.
 - Claude owns mercenaries, combat, equipment, skills, tactical commands, waves, threat, ghosts, dungeon and combat UI in `D:\game-combat` on `ai/combat`.
-- Read `TEAM_DEVELOPMENT.md` before implementation. The latest supplied design is `DESIGN_BRIEF_2026-10-26.md`; distinguish confirmed design, undecided design and observed code behavior.
+- Read `INTERFACES.md` first; it takes precedence over these operational notes. Read `TEAM_DEVELOPMENT.md` before implementation. The latest supplied design is `DESIGN_BRIEF_2026-10-26.md`; distinguish confirmed design, undecided design and observed code behavior.
 - `GAME_DESIGN.md` must remain unchanged. Do not run or resume Auto Lane, modify its queue/state, recycle its worktrees, or delegate to subagents by default.
 - VillageResources is the sole shared resource/food/potion/currency inventory. Reuse existing APIs; request cross-team changes through the integration notes rather than editing the other team's owner files.
 - Do not edit `scripts/game_time.gd`, `scenes/main_3d.tscn`, `project.godot`, shared HUD or persistence infrastructure during independent development. Scene/HUD wiring belongs to integration.

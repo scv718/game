@@ -1,5 +1,7 @@
 # Independent development teams
 
+The authoritative shared contract is INTERFACES.md from main commit 9d874924567fa96950c5d557fb9e842e994ab4c0. It supersedes conflicting notes below. Functional development is on hold until interface preparation is complete.
+
 Date: 2026-10-26 (Asia/Seoul). Shared source baseline: `74485ad15544465b3d1bf0c07adc276783334569`.
 
 ## Workspaces and ownership
@@ -38,7 +40,7 @@ The supplied design calls for a noncombat player character with click movement. 
 ## Execution and validation
 
 1. Extend current source; do not restart from scratch or resume Auto Lane.
-2. First village loop: hiring -> facility assignment -> actual worker production -> shared stock -> population food consumption. First combat loop: preparation -> combat outcome -> reward -> return/re-entry, preserving permanent death.
+2. First village loop: hiring -> facility assignment -> actual worker production -> shared stock -> population food consumption. First combat step: behaviorally revalidate V4-003 victory/defeat, repair failures and verify executed assertions. Only after V4-003 and the 3D baseline pass, proceed to V4-004 reward -> return/re-entry, preserving permanent death.
 3. Follow with food/potion production and mercenary growth/equipment; then economy, logistics/upgrades, waves/ghosts and domain UI. Use playable loops, not dozens of tiny queue tasks.
 4. Keep each loop in a tested commit. Run its behavioral test and `tests/baseline_3d_health_test.gd`. A clean exit without successful assertions is insufficient. Report failures, timeouts and missing checks.
 5. Record changed public APIs, tests, remaining integration wiring and limits in `VILLAGE_HANDOFF.md` or `COMBAT_HANDOFF.md`.
