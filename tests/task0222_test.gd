@@ -49,6 +49,10 @@ func _initialize() -> void:
 
 func _run_checks() -> void:
 	var inn_cap: Node = root.get_node("InnCapacity")
+	var upgrade_budget := 0
+	for row in inn_cap.INN_LEVELS:
+		upgrade_budget += int(row.cost)
+	root.get_node("VillageResources").add("wood", upgrade_budget)
 	var worker_roster: Node = root.get_node("WorkerRoster")
 	var merc_roster: Node = root.get_node("MercenaryRoster")
 	_check(inn_cap != null, "InnCapacity autoload exists")

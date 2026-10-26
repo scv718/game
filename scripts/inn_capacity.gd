@@ -8,8 +8,6 @@ extends Node
 
 ## TASK-022-2: 업그레이드 테이블.
 ## - level: 여관 레벨. 1이 시작 상태이고, upgrade()로 증가한다.
-## - cost: 다음 업그레이드 비용(경제 시스템 부재로 spending은 구현하지 않고
-##   메타데이터로만 유지). exact cost/capacity는 DESIGN_TUNING 값이다.
 ## - worker_capacity / mercenary_capacity: 해당 레벨에서 여관 1채당 보유 한도.
 ##   (GAME_DESIGN.md "여관 업그레이드는 주민/용병 보유 한도와 관리 기능을
 ##   확장하는 방식으로 연결" 규약의 데이터 표현)
@@ -42,8 +40,8 @@ func get_max_level() -> int:
 func get_level_config(level: int) -> Dictionary:
 	for cfg in INN_LEVELS:
 		if int(cfg.level) == level:
-			return cfg
-	return INN_LEVELS[INN_LEVELS.size() - 1]
+			return cfg.duplicate(true)
+	return INN_LEVELS[INN_LEVELS.size() - 1].duplicate(true)
 
 
 func get_upgrade_cost() -> int:
@@ -56,14 +54,24 @@ func can_upgrade() -> bool:
 	return _level < get_max_level()
 
 
-## TASK-022-2: 업그레이드 수행. 최고 레벨이면 거부하고, 성공 시 level_changed를
-## 방출한다(UI/후속 기능 연결 지점). 경제 시스템 부재로 cost spending은 없다.
 func upgrade() -> bool:
 	if not can_upgrade():
 		return false
-	_level += 1
-	level_changed.emit(_level, get_worker_capacity(), get_mercenary_capacity())
-	return true
+	var next_level := _level + 1
+	var advance := func() -> bool:
+		if _level + 1 != next_level:
+			return false
+		_level = next_level
+		level_changed.emit(_level, get_worker_capacity(), get_mercenary_capacity())
+		return true
+	var result := VillageResources.apply_transaction({"wood": get_upgrade_cost()}, {},
+		"inn:upgrade:%d" % next_level, advance,
+		{"kind": "inn_upgrade", "inn_id": get_instance_id(), "level": next_level})
+	return bool(result["ok"] and result["applied"])
+
+
+func can_afford_upgrade() -> bool:
+	return can_upgrade() and VillageResources.has("wood", get_upgrade_cost())
 
 
 ## 현재 레벨의 주민 보유 한도.

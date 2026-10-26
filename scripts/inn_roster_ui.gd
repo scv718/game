@@ -36,12 +36,25 @@ var _facility_capacity := {}
 var _assign_buttons := {}
 var _unassign_buttons := {}
 
+const WORKPLACE_GROUPS := {
+	WorkerData.Job.LUMBERJACK: "lumberyards",
+	WorkerData.Job.MINER: "quarries",
+	WorkerData.Job.FARMER: "farms",
+}
+
+const WORKPLACE_LABELS := {
+	WorkerData.Job.LUMBERJACK: "Lumberyard",
+	WorkerData.Job.MINER: "Quarry",
+	WorkerData.Job.FARMER: "Farm",
+}
+
 
 func _ready() -> void:
 	add_to_group("inn_roster_ui")
 	WorkerRoster.workers_changed.connect(_refresh)
 	MercenaryRoster.mercenaries_changed.connect(_refresh_mercenaries)
 	InnCapacity.level_changed.connect(_on_inn_level_changed)
+	VillageResources.changed.connect(_on_resource_changed)
 	_close_button.pressed.connect(_close)
 	_upgrade_button.pressed.connect(_on_upgrade_pressed)
 	_refresh_inn_upgrade()
@@ -59,20 +72,20 @@ func _unhandled_input(event: InputEvent) -> void:
 ## 직업별로 배치 가능한 시설 그룹을 모은다.
 func _get_facilities_for_job(job: int) -> Array[Node]:
 	var out: Array[Node] = []
-	if job == WorkerData.Job.LUMBERJACK:
-		for f in get_tree().get_nodes_in_group("lumberyards"):
-			if is_instance_valid(f):
-				out.append(f)
-	elif job == WorkerData.Job.MINER:
-		for f in get_tree().get_nodes_in_group("quarries"):
-			if is_instance_valid(f):
-				out.append(f)
+	var group_name: String = WORKPLACE_GROUPS.get(job, "")
+	if group_name.is_empty():
+		return out
+	for f in get_tree().get_nodes_in_group(group_name):
+		if is_instance_valid(f):
+			out.append(f)
 	return out
 
 
 ## worker를 배치할 대상 시설을 고른다. 이미 배치된 worker는 배치하지 않는다.
 func _pick_target(worker: WorkerData) -> Node:
 	if worker == null or worker.is_assigned():
+		return null
+	if WorkerRoster.get_actor(worker) != null:
 		return null
 	for f in _get_facilities_for_job(worker.job):
 		if _facility_capacity.get(f, 0) > _get_facility_filled(f):
@@ -91,6 +104,7 @@ func _refresh_facilities() -> void:
 	var facilities: Array[Node] = []
 	facilities.append_array(get_tree().get_nodes_in_group("lumberyards"))
 	facilities.append_array(get_tree().get_nodes_in_group("quarries"))
+	facilities.append_array(get_tree().get_nodes_in_group("farms"))
 	for f in facilities:
 		if not is_instance_valid(f):
 			continue
@@ -128,6 +142,7 @@ func _refresh() -> void:
 		row.add_child(assign)
 		row.add_child(unassign)
 		_worker_list.add_child(row)
+	_refresh_inn_upgrade()
 	_refresh_mercenaries()
 
 
@@ -186,7 +201,7 @@ func _status_text(w: WorkerData) -> String:
 	var f := w.get_workplace()
 	if not is_instance_valid(f):
 		return "Unassigned"
-	var label := "Lumberyard" if w.job == WorkerData.Job.LUMBERJACK else "Quarry"
+	var label: String = WORKPLACE_LABELS.get(w.job, "Workplace")
 	return "%s %s" % [label, f.name]
 
 
@@ -205,7 +220,6 @@ func _on_unassign_pressed(w: WorkerData) -> void:
 
 ## TASK-022-3: 여관 업그레이드 섹션 갱신.
 ## 레벨/주민·용병 용량/업그레이드 비용/불가 사유를 InnCapacity 데이터에서 읽어 표시한다.
-## 비용은 표시용이며 경제 지출을 하지 않는다(기존 경제 시스템 부재, TASK-022-2 DESIGN_TUNING).
 func _refresh_inn_upgrade() -> void:
 	var level: int = InnCapacity.get_level()
 	var max_level: int = InnCapacity.get_max_level()
@@ -218,10 +232,10 @@ func _refresh_inn_upgrade() -> void:
 		% [worker_cur, worker_cap, merc_cur, merc_cap]
 	if InnCapacity.can_upgrade():
 		var cost: int = InnCapacity.get_upgrade_cost()
-		_upgrade_button.disabled = false
+		_upgrade_button.disabled = not InnCapacity.can_afford_upgrade()
 		_upgrade_button.text = "업그레이드"
 		_upgrade_cost_label.text = "비용: 목재 %d" % cost
-		_upgrade_reason_label.text = ""
+		_upgrade_reason_label.text = "목재 부족" if _upgrade_button.disabled else ""
 	else:
 		_upgrade_button.disabled = true
 		_upgrade_button.text = "업그레이드"
@@ -230,7 +244,12 @@ func _refresh_inn_upgrade() -> void:
 
 
 func _on_inn_level_changed(_level: int, _worker_capacity: int, _mercenary_capacity: int) -> void:
-	_refresh_inn_upgrade()
+	_refresh()
+
+
+func _on_resource_changed(resource_id: String, _amount: int) -> void:
+	if resource_id == "wood":
+		_refresh_inn_upgrade()
 
 
 func _on_upgrade_pressed() -> void:

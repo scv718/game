@@ -92,3 +92,20 @@ Godot editor import 종료 0이며 import 로그에 ERROR/SCRIPT ERROR는 없었
 3. 요리/연금술 건물·전용 UI 연결과 물류·창고·생산 시설 carry 초과 처리는 남아 있다. 현재 검증을 최종 물류 구현이나 실제 화면 전체의 완성으로 간주하지 않는다.
 4. 기존 Auto Lane·큐·state는 변경하지 않았고, main에 기능을 병합하지 않았다. GameTime·main scene·project.godot·공용 HUD·전투 소스·GAME_DESIGN.md도 수정하지 않았다.
 5. 새 동작을 main으로 옮기기 전 기존 원본 미커밋 변경을 보존하고, 전투팀 변경과 함께 전체 플레이를 검증해야 한다. 세션 간 저장·경제 정산 ID·장비 ID 영속성은 후속 공통 작업이다.
+
+## 후속 작업: 여관 UI·실제 업그레이드 결제
+
+- 여관의 주민 시설 조회에 farms를 추가했다. 농부가 UI의 실제 배치·해제 버튼으로 일할 수 있고, 상태 표시도 Farm이다. 시설/주민 목록만 기존 영역 안에 ScrollContainer로 감쌌으며 용병 영역의 부모·좌표·관리 함수를 변경하지 않았다.
+- 복귀 중 Actor는 작업 슬롯을 즉시 놓지만, 같은 주민은 Actor 정리가 끝날 때까지 재배치하지 않는다. 다른 주민은 빈 슬롯에 배치할 수 있다. 복귀 완료 시 workers_changed가 발생해 여관을 다시 열지 않아도 버튼 상태가 갱신된다.
+- 실제 Actor 생성에 실패한 배치는 WorkerData 배치를 복구한다. 시설의 parent가 없는 경우에는 Actor를 생성하지 않는다. 시설 슬롯 거절 시 생성한 Actor도 정리한다.
+- 기존 여관 UI가 표시하던 목재 50/100 비용을 VillageResources 거래로 실제 결제한다. 골드 비용으로 바꾸거나 기존 수치를 새로 정하지 않았다. 부족하면 레벨·재고가 그대로이고 시그널 재진입으로 다음 레벨을 중복 구매하지 않는다. 기존 용병/주민 수용량 조회 이름과 수치는 유지한다.
+- `tests/village_inn_management_test.gd`: 최종 종료 0, `VILLAGE_INN_ASSERTIONS=32/32`, `VILLAGE_INN_RESULT=PASS`. 실제 버튼·복귀 대기/교대·재배치·철거·부족/성공/최대 레벨 결제·기존 용병 UI 영역 보존을 검증했다. 최초 31/32 실행은 예상 검사 수 상수 오류로 FAIL이었고, 추가 복귀 완료 UI 자동 갱신 검증까지 포함해 32/32로 재실행했다.
+- 변경 후 기존 village_production_loop 31/31, village_economy 45/45 및 3D baseline을 재실행해 PASS했다. baseline의 기존 종료 누수 진단은 여전하다.
+
+### 실제 메인 초기 마을 누락: 통합 시 해결 필요
+
+현재 `scenes/main_3d.tscn`에는 core_building scene ext_resource 선언만 있고 실제 core 건물 인스턴스가 없으며 WorldContent3D는 `grass_only=true`다. world_content_3d.gd는 이 값이면 초기 gameplay 자원 생성을 건너뛴다. CoreBuilding3D의 여관 노드가 메인에서 생성되지 않아 `count_inns()`가 0이다. 이 보호된 파일들은 수정하지 않았다.
+
+기존 task0222/0223/0224에 비용 테이블 합계의 목재를 테스트 fixture로 공급하고 실행했지만, 세 테스트 모두 기존 메인의 여관 부재 검사가 FAIL이다. 결제·레벨·용량·UI 검사들은 통과했다. task0224에는 dummy renderer의 null material 진단도 있었다. 종료 코드는 옛 테스트 구조상 0이지만 실패 마커·FAIL 출력이 있으므로 세 테스트를 PASS로 보고하지 않는다. task0223의 최대 레벨 반복은 실패 시 멈추는 bounded 반복으로 바꿔 비용 부족 시 무한 루프를 방지했다.
+
+후속 통합은 실제 초기 거점·주점·여관·식료품점·장비점과 자원/시설을 복원한 뒤 이 세 회귀를 다시 실행해야 한다. 이번 독립 마을 기능 검사 통과는 메인 초기 마을/UI 진입까지 완성됐다는 뜻이 아니다.

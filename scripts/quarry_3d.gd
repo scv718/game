@@ -75,17 +75,19 @@ func get_work_point_for(actor: Node) -> Node3D:
 
 ## TASK-011-5: Miner Actor를 이 시설의 SpawnPoint에 생성하고 기존 FSM을 시작한다.
 func spawn_worker_actor(worker: WorkerData) -> Node:
-	var scene: PackedScene = load("res://scenes/miner_3d.tscn")
-	var actor := scene.instantiate()
 	var parent := get_parent()
 	if parent == null:
 		return null
+	var scene: PackedScene = load("res://scenes/miner_3d.tscn")
+	var actor := scene.instantiate()
 	var spawn := get_node_or_null("SpawnPoint") as Node3D
 	var spawn_position: Vector3 = spawn.global_position if spawn != null else global_position
 	actor.position = parent.to_local(spawn_position) if parent is Node3D else spawn_position
 	actor.worker_data = worker
 	parent.add_child(actor)
-	assign_worker(actor)
+	if not assign_worker(actor):
+		actor.queue_free()
+		return null
 	return actor
 
 

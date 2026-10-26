@@ -114,7 +114,9 @@ func assign(worker: WorkerData, workplace: Object) -> bool:
 			return false
 	if not worker._set_assignment(workplace):
 		return false
-	_spawn_actor(worker, workplace)
+	if not _spawn_actor(worker, workplace):
+		worker._clear_assignment()
+		return false
 	workers_changed.emit()
 	return true
 
@@ -154,12 +156,14 @@ func get_actor_count() -> int:
 	return n
 
 
-func _spawn_actor(worker: WorkerData, workplace: Object) -> void:
+func _spawn_actor(worker: WorkerData, workplace: Object) -> bool:
 	if workplace != null and is_instance_valid(workplace) \
 			and workplace.has_method("spawn_worker_actor"):
 		var actor: Node = workplace.spawn_worker_actor(worker)
-		if actor != null:
-			_actors[worker.id] = actor
+		if actor == null or not is_instance_valid(actor):
+			return false
+		_actors[worker.id] = actor
+	return true
 
 
 func _begin_actor_despawn(worker: WorkerData, actor: Node, workplace: Object) -> void:
@@ -178,6 +182,7 @@ func _on_actor_despawned(worker_id: String) -> void:
 		_remove_actor_now(worker_id, actor)
 	else:
 		_actors.erase(worker_id)
+	workers_changed.emit()
 
 
 func _remove_actor_now(worker_id: String, actor: Node) -> void:
