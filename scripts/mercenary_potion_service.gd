@@ -56,9 +56,11 @@ func can_auto_consume(merc: MercenaryData, current_hp: int, consumed: bool) -> b
 func auto_consume(merc: MercenaryData, current_hp: int, consumed: bool) -> Dictionary:
 	if not can_auto_consume(merc, current_hp, consumed):
 		return {"ok": false, "reason": "condition_not_met", "new_hp": current_hp, "consumed": consumed}
+	# 재고 차감이 실제로 성공한 경우에만 effect와 slot count 감소를 적용한다.
+	if not _spend_stock(merc.potion_slot_id):
+		return {"ok": false, "reason": "stock_spend_failed", "new_hp": current_hp, "consumed": consumed}
 	var data := PotionData.get_definition(merc.potion_slot_id)
 	var new_hp := _apply_effect(data, current_hp, merc.max_hp)
-	_spend_stock(merc.potion_slot_id)
 	merc.potion_slot_count = maxi(0, merc.potion_slot_count - 1)
 	return {"ok": true, "reason": "", "new_hp": new_hp, "consumed": true}
 
@@ -78,9 +80,7 @@ func _has_stock(potion_id: String) -> bool:
 	return resources.has(PotionCraftService.STOCK_PREFIX + potion_id, 1)
 
 
-func _spend_stock(potion_id: String) -> void:
+func _spend_stock(potion_id: String) -> bool:
 	if resources == null or not is_instance_valid(resources):
-		return
-	var key := PotionCraftService.STOCK_PREFIX + potion_id
-	if resources.has(key, 1):
-		resources.spend(key, 1)
+		return false
+	return resources.spend(PotionCraftService.STOCK_PREFIX + potion_id, 1) == true

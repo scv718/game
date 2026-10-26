@@ -105,6 +105,14 @@ v4004_test는 production depart(CLEARED에서 mark_ready 호출 없이 재진입
 - 회귀: `v4003` 123/123, `v4004` 49/49, `task0273/0274`, `task3dcmb0012/0013`, baseline PASS. `task0224`는 기존 inn 부재 FAIL 3건 그대로.
 - 남은 한계: 원정에서 복귀한 용병은 그 밤에는 즉시 마을에 재배치되지 않고 다음 NIGHT부터 배치된다. 두 roster 병존 자체는 계약대로 해소하지 않았다.
 
+## 5. 포션 자동 사용 — 재고 차감 성공 1회 = 효과 1회
+
+- 결함: `MercenaryPotionService.auto_consume`이 회복·slot 감소를 먼저 적용하고 `spend()` 결과를 무시했다. 원장이 차감을 거절하면(경제 거래 중 등) 재고 차감 없이 회복됐다(INTERFACES §5 위반).
+- 수정: spend 성공 후에만 회복과 `potion_slot_count` 감소를 적용한다. 실패 시 `{"ok": false, "reason": "stock_spend_failed", consumed 유지}`라서 Actor는 같은 전투에서 다시 시도할 수 있다. 수치·조건(HP 30% 이하, +30)은 그대로다.
+- `tests/potion_auto_consume_test.gd`(신규): HEAD 서비스로는 spend 거절 검사 FAIL(종료 1), 수정 후 `POTION_AUTO_ASSERTIONS=13/13`, PASS, 종료 0. 실제 `MercenaryActor3D` 물리 tick으로 저HP 1회 사용, 공유 재고 1 감소, 같은 전투 재사용 없음까지 확인. 거절 원장은 테스트 파일 내부 double이다.
+- 회귀: `task0213`, `task0275`, baseline PASS.
+- 남은 한계: 한 Actor(밤/원정)당 1회만 자동 사용하는 기존 규칙을 유지했다. slot_count가 2 이상이어도 같은 전투에서 두 번째 사용은 없다(설계 수치 미정).
+
 ## 통합 요청
 
 - `scripts/inn_roster_ui.gd:215`(공유 UI): 용병 정원 표시가 `MercenaryRoster.get_count()`(사망자 포함)를 쓴다. 정원 규칙과 맞추려면 `get_alive_count()`로 표시해야 한다. 공유 레이아웃 파일이라 수정하지 않았다.
