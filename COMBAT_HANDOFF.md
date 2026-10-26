@@ -97,6 +97,14 @@ v4004_test는 production depart(CLEARED에서 mark_ready 호출 없이 재진입
 - 기존 문제(변경과 무관, 3D spawner를 쓰지 않는 레거시 2D `main.tscn` 테스트): `task0162`(FAIL 2), `task0164`(FAIL 5), `task0251`(FAIL 1)은 Tiny Swords 로컬 자산 부재로 parse 오류 후 FAIL, `task0163`·`task0166`은 오류 반복으로 300초 timeout(종료 124).
 - 관찰만 하고 바꾸지 않은 것: `DeathRecord.eligible_day`(death_day+1)는 계산되지만 Ghost 선택에서 쓰이지 않는다. 낮 던전에서 죽은 용병이 같은 밤 망령으로 나올 수 있다. 기존 ghost 테스트가 같은 날 기록의 같은 밤 출현을 기대하므로 설계 결정 없이 바꾸지 않았다. 망령이 처치되지 않고 DAY despawn되면 원본 기록은 ACTIVE로 남고 다시 나오지 않는다(“정확히 한 번 귀환”과 부합하지만 영구 미종결 기록).
 
+## 4. 마을·던전 Actor 생명주기 — 같은 용병의 이중 Actor 방지
+
+- 결함: 주점 고용 데이터는 autoload `MercenaryRoster`와 `MercenaryRoster3D`가 같은 `MercenaryData` 참조를 공유한다. 방어 구역이 지정된 용병이 원정 중이면 밤에 마을에도 spawn되고, 밤에 출발하면 마을 Actor가 그대로 남아 같은 용병이 두 곳에서 동시에 싸웠다.
+- 수정: `MercenaryRoster3D.spawn_night_actors()`가 `DungeonPreparationManager.get_unavailable_member_ids()`(IN_PROGRESS 원정 편성원)를 건너뛴다. 신규 `MercenaryRoster3D.despawn_actor(mercenary_id) -> bool`(queue_free, 사망 기록 없음)을 `DungeonRuntime.spawn_party`가 arena Actor 생성 전에 호출한다.
+- `tests/dungeon_village_actor_test.gd`(신규): HEAD 스크립트로는 FAIL 3건(종료 1), 수정 후 `DUNGEON_VILLAGE_ACTOR_ASSERTIONS=15/15`, PASS, 종료 0. 밤 출발 시 Actor 1개, 원정 중 다음 밤 미spawn, 복귀 후 다음 밤 재배치, 사망 기록 0.
+- 회귀: `v4003` 123/123, `v4004` 49/49, `task0273/0274`, `task3dcmb0012/0013`, baseline PASS. `task0224`는 기존 inn 부재 FAIL 3건 그대로.
+- 남은 한계: 원정에서 복귀한 용병은 그 밤에는 즉시 마을에 재배치되지 않고 다음 NIGHT부터 배치된다. 두 roster 병존 자체는 계약대로 해소하지 않았다.
+
 ## 통합 요청
 
 - `scripts/inn_roster_ui.gd:215`(공유 UI): 용병 정원 표시가 `MercenaryRoster.get_count()`(사망자 포함)를 쓴다. 정원 규칙과 맞추려면 `get_alive_count()`로 표시해야 한다. 공유 레이아웃 파일이라 수정하지 않았다.

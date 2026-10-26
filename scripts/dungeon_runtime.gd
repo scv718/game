@@ -353,6 +353,7 @@ func spawn_party(member_ids: Array) -> int:
 	if _arena == null or not is_instance_valid(_arena):
 		return 0
 	var roster: Node = get_node_or_null("/root/MercenaryRoster")
+	var village_roster: Node = get_tree().get_first_node_in_group("mercenary_roster_3d")
 	var scene: PackedScene = load(MERCENARY_SCENE)
 	if scene == null:
 		return 0
@@ -373,6 +374,9 @@ func spawn_party(member_ids: Array) -> int:
 		var actor := scene.instantiate() as MercenaryActor3D
 		if actor == null:
 			continue
+		# 밤에 출발하면 마을 방어 Actor가 남아 같은 용병이 두 곳에 존재하므로 정리한다.
+		if village_roster != null and village_roster.has_method("despawn_actor"):
+			village_roster.despawn_actor(member_id)
 		actor.merc_data = mercenary
 		actor.position = PARTY_START + _spawn_offset(i)
 		actor.defense_point = actor.position

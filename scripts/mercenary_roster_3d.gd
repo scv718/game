@@ -106,8 +106,12 @@ func _on_phase_changed(phase: int, _day_number: int) -> void:
 func spawn_night_actors() -> int:
 	var spawned := 0
 	var world := get_tree().get_first_node_in_group("world3d")
+	var on_run := _members_on_dungeon_run()
 	for m in get_alive():
 		if m.defense_zone == MercenaryData.DefenseZone.NONE:
+			continue
+		# 던전 원정 중인 용병은 arena에 Actor가 있으므로 마을에 중복 spawn하지 않는다.
+		if on_run.has(m.id):
 			continue
 		if _actors.has(m.id) and is_instance_valid(_actors[m.id]):
 			continue
@@ -139,6 +143,24 @@ func _spawn_actor(m: MercenaryData, world: Node) -> bool:
 
 func _on_actor_died(_mercenary: Node, mercenary_id: String) -> void:
 	_actors.erase(mercenary_id)
+
+
+## 특정 용병의 마을 Actor만 정리한다(던전 출발 시 등). queue_free 직접 호출이므로
+## DeathRecord를 만들지 않는다. 정리한 Actor가 있으면 true.
+func despawn_actor(mercenary_id: String) -> bool:
+	var actor: Variant = _actors.get(mercenary_id)
+	_actors.erase(mercenary_id)
+	if actor != null and is_instance_valid(actor):
+		actor.queue_free()
+		return true
+	return false
+
+
+func _members_on_dungeon_run() -> Dictionary:
+	var prep := get_node_or_null("/root/DungeonPreparationManager")
+	if prep == null or not prep.has_method("get_unavailable_member_ids"):
+		return {}
+	return prep.get_unavailable_member_ids()
 
 
 ## 전술 명령(command_issued) 처리. 명령 코드는 기존 TacticalCommandUI.Command를
