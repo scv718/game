@@ -10,6 +10,7 @@ const REQUIRED_AUTOLOADS := [
 
 var _frames := 0
 var _failed := false
+var _runtime_checks_completed := false
 
 func _check(condition: bool, message: String) -> void:
 	if condition:
@@ -50,75 +51,41 @@ func _run_load_checks() -> void:
 
 
 func _run_runtime_checks() -> void:
-	# Verify that MercenaryActor3D has skill definition and methods
-	var mercenary_script = load(TEST_MERCENARY_ACTOR_3D)
+	# Godot 4 Script에는 has_constant/has_variable이 없어 기존 검사가 스크립트 오류로
+	# 중단된 뒤 PASS를 출력했다. 상수는 get_script_constant_map(), 변수·메서드는 실제
+	# instance로 확인하고, 모든 스킬 검사를 조건 없이 실행한다.
+	var mercenary_script: GDScript = load(TEST_MERCENARY_ACTOR_3D)
+	_check(mercenary_script != null, "MercenaryActor3D script loads")
 	if mercenary_script == null:
-		_check(false, "MercenaryActor3D script loads")
 		return
-		
 	var instance: Node = mercenary_script.new()
+	_check(instance != null, "MercenaryActor3D can be instantiated")
 	if instance == null:
-		_check(false, "MercenaryActor3D can be instantiated")
 		return
-	
-	# Check that SKILLS constant exists
-	_check(mercenary_script.has_constant("SKILLS"), "MercenaryActor3D has SKILLS constant")
-	
-	# Check that skill loadout exists
-	_check(mercenary_script.has_variable("_skill_loadout"), "MercenaryActor3D has skill loadout")
-	
-	# Check that initialize_skill method exists
-	_check(mercenary_script.has_method("initialize_skill"), "MercenaryActor3D has initialize_skill method")
-	
-	# Check that execute_skill method exists
-	_check(mercenary_script.has_method("execute_skill"), "MercenaryActor3D has execute_skill method")
-	
-	# Check that _in_range method exists
-	_check(mercenary_script.has_method("_in_range"), "MercenaryActor3D has _in_range method")
-	
-	# Check that _process method exists (for skill cooldowns)
-	_check(mercenary_script.has_method("_process"), "MercenaryActor3D has _process method")
-	
-	# Verify SKILLS content
-	if mercenary_script.has_constant("SKILLS"):
-		var skills = mercenary_script.get_constant("SKILLS")
-		_check(skills != null, "SKILLS constant is not null")
-		
-		# Check that basic_attack skill exists with correct properties
-		_check(skills.has("basic_attack"), "basic_attack skill exists")
-		if skills.has("basic_attack"):
-			var basic_attack = skills["basic_attack"]
-			_check(basic_attack != null, "basic_attack skill is not null")
-			_check(basic_attack.has("name"), "basic_attack has name")
-			_check(basic_attack.has("cooldown"), "basic_attack has cooldown")
-			_check(basic_attack.has("range"), "basic_attack has range")
-			_check(basic_attack.has("target_type"), "basic_attack has target_type")
-			_check(basic_attack.has("effect"), "basic_attack has effect")
-			_check(basic_attack.has("damage"), "basic_attack has damage")
-		
-		# Check that shield_bash skill exists with correct properties
-		_check(skills.has("shield_bash"), "shield_bash skill exists")
-		if skills.has("shield_bash"):
-			var shield_bash = skills["shield_bash"]
-			_check(shield_bash != null, "shield_bash skill is not null")
-			_check(shield_bash.has("name"), "shield_bash has name")
-			_check(shield_bash.has("cooldown"), "shield_bash has cooldown")
-			_check(shield_bash.has("range"), "shield_bash has range")
-			_check(shield_bash.has("target_type"), "shield_bash has target_type")
-			_check(shield_bash.has("effect"), "shield_bash has effect")
-			_check(shield_bash.has("duration"), "shield_bash has duration")
-	
-	# Check that skill loadout contains correct skills
-	if mercenary_script.has_variable("_skill_loadout"):
-		var loadout = instance.get("_skill_loadout") if instance != null else null
-		_check(loadout != null, "Skill loadout is initialized")
-		if loadout != null:
-			_check(loadout.has("basic_attack"), "Skill loadout contains basic_attack")
-			_check(loadout.has("shield_bash"), "Skill loadout contains shield_bash")
-	
+
+	var constants: Dictionary = mercenary_script.get_script_constant_map()
+	_check(constants.has("SKILLS"), "MercenaryActor3D has SKILLS constant")
+	_check("_skill_loadout" in instance, "MercenaryActor3D has skill loadout")
+	for method in ["initialize_skill", "execute_skill", "_in_range"]:
+		_check(instance.has_method(method), "MercenaryActor3D has %s method" % method)
+
+	var skills: Dictionary = constants.get("SKILLS", {})
+	for skill_id in ["basic_attack", "shield_bash"]:
+		var skill: Dictionary = skills.get(skill_id, {})
+		_check(not skill.is_empty(), "%s skill exists" % skill_id)
+		for key in ["name", "cooldown", "range", "target_type", "effect"]:
+			_check(skill.has(key), "%s has %s" % [skill_id, key])
+	_check((skills.get("basic_attack", {}) as Dictionary).has("damage"), "basic_attack has damage")
+	_check((skills.get("shield_bash", {}) as Dictionary).has("duration"), "shield_bash has duration")
+
+	var loadout: Variant = instance.get("_skill_loadout")
+	_check(loadout != null and loadout.has("basic_attack") and loadout.has("shield_bash"), 		"Skill loadout contains basic_attack and shield_bash")
 	instance.free()
+	_runtime_checks_completed = true
 
 
 func _finish() -> void:
+	_check(_runtime_checks_completed, "runtime skill checks ran to completion")
+	print("V3007_SKILLS=" + ("PRESENT" if not _failed else "NOT_IMPLEMENTED_OR_INCOMPLETE"))
 	print("V3007_RESULT=" + ("FAIL" if _failed else "PASS"))
 	quit(1 if _failed else 0)

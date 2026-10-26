@@ -113,6 +113,13 @@ v4004_test는 production depart(CLEARED에서 mark_ready 호출 없이 재진입
 - 회귀: `task0213`, `task0275`, baseline PASS.
 - 남은 한계: 한 Actor(밤/원정)당 1회만 자동 사용하는 기존 규칙을 유지했다. slot_count가 2 이상이어도 같은 전투에서 두 번째 사용은 없다(설계 수치 미정).
 
+## 6. 장비·스킬 기존 테스트 감사 (테스트만 수정, 기능 미구현 상태를 정직하게 보고)
+
+- `tests/v3006_test.gd`: 존재하지 않는 `get_mercenary_data`를 `.call()`해 스크립트 오류 후 `quit()`에 도달하지 못하고 멈췄다(60초 timeout, 종료 124 재현). 실제 `add_mercenary`/`get_mercenary`로 바꾸고 장비 검사 11개를 조건 없이 실행한다. 결과: FAIL 11, `V3006_EQUIPMENT=NOT_IMPLEMENTED`, `RESULT=FAIL`, 종료 1(즉시 종료). 수정 중 장비 검사가 `if` 블록 안에 들어가 건너뛰어지는 vacuous PASS가 한 번 나와 구조를 다시 썼다.
+- `tests/v3007_test.gd`: Godot 4에 없는 `Script.has_constant`/`has_variable` 호출로 스킬 검사 전체가 중단된 뒤 PASS를 출력했다. `get_script_constant_map()`과 실제 instance의 속성·메서드로 바꾸고, 완료 표시 검사를 추가했다. 결과: FAIL 20, `V3007_SKILLS=NOT_IMPLEMENTED_OR_INCOMPLETE`, `V3007_RESULT=FAIL`, 종료 1.
+- 두 테스트의 weapon/armor/accessory·basic_attack/shield_bash 기대는 V3 당시의 것이며 확정 설계가 아니다(INTERFACES §4, 설계 브리프 §19 “직업·스킬 목록 미정”). 장비 시스템은 Codex 개별 아이템 인벤토리(`get_item/bind_item/unbind_item`, 미구현)와 슬롯 설계 결정이 필요해 구현하지 않았다. 가짜 인벤토리로 완료를 선언하지 않았다.
+- `v3012_test.gd`(진영 API를 WaveManager에서 기대)는 계약대로 스텁을 추가하지 않았고 미구현 상태 그대로다(이번 세션에서 실행하지 않음).
+
 ## 통합 요청
 
 - `scripts/inn_roster_ui.gd:215`(공유 UI): 용병 정원 표시가 `MercenaryRoster.get_count()`(사망자 포함)를 쓴다. 정원 규칙과 맞추려면 `get_alive_count()`로 표시해야 한다. 공유 레이아웃 파일이라 수정하지 않았다.
