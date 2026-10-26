@@ -53,6 +53,41 @@ timeout 300 Godot_v4.7.1-stable_win64_console.exe --headless --path . -s res://t
 
 v4003_test 구조 보강: 모든 stage 함수의 끝 도달을 기록해 스크립트 오류로 중단된 stage가 있으면 FAIL, TIMEOUT은 종료 코드 1. task0274도 FAIL/TIMEOUT 시 종료 코드 1로 바꿨다.
 
+## 2. V4-004 보상·위협도·귀환 루프 — 전투 측 완료, 재고 정산은 통합 대기
+
+### 의존성 상태
+
+- `VillageEconomy.grant_dungeon_rewards(run_id, entries)`는 `ai/village`의 `d1fd05d`에 구현·검증되어 있지만 `ai/combat`과 main에는 없다. 계약(INTERFACES §1·§3)대로 병합하거나 존재를 가정해 호출하지 않았고, `VillageResources.add` 직접 지급이나 전투팀 내부 지급기도 만들지 않았다.
+- 따라서 이 브랜치 단독으로는 승리 보상이 재고에 들어가지 않는다. 보상은 `pending / economy_unavailable`로 남으며 지급 완료로 보고되지 않는다.
+
+### 바뀐 동작 (전투 소유 부분)
+
+- VICTORY 해소 시 `DungeonManager.register_run_victory(run_id, dungeon_id)`를 정확히 1회 호출한다(run_outcome emit 전). 기존 보상 테이블(`ne_ruins_clear`: arcane_dust 3, ghost_essence 1)을 결정 시점에 복사해 고정한다. 새 보상 종류·골드는 추가하지 않았다.
+- `DungeonManager` 공개 API(신규):
+  - `register_run_victory(run_id: String, dungeon_id: String) -> Dictionary` — 원정당 1회 결정. 같은 run_id 재보고는 기존 기록을 반환하고 추가 요청을 하지 않는다. 빈 run_id·미등록 던전은 `{}`.
+  - `settle_run_rewards(run_id: String) -> Dictionary` — pending 보상 정산 (재)요청. `ok=true`이고 `request_id==run_id`일 때만 `settled`.
+  - `settle_pending_rewards() -> int`, `get_pending_reward_run_ids() -> Array`, `get_run_reward(run_id) -> Dictionary`(복사본: `dungeon_id, entries, status, code`).
+  - `set_reward_settler(settler: Object) -> void` — 통합 시 경제 서비스를 주입한다. 주입 즉시 pending 보상을 정산 요청한다.
+  - 신호 `run_reward_status_changed(run_id, status, code)`. 상태: `pending`, `settled`, `no_table`(`reward_table_missing`, 지급 완료 아님).
+- 실패(`capacity_exceeded`, `busy` 등)는 코드와 함께 pending으로 남고 같은 run_id·같은 entries로 재시도된다. 이 기록은 재고 원장이 아니라 전투 결과가 결정한 청구 내용과 진행 상태다. 정산 완료 기록은 경제 서비스(VillageResources)가 소유한다.
+- 위협도: `WaveManager.report_dungeon_result(DUNGEON_CLEARED, dungeon_id)` 키와 중복 정책을 바꾸지 않았다. 따라서 같은 던전의 두 번째 승리는 위협도를 다시 줄이지 않는다(기존 정책). 보상 run_id(`ne_ruins#N`)는 위협도 키로 쓰이지 않는다.
+- 패배·실패 원정에는 보상 청구가 생기지 않는다. 퇴각(RETREAT) 결과 경로는 아직 없다.
+
+### 테스트
+
+| 테스트 | 결과 | 종료 코드 |
+| --- | --- | --- |
+| `tests/v4004_test.gd` (신규) | `V4004_ASSERTIONS=49/49`, `V4004_RESULT=PASS`, `V4004_REAL_ECONOMY=NOT_RUN` | 0 |
+| `v4003`, `task0272`, `task0273`, `task0274`, `dungeon_runtime_integration`, `v3001`, `v3013` | PASS | 0 |
+| `baseline_3d_health_test.gd` | `BASELINE_3D_RESULT=PASS` | 0 |
+
+v4004_test는 production depart(CLEARED에서 mark_ready 호출 없이 재진입)와 died 자동 해소만 사용한다. 정산 계약은 테스트 파일 안의 기록용 double로 검증했다(첫 요청 실패 → pending, 같은 ID·내용 재시도 → settled, 재보고 0회, 두 번째 원정 새 ID 1회, 패배 0회, 테이블 누락 no_table). **실제 재고 반영은 이 브랜치에서 실행되지 않았다.** 소스에 `res://scripts/village_economy.gd`가 있으면 같은 테스트가 실제 `VillageEconomy`를 주입해 원정마다 재고 +3/+1 정확히 1회와 `already_committed`를 검증한다.
+
+### 통합 시 연결
+
+- `VillageEconomy.new(VillageResources)` 인스턴스를 만든 뒤 `DungeonManager.set_reward_settler(economy)`를 호출한다(서비스 수명 소유자는 통합 단계에서 결정). 이후 `tests/v4004_test.gd`가 `V4004_REAL_ECONOMY=RUN`으로 통과해야 한다.
+- 보상 상태 표시 UI(pending/실패 사유)는 아직 없다.
+
 ## 통합 요청
 
 - `scripts/inn_roster_ui.gd:215`(공유 UI): 용병 정원 표시가 `MercenaryRoster.get_count()`(사망자 포함)를 쓴다. 정원 규칙과 맞추려면 `get_alive_count()`로 표시해야 한다. 공유 레이아웃 파일이라 수정하지 않았다.

@@ -258,7 +258,7 @@ func evaluate_outcome() -> String:
 
 
 ## 해소 순서(고정): dungeon 상태 반영(complete/fail_run) → WaveManager 결과 보고 →
-## last_outcome 갱신 → run_outcome emit(end_run cleanup 전) → RESOLVED 전이 → end_run.
+## (VICTORY만) 원정 보상 결정·정산 요청 → last_outcome 갱신 → run_outcome emit(end_run cleanup 전) → RESOLVED 전이 → end_run.
 ## run당 정확히 1회(_resolved_outcome 가드)만 실행된다.
 func _resolve_run(outcome: int) -> void:
 	_resolved_outcome = outcome
@@ -267,6 +267,8 @@ func _resolve_run(outcome: int) -> void:
 		Outcome.VICTORY:
 			DungeonManager.complete_run(dungeon_id)
 			WaveManager.report_dungeon_result(WaveManager.DUNGEON_CLEARED, dungeon_id)
+			# V4-004: 보상은 원정별 run_id로 1회 결정·정산 요청한다(위협도 키와 별개).
+			DungeonManager.register_run_victory(_run_id, dungeon_id)
 		Outcome.DEFEAT:
 			DungeonManager.fail_run(dungeon_id)
 			WaveManager.report_dungeon_result(WaveManager.DUNGEON_FAILED, dungeon_id)
