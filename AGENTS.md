@@ -1,3 +1,18 @@
+# 2026-10-26 development teams — current execution rules
+
+These rules supersede the historical V3/V4 execution and implementation-status notes below.
+
+- Codex owns village, workers, production, resource inventory, cooking, potion crafting, construction, logistics, shops and village UI in `D:\game-village` on `ai/village`.
+- Claude owns mercenaries, combat, equipment, skills, tactical commands, waves, threat, ghosts, dungeon and combat UI in `D:\game-combat` on `ai/combat`.
+- Read `TEAM_DEVELOPMENT.md` before implementation. The latest supplied design is `DESIGN_BRIEF_2026-10-26.md`; distinguish confirmed design, undecided design and observed code behavior.
+- `GAME_DESIGN.md` must remain unchanged. Do not run or resume Auto Lane, modify its queue/state, recycle its worktrees, or delegate to subagents by default.
+- VillageResources is the sole shared resource/food/potion/currency inventory. Reuse existing APIs; request cross-team changes through the integration notes rather than editing the other team's owner files.
+- Do not edit `scripts/game_time.gd`, `scenes/main_3d.tscn`, `project.godot`, shared HUD or persistence infrastructure during independent development. Scene/HUD wiring belongs to integration.
+- Existing tavern/inn UI mixes worker and mercenary management. Preserve mercenary behavior and edit only village sections; coordinate overlapping UI edits before integration.
+- Work in functional loops and commit tested results. Completion needs real Godot behavior and the canonical `tests/baseline_3d_health_test.gd` gate, not method-existence or status-file claims. Record unexecuted checks honestly.
+- Keep external assets local. Do not commit imports or unrelated generated files. Preserve all pre-existing uncommitted work in `D:\game` and `D:\game-wt`.
+
+---
 # AGENTS.md — 프로젝트 컨텍스트 (학습 기록)
 
 ## 프로젝트 개요
