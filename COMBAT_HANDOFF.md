@@ -88,11 +88,22 @@ v4004_test는 production depart(CLEARED에서 mark_ready 호출 없이 재진입
 - `VillageEconomy.new(VillageResources)` 인스턴스를 만든 뒤 `DungeonManager.set_reward_settler(economy)`를 호출한다(서비스 수명 소유자는 통합 단계에서 결정). 이후 `tests/v4004_test.gd`가 `V4004_REAL_ECONOMY=RUN`으로 통과해야 한다.
 - 보상 상태 표시 UI(pending/실패 사유)는 아직 없다.
 
+## 3. Death Ledger·망령 생명주기 — 반복 NIGHT 사망 누락 수정
+
+- 결함: 3D NIGHT spawner가 매 밤 같은 적 id(`enemy_<dir>_<i>`)를 써서 DeathLedger의 source_uid 중복 가드가 둘째 밤부터의 적 처치를 모두 버렸다(재현: 둘째 밤 처치 후 ledger 3 유지).
+- 수정: `first_encounter_spawner_3d.gd`의 적 id를 `enemy_d<day>_<dir>_<i>`로 바꿨다(NIGHT당 spawn 1회 가드는 기존대로).
+- `tests/night_death_ledger_test.gd`(신규): 3번의 NIGHT. 수정 전 12/14 FAIL(종료 1), 수정 후 `NIGHT_LEDGER_ASSERTIONS=14/14`, PASS, 종료 0. 둘째 밤 처치가 새 기록, 망령 사망은 새 기록 없이 원본 RESOLVED, RESOLVED 원본은 재등장하지 않고 다른 PENDING 기록이 다음 망령으로 나옴, 모든 source_uid·record_id 고유.
+- 회귀: `task0252/0253/0254/0173/0281`, `task3dcmb0012/0013`, `v3003`, `v3014` PASS(종료 0). `baseline_3d_health_test` PASS.
+- 기존 문제(변경과 무관, 3D spawner를 쓰지 않는 레거시 2D `main.tscn` 테스트): `task0162`(FAIL 2), `task0164`(FAIL 5), `task0251`(FAIL 1)은 Tiny Swords 로컬 자산 부재로 parse 오류 후 FAIL, `task0163`·`task0166`은 오류 반복으로 300초 timeout(종료 124).
+- 관찰만 하고 바꾸지 않은 것: `DeathRecord.eligible_day`(death_day+1)는 계산되지만 Ghost 선택에서 쓰이지 않는다. 낮 던전에서 죽은 용병이 같은 밤 망령으로 나올 수 있다. 기존 ghost 테스트가 같은 날 기록의 같은 밤 출현을 기대하므로 설계 결정 없이 바꾸지 않았다. 망령이 처치되지 않고 DAY despawn되면 원본 기록은 ACTIVE로 남고 다시 나오지 않는다(“정확히 한 번 귀환”과 부합하지만 영구 미종결 기록).
+
 ## 통합 요청
 
 - `scripts/inn_roster_ui.gd:215`(공유 UI): 용병 정원 표시가 `MercenaryRoster.get_count()`(사망자 포함)를 쓴다. 정원 규칙과 맞추려면 `get_alive_count()`로 표시해야 한다. 공유 레이아웃 파일이라 수정하지 않았다.
 
 ## 결정 필요
+
+- 망령 출현 최소 날짜(eligible_day)를 강제할지, 처치되지 않은 망령 기록(ACTIVE)을 어떻게 종결할지.
 
 - 같은 프레임 양측 전멸의 결과(현재 명세: 미해소). 후보: DEFEAT로 처리(파티 전멸 우선) 또는 수동 철수 UI 제공.
 - 던전 완료 시 준비 음식 1개 반환(V3-005 코드)을 유지할지.
