@@ -380,7 +380,8 @@ func _scatter_clutter(cores: Array[Rect2]) -> void:
 	# 집 둘레 덤불
 	for entry in LAYOUT + _homes:
 		if entry[0] in ["house", "stonehouse", "longhouse", "shack"]:
-			for i in 2:
+			var home := Vector2(float(entry[1]), float(entry[2]))
+			for i in (1 if FortressLayout3D.inside_town(home) else 2):
 				var a := rng.randf() * TAU
 				var p := Vector2(float(entry[1]), float(entry[2])) + Vector2(cos(a), sin(a)) * rng.randf_range(4.0, 6.0)
 				_add_clutter(bushes, p, rng.randf_range(0.6, 1.0), rng, cores)
@@ -394,8 +395,9 @@ func _scatter_clutter(cores: Array[Rect2]) -> void:
 		var t := rng.randf_range(2.0, 6.0)
 		while t < length:
 			var p := a + dir * t + side * (float(r[2]) + rng.randf_range(0.5, 1.2)) * (1.0 if rng.randf() < 0.5 else -1.0)
-			_add_clutter(rocks, p, rng.randf_range(0.3, 0.55), rng, cores)
-			t += rng.randf_range(4.0, 9.0)
+			if not FortressLayout3D.inside_town(p):
+				_add_clutter(rocks, p, rng.randf_range(0.3, 0.55), rng, cores)
+			t += rng.randf_range(7.0, 14.0)
 	# 절벽 밑 돌무더기와 풀밭 돌
 	for m in FortressLayout3D.MOUNTAINS:
 		var c: Vector2 = m[1]
@@ -406,6 +408,8 @@ func _scatter_clutter(cores: Array[Rect2]) -> void:
 				_add_clutter(rocks, p, rng.randf_range(0.6, 1.3), rng, cores)
 	for i in 120:
 		var p := Vector2(rng.randf_range(-70, 130), rng.randf_range(-85, 140))
+		if FortressLayout3D.inside_town(p) or FortressLayout3D.road_distance(p) < 3.0:
+			continue
 		_add_clutter(rocks, p, rng.randf_range(0.3, 0.7), rng, cores)
 	_multimesh(ENV + "env_bush.glb", bushes, "Bushes")
 	_multimesh(ENV + "env_rock.glb", rocks, "Pebbles")

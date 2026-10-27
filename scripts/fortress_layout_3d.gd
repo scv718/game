@@ -83,10 +83,10 @@ const ROADS := [
 	[Vector2(-76, 0), Vector2(-46, 0), 2.0, false], [Vector2(-46, 0), Vector2(-7, 0), 2.0, false],
 	[Vector2(7, 0), Vector2(48, 0), 2.0, false], [Vector2(48, 0), Vector2(64, 8), 2.0, false],
 	[Vector2(64, 8), Vector2(82, 10), 2.0, false], [Vector2(82, 10), Vector2(200, 1), 1.8, false],
-	# 남북: 북쪽 고개 → 북문 → 서쪽 남북길 → 큰길 / 광장 → 남문 → 농장
+	# 남북: 북쪽 고개 → 북문 → 서쪽 남북길(넓은 주점 자리를 비켜 x=-24) → 큰길 / 광장 → 남문 → 농장
 	[Vector2(-10, -185), Vector2(-6, -135), 1.6, false], [Vector2(-6, -135), Vector2(0, -94), 1.8, false],
 	[Vector2(0, -94), Vector2(-12, -70), 1.8, false], [Vector2(-12, -70), Vector2(-20, -42.4), 1.8, false],
-	[Vector2(-20, -42.4), Vector2(-20, 0), 1.6, false],
+	[Vector2(-20, -42.4), Vector2(-24, -34), 1.6, false], [Vector2(-24, -34), Vector2(-24, 0), 1.6, false],
 	[Vector2(0, 7), Vector2(0, 46), 1.8, false], [Vector2(0, 46), Vector2(3, 78), 1.6, false],
 	[Vector2(3, 78), Vector2(0, 125), 1.4, false],
 	# 골목: 북쪽 줄(저택 양옆), 남쪽 줄
@@ -101,7 +101,7 @@ const ROADS := [
 ## 길을 따라 집을 늘어세우는 구간: [시작, 끝, 양쪽(0) / 왼쪽(1) / 오른쪽(-1)]. 집 정면은 길을 본다.
 const STREETS := [
 	[Vector2(-44, 0), Vector2(-8, 0), 0], [Vector2(8, 0), Vector2(46, 0), 0],
-	[Vector2(0, 8), Vector2(0, 44), 0], [Vector2(-20, -40), Vector2(-20, -2), 0],
+	[Vector2(0, 8), Vector2(0, 44), 0], [Vector2(-24, -32), Vector2(-24, -2), 0],
 	[Vector2(-44, -18), Vector2(-11, -18), 0], [Vector2(11, -18), Vector2(44, -18), 0],
 	[Vector2(-44, 20), Vector2(44, 20), 0],
 ]

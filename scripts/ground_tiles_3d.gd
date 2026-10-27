@@ -178,9 +178,9 @@ void fragment(){
 		float r = length((xz - center) / vec2(1.05, 1.0)) + (mid - 0.5) * 18.0;
 		col = mix(col, far_color(xz), smoothstep(far_blend.x, far_blend.y, r));
 	}
-	// 마을 공터: 밟혀 살짝 메마른 풀
+	// 마을 공터: 밟혀 살짝 메마른 풀. 건물·동선이 먼저 읽히도록 얼룩 대비를 크게 줄인다.
 	float vill = 1.0 - smoothstep(village.z - 8.0, village.z + 4.0, length(xz - village.xy) + (mid - 0.5) * 12.0);
-	col = mix(col, mix(col, c_dirt, 0.22), vill);
+	col = mix(col, mix(mix(col, c_base, 0.7), c_dirt, 0.14), vill);
 	// 저택 담장 안: 손질한 잔디
 	if (abs(xz.x - estate.x) < estate.z && abs(xz.y - estate.y) < estate.w) {
 		col = (mid < 0.4) ? c_base : c_lawn;
@@ -261,14 +261,16 @@ void fragment(){
 		float wob2 = (edge - 0.5) * 1.2;
 		if (min(ddirt + wob2, dapron + wob * 1.5) < 0.0) {
 			col = c_dirt;
-			if (mid < 0.30) col = c_dirt_dark;
+			// 마을 안 흙길은 고르게(얼룩 없이), 바깥 길만 얼룩진 흙
+			if (vill > 0.5) col = mix(c_dirt, c_dirt_light, 0.2 + step(0.72, edge) * 0.2);
+			else if (mid < 0.30) col = c_dirt_dark;
 			else if (edge > 0.68) col = c_dirt_light;
 			// 길 가장자리로 밀려드는 풀 조각
 			if (ddirt > -0.35 && edge > 0.66) col = mix(c_dirt, c_mid, 0.5);
 			// 바퀴 자국(어두운 두 줄)과 길에 박힌 작은 돌
-			if (ddirt < -0.4 && rut < 0.11) col = mix(col, c_dirt_dark, 0.55);
+			if (ddirt < -0.4 && rut < 0.11) col = mix(col, c_dirt_dark, (vill > 0.5) ? 0.22 : 0.55);
 			vec2 cell = floor(xz / 0.75);
-			if (ddirt < -0.3 && hash(cell) > 0.965) col = (hash(cell + 3.1) > 0.5) ? c_bedrock : c_cob_light;
+			if (vill < 0.5 && ddirt < -0.3 && hash(cell) > 0.965) col = (hash(cell + 3.1) > 0.5) ? c_bedrock : c_cob_light;
 		} else if (min(ddirt, dapron) + wob2 < 1.2) {
 			col = mix(col, c_dirt, 0.35);
 		}
@@ -483,7 +485,10 @@ func _scatter_tufts() -> void:
 			if p.distance_to(q) < 4.0:
 				clear = true
 				break
-		if clear or road_distance(p) < 1.5 or _in_apron(p) or FortressLayout3D.wall_distance(p) < 3.0 \
+		var in_town := FortressLayout3D.inside_town(p)
+		if in_town and rng.randf() < 0.75:
+			continue
+		if clear or road_distance(p) < (3.5 if in_town else 2.2) or _in_apron(p) or FortressLayout3D.wall_distance(p) < 3.0 \
 				or FortressLayout3D.in_field(p, 0.5) or FortressLayout3D.in_stream(p, 1.5) \
 				or FortressLayout3D.in_mountain(p) or p.x < FortressLayout3D.WEST_WALL[0].x:
 			continue
@@ -525,7 +530,7 @@ func _scatter_flowers(blocked: Array[Vector2]) -> void:
 		for i in 14:
 			var p := center + Vector2(rng.randfn(0.0, 2.2), rng.randfn(0.0, 2.2))
 			var s := rng.randf_range(0.8, 1.3)
-			if road_distance(p) < 0.6 or _in_apron(p) or FortressLayout3D.in_field(p, 0.3) \
+			if road_distance(p) < 3.0 or FortressLayout3D.inside_town(p) or _in_apron(p) or FortressLayout3D.in_field(p, 0.3) \
 					or FortressLayout3D.in_stream(p, 1.0) or FortressLayout3D.in_mountain(p) \
 					or p.x < FortressLayout3D.WEST_WALL[0].x or p.y < FortressLayout3D.CORRUPT_NORTH_Z:
 				continue

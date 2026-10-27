@@ -75,19 +75,19 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -27)
 core_type = "keep"
 
 [node name="Tavern" parent="World3D" instance=ExtResource("12_core")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 0, -6)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15.4, 0, -9.5)
 core_type = "tavern"
 
 [node name="Inn" parent="World3D" instance=ExtResource("12_core")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 0, 13)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 0, 11)
 core_type = "inn"
 
 [node name="Grocery" parent="World3D" instance=ExtResource("12_core")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17, 0, -6)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17.5, 0, -9.5)
 core_type = "grocery"
 
 [node name="EquipmentShop" parent="World3D" instance=ExtResource("12_core")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 13)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15.5, 0, 11)
 core_type = "equipment"
 
 [node name="WorldContent3D" type="Node3D" parent="World3D"]

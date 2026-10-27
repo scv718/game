@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://scripts/hud.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://ui/tavern_recruitment_ui.tscn" id="2_recruit"]
@@ -8,117 +8,90 @@
 [ext_resource type="PackedScene" path="res://ui/morale_ui.tscn" id="6_morale"]
 [ext_resource type="PackedScene" path="res://ui/minimap_3d.tscn" id="7_minimap"]
 [ext_resource type="Texture2D" path="res://ui/icons/sun.png" id="ic_sun"]
-[ext_resource type="Texture2D" path="res://ui/icons/moon.png" id="ic_moon"]
 [ext_resource type="Texture2D" path="res://ui/icons/wood.png" id="ic_wood"]
 [ext_resource type="Texture2D" path="res://ui/icons/stone.png" id="ic_stone"]
 [ext_resource type="Texture2D" path="res://ui/icons/food.png" id="ic_food"]
 [ext_resource type="Texture2D" path="res://ui/icons/meal.png" id="ic_meal"]
 [ext_resource type="Texture2D" path="res://ui/icons/threat.png" id="ic_threat"]
+[ext_resource type="Texture2D" path="res://ui/icons/gold.png" id="ic_gold"]
+[ext_resource type="Script" path="res://scripts/building_hover_info.gd" id="8_plates"]
 
-[sub_resource type="StyleBoxFlat" id="StyleBox_status"]
-bg_color = Color(0.075, 0.102, 0.13, 0.91)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(0.47, 0.59, 0.52, 0.95)
-corner_radius_top_left = 7
-corner_radius_top_right = 7
-corner_radius_bottom_right = 7
-corner_radius_bottom_left = 7
-shadow_color = Color(0, 0, 0, 0.42)
-shadow_size = 5
-
-[sub_resource type="StyleBoxFlat" id="StyleBox_progress_bg"]
-bg_color = Color(0.03, 0.05, 0.07, 0.9)
-corner_radius_top_left = 3
-corner_radius_top_right = 3
-corner_radius_bottom_right = 3
-corner_radius_bottom_left = 3
-
-[sub_resource type="StyleBoxFlat" id="StyleBox_progress_fill"]
-bg_color = Color(0.88, 0.68, 0.25, 1)
-corner_radius_top_left = 3
-corner_radius_top_right = 3
-corner_radius_bottom_right = 3
-corner_radius_bottom_left = 3
+[sub_resource type="StyleBoxEmpty" id="StyleBox_none"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBox_prompt"]
-bg_color = Color(0.12, 0.095, 0.075, 0.94)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.56, 0.42, 0.24, 1)
-corner_radius_top_left = 5
-corner_radius_top_right = 5
-corner_radius_bottom_right = 5
-corner_radius_bottom_left = 5
+bg_color = Color(0.09, 0.095, 0.1, 0.88)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.32, 0.33, 0.35, 1)
+content_margin_left = 10.0
+content_margin_right = 10.0
+content_margin_top = 4.0
+content_margin_bottom = 4.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_alert"]
+bg_color = Color(0.42, 0.1, 0.08, 0.9)
+border_width_left = 3
+border_color = Color(0.92, 0.35, 0.28, 1)
+content_margin_left = 10.0
+content_margin_right = 8.0
+content_margin_top = 3.0
+content_margin_bottom = 3.0
 
 [sub_resource type="StyleBoxFlat" id="StyleBox_warn"]
-bg_color = Color(0.16, 0.07, 0.06, 0.94)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.62, 0.3, 0.22, 1)
-corner_radius_top_left = 5
-corner_radius_top_right = 5
-corner_radius_bottom_right = 5
-corner_radius_bottom_left = 5
+bg_color = Color(0.36, 0.25, 0.06, 0.9)
+border_width_left = 3
+border_color = Color(0.95, 0.7, 0.25, 1)
+content_margin_left = 10.0
+content_margin_right = 8.0
+content_margin_top = 3.0
+content_margin_bottom = 3.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_bar"]
+bg_color = Color(0.09, 0.095, 0.1, 0.92)
+border_width_top = 1
+border_color = Color(0.3, 0.31, 0.33, 1)
 
 [node name="HUD" type="CanvasLayer"]
 layer = 10
 script = ExtResource("1_script")
 
 [node name="StatusPanel" type="Panel" parent="."]
-offset_left = 12.0
-offset_top = 12.0
-offset_right = 1128.0
-offset_bottom = 72.0
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_none")
 
-[node name="DayIcon" type="TextureRect" parent="StatusPanel"]
-offset_left = 12.0
-offset_top = 14.0
-offset_right = 44.0
-offset_bottom = 46.0
+[node name="GoldIcon" type="TextureRect" parent="StatusPanel"]
+offset_left = 14.0
+offset_top = 12.0
+offset_right = 32.0
+offset_bottom = 30.0
 mouse_filter = 2
-texture = ExtResource("ic_sun")
+texture = ExtResource("ic_gold")
 expand_mode = 1
 stretch_mode = 5
 texture_filter = 1
 
-[node name="DayTimeLabel" type="Label" parent="StatusPanel"]
+[node name="GoldLabel" type="Label" parent="StatusPanel"]
 unique_name_in_owner = true
-offset_left = 52.0
-offset_top = 6.0
-offset_right = 196.0
-offset_bottom = 30.0
-theme_override_colors/font_color = Color(0.98, 0.8, 0.42, 1)
-theme_override_font_sizes/font_size = 17
+offset_left = 38.0
+offset_top = 11.0
+offset_right = 170.0
+offset_bottom = 31.0
+theme_override_colors/font_color = Color(0.96, 0.84, 0.46, 1)
 vertical_alignment = 1
-text = "DAY 1  0%"
-
-[node name="DayProgressBar" type="ProgressBar" parent="StatusPanel"]
-unique_name_in_owner = true
-offset_left = 52.0
-offset_top = 36.0
-offset_right = 196.0
-offset_bottom = 46.0
-show_percentage = false
-
-[node name="Divider" type="VSeparator" parent="StatusPanel"]
-offset_left = 206.0
-offset_top = 10.0
-offset_right = 210.0
-offset_bottom = 50.0
+text = "Gold: 0"
 
 [node name="WoodIcon" type="TextureRect" parent="StatusPanel"]
-offset_left = 220.0
-offset_top = 14.0
-offset_right = 252.0
-offset_bottom = 46.0
+offset_left = 14.0
+offset_top = 34.0
+offset_right = 32.0
+offset_bottom = 52.0
 mouse_filter = 2
 texture = ExtResource("ic_wood")
 expand_mode = 1
@@ -127,19 +100,18 @@ texture_filter = 1
 
 [node name="WoodLabel" type="Label" parent="StatusPanel"]
 unique_name_in_owner = true
-offset_left = 258.0
-offset_top = 14.0
-offset_right = 352.0
-offset_bottom = 46.0
-theme_override_font_sizes/font_size = 16
+offset_left = 38.0
+offset_top = 33.0
+offset_right = 170.0
+offset_bottom = 53.0
 vertical_alignment = 1
 text = "Wood: 0"
 
 [node name="StoneIcon" type="TextureRect" parent="StatusPanel"]
-offset_left = 360.0
-offset_top = 14.0
-offset_right = 392.0
-offset_bottom = 46.0
+offset_left = 14.0
+offset_top = 56.0
+offset_right = 32.0
+offset_bottom = 74.0
 mouse_filter = 2
 texture = ExtResource("ic_stone")
 expand_mode = 1
@@ -148,19 +120,18 @@ texture_filter = 1
 
 [node name="StoneLabel" type="Label" parent="StatusPanel"]
 unique_name_in_owner = true
-offset_left = 398.0
-offset_top = 14.0
-offset_right = 492.0
-offset_bottom = 46.0
-theme_override_font_sizes/font_size = 16
+offset_left = 38.0
+offset_top = 55.0
+offset_right = 170.0
+offset_bottom = 75.0
 vertical_alignment = 1
 text = "Stone: 0"
 
 [node name="FoodIcon" type="TextureRect" parent="StatusPanel"]
-offset_left = 500.0
-offset_top = 14.0
-offset_right = 532.0
-offset_bottom = 46.0
+offset_left = 14.0
+offset_top = 78.0
+offset_right = 32.0
+offset_bottom = 96.0
 mouse_filter = 2
 texture = ExtResource("ic_food")
 expand_mode = 1
@@ -169,19 +140,18 @@ texture_filter = 1
 
 [node name="FoodLabel" type="Label" parent="StatusPanel"]
 unique_name_in_owner = true
-offset_left = 538.0
-offset_top = 14.0
-offset_right = 632.0
-offset_bottom = 46.0
-theme_override_font_sizes/font_size = 16
+offset_left = 38.0
+offset_top = 77.0
+offset_right = 170.0
+offset_bottom = 97.0
 vertical_alignment = 1
 text = "Food: 0"
 
 [node name="MealIcon" type="TextureRect" parent="StatusPanel"]
-offset_left = 640.0
-offset_top = 14.0
-offset_right = 672.0
-offset_bottom = 46.0
+offset_left = 14.0
+offset_top = 100.0
+offset_right = 32.0
+offset_bottom = 118.0
 mouse_filter = 2
 texture = ExtResource("ic_meal")
 expand_mode = 1
@@ -190,25 +160,64 @@ texture_filter = 1
 
 [node name="MealLabel" type="Label" parent="StatusPanel"]
 unique_name_in_owner = true
-offset_left = 678.0
-offset_top = 14.0
-offset_right = 772.0
-offset_bottom = 46.0
-theme_override_font_sizes/font_size = 16
+offset_left = 38.0
+offset_top = 99.0
+offset_right = 170.0
+offset_bottom = 119.0
 vertical_alignment = 1
 text = "Meal: 0"
 
-[node name="Divider2" type="VSeparator" parent="StatusPanel"]
-offset_left = 780.0
+[node name="DayIcon" type="TextureRect" parent="StatusPanel"]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -240.0
+offset_top = 11.0
+offset_right = -222.0
+offset_bottom = 29.0
+grow_horizontal = 0
+mouse_filter = 2
+texture = ExtResource("ic_sun")
+expand_mode = 1
+stretch_mode = 5
+texture_filter = 1
+
+[node name="DayTimeLabel" type="Label" parent="StatusPanel"]
+unique_name_in_owner = true
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -216.0
 offset_top = 10.0
-offset_right = 784.0
-offset_bottom = 50.0
+offset_right = -18.0
+offset_bottom = 30.0
+grow_horizontal = 0
+horizontal_alignment = 2
+vertical_alignment = 1
+text = "DAY 1  0%"
+
+[node name="DayProgressBar" type="ProgressBar" parent="StatusPanel"]
+unique_name_in_owner = true
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -240.0
+offset_top = 33.0
+offset_right = -18.0
+offset_bottom = 36.0
+grow_horizontal = 0
+mouse_filter = 2
+show_percentage = false
 
 [node name="ThreatIcon" type="TextureRect" parent="StatusPanel"]
-offset_left = 794.0
-offset_top = 14.0
-offset_right = 826.0
-offset_bottom = 46.0
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -240.0
+offset_top = 42.0
+offset_right = -222.0
+offset_bottom = 60.0
+grow_horizontal = 0
 mouse_filter = 2
 texture = ExtResource("ic_threat")
 expand_mode = 1
@@ -217,37 +226,56 @@ texture_filter = 1
 
 [node name="ThreatLabel" type="Label" parent="StatusPanel"]
 unique_name_in_owner = true
-offset_left = 832.0
-offset_top = 6.0
-offset_right = 944.0
-offset_bottom = 30.0
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -216.0
+offset_top = 41.0
+offset_right = -40.0
+offset_bottom = 61.0
+grow_horizontal = 0
+horizontal_alignment = 2
 vertical_alignment = 1
 text = "Threat 0%"
 
 [node name="ThreatDirectionLabel" type="Label" parent="StatusPanel"]
 unique_name_in_owner = true
-offset_left = 944.0
-offset_top = 6.0
-offset_right = 970.0
-offset_bottom = 30.0
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -38.0
+offset_top = 41.0
+offset_right = -18.0
+offset_bottom = 61.0
+grow_horizontal = 0
+theme_override_colors/font_color = Color(0.92, 0.4, 0.32, 1)
+horizontal_alignment = 1
 vertical_alignment = 1
-text = ""
 
 [node name="ThreatGauge" type="ProgressBar" parent="StatusPanel"]
 unique_name_in_owner = true
-offset_left = 832.0
-offset_top = 36.0
-offset_right = 970.0
-offset_bottom = 46.0
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -240.0
+offset_top = 64.0
+offset_right = -18.0
+offset_bottom = 67.0
+grow_horizontal = 0
+mouse_filter = 2
 show_percentage = false
 
 [node name="WaveLabel" type="Label" parent="StatusPanel"]
 unique_name_in_owner = true
-offset_left = 982.0
-offset_top = 14.0
-offset_right = 1124.0
-offset_bottom = 46.0
-theme_override_colors/font_color = Color(0.95, 0.45, 0.35, 1)
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -240.0
+offset_top = 398.0
+offset_right = -18.0
+offset_bottom = 422.0
+grow_horizontal = 0
+theme_override_styles/normal = SubResource("StyleBox_alert")
 vertical_alignment = 1
 text = "Wave in 0 nights"
 
@@ -273,41 +301,51 @@ text = "Meal: 0"
 
 [node name="InteractLabel" type="Label" parent="."]
 unique_name_in_owner = true
-anchors_preset = 8
+visible = false
+anchors_preset = 7
 anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
 offset_left = -150.0
-offset_top = -58.0
+offset_top = -76.0
 offset_right = 150.0
-offset_bottom = -20.0
+offset_bottom = -46.0
 grow_horizontal = 2
 grow_vertical = 0
 theme_override_styles/normal = SubResource("StyleBox_prompt")
 horizontal_alignment = 1
 vertical_alignment = 1
 text = "Click - Select"
-visible = false
 
 [node name="BuildLabel" type="Label" parent="."]
 unique_name_in_owner = true
-anchors_preset = 8
+visible = false
+anchors_preset = 7
 anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
 offset_left = -250.0
-offset_top = -112.0
+offset_top = -126.0
 offset_right = 250.0
-offset_bottom = -66.0
+offset_bottom = -84.0
 grow_horizontal = 2
 grow_vertical = 0
 theme_override_styles/normal = SubResource("StyleBox_prompt")
 horizontal_alignment = 1
 vertical_alignment = 1
-text = "Lumberyard - Free\n1/2: Select Building / Left Click: Build / ESC: Cancel"
-visible = false
+text = "Lumberyard - Free
+1/2: Select Building / Left Click: Build / ESC: Cancel"
+
+[node name="BuildingHoverInfo" type="Control" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("8_plates")
 
 [node name="TavernRecruitmentUI" parent="." instance=ExtResource("2_recruit")]
 
@@ -319,36 +357,51 @@ visible = false
 
 [node name="FeedbackLabel" type="Label" parent="."]
 unique_name_in_owner = true
-anchors_preset = 8
+visible = false
+anchors_preset = 7
 anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
 offset_left = -220.0
-offset_top = -154.0
+offset_top = -166.0
 offset_right = 220.0
-offset_bottom = -120.0
+offset_bottom = -134.0
 grow_horizontal = 2
 grow_vertical = 0
 theme_override_styles/normal = SubResource("StyleBox_prompt")
 horizontal_alignment = 1
 vertical_alignment = 1
-text = ""
-visible = false
 
 [node name="FoodWarningLabel" type="Label" parent="."]
 unique_name_in_owner = true
-offset_left = 16.0
-offset_top = 166.0
-offset_right = 246.0
-offset_bottom = 192.0
+visible = false
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -240.0
+offset_top = 426.0
+offset_right = -18.0
+offset_bottom = 450.0
+grow_horizontal = 0
 mouse_filter = 2
 theme_override_styles/normal = SubResource("StyleBox_warn")
-horizontal_alignment = 1
 vertical_alignment = 1
-text = ""
-visible = false
 
 [node name="MoraleUI" parent="." instance=ExtResource("6_morale")]
 
 [node name="MiniMap3D" parent="." instance=ExtResource("7_minimap")]
+
+[node name="BottomBar" type="PanelContainer" parent="."]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -32.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_styles/panel = SubResource("StyleBox_bar")
+
+[node name="Tabs" type="HBoxContainer" parent="BottomBar"]
+layout_mode = 2
+theme_override_constants/separation = 1

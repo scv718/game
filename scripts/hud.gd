@@ -1,6 +1,15 @@
 extends CanvasLayer
 
 const SUN_ICON := preload("res://ui/icons/sun.png")
+## 통합(2026-10-27): 3D HUD 아래쪽 탭 바(RimWorld식 평평한 글자 버튼). 누르면 해당 단축키 action을
+## 그대로 보내 기존 화면(건설·지도·원정 준비·사망 기록부·옵션)이 자기 입력 처리로 열린다.
+const BOTTOM_TABS := [
+	["build", {"ko": "건설", "en": "Build"}, "B"],
+	["world_map", {"ko": "지도", "en": "Map"}, "M"],
+	["dungeon_prep", {"ko": "원정 준비", "en": "Expedition"}, "P"],
+	["death_ledger", {"ko": "사망 기록부", "en": "Ledger"}, "L"],
+	["ui_cancel", {"ko": "메뉴", "en": "Menu"}, "Esc"],
+]
 const MOON_ICON := preload("res://ui/icons/moon.png")
 
 @onready var wood_label: Label = %WoodLabel
@@ -52,7 +61,9 @@ func _ready() -> void:
 	VillageResources.changed.connect(_on_resources_changed)
 	_on_resources_changed("wood", VillageResources.get_amount("wood"))
 	_on_resources_changed("stone", VillageResources.get_amount("stone"))
+	_on_resources_changed("gold", VillageResources.get_amount("gold"))
 	_refresh_food_labels()
+	_build_bottom_tabs()
 	# TASK-018-3: 인구 소비 tick 결과로 Food shortage / raw fallback 경고를 갱신.
 	var pc := get_tree().root.get_node_or_null("PopulationConsumption")
 	if pc != null and pc.has_signal("consumption_tick"):
@@ -78,7 +89,35 @@ func _ready() -> void:
 	_on_language_changed(GameSettings.locale)
 
 
+## 아래쪽 탭 바 버튼을 (다시) 만든다. 2D HUD에는 BottomBar가 없으므로 있을 때만.
+func _build_bottom_tabs() -> void:
+	var tabs := get_node_or_null("BottomBar/Tabs") as HBoxContainer
+	if tabs == null:
+		return
+	for c in tabs.get_children():
+		c.queue_free()
+	for tab in BOTTOM_TABS:
+		var b := Button.new()
+		b.text = "%s  %s" % [tab[1].get(GameSettings.locale, tab[1]["en"]), tab[2]]
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(120, 24)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 13)
+		b.pressed.connect(_send_action.bind(String(tab[0])))
+		tabs.add_child(b)
+
+
+func _send_action(action: String) -> void:
+	for pressed in [true, false]:
+		var ev := InputEventAction.new()
+		ev.action = action
+		ev.pressed = pressed
+		Input.parse_input_event(ev)
+
+
 func _on_language_changed(_locale: String) -> void:
+	_build_bottom_tabs()
+	_on_resources_changed("gold", VillageResources.get_amount("gold"))
 	_on_resources_changed("wood", VillageResources.get_amount("wood"))
 	_on_resources_changed("stone", VillageResources.get_amount("stone"))
 	_refresh_food_labels()
@@ -98,6 +137,11 @@ func _on_resources_changed(resource_id: String, _amount: int) -> void:
 	elif resource_id == "stone":
 		stone_label.text = "%s: %d" % [GameSettings.text("stone"), VillageResources.get_amount("stone")]
 		_compat_stone_label.text = stone_label.text
+	elif resource_id == "gold":
+		var gold_label := get_node_or_null("%GoldLabel") as Label
+		if gold_label != null:
+			gold_label.text = "%s: %d" % ["골드" if GameSettings.locale == "ko" else "Gold",
+				VillageResources.get_amount("gold")]
 	elif _is_food_resource(resource_id):
 		_refresh_food_labels()
 

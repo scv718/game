@@ -1,8 +1,34 @@
 extends Control
 
-const MAP_MARGIN := 10.0
-const PORTAL_POS := Vector3(-570.0, 0.0, -210.0)
-const CLEARING := Rect2(-180.0, -180.0, 360.0, 360.0)
+## 통합(2026-10-27) 미니맵: 분지(FortressLayout3D) 범위만 확대해 그린다.
+## 산맥·개울·길·마을 성벽과 성문·고개 관문·핵심 건물(머리글자)·용병(파랑)·적(빨강)·
+## 오염 출현 지점(보라/붉은)·카메라 시야를 한눈에 읽게 한다. 장식은 넣지 않는다(RimWorld식 평평한 판).
+
+const MAP_MARGIN := 6.0
+## 미니맵이 보여 주는 월드 범위(마을과 분지 안쪽). 범위 밖 출현 지점·적은 가장자리에 붙여 방향만 보인다.
+const VIEW := Rect2(-128.0, -122.0, 246.0, 236.0)
+const BG := Color(0.07, 0.075, 0.08, 0.92)
+const GROUND := Color(0.24, 0.30, 0.18, 1.0)
+const TOWN := Color(0.33, 0.33, 0.26, 1.0)
+const MOUNTAIN := Color(0.36, 0.35, 0.32, 1.0)
+const ROAD := Color(0.55, 0.47, 0.33, 1.0)
+const WATER := Color(0.25, 0.48, 0.6, 1.0)
+const WALL := Color(0.82, 0.8, 0.74, 1.0)
+const GATE := Color(0.98, 0.86, 0.46, 1.0)
+const CORRUPT_WEST := Color(0.55, 0.18, 0.75, 1.0)
+const CORRUPT_NORTH := Color(0.8, 0.2, 0.16, 1.0)
+const ALLY := Color(0.38, 0.62, 1.0, 1.0)
+const ENEMY := Color(1.0, 0.3, 0.24, 1.0)
+## 핵심 건물 머리글자(언어별)
+const CORE_MARK := {
+	"keep": {"ko": "영", "en": "K"}, "tavern": {"ko": "주", "en": "T"}, "inn": {"ko": "여", "en": "I"},
+	"grocery": {"ko": "식", "en": "G"}, "equipment": {"ko": "장", "en": "E"},
+}
+## 표식 바탕색은 월드 지붕색과 맞춘다(주점 붉은, 여관 푸른, 식료품점 초록, 대장간 검은).
+const CORE_COLOR := {
+	"keep": Color(0.55, 0.27, 0.22), "tavern": Color(0.62, 0.18, 0.15), "inn": Color(0.22, 0.36, 0.56),
+	"grocery": Color(0.2, 0.46, 0.32), "equipment": Color(0.16, 0.16, 0.18),
+}
 
 var _camera_controller: Node = null
 var _redraw_elapsed := 0.0
@@ -10,6 +36,7 @@ var _redraw_elapsed := 0.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clip_contents = true
 	GameSettings.language_changed.connect(_on_language_changed)
 	_resolve_camera()
 	queue_redraw()
@@ -33,50 +60,93 @@ func _resolve_camera() -> void:
 
 
 func _world_to_map(pos: Vector3) -> Vector2:
-	var half := WorldCoords3D.WORLD_HALF_UNITS
+	return _xz_to_map(Vector2(pos.x, pos.z))
+
+
+func _xz_to_map(p: Vector2) -> Vector2:
 	var area := size - Vector2.ONE * MAP_MARGIN * 2.0
-	return Vector2(
-		MAP_MARGIN + (pos.x + half) / (half * 2.0) * area.x,
-		MAP_MARGIN + (pos.z + half) / (half * 2.0) * area.y)
+	var s := minf(area.x / VIEW.size.x, area.y / VIEW.size.y)
+	var off := Vector2(MAP_MARGIN, MAP_MARGIN) + (area - VIEW.size * s) * 0.5
+	return off + (p - VIEW.position) * s
+
+
+func _clamp_to_map(p: Vector2, inset: float) -> Vector2:
+	var a := _xz_to_map(VIEW.position) + Vector2.ONE * inset
+	var b := _xz_to_map(VIEW.end) - Vector2.ONE * inset
+	return p.clamp(a, b)
+
+
+func _scale() -> float:
+	var area := size - Vector2.ONE * MAP_MARGIN * 2.0
+	return minf(area.x / VIEW.size.x, area.y / VIEW.size.y)
 
 
 func _draw() -> void:
-	var bounds := Rect2(Vector2.ONE * MAP_MARGIN, size - Vector2.ONE * MAP_MARGIN * 2.0)
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.035, 0.05, 0.055, 0.94))
-	draw_rect(bounds, Color(0.18, 0.26, 0.12, 1.0))
-	# Western corruption and separating ridge.
-	var corrupt_a := _world_to_map(Vector3(-768, 0, -430))
-	var corrupt_b := _world_to_map(Vector3(-340, 0, 430))
-	draw_rect(Rect2(corrupt_a, corrupt_b - corrupt_a), Color(0.16, 0.08, 0.18, 0.9))
-	var north_ridge := PackedVector2Array()
-	var south_ridge := PackedVector2Array()
-	for z in range(-700, -64, 35):
-		north_ridge.append(_world_to_map(Vector3(-325.0 + sin(z * .007) * 27.0, 0, z)))
-	for z in range(65, 701, 35):
-		south_ridge.append(_world_to_map(Vector3(-325.0 + sin(z * .007) * 27.0, 0, z)))
-	draw_polyline(north_ridge, Color(0.48, 0.47, 0.43, 1), 4.0, true)
-	draw_polyline(south_ridge, Color(0.48, 0.47, 0.43, 1), 4.0, true)
-	# Buildable central clearing.
-	var clear_a := _world_to_map(Vector3(CLEARING.position.x, 0, CLEARING.position.y))
-	var clear_b := _world_to_map(Vector3(CLEARING.end.x, 0, CLEARING.end.y))
-	draw_rect(Rect2(clear_a, clear_b - clear_a), Color(0.31, 0.43, 0.19, 0.78))
-	# Meandering river from the production world function.
-	var river := PackedVector2Array()
-	for z in range(-768, 769, 16):
-		river.append(_world_to_map(Vector3(_river_x(float(z)), 0, z)))
-	draw_polyline(river, Color(0.16, 0.55, 0.67, 1), 4.0, true)
-	# Portal landmark and currently built structures.
-	var portal := _world_to_map(PORTAL_POS)
-	draw_circle(portal, 7.0, Color(0.54, 0.06, 0.88, 0.45))
-	draw_circle(portal, 4.0, Color(0.9, 0.27, 1.0, 1.0))
-	for building in get_tree().get_nodes_in_group("buildings_3d"):
-		if building is Node3D:
-			draw_rect(Rect2(_world_to_map(building.global_position) - Vector2(2, 2), Vector2(4, 4)),
-				Color(0.93, 0.76, 0.34, 1.0))
+	draw_rect(Rect2(Vector2.ZERO, size), BG)
+	var a := _xz_to_map(VIEW.position)
+	var b := _xz_to_map(VIEW.end)
+	draw_rect(Rect2(a, b - a), GROUND)
+	# 오염 지대(서쪽 고개 너머, 북쪽 고개 너머)
+	draw_rect(Rect2(a, _xz_to_map(Vector2(FortressLayout3D.CORRUPT_WEST_X, VIEW.end.y)) - a), CORRUPT_WEST.darkened(0.7))
+	var na := _xz_to_map(Vector2(-60, VIEW.position.y))
+	draw_rect(Rect2(na, _xz_to_map(Vector2(60, FortressLayout3D.CORRUPT_NORTH_Z)) - na), CORRUPT_NORTH.darkened(0.7))
+	# 산맥(몸통 상자)
+	var s := _scale()
+	for m in FortressLayout3D.MOUNTAINS:
+		var half: Vector2 = Mountains3D.body_half(m[0]) * float(m[3])
+		var ang := deg_to_rad(float(m[2]))
+		var pts := PackedVector2Array()
+		for c in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			pts.append(_xz_to_map((m[1] as Vector2) + (c * half).rotated(-ang)))
+		draw_colored_polygon(pts, MOUNTAIN)
+	# 마을 안 바닥, 개울, 밭, 길
+	var town := PackedVector2Array()
+	for p in FortressLayout3D.TOWN_WALL:
+		town.append(_xz_to_map(p))
+	draw_colored_polygon(town, TOWN)
+	var stream := PackedVector2Array()
+	var z := VIEW.position.y
+	while z <= VIEW.end.y:
+		stream.append(_xz_to_map(Vector2(FortressLayout3D.stream_x(z), z)))
+		z += 6.0
+	draw_polyline(stream, WATER, maxf(2.0, FortressLayout3D.STREAM_HALF * 2.0 * s))
+	for f in FortressLayout3D.FIELDS:
+		var fa := _xz_to_map((f[0] as Vector2) - (f[1] as Vector2))
+		var fb := _xz_to_map((f[0] as Vector2) + (f[1] as Vector2))
+		draw_rect(Rect2(fa, fb - fa), Color(0.62, 0.52, 0.26, 1.0))
+	for r in FortressLayout3D.ROADS:
+		draw_line(_xz_to_map(r[0]), _xz_to_map(r[1]), ROAD, maxf(1.0, float(r[2]) * s))
+	# 성벽·담장(선) + 성문(밝은 점)
+	for ring in FortressLayout3D.RINGS:
+		var w := 2.0 if ring["style"] == "fortress" else 1.0
+		for e in FortressLayout3D.ring_edges(ring):
+			draw_line(_xz_to_map(e[0]), _xz_to_map(e[1]), WALL, w)
+		for g in ring["gates"]:
+			draw_rect(Rect2(_xz_to_map(g) - Vector2(2, 2), Vector2(4, 4)), GATE)
+	# 적 출현 지점(포탈/균열)
+	var spawns := MapLayout3D.outer_spawn_candidates()
+	for dir in ["west", "north"]:
+		var sp := _clamp_to_map(_world_to_map(WorldCoords3D.to_world_xz(spawns[dir])), 6.0)
+		draw_circle(sp, 5.0, (CORRUPT_WEST if dir == "west" else CORRUPT_NORTH).darkened(0.2))
+		draw_circle(sp, 2.5, Color(1, 0.85, 1, 1))
+	# 핵심 건물: 머리글자 표식
+	var font := ThemeDB.fallback_font
+	for building in get_tree().get_nodes_in_group("core_buildings_3d"):
+		var bp := _world_to_map((building as Node3D).global_position)
+		var t: String = building.get("core_type")
+		draw_rect(Rect2(bp - Vector2(5, 5), Vector2(10, 10)), CORE_COLOR.get(t, Color(0.12, 0.12, 0.13)))
+		draw_rect(Rect2(bp - Vector2(5, 5), Vector2(10, 10)), GATE, false, 1.0)
+		var mark: String = CORE_MARK.get(t, {}).get(GameSettings.locale, "?")
+		draw_string(font, bp + Vector2(-4, 4), mark, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1, 1, 1))
+	# 유닛: 용병(파랑)·적(빨강)
+	for merc in get_tree().get_nodes_in_group("mercenaries_3d"):
+		draw_circle(_world_to_map((merc as Node3D).global_position), 2.0, ALLY)
+	for enemy in get_tree().get_nodes_in_group("enemies_3d"):
+		draw_circle(_clamp_to_map(_world_to_map((enemy as Node3D).global_position), 3.0), 2.2, ENEMY)
 	_draw_camera_view()
-	draw_rect(bounds, Color(0.67, 0.59, 0.38, 0.95), false, 2.0)
-	draw_string(ThemeDB.fallback_font, Vector2(12, 18), GameSettings.text("minimap"),
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.95, 0.88, 0.66, 1.0))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.3, 0.31, 0.33, 1.0), false, 1.0)
+	draw_string(font, Vector2(8, 15), GameSettings.text("minimap"), HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
+		Color(0.75, 0.76, 0.74, 1.0))
 
 
 func _draw_camera_view() -> void:
@@ -85,16 +155,10 @@ func _draw_camera_view() -> void:
 		return
 	var viewport_size := get_viewport().get_visible_rect().size
 	var polygon := PackedVector2Array()
-	for corner in [Vector2.ZERO, Vector2(viewport_size.x, 0), viewport_size,
-		Vector2(0, viewport_size.y), Vector2.ZERO]:
+	for corner in [Vector2.ZERO, Vector2(viewport_size.x, 0.0), viewport_size, Vector2(0.0, viewport_size.y)]:
 		var point: Vector3 = _camera_controller.ground_point_from_screen(corner)
 		if not point.is_finite():
 			return
 		polygon.append(_world_to_map(point))
-	draw_polyline(polygon, Color(1.0, 0.89, 0.25, 1.0), 1.5, true)
-	draw_circle(_world_to_map(_camera_controller.global_position), 2.5,
-		Color(1.0, 0.94, 0.45, 1.0))
-
-
-func _river_x(z: float) -> float:
-	return 336.0 + sin(z * 0.016 / 3.0) * 81.0 + sin(z * 0.033 / 3.0 + 0.7) * 27.0
+	polygon.append(polygon[0])
+	draw_polyline(polygon, Color(1.0, 1.0, 1.0, 0.85), 1.0)

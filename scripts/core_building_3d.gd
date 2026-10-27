@@ -176,7 +176,21 @@ func _replace_with_lowpoly() -> bool:
 	_name_label.visible = false
 	# 바닥 패드 + 밤 조명(입구 횃불·창문 빛)
 	BuildingDressing3D.attach(_visual, core_type)
+	_fit_collision_to_body()
 	return true
+
+
+## 커진 가게 모델에 맞춰 충돌 상자를 몸체 범위로 맞춘다(공유 shape는 복제해서 바꾼다).
+func _fit_collision_to_body() -> void:
+	var body: Rect2 = BuildingDressing3D.BODY.get(core_type, Rect2())
+	var cs := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if body.size == Vector2.ZERO or cs == null or not cs.shape is BoxShape3D:
+		return
+	var shape := (cs.shape as BoxShape3D).duplicate() as BoxShape3D
+	shape.size = Vector3(body.size.x, shape.size.y, body.size.y)
+	cs.shape = shape
+	var c := body.get_center()
+	cs.position = Vector3(c.x, cs.position.y, c.y)
 
 
 static func _apply_toon(node: Node) -> void:
