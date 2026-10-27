@@ -1,4 +1,4 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/navigation_manager_3d.gd" id="2_nav"]
 
@@ -7,6 +7,10 @@ size = Vector3(64, 1, 64)
 
 [sub_resource type="PlaneMesh" id="GroundMesh"]
 size = Vector2(64, 64)
+
+[sub_resource type="StandardMaterial3D" id="DungeonFloorMat"]
+albedo_color = Color(0.27, 0.25, 0.24, 1)
+roughness = 0.95
 
 [sub_resource type="BoxShape3D" id="BoundaryNS"]
 size = Vector3(66, 4, 2)
@@ -41,7 +45,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 32, 2, 0)
 shape = SubResource("BoundaryEW")
 
 [node name="GroundVisual" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
 mesh = SubResource("GroundMesh")
+surface_material_override/0 = SubResource("DungeonFloorMat")
 
 [node name="NavigationManager3D" type="Node3D" parent="."]
 script = ExtResource("2_nav")

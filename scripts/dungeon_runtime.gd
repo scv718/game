@@ -48,6 +48,11 @@ const SPAWN_SPACING := 2.0
 ## 옮기므로 Overworld capture zone/Defense Zone UI와 충돌하지 않는다.
 const ENCOUNTER_RALLY := ENEMY_START + Vector3(0, 0, 14)
 
+## arena를 마을과 겹치지 않는 별도 공간에 둔다. world 지면(1536u, ±768)과 경계 밖이라
+## 마을 지면·건물·밤 방어 전투와 겹치지 않는다. 위 spawn/rally 상수는 arena local 좌표이며
+## 외부에는 _arena_point()로 변환한 world 좌표만 노출한다.
+const ARENA_ORIGIN := Vector3(0, 0, 1100)
+
 var _dungeon_id := ""
 var _active := false
 ## 현재 로드된 dungeon arena node(Node3D).
@@ -174,6 +179,8 @@ func begin_run(dungeon_id: String) -> bool:
 	_run_id = DungeonManager.get_current_run_id(dungeon_id)
 	_returned_alive_ids = []
 	_arena = scene.instantiate()
+	# nav bake·actor 배치가 world 좌표로 처리되도록 tree 진입 전에 위치를 정한다.
+	(_arena as Node3D).position = ARENA_ORIGIN
 	add_child(_arena)
 	if spawn_party(member_ids) > 0:
 		spawn_enemies_for_dungeon(dungeon_id)
@@ -379,7 +386,7 @@ func spawn_party(member_ids: Array) -> int:
 			village_roster.despawn_actor(member_id)
 		actor.merc_data = mercenary
 		actor.position = PARTY_START + _spawn_offset(i)
-		actor.defense_point = actor.position
+		actor.defense_point = _arena_point(actor.position)
 		_arena.add_child(actor)
 		# 전투로 사망한 Actor는 추적에서 즉시 제거해 freed reference가 cleanup에
 		# 남지 않게 한다(died signal 동기 처리).
@@ -433,13 +440,23 @@ func _collect_enemies(encounter_ids: Array) -> Array:
 
 ## encounter 진군 지점(rally)을 반환한다. 파티 auto combat 앵커이자 REGROUP 복귀 지점.
 func get_encounter_rally() -> Vector3:
-	return ENCOUNTER_RALLY
+	return _arena_point(ENCOUNTER_RALLY)
 
 
 ## dungeon 파티 후퇴 시 모이는 안전 지점(rally). dungeon 진입 행(PARTY_START)을
 ## Overworld Village/safe rally와 분리해 사용한다(내부 안전 지점, Overworld 충돌 없음).
 func get_retreat_safe_rally() -> Vector3:
-	return PARTY_START
+	return _arena_point(PARTY_START)
+
+
+## arena 중심의 world 좌표(카메라 등 외부 연결용).
+func get_arena_center() -> Vector3:
+	return ARENA_ORIGIN
+
+
+## arena local 좌표 -> world 좌표.
+func _arena_point(local_point: Vector3) -> Vector3:
+	return ARENA_ORIGIN + local_point
 
 
 ## begin_run 성공 시 파티를 encounter 진군 상태로 전환한다(TASK-027-4).
@@ -453,7 +470,7 @@ func _activate_encounter_advance() -> void:
 			continue
 		if actor.get("alive") == false:
 			continue
-		actor.defense_point = ENCOUNTER_RALLY
+		actor.defense_point = get_encounter_rally()
 
 
 ## dungeon 파티에 전술 명령을 적용한다(TASK-027-4). 기존 TacticalCommandUI.Command를
@@ -527,7 +544,7 @@ func _nearest_alive_enemy() -> Node:
 			continue
 		if e.get("alive") == false:
 			continue
-		var d := WorldCoords3D.distance_xz(e.global_position, ENCOUNTER_RALLY)
+		var d := WorldCoords3D.distance_xz(e.global_position, get_encounter_rally())
 		if d < best_dist:
 			best_dist = d
 			best = e

@@ -1,4 +1,4 @@
-[gd_scene load_steps=21 format=3]
+[gd_scene load_steps=22 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/world3d.tscn" id="1_world"]
 [ext_resource type="Script" path="res://scripts/navigation_manager_3d.gd" id="2_nav"]
@@ -22,6 +22,7 @@
 [ext_resource type="PackedScene" path="res://ui/options_menu.tscn" id="19_options"]
 [ext_resource type="Script" path="res://scripts/village_services_3d.gd" id="20_services"]
 [ext_resource type="PackedScene" path="res://ui/village_supply_ui.tscn" id="21_supply"]
+[ext_resource type="Script" path="res://scripts/dungeon_camera_link_3d.gd" id="22_dungeon_cam"]
 
 [node name="Main3D" type="Node3D"]
 
@@ -137,3 +138,6 @@ layer = 12
 
 [node name="VillageServices3D" type="Node" parent="."]
 script = ExtResource("20_services")
+
+[node name="DungeonCameraLink3D" type="Node" parent="."]
+script = ExtResource("22_dungeon_cam")

@@ -25,6 +25,9 @@ const GROUND_Y := WorldCoords3D.GROUND_Y
 ## 영향 없이 near/far 클리핑 여유만 결정한다.
 const CAMERA_DISTANCE := 160.0
 
+## focus_area가 영역 세로에 더하는 여유 배율.
+const FOCUS_MARGIN := 1.2
+
 ## 고정 Top-down 사선 각도(deg). 북(-Z)이 화면 위쪽으로 읽히는 기본값이며
 ## HUMAN_CHECK 결과에 따라 export 튜닝으로만 조정한다. 런타임 회전 입력 없음.
 ## Reference direction: a 58-degree quarter-top-down elevation keeps the
@@ -59,6 +62,10 @@ const CAMERA_DISTANCE := 160.0
 var _night_mode := false
 var _zoom_target := 1.0
 var _camera: Camera3D = null
+## 별도 공간(던전 arena 등)을 보여주는 동안의 pan 범위. 비어 있으면 world bounds를 쓴다.
+var _focus_bounds := AABB()
+var _focus_active := false
+var _pre_focus_position := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -178,6 +185,10 @@ func _adjust_zoom_target(amount: float) -> void:
 
 
 func _on_phase_changed(phase: int, _day_number: int) -> void:
+	if _focus_active:
+		# focus 영역에 맞춘 zoom은 유지하고, 해제 시 현재 phase로 복원한다.
+		_night_mode = (phase == GameTime.Phase.NIGHT)
+		return
 	_apply_phase(phase)
 
 
@@ -201,7 +212,37 @@ func get_zoom_target() -> float:
 
 
 func get_world_bounds_aabb() -> AABB:
+	if _focus_active:
+		return _focus_bounds
 	return WorldCoords3D.world_bounds_aabb()
+
+
+## 마을 밖 별도 공간(던전 arena)을 화면에 띄운다. center 주변 half_extent(XZ unit)
+## 범위로 pan을 제한하고, 영역 세로가 화면에 들어오도록 zoom을 맞춘다.
+## 해제 시 원래 위치와 현재 phase의 zoom으로 돌아간다. 중첩 호출은 영역만 갱신한다.
+func focus_area(center: Vector3, half_extent: Vector2) -> void:
+	if not _focus_active:
+		_pre_focus_position = position
+	_focus_active = true
+	_focus_bounds = AABB(Vector3(center.x - half_extent.x, GROUND_Y, center.z - half_extent.y),
+		Vector3(half_extent.x * 2.0, 0.0, half_extent.y * 2.0))
+	position = Vector3(center.x, GROUND_Y, center.z)
+	var viewport_height_units := get_viewport().get_visible_rect().size.y * WorldCoords3D.PX_TO_UNIT
+	var fit_zoom := viewport_height_units / maxf(half_extent.y * 2.0 * FOCUS_MARGIN, 0.0001)
+	_zoom_target = clampf(fit_zoom, min_zoom, max_zoom)
+
+
+func clear_focus_area() -> void:
+	if not _focus_active:
+		return
+	_focus_active = false
+	_focus_bounds = AABB()
+	position = _pre_focus_position
+	_apply_phase(GameTime.get_phase())
+
+
+func is_focus_active() -> bool:
+	return _focus_active
 
 
 ## 모달 overlay(world_map_overlay 그룹)가 열려 있으면 world 조작 입력을 게이트한다.

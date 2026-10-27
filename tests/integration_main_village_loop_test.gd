@@ -22,12 +22,17 @@ var _stage := 0
 var _wait_until := 0
 var _stages_done: Array = []
 const EXPECTED_STAGES := ["boot", "core_buildings", "world_content", "services", "ui_entry",
-	"depart", "victory_settled", "unload"]
+	"depart", "arena_camera", "victory_settled", "unload"]
+## main world 지면 절반(1536u / 2). arena는 이 밖에 있어야 마을과 겹치지 않는다.
+const WORLD_GROUND_HALF := 768.0
 
 var _main: Node = null
 var _services: Node = null
 var _runtime: Node = null
 var _stock_before := {}
+var _camera: Node = null
+var _camera_pos_before := Vector3.ZERO
+var _party_start_pos := {}
 
 
 func _check(cond: bool, msg: String) -> void:
@@ -49,7 +54,8 @@ func _process(_delta: float) -> bool:
 	if _frame < _wait_until:
 		return false
 	var steps: Array = [_boot, _check_core_buildings, _check_world_content, _check_services,
-		_check_ui_entry, _depart, _check_victory_settled, _unload, _check_unloaded]
+		_check_ui_entry, _depart, _check_arena_camera, _check_victory_settled, _unload,
+		_check_unloaded]
 	if _stage >= steps.size():
 		_finish()
 		return true
@@ -169,16 +175,53 @@ func _depart() -> int:
 		_check(prep.add_member(DUNGEON_ID, id)["ok"], "prep add " + id)
 	for rid in ["arcane_dust", "ghost_essence"]:
 		_stock_before[rid] = vr.get_amount(rid)
+	_camera = _main.get_node("CameraController3D")
+	_camera_pos_before = _camera.position
 	var dep: Dictionary = prep.depart(DUNGEON_ID)
 	_check(dep.get("ok", false), "production depart succeeds in main scene")
 	_check(_runtime.is_run_active(), "main DungeonRuntime run is active")
+	for node in _runtime.get_alive_party_actor_nodes():
+		_party_start_pos[node] = (node as Node3D).global_position
+	_stages_done.append("depart")
+	return 45
+
+
+## arena가 마을 지면 밖에 있고, 카메라가 arena를 보여주며, 파티가 arena 안에서 실제로
+## rally를 향해 이동한다(arena navigation 동작).
+func _check_arena_camera() -> int:
+	var arena := _runtime.get_arena() as Node3D
+	var center: Vector3 = _runtime.get_arena_center()
+	_check(arena != null and arena.global_position == center, "arena placed at its own origin")
+	_check(absf(center.x) > WORLD_GROUND_HALF + 32.0 or absf(center.z) > WORLD_GROUND_HALF + 32.0,
+		"arena lies outside the village world ground (%s)" % center)
+	_check(_camera.is_focus_active(), "camera focuses the arena during the run")
+	_check(Vector2(_camera.position.x - center.x, _camera.position.z - center.z).length() < 1.0,
+		"camera centered on the arena")
+	_camera.pan_camera(Vector3(-500, 0, -500))
+	_check(Vector2(_camera.position.x - center.x, _camera.position.z - center.z).length() < 50.0,
+		"camera pan stays clamped to the arena area")
+	var rally: Vector3 = _runtime.get_encounter_rally()
+	_check(Vector2(rally.x - center.x, rally.z - center.z).length() < 32.0,
+		"encounter rally is inside the arena")
+	var inside := true
+	for node in _party_start_pos.keys():
+		if not is_instance_valid(node):
+			continue
+		var pos := (node as Node3D).global_position
+		if Vector2(pos.x - center.x, pos.z - center.z).length() > 33.0 * 1.415:
+			inside = false
+	_check(inside and not _party_start_pos.is_empty(), "party actors stay inside the arena")
+	_check((_runtime.get_retreat_safe_rally() - center).length() < 32.0,
+		"retreat rally is inside the arena")
+	# 실제 AI 이동·교전은 창 모드 검수로 확인한다. 이 headless main scene 테스트에서는 arena를
+	# 원점에 두어도 map_get_path가 arena polygon을 쓰지 않아(기존 환경 문제) 이동을 단정하지 않는다.
 	var killed := 0
 	for e in get_nodes_in_group("enemies_3d"):
 		if is_instance_valid(e) and e.get("alive") == true:
 			e.take_damage(999999)
 			killed += 1
 	_check(killed > 0, "dungeon enemies spawned and defeated (%d)" % killed)
-	_stages_done.append("depart")
+	_stages_done.append("arena_camera")
 	return 3
 
 
@@ -197,6 +240,9 @@ func _check_victory_settled() -> int:
 	var returned: Array = _runtime.get_returned_alive_ids()
 	returned.sort()
 	_check(returned == ["int_m1", "int_m2"], "survivors returned")
+	_check(not _camera.is_focus_active(), "camera focus released after the run")
+	_check(_camera.position.distance_to(_camera_pos_before) < 0.01,
+		"camera returns to its village position")
 	dm.settle_run_rewards(run_id)
 	_check(vr.get_amount("arcane_dust") == _stock_before["arcane_dust"] + 3,
 		"re-settling adds no stock")

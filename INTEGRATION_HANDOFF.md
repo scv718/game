@@ -33,10 +33,50 @@
 헤드리스 공통 진단: `Parameter "material" is null`(dummy renderer), 종료 시 RID/ObjectDB 누수 경고 — 기존 문제.
 실제 창 모드(GPU 렌더링)로 main_3d를 띄워 화면을 확인하는 검수는 하지 않았다.
 
+## 던전 전투장 분리와 카메라 (2026-10-27 후속)
+
+창 모드 검수에서 `DungeonRuntime`(위치 없는 Node)이 arena를 월드 원점, 즉 마을 한가운데에 만들어 전투장 바닥이
+마을 지면과 z-fighting하고 용병·적이 마을 건물 사이에서 싸우는 문제를 발견했다.
+
+- `scripts/dungeon_runtime.gd`: `ARENA_ORIGIN = (0, 0, 1100)`(world 지면 ±768 밖)에 arena를 둔다. spawn·rally 상수는
+  arena local로 유지하고 `get_encounter_rally()`, `get_retreat_safe_rally()`, 파티 `defense_point`, 집중 공격 기준점을
+  world 좌표로 변환한다. `get_arena_center()` 추가.
+- `scenes/dungeon_arena_3d.tscn`: 바닥 visual을 0.03 올리고 어두운 돌색 재질을 적용(바깥 잔디와 z-fighting 제거, 던전 구분).
+- `scripts/camera_controller_3d.gd`: `focus_area(center, half_extent)` / `clear_focus_area()` / `is_focus_active()`.
+  focus 중 pan 범위를 영역으로 제한하고 영역이 화면에 맞게 zoom한다. 해제 시 원래 위치와 현재 phase zoom으로 복귀.
+  focus 중 phase가 바뀌어도 zoom은 유지한다.
+- `scripts/dungeon_camera_link_3d.gd`(신규, main_3d): `encounter_started/ended` 신호로 카메라 focus를 켜고 끈다.
+
+창 모드 검수(Godot 4.7.1, GPU): 출발 시 카메라 (0,0,1100) focus, 실제 AI 전투 80.3초 자연 VICTORY(강제 처치 없음),
+생존자 3명 복귀, 재고 arcane_dust 0→3·ghost_essence 0→1, 종료 후 카메라 마을 위치 복귀. 전투장 바닥 줄무늬 없음.
+남은 표시 문제: 원정 중 미니맵의 카메라 표시 사각형이 지도 밖에 그려진다(기능 영향 없음).
+
+### headless main scene 길찾기 이상 (미해결, 기존 환경 문제로 판단)
+
+`integration_main_village_loop_test`에서 main scene을 headless로 띄우면 `map_get_path`가 arena navmesh를 쓰지 않아
+파티가 움직이지 않는다. arena를 원점에 두어도 같다(`--fixed-fps` 유무에 따라 빈 경로 또는 world navmesh 가장자리로
+스냅된 경로). 같은 arena 오프셋에서 단독 runtime 테스트(task0274)와 창 모드 main scene은 정상 이동·교전한다.
+그래서 이 통합 테스트는 이동을 단정하지 않고 배치·카메라·정산만 검사한다. 원인 미규명.
+
+### 카메라·던전 관련 회귀 38개 (headless, 각 300초 timeout)
+
+PASS 25: integration_main_village_loop(arena·카메라 검사 포함), grass_only_world, baseline_3d_health,
+camera_minimap_options_3d, dungeon_runtime_integration, dungeon_village_actor, night_death_ledger, task0214/0252/0253/0254,
+task0273/0274, task3d0013/0014, task3dbld0011, task3dcmb0012/0013, task3dvis0013/0014, v3001, v3010, v4002, v4003, v4004.
+
+FAIL 13 — 모두 통합 전 `ai/combat`(grass-only main)에서도 FAIL이며 대부분 통합 후 실패 수가 같거나 줄었다:
+gpt_3d_village_layout(7→2), task0191(8), task0194(3), task3dbld0012(42), task3dbld0014(TIMEOUT, 25), task3dint0011(3),
+task3dint0012(5), task3dint0022(9→2, nav bake 8.3초), task3dint0023(12→3), task3dres0011(2), task3dres0013(1),
+task3dvis0015(1). 건설 비용 계열은 `b7dfad6`의 목재 비용 0 변경과 기대값 불일치다.
+task3dint0021은 5→11: 통합 전에는 건물 부재 검사에서 멈춰 뒤 단계가 실행되지 않았고, 통합 후 실행된 광부 MINE·장애물 우회·
+도달 불가·자동전투 사망 단계가 실패한다. 모두 headless main scene 길찾기 계열로, 위 이상과 같은 원인일 가능성이 높다.
+**마을 작업자 이동은 창 모드로 확인하지 않았다.**
+
 ## 남은 일
 
-1. task0272 timeout 원인 확인(같은 옵션으로 ai/combat과 비교).
-2. 실제 창 모드 플레이 검수: 건물 5종 배치·겹침, 식료품점 패널, 원정 한 바퀴.
+1. headless main scene 길찾기 이상 원인 규명, 창 모드에서 작업자(광부·벌목꾼) 이동 확인.
+1-1. task0272 timeout 원인 확인(같은 옵션으로 ai/combat과 비교).
+2. 창 모드 검수 완료 항목: 건물 5종, 식료품점 패널, 주점 고용 창, 원정 한 바퀴(위 절). 마우스·키 입력 직접 조작은 미검수.
 3. 유료 고용 연결(`VillageEconomy.hire_mercenary`)은 고용 가격 결정 후. 현재 주점은 무료 고용 그대로.
 4. 기본 가격표·시작 자금 결정 후 `VillageServices3D`에서 물자 패널에 주입.
 5. 장비 장착(슬롯·스탯 정의), 음식 버프 수치, 전투 결정 3건(동시 전멸, 완료 시 음식 반환, 망령 eligible_day).
