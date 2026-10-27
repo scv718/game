@@ -8,7 +8,10 @@ class_name TownFill3D
 ## - 서쪽 고개(방벽 바깥): 목책 두 줄·망루·화톳불·방책. 고개 너머 오염 지대: 수정·죽은 나무.
 ## - 북쪽 고개 너머 균열, 남쪽 농장(풍차·농가·울타리), 동쪽 개울 돌다리, 동남쪽 채석장(기중기·바위).
 ## - 무너진 방벽 구간마다 안쪽에 보수 비계와 석재 더미(TownWall3D.get_broken_transforms).
-## - 숲(FOREST_BELTS): 산기슭과 분지 가장자리를 침엽수·활엽수 MultiMesh로 빽빽하게 채운다(시각 전용).
+## - 숲(FOREST_BELTS): 산기슭과 분지 가장자리를 침엽수·활엽수 MultiMesh로 채운다(시각 전용).
+##   참고작처럼 고르게 흩지 않고 덩어리(군락)로 뭉쳐 숲 사이에 빈터가 생기게 한다.
+## - 잔디테일(참고작 비교): 집마다 마당 소품 무리(상자·통·텃밭), 숲 가장자리와 마당 둘레 덤불,
+##   길가·절벽 밑 작은 돌. 소품은 시각 전용.
 ## - 집·막사·망루 등은 정적 BoxShape(BUILDING layer)로 내비게이션에 반영, 소품은 시각 전용.
 ## - 배치가 길·성벽·산·개울·밭·핵심 건물과 겹치면 건너뛰고 경고만 남긴다(지도 수정 시 안전장치).
 ## - 놓은 집들의 흙 마당을 지면(GroundTiles3D.set_aprons)에 넘긴다.
@@ -102,7 +105,7 @@ const LAYOUT := [
 	["barricade", -99.0, -7.0, E], ["barricade", -99.0, 8.0, E], ["stonepile", -82.0, 9.0, S],
 	# 고개 너머 오염 지대(서쪽 보라)
 	["crystals", -133.0, -7.0, S], ["crystals", -148.0, 12.0, E], ["crystals", -164.0, -9.0, S],
-	["crystals", -178.0, 22.0, W], ["crystals", -142.0, -12.0, N], ["crystals", -190.0, -6.0, S],
+	["crystals", -178.0, 22.0, W], ["crystals", -139.0, -6.5, N], ["crystals", -190.0, -6.0, S],
 	["deadtree", -128.0, 10.0, S], ["deadtree", -145.0, 2.0, E], ["deadtree", -158.0, 16.0, S],
 	["deadtree", -170.0, -16.0, W], ["deadtree", -182.0, 6.0, S], ["rift", -168.0, 2.0, E],
 	# 북쪽 고개 너머 균열
@@ -142,6 +145,8 @@ var _forest_trees := 0
 var _taken: Array[Rect2] = []
 var _aprons: Array[Rect2] = []
 var _trees: Array[Vector2] = []
+var _grove_centers: Array[Vector2] = []
+var _clutter_count := 0
 
 
 func _ready() -> void:
@@ -163,7 +168,9 @@ func _ready() -> void:
 			push_warning("TownFill3D: %s at (%s, %s) overlaps road/wall/core, skipped" % [entry[0], entry[1], entry[2]])
 		i += 1
 	_place_repairs()
+	_place_yards(cores)
 	_plant_forests(cores)
+	_scatter_clutter(cores)
 	var ground := get_parent().get_node_or_null("GroundTiles3D")
 	if ground != null:
 		ground.set_aprons(_aprons)
@@ -249,10 +256,17 @@ func _plant_forests(cores: Array[Rect2]) -> void:
 	rng.seed = SEED
 	var pines: Array[Transform3D] = []
 	var oaks: Array[Transform3D] = []
+	_grove_centers.clear()
 	for belt in FOREST_BELTS:
 		var area: Rect2 = belt[0]
+		# 군락 중심을 먼저 뽑고 나무는 그 둘레에 정규분포로 모은다(숲 사이 빈터).
+		var centers: Array[Vector2] = []
+		for k in maxi(2, int(belt[1]) / 14):
+			centers.append(area.position + Vector2(rng.randf() * area.size.x, rng.randf() * area.size.y))
+		_grove_centers.append_array(centers)
 		for i in int(belt[1]):
-			var p := area.position + Vector2(rng.randf() * area.size.x, rng.randf() * area.size.y)
+			var c: Vector2 = centers[rng.randi() % centers.size()]
+			var p := c + Vector2(rng.randfn(0.0, 5.5), rng.randfn(0.0, 4.5))
 			var s := rng.randf_range(1.3, 2.2)
 			var yaw := rng.randf() * TAU
 			var is_oak := rng.randf() < float(belt[2])
@@ -275,6 +289,96 @@ func _plant_forests(cores: Array[Rect2]) -> void:
 	_multimesh(ENV + "env_pine.glb", pines, "ForestPines")
 	_multimesh(ENV + "env_oak.glb", oaks, "ForestOaks")
 	_forest_trees = pines.size() + oaks.size()
+
+
+## 집마다 옆·뒤에 마당 소품 1~3개(상자·통·텃밭·수레). 자리가 막히면 건너뛴다.
+func _place_yards(cores: Array[Rect2]) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = SEED + 11
+	var homes: Array = []
+	for entry in LAYOUT:
+		if entry[0] in ["house", "stonehouse", "longhouse", "shack", "barracks"]:
+			homes.append(entry)
+	for entry in homes:
+		var foot: Vector2 = KINDS[entry[0]][1]
+		var yaw: float = entry[3]
+		var pos := Vector3(float(entry[1]), 0, float(entry[2]))
+		var right := Vector3(cos(yaw), 0, -sin(yaw))
+		var back := -Vector3(sin(yaw), 0, cos(yaw))
+		var spots := [right * (foot.x / 2.0 + 1.3), -right * (foot.x / 2.0 + 1.3),
+			back * (foot.y / 2.0 + 1.2) + right * rng.randf_range(-1.5, 1.5)]
+		var n := rng.randi_range(1, 3)
+		for i in n:
+			var kind: String = ["crates", "barrels", "barrels", "bed", "cart"][rng.randi() % 5]
+			var off: Vector3 = spots[(i + rng.randi()) % spots.size()]
+			_place(kind, pos + off + right * rng.randf_range(-0.6, 0.6), yaw + (PI / 2.0 if kind == "cart" else 0.0),
+				cores, false, false)
+
+
+## 덤불(숲 가장자리·마당 둘레)과 작은 돌(길가·절벽 밑·풀밭)을 MultiMesh로 흩는다.
+func _scatter_clutter(cores: Array[Rect2]) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = SEED + 23
+	var bushes: Array[Transform3D] = []
+	var rocks: Array[Transform3D] = []
+	# 숲 가장자리 덤불 고리
+	for c in _grove_centers:
+		for i in 7:
+			var a := rng.randf() * TAU
+			var p: Vector2 = c + Vector2(cos(a), sin(a)) * rng.randf_range(8.0, 12.0)
+			_add_clutter(bushes, p, rng.randf_range(0.7, 1.3), rng, cores)
+	# 집 둘레 덤불
+	for entry in LAYOUT:
+		if entry[0] in ["house", "stonehouse", "longhouse", "shack"]:
+			for i in 2:
+				var a := rng.randf() * TAU
+				var p := Vector2(float(entry[1]), float(entry[2])) + Vector2(cos(a), sin(a)) * rng.randf_range(4.0, 6.0)
+				_add_clutter(bushes, p, rng.randf_range(0.6, 1.0), rng, cores)
+	# 길가 돌: 길 구간마다 가장자리 바로 바깥에 드문드문
+	for r in FortressLayout3D.ROADS:
+		var a: Vector2 = r[0]
+		var b: Vector2 = r[1]
+		var length := a.distance_to(b)
+		var dir := (b - a) / maxf(length, 0.001)
+		var side := Vector2(-dir.y, dir.x)
+		var t := rng.randf_range(2.0, 6.0)
+		while t < length:
+			var p := a + dir * t + side * (float(r[2]) + rng.randf_range(0.5, 1.2)) * (1.0 if rng.randf() < 0.5 else -1.0)
+			_add_clutter(rocks, p, rng.randf_range(0.3, 0.55), rng, cores)
+			t += rng.randf_range(4.0, 9.0)
+	# 절벽 밑 돌무더기와 풀밭 돌
+	for m in FortressLayout3D.MOUNTAINS:
+		var c: Vector2 = m[1]
+		for i in 6:
+			var a := rng.randf() * TAU
+			var p := c + Vector2(cos(a), sin(a)) * rng.randf_range(14.0, 26.0)
+			if not FortressLayout3D.in_mountain(p) and FortressLayout3D.in_mountain(p, 5.0):
+				_add_clutter(rocks, p, rng.randf_range(0.6, 1.3), rng, cores)
+	for i in 120:
+		var p := Vector2(rng.randf_range(-70, 130), rng.randf_range(-85, 140))
+		_add_clutter(rocks, p, rng.randf_range(0.3, 0.7), rng, cores)
+	_multimesh(ENV + "env_bush.glb", bushes, "Bushes")
+	_multimesh(ENV + "env_rock.glb", rocks, "Pebbles")
+	_clutter_count = bushes.size() + rocks.size()
+
+
+func _add_clutter(out: Array[Transform3D], p: Vector2, s: float, rng: RandomNumberGenerator, cores: Array[Rect2]) -> void:
+	var yaw := rng.randf() * TAU
+	if FortressLayout3D.road_distance(p) < 0.3 or FortressLayout3D.in_field(p, 0.3) \
+			or FortressLayout3D.in_stream(p, 0.8) or FortressLayout3D.in_mountain(p) \
+			or FortressLayout3D.wall_distance(p) < 2.5 or FortressLayout3D.inside_estate(p):
+		return
+	for c in cores:
+		if c.has_point(p):
+			return
+	for t in _taken:
+		if t.has_point(p):
+			return
+	out.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(s, s, s)), Vector3(p.x, 0, p.y)))
+
+
+func get_clutter_count() -> int:
+	return _clutter_count
 
 
 func _tree_ok(p: Vector2, cores: Array[Rect2], road_clear: float) -> bool:

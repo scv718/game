@@ -35,34 +35,35 @@ const RINGS := [
 ## 무너진 구간: [고리 이름, 변 번호, 변 안 구간 번호]. 서쪽 방벽은 늘 보수 중이다.
 const BROKEN := [["west_wall", 0, 0], ["west_wall", 2, 0]]
 
-## 산맥: [종류(mountain_a/b/c/cliff), 중심 xz, y 회전(도), 배율]. 서쪽 고개(z -14..14)와
+## 산맥: [종류, 중심 xz, y 회전(도), 배율]. 분지에 닿는 앞줄은 절벽 고원(plateau_*: 평평한 윗면 + 수직
+## 절벽, 위에서 높이가 잘 읽힌다), 뒷줄(x <= -128 또는 z <= -128)만 뾰족한 설산(mountain_*). 서쪽 고개(z -14..14)와
 ## 북쪽 고개(x -14..14)는 비워 둔다. 충돌은 Mountains3D가 몸통 크기 상자로 만든다.
 const MOUNTAINS := [
 	# 서쪽 산맥 - 북쪽 능선
-	["cliff", Vector2(-84, -26), 0, 1.0], ["mountain_a", Vector2(-104, -52), 90, 1.0],
-	["mountain_b", Vector2(-96, -86), 90, 1.0], ["mountain_a", Vector2(-112, -124), 80, 1.1],
+	["plateau_pass", Vector2(-84, -26), 0, 1.0], ["plateau_a", Vector2(-104, -52), 90, 1.0],
+	["plateau_b", Vector2(-96, -86), 90, 1.0], ["plateau_a", Vector2(-112, -124), 80, 1.1],
 	["mountain_b", Vector2(-150, -40), 70, 1.2], ["mountain_a", Vector2(-158, -96), 95, 1.2],
-	["cliff", Vector2(-118, -24), 10, 1.1], ["cliff", Vector2(-142, -22), -20, 1.0],
+	["plateau_pass", Vector2(-118, -24), 10, 1.1], ["plateau_pass", Vector2(-142, -22), -20, 1.0],
 	# 서쪽 산맥 - 남쪽 능선
-	["cliff", Vector2(-84, 26), 180, 1.0], ["mountain_a", Vector2(-104, 54), 95, 1.0],
-	["mountain_b", Vector2(-98, 90), 85, 1.0], ["mountain_a", Vector2(-114, 130), 100, 1.1],
+	["plateau_pass", Vector2(-84, 26), 180, 1.0], ["plateau_a", Vector2(-104, 54), 95, 1.0],
+	["plateau_b", Vector2(-98, 90), 85, 1.0], ["plateau_a", Vector2(-114, 130), 100, 1.1],
 	["mountain_b", Vector2(-150, 44), 110, 1.2], ["mountain_a", Vector2(-160, 100), 85, 1.2],
-	["cliff", Vector2(-118, 24), 170, 1.1], ["cliff", Vector2(-142, 22), 200, 1.0],
-	["mountain_c", Vector2(-84, 108), 60, 1.0],
+	["plateau_pass", Vector2(-118, 24), 170, 1.1], ["plateau_pass", Vector2(-142, 22), 200, 1.0],
+	["plateau_c", Vector2(-84, 108), 60, 1.0],
 	# 북쪽 산맥(동서) - 고개 서쪽·동쪽
-	["cliff", Vector2(-28, -100), 90, 1.0], ["mountain_a", Vector2(-56, -114), 5, 1.0],
-	["mountain_b", Vector2(-72, -100), -10, 0.9], ["cliff", Vector2(28, -100), -90, 1.0],
-	["mountain_a", Vector2(56, -116), -5, 1.0], ["mountain_b", Vector2(94, -108), 10, 1.0],
-	["mountain_c", Vector2(126, -96), 0, 1.0], ["mountain_a", Vector2(-34, -150), 15, 1.2],
-	["mountain_a", Vector2(40, -152), -15, 1.2], ["cliff", Vector2(-24, -128), 70, 1.0],
-	["cliff", Vector2(24, -128), -70, 1.0],
+	["plateau_pass", Vector2(-28, -100), 90, 1.0], ["plateau_a", Vector2(-56, -114), 5, 1.0],
+	["plateau_b", Vector2(-72, -100), -10, 0.9], ["plateau_pass", Vector2(28, -100), -90, 1.0],
+	["plateau_a", Vector2(56, -116), -5, 1.0], ["plateau_b", Vector2(94, -108), 10, 1.0],
+	["plateau_c", Vector2(126, -96), 0, 1.0], ["mountain_a", Vector2(-34, -150), 15, 1.2],
+	["mountain_a", Vector2(40, -152), -15, 1.2], ["plateau_pass", Vector2(-24, -128), 70, 1.0],
+	["plateau_pass", Vector2(24, -128), -70, 1.0],
 	# 능선 사이 빈틈 메우기(앞줄 낮은 봉우리 + 뒷줄 큰 봉우리)
-	["mountain_c", Vector2(-86, -44), 90, 0.9], ["mountain_b", Vector2(-130, -70), 60, 1.1],
-	["mountain_c", Vector2(-90, -112), 70, 1.0], ["mountain_b", Vector2(-138, -150), 90, 1.2],
-	["mountain_c", Vector2(-86, 44), 90, 0.9], ["mountain_b", Vector2(-130, 72), 120, 1.1],
-	["mountain_b", Vector2(-90, 70), 100, 0.9], ["mountain_b", Vector2(-138, 152), 90, 1.2],
-	["mountain_b", Vector2(-104, -118), 20, 1.0], ["mountain_c", Vector2(-46, -98), 0, 0.9],
-	["mountain_c", Vector2(46, -100), 0, 0.9], ["mountain_b", Vector2(78, -134), 0, 1.2],
+	["plateau_c", Vector2(-86, -44), 90, 0.9], ["mountain_b", Vector2(-130, -70), 60, 1.1],
+	["plateau_c", Vector2(-90, -112), 70, 1.0], ["mountain_b", Vector2(-138, -150), 90, 1.2],
+	["plateau_c", Vector2(-86, 44), 90, 0.9], ["mountain_b", Vector2(-130, 72), 120, 1.1],
+	["plateau_b", Vector2(-90, 70), 100, 0.9], ["mountain_b", Vector2(-138, 152), 90, 1.2],
+	["plateau_b", Vector2(-104, -118), 20, 1.0], ["plateau_c", Vector2(-46, -98), 0, 0.9],
+	["plateau_c", Vector2(46, -100), 0, 0.9], ["mountain_b", Vector2(78, -134), 0, 1.2],
 	["mountain_b", Vector2(-78, -142), 0, 1.2], ["mountain_a", Vector2(118, -132), 0, 1.1],
 ]
 
@@ -105,10 +106,10 @@ const CORRUPT_NORTH_Z := -112.0
 ## 동쪽 개울: x = STREAM.x + STREAM.y * sin(z * STREAM.z), 반폭 STREAM_HALF
 const STREAM := Vector3(70.0, 7.0, 0.035)
 const STREAM_HALF := 3.2
-## 밭: [중심 xz, 반폭 xz, 작물(0 밀 / 1 채소)]
+## 밭: [중심 xz, 반폭 xz, 작물(0 밀 / 1 채소 / 2 밀·이랑 남북 / 3 채소·이랑 남북)]
 const FIELDS := [
-	[Vector2(25, 66), Vector2(17, 11), 0], [Vector2(-14, 98), Vector2(11, 12), 1],
-	[Vector2(24, 100), Vector2(13, 10), 0], [Vector2(-26, 64), Vector2(9, 8), 1],
+	[Vector2(25, 66), Vector2(17, 11), 0], [Vector2(-14, 98), Vector2(11, 12), 3],
+	[Vector2(24, 100), Vector2(13, 10), 2], [Vector2(-26, 64), Vector2(9, 8), 1],
 ]
 
 

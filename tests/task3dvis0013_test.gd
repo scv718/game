@@ -176,7 +176,9 @@ func _postfx() -> void:
 	_check(not env_res.glow_enabled, "glow/bloom is disabled (post-processing budget)")
 	_check(not env_res.fog_enabled, "depth fog is disabled")
 	_check(not env_res.volumetric_fog_enabled, "volumetric fog is disabled")
-	_check(not env_res.ssao_enabled, "SSAO is disabled")
+	# 통합(2026-10-27): SSAO는 접지 그림자 용도로만 약하게 켠다(색감 변경 없음).
+	_check(env_res.ssao_enabled and env_res.ssao_intensity <= 2.0,
+		"SSAO is a mild contact-shadow pass only")
 	_check(not env_res.ssil_enabled, "SSIL is disabled")
 	_check(not env_res.sdfgi_enabled, "SDFGI is disabled")
 	_check(not env_res.adjustment_enabled, "color adjustment stage is disabled")

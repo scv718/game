@@ -9,8 +9,10 @@ class_name EnvironmentLighting3D
 ##
 ## - WorldEnvironment + DirectionalLight3D(sun/moon 1등)만 사용한다.
 ##   과도한 bloom/fog/post-processing 금지(태스크 요구)를 코드로 고정한다:
-##   glow/fog/volumetric_fog/ssao/ssil/sdfgi/adjustment는 항상 off,
+##   glow/fog/volumetric_fog/ssil/sdfgi/adjustment는 항상 off,
 ##   tonemap은 LINEAR(stylized 저채도 억제 없음)다.
+##   통합(2026-10-27): SSAO만 약하게 켠다. 건물·나무·절벽 밑에 접지 그림자가 없어 물체가 바닥에
+##   떠 보이던 문제(참고작 비교)를 해결하는 최소한의 처리다. 색감은 바꾸지 않는다.
 ## - DAY/NIGHT 기본 look은 PRESETS 단일 소스다. GameTime.phase_changed를
 ##   구독해 전환하며(camera_controller_3d의 phase policy와 같은 구독 계약),
 ##   _ready에서 현재 phase를 즉시 적용한다.
@@ -30,17 +32,22 @@ enum Phase { DAY, NIGHT }
 ## 그림자 커버 거리(unit). min_zoom 0.4에서 세로 가시 범위 약 202 unit까지
 ## 덮이도록 설정한다(카메라 controller의 zoom clamp 기준).
 const SHADOW_MAX_DISTANCE := 220.0
+## 접지 그림자(SSAO) 세기: 건물·나무 밑만 살짝 어둡게.
+const SSAO_RADIUS := 1.0
+const SSAO_INTENSITY := 1.2
 
 ## DAY/NIGHT 기본 look 단일 소스.
 ## sun_rotation_degrees: (pitch, yaw, roll). pitch = 태양 고도(음수 = 하늘 방향),
 ## yaw는 화면상 그림자 방향을 결정한다(기존 캡처 도구 관례 -50/-35를 DAY 기본으로 승계).
 const PRESETS := {
+	# 통합(2026-10-27): 참고작(Thronefall·Northgard)처럼 해를 낮춰 그림자를 길고 진하게, 햇빛은 따뜻하게,
+	# 그늘(ambient)은 푸르게 해서 절벽·건물의 높이와 방향이 위에서도 읽히게 한다.
 	Phase.DAY: {
-		"sun_rotation_degrees": Vector3(-50.0, -35.0, 0.0),
-		"sun_energy": 1.15,
-		"sun_color": Color(1.0, 0.97, 0.9),
-		"ambient_color": Color(0.72, 0.78, 0.85),
-		"ambient_energy": 0.75,
+		"sun_rotation_degrees": Vector3(-36.0, -38.0, 0.0),
+		"sun_energy": 1.3,
+		"sun_color": Color(1.0, 0.92, 0.78),
+		"ambient_color": Color(0.55, 0.64, 0.82),
+		"ambient_energy": 0.62,
 		"background_color": Color(0.58, 0.72, 0.84),
 	},
 	# 통합(2026-10-27): 픽셀 렌더(toon·밝기 단계화)에서는 기존 밤 값이 거의 검게 뭉개져 달빛 수준으로 올렸다.
@@ -73,6 +80,9 @@ func _apply_shadow_config() -> void:
 	_sun.shadow_enabled = true
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	_sun.directional_shadow_max_distance = SHADOW_MAX_DISTANCE
+	# 통합(2026-10-27): 픽셀 화면에서는 부드러운 그림자 필터가 디더링 얼룩으로 보여 딱딱한 가장자리로 둔다.
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
+	_sun.shadow_blur = 0.0
 
 
 ## post-processing 예산 고정(태스크 금지 항목의 코드화).
@@ -84,7 +94,13 @@ func _apply_postfx_budget() -> void:
 	env.glow_enabled = false
 	env.fog_enabled = false
 	env.volumetric_fog_enabled = false
-	env.ssao_enabled = false
+	env.ssao_enabled = true
+	env.ssao_radius = SSAO_RADIUS
+	env.ssao_intensity = SSAO_INTENSITY
+	# 반지름을 좁혀 큰 건물 옆 디더링 얼룩 없이 바로 밑만 어둡게 한다.
+	env.ssao_power = 1.6
+	env.ssao_detail = 0.0
+	env.ssao_sharpness = 0.98
 	env.ssil_enabled = false
 	env.sdfgi_enabled = false
 	env.adjustment_enabled = false

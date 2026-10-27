@@ -11,6 +11,7 @@ class_name GroundTiles3D
 ## - 남쪽 밭(밀·채소 줄무늬), 동쪽 개울(물·둑).
 ## - 바깥으로 갈수록 원경 지면(natural_world_3d)과 같은 노이즈·색 공식으로 섞어 경계를 없앤다.
 ## - 풀 덤불: 결정적 난수 MultiMesh. 길·마당·밭·개울·성벽·산 몸통은 비운다.
+## - 꽃 무리: 풀밭에 흰·노랑·붉은·보라 작은 꽃을 무리 지어(참고작의 잔디테일) 흩는다.
 ## - 시각 전용: 충돌·내비게이션은 기존 Ground(StaticBody3D)가 맡는다.
 
 const CENTER := Vector2(-10.0, 0.0)
@@ -47,6 +48,9 @@ const COBBLE_DARK := Color(0.36, 0.33, 0.29)
 const COBBLE_LIGHT := Color(0.55, 0.51, 0.45)
 const COBBLE_GAP := Color(0.27, 0.25, 0.22)
 const MAX_APRONS := 160
+## 꽃 무리 수와 색(흰·노랑·붉은·보라)
+const FLOWER_PATCHES := 70
+const FLOWER_COLORS := [Color(0.92, 0.90, 0.84), Color(0.95, 0.80, 0.30), Color(0.80, 0.28, 0.24), Color(0.62, 0.48, 0.80)]
 const MAX_ROADS := 40
 const MAX_FIELDS := 8
 ## 마을 중심에서 이 거리(타원 보정) 사이에서 원경 지면 색으로 넘어간다.
@@ -194,9 +198,14 @@ void fragment(){
 	for (int i = 0; i < field_count; i++) {
 		float fd = box_dist(xz, fields[i]);
 		if (fd < 0.0) {
-			bool row = fract(xz.y / 1.2) < 0.5;
-			if (field_kind[i] < 0.5) col = row ? c_wheat : c_wheat_dark;
-			else col = row ? c_crop : c_crop_dark;
+			// 이랑 방향(동서/남북)과 작물, 익은 정도 얼룩(밭마다 고르지 않게)
+			float k = field_kind[i];
+			bool ns = k > 1.5;
+			bool wheat = (k < 0.5) || (k > 1.5 && k < 2.5);
+			bool row = fract((ns ? xz.x : xz.y) / 1.2) < 0.5;
+			float ripe = texture(tone_noise, xz / 12.0 + vec2(float(i) * 0.31, 0.2)).r;
+			if (wheat) col = row ? mix(c_wheat_dark, c_wheat, 0.6 + ripe * 0.6) : c_wheat_dark;
+			else col = row ? mix(c_crop_dark, c_crop, 0.5 + ripe * 0.7) : c_crop_dark;
 			if (fd > -0.6) col = c_dirt_dark;
 		}
 	}
@@ -241,6 +250,7 @@ void fragment(){
 """
 
 var _tuft_count := 0
+var _flower_count := 0
 var _apron_cache: Array[Rect2] = []
 var _material: ShaderMaterial
 
@@ -264,9 +274,8 @@ func set_aprons(extra: Array[Rect2]) -> void:
 	_apron_cache = _core_aprons()
 	_apron_cache.append_array(extra)
 	_upload_aprons()
-	for n in ["TuftsLight", "TuftsDark"]:
-		var old := get_node_or_null(n)
-		if old != null:
+	for old in get_children():
+		if old.name.begins_with("Tufts") or old.name.begins_with("Flowers_"):
 			remove_child(old)
 			old.queue_free()
 	_scatter_tufts()
@@ -428,6 +437,81 @@ func _scatter_tufts() -> void:
 	_add_tufts("TuftsLight", light, GRASS_LIGHT)
 	_add_tufts("TuftsDark", dark, GRASS_DARK)
 	_tuft_count = light.size() + dark.size()
+	_scatter_flowers(blocked)
+
+
+## 풀밭 꽃 무리: 무리 중심을 뽑고 둘레에 작은 꽃(색 하나씩)을 모은다.
+func _scatter_flowers(blocked: Array[Vector2]) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = SEED + 5
+	var by_color := {}
+	for c in FLOWER_COLORS:
+		by_color[c] = [] as Array[Transform3D]
+	for k in FLOWER_PATCHES:
+		var center := CENTER + Vector2(rng.randf_range(-0.8, 0.8) * RADIUS.x, rng.randf_range(-0.8, 0.8) * RADIUS.y)
+		var color: Color = FLOWER_COLORS[rng.randi() % FLOWER_COLORS.size()]
+		for i in 14:
+			var p := center + Vector2(rng.randfn(0.0, 2.2), rng.randfn(0.0, 2.2))
+			var s := rng.randf_range(0.8, 1.3)
+			if road_distance(p) < 0.6 or _in_apron(p) or FortressLayout3D.in_field(p, 0.3) \
+					or FortressLayout3D.in_stream(p, 1.0) or FortressLayout3D.in_mountain(p) \
+					or p.x < FortressLayout3D.WEST_WALL[0].x or p.y < FortressLayout3D.CORRUPT_NORTH_Z:
+				continue
+			var near_building := false
+			for q in blocked:
+				if p.distance_to(q) < BUILDING_CLEAR:
+					near_building = true
+					break
+			if near_building:
+				continue
+			(by_color[color] as Array[Transform3D]).append(Transform3D(Basis.IDENTITY.scaled(Vector3(s, s, s)), Vector3(p.x, Y, p.y)))
+	var total := 0
+	for c in by_color:
+		var xfs: Array[Transform3D] = by_color[c]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = _flower_mesh(c)
+		mm.instance_count = xfs.size()
+		for i in xfs.size():
+			mm.set_instance_transform(i, xfs[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "Flowers_%s" % c.to_html(false)
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mmi)
+		total += xfs.size()
+	_flower_count = total
+
+
+func get_flower_count() -> int:
+	return _flower_count
+
+
+## 꽃 한 송이: 짧은 줄기 위 작은 정육면체 꽃잎(저해상도에서 1~2px 색 점).
+static func _flower_mesh(color: Color) -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var h := 0.22
+	var r := 0.09
+	var verts := [Vector3(-r, h, -r), Vector3(r, h, -r), Vector3(r, h, r), Vector3(-r, h, r),
+		Vector3(-r, h + 0.12, -r), Vector3(r, h + 0.12, -r), Vector3(r, h + 0.12, r), Vector3(-r, h + 0.12, r)]
+	var faces := [[4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]]
+	for f in faces:
+		var a: Vector3 = verts[f[0]]
+		var b: Vector3 = verts[f[1]]
+		var c: Vector3 = verts[f[2]]
+		var n := (b - a).cross(c - a).normalized()
+		for v in [a, b, c]:
+			st.set_normal(n)
+			st.add_vertex(v)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.roughness = 1.0
+	st.set_material(mat)
+	return st.commit()
 
 
 func _add_tufts(node_name: String, xfs: Array[Transform3D], color: Color) -> void:
