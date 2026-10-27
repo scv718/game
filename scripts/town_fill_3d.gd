@@ -3,7 +3,7 @@ class_name TownFill3D
 
 ## 통합(2026-10-27): 최전선 요새 크로스로드의 성내 채움. 평면은 FortressLayout3D를 따른다.
 ## - 손으로 놓는 랜드마크(LAYOUT): 광장 분수대·노점, 서쪽 군사 구역(막사·훈련장·망루·천막촌),
-##   북서 전사자 묘지와 추모비, 두 성벽 사이 살상 지대의 방책·화로, 성문 안 노포, 성채 앞마당 화로.
+##   북서 전사자 묘지와 추모비, 두 성벽 사이 살상 지대의 방책·화로, 성문 안 노포, 영주 저택 앞마당 정원.
 ## - 구역 채움(DISTRICTS): 민간 구역과 동문 밖 판자촌에 민가·석조집·판잣집을 결정적 난수 격자로
 ##   깐다. 길·성벽·핵심 건물·다른 집·초반 나무와 겹치는 칸은 건너뛰고, 정면은 가장 가까운 길을 본다.
 ## - 무너진 성벽 구간마다 안쪽에 보수 비계와 석재 더미를 둔다(TownWall3D.get_broken_transforms).
@@ -13,7 +13,8 @@ class_name TownFill3D
 
 const TOWN := "res://assets/production/lowpoly_town/"
 const FORT := "res://assets/production/lowpoly_fort/"
-## 종류: [glb 경로, footprint(x, z), 충돌 여부, 밤 불빛(0 없음 / 1 창문 / 2 화톳불)]
+const MANOR := "res://assets/production/lowpoly_manor/"
+## 종류: [glb 경로, footprint(x, z), 충돌 여부, 밤 불빛(0 없음 / 1 창문 / 2 화톳불 / 3 등불)]
 const KINDS := {
 	"fountain": [TOWN + "town_fountain.glb", Vector2(6.6, 6.6), true, 0],
 	"house": [TOWN + "town_house.glb", Vector2(4.4, 3.8), true, 1],
@@ -36,6 +37,10 @@ const KINDS := {
 	"stall": [FORT + "fort_stall.glb", Vector2(3.4, 2.4), false, 0],
 	"brazier": [FORT + "fort_brazier.glb", Vector2(0.9, 0.9), false, 2],
 	"stonepile": [FORT + "fort_stonepile.glb", Vector2(2.0, 1.4), false, 0],
+	"hedge": [MANOR + "hedge.glb", Vector2(3.0, 0.7), false, 0],
+	"bed": [MANOR + "bed.glb", Vector2(2.4, 1.4), false, 0],
+	"statue": [MANOR + "statue.glb", Vector2(1.45, 1.45), false, 0],
+	"lamp": [MANOR + "lamp.glb", Vector2(0.4, 0.4), false, 3],
 }
 ## 회전: 0 = 정면 +Z(남쪽), PI = 북쪽, PI/2 = 동쪽, -PI/2 = 서쪽
 const N := PI
@@ -48,9 +53,12 @@ const LAYOUT := [
 	["fountain", 1.5, 1.0, S],
 	["stall", -7.0, -4.5, E], ["stall", 9.5, -6.0, W], ["stall", -6.5, 13.5, E], ["stall", 10.0, -11.0, W],
 	["crates", -10.5, -6.0, S], ["barrels", 7.0, -15.0, S], ["cart", -24.0, 4.5, E],
-	["barrels", -11.0, 3.4, S], ["crates", 5.5, 15.5, S], ["crates", -2.5, 16.5, S],
-	# 성채 앞마당 화로와 무기 거치대
-	["brazier", 18.0, 7.5, S], ["brazier", 32.0, 7.5, S], ["weaponrack", 31.0, -9.6, S],
+	["barrels", -11.0, 3.4, S], ["crates", -4.5, 19.0, S], ["crates", -2.5, 16.5, S],
+	# 영주 저택 앞마당: 진입로 양옆 등주, 저택 앞 생울타리, 화단, 선대 영주 석상 둘
+	["lamp", 23.0, 4.0, S], ["lamp", 27.0, 4.0, S], ["lamp", 23.0, 6.8, S], ["lamp", 27.0, 6.8, S],
+	["hedge", 20.0, 3.2, S], ["hedge", 30.0, 3.2, S], ["bed", 21.0, 6.2, S], ["bed", 29.0, 6.2, S],
+	["statue", 18.0, 6.0, S], ["statue", 32.0, 6.0, S],
+	["hedge", 17.2, -7.0, E], ["hedge", 32.8, -7.0, E],
 	# 서쪽 군사 구역: 막사 두 동, 망루, 훈련장, 천막촌
 	["barracks", -43.5, -14.0, E], ["barracks", -43.5, -23.5, E],
 	["watchtower", -44.5, -35.0, E], ["watchtower", -44.5, 35.0, E],
@@ -177,6 +185,8 @@ func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bo
 		_add_light(pos + front * (spec[1].y / 2.0 + 0.6) + Vector3(0, 1.3, 0), WINDOW_LIGHT, 0.9, 4.5)
 	elif light_kind == 2:
 		_add_light(pos + Vector3(0, 1.6 if kind != "watchtower" else 5.6, 0), FIRE_LIGHT, 1.6, 7.0)
+	elif light_kind == 3:
+		_add_light(pos + Vector3(0, 2.3, 0), WINDOW_LIGHT, 1.0, 4.5)
 	_placed += 1
 	return true
 
@@ -215,7 +225,7 @@ func _fill_districts(cores: Array[Rect2]) -> void:
 				# 빈터(텃밭·마당)를 남겨 격자처럼 보이지 않게 한다.
 				if roll < 0.14:
 					continue
-				if inside != FortressLayout3D.inside_outer(p) or FortressLayout3D.inside_citadel(p):
+				if inside != FortressLayout3D.inside_outer(p) or FortressLayout3D.inside_estate(p):
 					continue
 				var yaw := _face_road(p)
 				if _place(kind, Vector3(p.x, 0, p.y), yaw, cores, count % 3 == 0, false):

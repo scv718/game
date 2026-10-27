@@ -64,6 +64,8 @@ uniform vec2 gates[4];
 uniform vec2 moat;
 uniform float gate_bridge;
 uniform float inner_west_x;
+uniform vec4 estate;
+uniform vec3 c_lawn : source_color;
 uniform vec3 c_moat : source_color;
 uniform vec3 c_scorch : source_color;
 uniform vec3 c_cob : source_color;
@@ -144,6 +146,10 @@ void fragment(){
 		col = (edge > 0.62 || mid < 0.33) ? c_scorch : c_dirt_dark;
 	} else if (in_town && world.x < -18.0 && mid + (edge - 0.5) * 0.4 < 0.55) {
 		col = c_dirt;
+	}
+	// 영주 저택 담장 안: 손질한 잔디(밟히지 않은 밝은 초록)
+	if (abs(world.x - estate.x) < estate.z && abs(world.z - estate.y) < estate.w) {
+		col = (mid < 0.4) ? c_base : c_lawn;
 	}
 	// 해자: 외성벽 바깥 띠. 성문 앞은 다리(포장)로 끊는다.
 	float dgate = 1e9;
@@ -302,6 +308,9 @@ func _build_ground() -> void:
 	mat.set_shader_parameter("inner_west_x", FortressLayout3D.INNER_WEST[0].x)
 	mat.set_shader_parameter("c_moat", MOAT_FLOOR)
 	mat.set_shader_parameter("c_scorch", SCORCH)
+	var est := Rect2(FortressLayout3D.ESTATE[0], FortressLayout3D.ESTATE[2] - FortressLayout3D.ESTATE[0])
+	mat.set_shader_parameter("estate", Vector4(est.get_center().x, est.get_center().y, est.size.x / 2.0, est.size.y / 2.0))
+	mat.set_shader_parameter("c_lawn", GRASS_LIGHT)
 	mat.set_shader_parameter("c_cob", COBBLE)
 	mat.set_shader_parameter("c_cob_dark", COBBLE_DARK)
 	mat.set_shader_parameter("c_cob_light", COBBLE_LIGHT)

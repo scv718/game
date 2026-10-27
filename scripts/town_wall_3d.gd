@@ -1,8 +1,8 @@
 extends Node3D
 class_name TownWall3D
 
-## 통합(2026-10-27): 최전선 요새 크로스로드의 성벽. 평면은 FortressLayout3D.RINGS(외성벽 다각형,
-## 서쪽 내성벽, 거점 성채)를 따른다.
+## 통합(2026-10-27): 최전선 요새 크로스로드의 성벽과 담장. 평면은 FortressLayout3D.RINGS(외성벽 다각형,
+## 서쪽 내성벽, 영주 저택 담장)를 따르고, 고리마다 양식(STYLES: 요새 성벽 / 저택 벽돌 담장)이 다르다.
 ## - 꼭짓점마다 탑, 성문 지점에 성문, 그 사이는 직선/무너진 구간을 길이에 맞춰 늘려 채운다.
 ## - 충돌: 구간마다 정적 BoxShape(BUILDING layer). 내비게이션 bake가 이 collider를 읽어
 ##   적·용병·주민은 성문으로만 드나든다. 성문 통로는 비워 둔다.
@@ -10,21 +10,23 @@ class_name TownWall3D
 ## - 밤: 탑과 성문 횃불 위치에 점광원(NIGHT에만).
 ## WorldContent3D 아래에 붙어 NavigationManager3D의 첫 bake보다 먼저 존재한다.
 
-const STRAIGHT := preload("res://assets/production/lowpoly_walls/wall_straight.glb")
-const BROKEN := preload("res://assets/production/lowpoly_walls/wall_broken.glb")
-const TOWER := preload("res://assets/production/lowpoly_walls/wall_tower.glb")
-const GATE := preload("res://assets/production/lowpoly_walls/wall_gate.glb")
-
-## GLB 기준 치수(배율 1)
-const SEG_LEN := 8.0
-const THICK := 2.2
-const WALL_H := 4.2
-const TOWER_W := 5.0
-const TOWER_H := 6.0
-const GATE_OPEN := 6.0
-const GATE_TOWER_W := 3.6
-const GATE_DEPTH := 3.6
-const GATE_H := 5.6
+const WALLS := "res://assets/production/lowpoly_walls/"
+const MANOR := "res://assets/production/lowpoly_manor/"
+## 양식별 GLB와 기준 치수(배율 1). corner = 꼭짓점 탑/문기둥, corner_light = 꼭짓점 불빛 여부.
+const STYLES := {
+	"fortress": {
+		"straight": WALLS + "wall_straight.glb", "broken": WALLS + "wall_broken.glb",
+		"corner": WALLS + "wall_tower.glb", "gate": WALLS + "wall_gate.glb",
+		"seg_len": 8.0, "thick": 2.2, "wall_h": 4.2, "corner_w": 5.0, "corner_h": 6.0, "corner_light": true,
+		"gate_open": 6.0, "gate_tower_w": 3.6, "gate_depth": 3.6, "gate_h": 5.6, "shadow": true,
+	},
+	"garden": {
+		"straight": MANOR + "gwall_straight.glb", "broken": MANOR + "gwall_straight.glb",
+		"corner": MANOR + "gwall_pier.glb", "gate": MANOR + "gwall_gate.glb",
+		"seg_len": 4.0, "thick": 0.6, "wall_h": 1.7, "corner_w": 0.95, "corner_h": 2.0, "corner_light": false,
+		"gate_open": 4.0, "gate_tower_w": 0.9, "gate_depth": 0.9, "gate_h": 2.6, "shadow": false,
+	},
+}
 const FIRE_LIGHT := Color(1.0, 0.62, 0.32)
 
 var _body: StaticBody3D
@@ -63,11 +65,17 @@ func get_broken_transforms() -> Array[Transform3D]:
 	return _broken_xforms
 
 
+## 고리의 성문 통로 반폭(테스트·배치용).
+static func gate_half_open(ring: Dictionary) -> float:
+	return float(STYLES[ring["style"]]["gate_open"]) / 2.0 * float(ring["scale"])
+
+
 func _build_ring(ring: Dictionary) -> void:
 	var s: float = ring["scale"]
 	var ref: Vector2 = ring["ref"]
+	var st: Dictionary = STYLES[ring["style"]]
 	for p in ring["points"]:
-		_place_tower(Vector3(p.x, 0, p.y), s)
+		_place_tower(Vector3(p.x, 0, p.y), s, st)
 	var edge_index := 0
 	for e in FortressLayout3D.ring_edges(ring):
 		var a: Vector2 = e[0]
@@ -77,15 +85,16 @@ func _build_ring(ring: Dictionary) -> void:
 		var basis := _edge_basis(dir, (a + b) / 2.0, ref)
 		# 이 변 위의 성문(선에서 1u 이내)은 구간에서 잘라낸다.
 		var cuts: Array = []
-		var gate_half := (GATE_OPEN / 2.0 + GATE_TOWER_W) * s
+		var gate_half := (float(st["gate_open"]) / 2.0 + float(st["gate_tower_w"])) * s
 		for g in ring["gates"]:
 			if FortressLayout3D.seg_distance(g, a, b) < 1.0:
 				var tg: float = (g - a).dot(dir)
 				cuts.append([tg - gate_half, tg + gate_half])
-				_place_gate(Vector3(g.x, 0, g.y), basis, s)
+				_place_gate(Vector3(g.x, 0, g.y), basis, s, st)
 		cuts.sort_custom(func(x, y): return x[0] < y[0])
 		var k := 0
-		var tower_half := TOWER_W * s / 2.0
+		var tower_half := float(st["corner_w"]) * s / 2.0
+		var seg_len: float = st["seg_len"]
 		var cursor := tower_half
 		var runs: Array = []
 		for c in cuts:
@@ -96,17 +105,17 @@ func _build_ring(ring: Dictionary) -> void:
 			var run: float = r[1] - r[0]
 			if run < 0.3:
 				continue
-			var n := maxi(1, int(round(run / (SEG_LEN * s))))
+			var n := maxi(1, int(round(run / (seg_len * s))))
 			var seg := run / float(n)
 			for i in n:
 				var t: float = r[0] + seg * (float(i) + 0.5)
 				var c2 := a + dir * t
 				var center := Vector3(c2.x, 0, c2.y)
 				var broken := _is_broken(ring["name"], edge_index, k)
-				_add_visual(BROKEN if broken else STRAIGHT,
-					Transform3D(basis.scaled_local(Vector3(seg / SEG_LEN, s, s)), center))
-				_add_box(Transform3D(basis, center + Vector3(0, WALL_H * s / 2.0, 0)),
-					Vector3(seg, WALL_H * s, THICK * s))
+				_add_visual(st["broken"] if broken else st["straight"],
+					Transform3D(basis.scaled_local(Vector3(seg / seg_len, s, s)), center), st["shadow"])
+				_add_box(Transform3D(basis, center + Vector3(0, float(st["wall_h"]) * s / 2.0, 0)),
+					Vector3(seg, float(st["wall_h"]) * s, float(st["thick"]) * s))
 				if broken:
 					_broken_xforms.append(Transform3D(basis, center))
 				k += 1
@@ -125,24 +134,29 @@ static func _edge_basis(dir: Vector2, mid: Vector2, ref: Vector2) -> Basis:
 	return Basis(along, Vector3.UP, -out)
 
 
-func _place_tower(pos: Vector3, s: float) -> void:
-	_add_visual(TOWER, Transform3D(Basis.IDENTITY.scaled(Vector3(s, s, s)), pos))
-	_add_box(Transform3D(Basis.IDENTITY, pos + Vector3(0, TOWER_H * s / 2.0, 0)),
-		Vector3(TOWER_W * s, TOWER_H * s, TOWER_W * s))
-	# 그림자를 끈 점광원이라 탑 몸체 안쪽 높이에 둬도 사방을 비춘다.
-	_add_light(pos + Vector3(0, (TOWER_H - 1.0) * s, 0), 2.2, 9.0)
+func _place_tower(pos: Vector3, s: float, st: Dictionary) -> void:
+	var w: float = float(st["corner_w"]) * s
+	var h: float = float(st["corner_h"]) * s
+	_add_visual(st["corner"], Transform3D(Basis.IDENTITY.scaled(Vector3(s, s, s)), pos), st["shadow"])
+	_add_box(Transform3D(Basis.IDENTITY, pos + Vector3(0, h / 2.0, 0)), Vector3(w, h, w))
+	if st["corner_light"]:
+		# 그림자를 끈 점광원이라 탑 몸체 안쪽 높이에 둬도 사방을 비춘다.
+		_add_light(pos + Vector3(0, h - 1.0 * s, 0), 2.2, 9.0)
 
 
-func _place_gate(pos: Vector3, basis: Basis, s: float) -> void:
+func _place_gate(pos: Vector3, basis: Basis, s: float, st: Dictionary) -> void:
 	_gate_centers.append(pos)
-	_add_visual(GATE, Transform3D(basis.scaled_local(Vector3(s, s, s)), pos))
+	_add_visual(st["gate"], Transform3D(basis.scaled_local(Vector3(s, s, s)), pos), st["shadow"])
 	var along := basis.x
 	var out := -basis.z
+	var open: float = st["gate_open"]
+	var tw: float = st["gate_tower_w"]
+	var gh: float = st["gate_h"]
 	for k in [-1.0, 1.0]:
-		var c: Vector3 = pos + along * k * (GATE_OPEN / 2.0 + GATE_TOWER_W / 2.0) * s
-		_add_box(Transform3D(basis, c + Vector3(0, GATE_H * s / 2.0, 0)),
-			Vector3(GATE_TOWER_W * s, GATE_H * s, GATE_DEPTH * s))
-		_add_light(c - out * 2.2 * s + Vector3(0, 2.8 * s, 0), 1.6, 6.0)
+		var c: Vector3 = pos + along * k * (open / 2.0 + tw / 2.0) * s
+		_add_box(Transform3D(basis, c + Vector3(0, gh * s / 2.0, 0)),
+			Vector3(tw * s, gh * s, float(st["gate_depth"]) * s))
+		_add_light(c - out * minf(2.2, tw) * s + Vector3(0, minf(2.8, gh) * s, 0), 1.6, 6.0)
 
 
 func _is_broken(ring_name: String, edge_index: int, k: int) -> bool:
@@ -152,12 +166,14 @@ func _is_broken(ring_name: String, edge_index: int, k: int) -> bool:
 	return false
 
 
-func _add_visual(scene: PackedScene, xf: Transform3D) -> void:
-	var node := scene.instantiate() as Node3D
+func _add_visual(path: String, xf: Transform3D, shadow: bool) -> void:
+	var node := (load(path) as PackedScene).instantiate() as Node3D
 	node.transform = xf
 	add_child(node)
 	BuildingDressing3D._toon_no_shadow(node)
-	# 성벽은 지형 실루엣이라 그림자를 남긴다.
+	if not shadow:
+		return
+	# 요새 성벽은 지형 실루엣이라 그림자를 남긴다.
 	for mi in node.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 

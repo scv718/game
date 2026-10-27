@@ -45,7 +45,7 @@ func _physics_process(_d: float) -> bool:
 	if _frame < 60:
 		return false
 	_check(_wall.get_segment_count() > 40, "fortress walls build outer/inner/citadel segments (got %d)" % _wall.get_segment_count())
-	_check(_wall.get_gate_centers().size() == 7, "fortress has 4 outer + 1 inner + 2 citadel gates (got %d)" % _wall.get_gate_centers().size())
+	_check(_wall.get_gate_centers().size() == 6, "fortress has 4 outer + 1 inner + 1 estate gate (got %d)" % _wall.get_gate_centers().size())
 	_check(_fill.get_skipped_count() == 0, "town fill places every layout entry off roads/core (skipped %d)" % _fill.get_skipped_count())
 	var map: RID = _nav.get_navigation_map()
 	for sp in SPAWNS:
@@ -56,8 +56,8 @@ func _physics_process(_d: float) -> bool:
 	# 거점(성채 안)까지도 성채 문으로만 들어간다.
 	var keep_path := NavigationServer3D.map_get_path(map, SPAWNS[3], KEEP_FRONT, true)
 	_check(keep_path.size() > 0 and keep_path[keep_path.size() - 1].distance_to(KEEP_FRONT) < 1.0,
-		"west spawn reaches the keep front inside the citadel")
-	_check(_crosses_only_gates(keep_path), "keep path passes the inner and citadel walls only through gates")
+		"west spawn reaches the manor front inside the estate wall")
+	_check(_crosses_only_gates(keep_path), "manor path passes the inner wall and estate wall only through gates")
 	# 북쪽 외성벽 바로 바깥 -> 안쪽은 성문을 돌아가야 하므로 직선거리보다 길어야 한다.
 	var outside := Vector3(-20, 0, -57)
 	var inside := Vector3(-14, 0, -43)
@@ -77,7 +77,7 @@ func _crosses_only_gates(path: PackedVector3Array) -> bool:
 		var a := Vector2(path[i - 1].x, path[i - 1].z)
 		var b := Vector2(path[i].x, path[i].z)
 		for ring in FortressLayout3D.RINGS:
-			var half_open: float = TownWall3D.GATE_OPEN / 2.0 * float(ring["scale"]) + 0.5
+			var half_open: float = TownWall3D.gate_half_open(ring) + 0.5
 			for e in FortressLayout3D.ring_edges(ring):
 				var hit = Geometry2D.segment_intersects_segment(a, b, e[0], e[1])
 				if hit == null:

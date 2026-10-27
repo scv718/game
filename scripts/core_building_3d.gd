@@ -49,7 +49,8 @@ const FLAG_COLOR := Color(0.9, 0.82, 0.5)
 ## 통합(2026-10-27): 픽셀 렌더용 low-poly 건물(D:\game-art 파이프라인 산출물). 있으면 Quaternius/
 ## Cuteskull 조립 대신 쓴다. 원점 = 바닥 중앙, 정면 = 로컬 +Z(카메라 쪽).
 const LOWPOLY_ART := {
-	"keep": "res://assets/production/lowpoly_buildings/keep.glb",
+	# 거점 = 변방 영주 저택(붉은 벽돌·대리석). 성 모양 keep.glb 대신 쓴다.
+	"keep": "res://assets/production/lowpoly_buildings/manor.glb",
 	"tavern": "res://assets/production/lowpoly_buildings/tavern.glb",
 	"inn": "res://assets/production/lowpoly_buildings/inn.glb",
 	"grocery": "res://assets/production/lowpoly_buildings/grocery.glb",
