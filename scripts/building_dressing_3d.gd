@@ -9,21 +9,22 @@ class_name BuildingDressing3D
 const TORCH := preload("res://assets/production/lowpoly_env/torch.glb")
 ## core_type -> [footprint(x, z), 예전 바닥 종류(현재 미사용, 지면 셰이더가 자갈로 통일)]
 const CONFIG := {
-	"keep": [Vector2(10, 8), "paving"],
+	"keep": [Vector2(13.5, 10.8), "paving"],
 	# 핵심 가게는 일반 집(몸체 6 x 5)보다 크게: 주점(용병·모험가 집회소) 가장 넓게, 여관 가장 높게, 대장간은 트인 작업장까지.
 	"tavern": [Vector2(14.4, 8.8), "paving"],
 	"inn": [Vector2(10.4, 8.4), "dirt"],
 	"grocery": [Vector2(9.4, 8), "dirt"],
-	"equipment": [Vector2(11.4, 8.4), "dirt"],
+	"equipment": [Vector2(9.6, 8.4), "dirt"],
 	"barracks": [Vector2(7, 6), "dirt"],
 }
 ## core_type -> 건물 몸체(벽) 범위 Rect2(x, z, 폭, 깊이), 건물 기준 좌표(정면 = +Z). 충돌 상자를 여기에 맞춘다.
 ## 앞마당(술자리·진열대·무기대·간판)은 몸체 밖이라 지나다닐 수 있다.
 const BODY := {
+	"keep": Rect2(-6.75, -5.4, 13.5, 10.8),
 	"tavern": Rect2(-6.5, -4.1, 13.0, 5.6),
 	"inn": Rect2(-5.0, -3.9, 7.5, 5.4),
 	"grocery": Rect2(-4.0, -3.8, 8.2, 5.6),
-	"equipment": Rect2(-5.4, -3.9, 10.6, 5.4),
+	"equipment": Rect2(-4.3, -3.9, 7.4, 5.2),
 }
 ## 간판이 오른쪽 앞에 있는 가게는 입구 횃불을 왼쪽 앞에 둔다(기본 오른쪽).
 const TORCH_SIDE := {"tavern": -1.0, "grocery": -1.0}
@@ -31,6 +32,21 @@ const WINDOW_LIGHT := Color(1.0, 0.72, 0.42)
 const TORCH_LIGHT := Color(1.0, 0.66, 0.36)
 
 var _night_lights: Array = []
+
+
+## 작업장·시설 low-poly 모델을 Visual 아래에 붙이고 기존 placeholder(상자·작물 줄)는 숨긴다.
+## placeholder 노드는 남겨 둔다(크기를 읽는 테스트·도구 호환). 모델이 없으면 null.
+static func attach_model(visual: Node3D, path: String) -> Node3D:
+	if visual == null or not ResourceLoader.exists(path):
+		return null
+	for child in visual.get_children():
+		if child is Node3D:
+			(child as Node3D).visible = false
+	var model := (load(path) as PackedScene).instantiate() as Node3D
+	model.name = "ArtModel"
+	visual.add_child(model)
+	_toon_no_shadow(model)
+	return model
 
 
 static func attach(building: Node3D, core_type: String) -> BuildingDressing3D:

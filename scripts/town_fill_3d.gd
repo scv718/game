@@ -24,9 +24,23 @@ const FORT := "res://assets/production/lowpoly_fort/"
 const MANOR := "res://assets/production/lowpoly_manor/"
 const VALLEY := "res://assets/production/lowpoly_valley/"
 const ENV := "res://assets/production/lowpoly_env/"
+## 생산·지원 시설(설계 17장 B): 업종마다 지붕색·실루엣·문양 간판이 다르다. 지금은 마을 풍경으로 서 있고
+## 기능(요리·포션·교역 등)은 각 서비스가 맡는다.
+const SVC := "res://assets/production/lowpoly_services/"
 ## 종류: [glb 경로, footprint(x, z), 충돌 여부, 밤 불빛(0 없음 / 1 창문 / 2 화톳불 / 3 등불)]
 const KINDS := {
 	"fountain": [TOWN + "town_fountain.glb", Vector2(6.6, 6.6), true, 0],
+	"svc_alchemy": [SVC + "alchemy.glb", Vector2(8.6, 8.2), true, 1],
+	"svc_kitchen": [SVC + "kitchen.glb", Vector2(11.8, 8.4), true, 1],
+	"svc_smithy": [HERO + "hero_smithy.glb", Vector2(11.6, 8.4), true, 1],
+	"svc_warehouse": [SVC + "warehouse.glb", Vector2(10.0, 8.5), true, 1],
+	"svc_trading": [SVC + "trading.glb", Vector2(10.4, 8.3), true, 1],
+	"svc_training": [SVC + "training.glb", Vector2(11.4, 9.4), true, 1],
+	"svc_expedition": [SVC + "expedition.glb", Vector2(10.2, 8.6), true, 1],
+	"svc_infirmary": [SVC + "infirmary.glb", Vector2(9.8, 8.5), true, 1],
+	"svc_memorial": [SVC + "memorial.glb", Vector2(9.0, 9.0), true, 2],
+	"svc_engineer": [SVC + "engineer.glb", Vector2(9.2, 8.4), true, 1],
+	"svc_farm": [SVC + "farm.glb", Vector2(9.7, 8.1), true, 1],
 	"longhouse": [HERO + "hero_hall.glb", Vector2(9.0, 9.8), true, 1],
 	"hero_townhouse": [HERO + "hero_townhouse.glb", Vector2(9.0, 6.2), true, 1],
 	"hero_hall": [HERO + "hero_hall.glb", Vector2(9.0, 9.8), true, 1],
@@ -80,48 +94,55 @@ const LAYOUT := [
 	["lamp", -5.7, -5.7, S], ["lamp", 5.7, 5.7, S], ["lamp", -5.7, 5.7, S], ["lamp", 5.7, -5.7, S],
 	["crates", -10.0, 4.0, S], ["barrels", 10.5, 4.0, S],
 	# 영주 저택 앞마당(북쪽 중앙): 진입로 등주, 생울타리. 선대 영주 석상 둘은 철문 밖 진입로 양옆
-	["lamp", -2.2, -20.5, S], ["lamp", 2.2, -20.5, S],
-	["hedge", -5.0, -20.6, S], ["hedge", 5.0, -20.6, S],
-	["statue", -3.5, -14.0, S], ["statue", 3.5, -14.0, S],
+	["lamp", -3.1, -28.7, S], ["lamp", 3.1, -28.7, S],
+	["hedge", -7.0, -28.8, S], ["hedge", 7.0, -28.8, S],
+	["statue", -4.9, -19.6, S], ["statue", 4.9, -19.6, S],
+	# 생산·지원 시설: 핵심 가게 바깥 블록에 큰길을 바라보게 선다(북쪽 줄 z -9.5, 남쪽 줄 z 11, 남쪽 골목 너머 z 42)
+	["svc_alchemy", -41.0, -9.5, S], ["svc_expedition", -53.5, -9.5, S],
+	["svc_warehouse", 36.5, -9.5, S], ["svc_trading", 49.5, -9.5, S],
+	["svc_kitchen", -33.0, 11.0, S], ["svc_infirmary", -47.5, 11.0, S],
+	["svc_smithy", 34.5, 11.0, S], ["svc_engineer", 48.5, 11.0, S],
+	["svc_training", 30.0, 41.0, S], ["svc_memorial", -30.0, 41.0, S],
+	["svc_farm", 72.0, 82.0, S],
 	# 서쪽 군사 구역(마을 성벽과 서쪽 방벽 사이): 막사·망루·훈련장·천막촌·묘지
-	["barracks", -67.0, -16.0, E], ["barracks", -67.0, 18.0, E],
-	["watchtower", -69.0, -32.0, E], ["watchtower", -69.0, 34.0, E],
-	["dummies", -55.0, 11.0, E], ["dummies", -55.0, 17.0, E], ["targets", -56.0, 26.0, E],
-	["weaponrack", -53.0, 6.5, E], ["brazier", -52.5, 13.0, S], ["brazier", -52.5, 22.0, S],
-	["tent", -67.0, 43.0, S], ["tent", -61.0, 42.0, S], ["tent", -54.0, 38.0, S],
-	["crates", -55.0, -8.0, S], ["barrels", -54.0, -26.0, S], ["ballista", -71.0, -5.0, W], ["ballista", -71.0, 6.0, W],
-	["graves", -67.0, -42.0, S], ["graves", -53.0, -42.0, S], ["memorial", -60.0, -40.5, S],
+	["barracks", -93.8, -22.4, E], ["barracks", -93.8, 25.2, E],
+	["watchtower", -96.6, -44.8, E], ["watchtower", -96.6, 47.6, E],
+	["dummies", -77.0, 15.4, E], ["dummies", -77.0, 23.8, E], ["targets", -78.4, 36.4, E],
+	["weaponrack", -74.2, 9.1, E], ["brazier", -73.5, 18.2, S], ["brazier", -73.5, 30.8, S],
+	["tent", -93.8, 60.2, S], ["tent", -85.4, 58.8, S], ["tent", -75.6, 53.2, S],
+	["crates", -77.0, -11.2, S], ["barrels", -75.6, -36.4, S], ["ballista", -99.4, -7.0, W], ["ballista", -99.4, 8.4, W],
+	["graves", -93.8, -58.8, S], ["graves", -74.2, -58.8, S], ["memorial", -84.0, -56.7, S],
 	# 서쪽 고개(방벽 바깥): 목책 두 줄(가운데 길은 비움)·망루·화톳불·방책
-	["palisade", -92.0, -8.5, E], ["palisade", -92.0, 8.5, E], ["palisade", -110.0, -9.0, E],
-	["palisade", -110.0, 9.0, E], ["watchtower", -86.0, -12.0, W], ["watchtower", -86.0, 12.0, W],
-	["brazier", -86.0, -4.0, S], ["brazier", -86.0, 4.5, S], ["brazier", -104.0, -4.0, S], ["brazier", -104.0, 4.5, S],
-	["barricade", -99.0, -7.0, E], ["barricade", -99.0, 8.0, E], ["stonepile", -82.0, 9.0, S],
+	["palisade", -128.8, -11.9, E], ["palisade", -128.8, 11.9, E], ["palisade", -154.0, -12.6, E],
+	["palisade", -154.0, 12.6, E], ["watchtower", -120.4, -16.8, W], ["watchtower", -120.4, 16.8, W],
+	["brazier", -120.4, -5.6, S], ["brazier", -120.4, 6.3, S], ["brazier", -145.6, -5.6, S], ["brazier", -145.6, 6.3, S],
+	["barricade", -138.6, -9.8, E], ["barricade", -138.6, 11.2, E], ["stonepile", -114.8, 12.6, S],
 	# 고개 너머 오염 지대(서쪽 보라)
-	["crystals", -133.0, -7.0, S], ["crystals", -148.0, 12.0, E], ["crystals", -164.0, -9.0, S],
-	["crystals", -178.0, 22.0, W], ["crystals", -139.0, -6.5, N], ["crystals", -190.0, -6.0, S],
-	["deadtree", -128.0, 10.0, S], ["deadtree", -145.0, 2.0, E], ["deadtree", -158.0, 16.0, S],
-	["deadtree", -170.0, -16.0, W], ["deadtree", -182.0, 6.0, S], ["rift", -168.0, 2.0, E],
+	["crystals", -186.2, -9.8, S], ["crystals", -207.2, 16.8, E], ["crystals", -229.6, -12.6, S],
+	["crystals", -249.2, 30.8, W], ["crystals", -194.6, -9.1, N], ["crystals", -266.0, -8.4, S],
+	["deadtree", -179.2, 14.0, S], ["deadtree", -203.0, 2.8, E], ["deadtree", -221.2, 22.4, S],
+	["deadtree", -238.0, -22.4, W], ["deadtree", -254.8, 8.4, S], ["rift", -235.2, 2.8, E],
 	# 북쪽 고개 너머 균열
-	["rift", -4.0, -150.0, S], ["rift", -10.0, -172.0, E], ["deadtree", -14.0, -140.0, S],
-	["deadtree", 8.0, -158.0, S], ["deadtree", -2.0, -182.0, S], ["crystals", 10.0, -175.0, S],
-	["watchtower", -18.0, -86.0, S], ["watchtower", 18.0, -86.0, S], ["brazier", -6.0, -88.0, S], ["brazier", 6.0, -88.0, S],
+	["rift", -5.6, -210.0, S], ["rift", -14.0, -240.8, E], ["deadtree", -19.6, -196.0, S],
+	["deadtree", 11.2, -221.2, S], ["deadtree", -2.8, -254.8, S], ["crystals", 14.0, -245.0, S],
+	["watchtower", -25.2, -120.4, S], ["watchtower", 25.2, -120.4, S], ["brazier", -8.4, -123.2, S], ["brazier", 8.4, -123.2, S],
 	# 남쪽 농장: 풍차·농가·울타리·수레
-	["windmill", 47.0, 92.0, S], ["longhouse", 52.0, 70.0, W], ["house", -34.0, 96.0, E],
-	["fence", 12.0, 53.5, S], ["fence", 20.0, 53.5, S], ["fence", 28.0, 53.5, S], ["fence", 36.0, 53.5, S],
-	["fence", -18.0, 84.5, S], ["fence", -10.0, 84.5, S], ["cart", 44.0, 58.0, E], ["crates", 52.0, 82.0, S],
+	["windmill", 65.8, 128.8, S], ["longhouse", 72.8, 98.0, W], ["house", -47.6, 134.4, E],
+	["fence", 16.8, 74.9, S], ["fence", 28.0, 74.9, S], ["fence", 39.2, 74.9, S], ["fence", 50.4, 74.9, S],
+	["fence", -25.2, 118.3, S], ["fence", -14.0, 118.3, S], ["cart", 61.6, 81.2, E], ["crates", 72.8, 114.8, S],
 	# 동쪽 개울 돌다리(왕도), 동남쪽 채석장
-	["bridge", 72.6, 10.5, S], ["cliffrock", 150.0, 78.0, N], ["crane", 126.0, 74.0, W],
-	["stonepile", 140.0, 58.0, S], ["stonepile", 124.0, 82.0, E], ["cart", 118.0, 62.0, E],
+	["bridge", 101.6, 14.7, S], ["cliffrock", 210.0, 109.2, N], ["crane", 176.4, 103.6, W],
+	["stonepile", 196.0, 81.2, S], ["stonepile", 173.6, 114.8, E], ["cart", 165.2, 86.8, E],
 ]
 ## 숲 띠: [사각형, 개수, 활엽수 비율]. 길·밭·개울·마을·산 몸통·건물은 비운다(시각 전용).
 const FOREST_BELTS := [
-	[Rect2(-74, -92, 50, 40), 110, 0.2], [Rect2(36, -92, 80, 55), 170, 0.25],
-	[Rect2(86, -36, 60, 70), 120, 0.35], [Rect2(-76, 46, 44, 60), 110, 0.3],
-	[Rect2(58, 30, 60, 30), 50, 0.4], [Rect2(-70, 110, 150, 40), 140, 0.3],
-	[Rect2(76, 86, 70, 50), 60, 0.4], [Rect2(-28, -92, 18, 30), 30, 0.2],
-	[Rect2(10, -92, 20, 30), 30, 0.2],
+	[Rect2(-103.6, -128.8, 70, 56), 176, 0.2], [Rect2(50.4, -128.8, 112, 77), 272, 0.25],
+	[Rect2(120.4, -50.4, 84, 98), 192, 0.35], [Rect2(-106.4, 64.4, 61.6, 84), 176, 0.3],
+	[Rect2(81.2, 42, 84, 42), 80, 0.4], [Rect2(-98, 154, 210, 56), 224, 0.3],
+	[Rect2(106.4, 120.4, 98, 70), 96, 0.4], [Rect2(-39.2, -128.8, 25.2, 42), 48, 0.2],
+	[Rect2(14, -128.8, 28, 42), 48, 0.2],
 ]
-const VILLAGE_OAKS := 26
+const VILLAGE_OAKS := 40
 ## 길가 집 종류 비중(목골조 집·석조집·오두막·회관)
 const STREET_KINDS := [["house", 5], ["stonehouse", 3], ["shack", 2], ["longhouse", 1]]
 const SEED := 7349
@@ -211,7 +232,7 @@ func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bo
 	node.rotation.y = yaw
 	add_child(node)
 	BuildingDressing3D._toon_no_shadow(node)
-	if kind in ["windmill", "cliffrock", "watchtower", "longhouse", "hero_townhouse", "hero_hall"]:
+	if kind in ["windmill", "cliffrock", "watchtower", "longhouse", "hero_townhouse", "hero_hall"] or kind.begins_with("svc_"):
 		for mi in node.find_children("*", "MeshInstance3D", true, false):
 			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if spec[2]:
@@ -221,7 +242,7 @@ func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bo
 		cs.shape = shape
 		cs.position = pos + Vector3(0, 1.2, 0)
 		_body.add_child(cs)
-	if kind in ["house", "stonehouse", "shack", "barracks", "longhouse", "hero_townhouse", "hero_hall"]:
+	if kind in ["house", "stonehouse", "shack", "barracks", "longhouse", "hero_townhouse", "hero_hall"] or kind.begins_with("svc_"):
 		_aprons.append(rect.grow(0.8))
 	var light_kind: int = spec[3]
 	if light_kind == 1 and lit:
@@ -406,8 +427,8 @@ func _scatter_clutter(cores: Array[Rect2]) -> void:
 			var p := c + Vector2(cos(a), sin(a)) * rng.randf_range(14.0, 26.0)
 			if not FortressLayout3D.in_mountain(p) and FortressLayout3D.in_mountain(p, 5.0):
 				_add_clutter(rocks, p, rng.randf_range(0.6, 1.3), rng, cores)
-	for i in 120:
-		var p := Vector2(rng.randf_range(-70, 130), rng.randf_range(-85, 140))
+	for i in 200:
+		var p := Vector2(rng.randf_range(-98, 182), rng.randf_range(-119, 196))
 		if FortressLayout3D.inside_town(p) or FortressLayout3D.road_distance(p) < 3.0:
 			continue
 		_add_clutter(rocks, p, rng.randf_range(0.3, 0.7), rng, cores)

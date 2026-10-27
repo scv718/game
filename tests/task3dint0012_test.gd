@@ -54,7 +54,7 @@ const POLL_BUDGET_PRODUCTION := 1500
 const POLL_BUDGET_REGROW := 300
 const POLL_BUDGET_COMBAT := 1200
 
-const LUMBERYARD_SPOT := Vector3(57, 0, 31)
+const LUMBERYARD_SPOT := Vector3(80, 0, 43)
 var _frame := 0
 var _wait := 0
 var _failed := false
@@ -323,7 +323,7 @@ func _content_audit() -> void:
 		"encounter spawner resolves the west spawn candidate through MapLayout3D")
 	var defense_zone_west: int = (load(MERC_DATA_SCRIPT_PATH) as Script).DefenseZone.WEST
 	var rally_west: Vector3 = _roster_3d.get_rally_point_for_zone(defense_zone_west, _world)
-	_check(rally_west.is_equal_approx(Vector3(-38.125, 0, 0)),
+	_check(rally_west.is_equal_approx(Vector3(-53.375, 0, 0)),
 		"west defense rally resolves to the rally space center")
 	_check(_nav_manager.nav_rebuild_count >= 1,
 		"initial navigation bake covers the composed world (no stale startup nav)")
@@ -671,7 +671,7 @@ func _focus_engage() -> void:
 	var best_dist := INF
 	for enemy in enemies:
 		var d: float = WorldCoords3D.distance_xz(enemy.global_position,
-			Vector3(-38.125, 0, 0))
+			Vector3(-53.375, 0, 0))
 		if d < best_dist:
 			best_dist = d
 			target = enemy

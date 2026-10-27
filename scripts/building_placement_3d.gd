@@ -179,6 +179,13 @@ func _ready() -> void:
 	GameSettings.language_changed.connect(_on_catalog_language_changed)
 
 
+## 건설 모드 중 ESC는 옵션 메뉴보다 먼저 받아 건설 모드만 끈다(메뉴가 열리며 게임이 멈추지 않게).
+func _input(event: InputEvent) -> void:
+	if _active and event.is_action_pressed("ui_cancel"):
+		_set_active(false)
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		_last_mouse_screen_pos = event.position

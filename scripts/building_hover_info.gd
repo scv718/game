@@ -10,7 +10,7 @@ const INFO := {
 	"tavern": {"ko": ["주점", "용병 고용"], "en": ["Tavern", "Hire mercenaries"]},
 	"inn": {"ko": ["여관", "주민·용병 숙소와 배치"], "en": ["Inn", "Lodging · worker assignment"]},
 	"grocery": {"ko": ["식료품점", "식량 사고팔기"], "en": ["Grocery", "Buy and sell food"]},
-	"equipment": {"ko": ["대장간", "장비 사고팔기 · 강화"], "en": ["Smithy", "Equipment trade · upgrades"]},
+	"equipment": {"ko": ["장비점", "장비 사고팔기 · 교체"], "en": ["Armory", "Buy, sell and swap equipment"]},
 }
 const HINT := {"ko": "클릭하여 이용", "en": "Click to use"}
 ## 마우스 판정용 건물 높이

@@ -56,8 +56,12 @@ const LOWPOLY_ART := {
 	"tavern": "res://assets/production/lowpoly_hero/hero_tavern.glb",
 	"inn": "res://assets/production/lowpoly_hero/hero_inn.glb",
 	"grocery": "res://assets/production/lowpoly_hero/hero_grocery.glb",
-	"equipment": "res://assets/production/lowpoly_hero/hero_smithy.glb",
+	# 장비점 = 완제품 사고팔기(설계 17장). 제작·강화하는 대장간은 마을 시설(TownFill3D)로 따로 선다.
+	"equipment": "res://assets/production/lowpoly_services/armory.glb",
 }
+
+## 모델 배율: 영주 저택은 마을에서 가장 큰 건물이 되도록 키운다(넓어진 영지 담장 안 28 x 28).
+const ART_SCALE := {"keep": 1.35}
 
 const CUTESKULL_CITY := preload("res://assets/cuteskull-medieval-city/city16.fbx")
 const CUTESKULL_BUILDINGS := {
@@ -171,6 +175,7 @@ func _replace_with_lowpoly() -> bool:
 	_roof_mesh.visible = false
 	_lowpoly_art = packed.instantiate() as Node3D
 	_lowpoly_art.name = "LowpolyBuilding"
+	_lowpoly_art.scale = Vector3.ONE * float(ART_SCALE.get(core_type, 1.0))
 	_visual.add_child(_lowpoly_art)
 	_apply_toon(_lowpoly_art)
 	_name_label.visible = false

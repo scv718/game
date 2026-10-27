@@ -6,7 +6,7 @@ extends Control
 
 const MAP_MARGIN := 6.0
 ## 미니맵이 보여 주는 월드 범위(마을과 분지 안쪽). 범위 밖 출현 지점·적은 가장자리에 붙여 방향만 보인다.
-const VIEW := Rect2(-128.0, -122.0, 246.0, 236.0)
+const VIEW := Rect2(-179.0, -171.0, 344.0, 330.0)
 const BG := Color(0.07, 0.075, 0.08, 0.92)
 const GROUND := Color(0.24, 0.30, 0.18, 1.0)
 const TOWN := Color(0.33, 0.33, 0.26, 1.0)
@@ -24,10 +24,10 @@ const CORE_MARK := {
 	"keep": {"ko": "영", "en": "K"}, "tavern": {"ko": "주", "en": "T"}, "inn": {"ko": "여", "en": "I"},
 	"grocery": {"ko": "식", "en": "G"}, "equipment": {"ko": "장", "en": "E"},
 }
-## 표식 바탕색은 월드 지붕색과 맞춘다(주점 붉은, 여관 푸른, 식료품점 초록, 대장간 검은).
+## 표식 바탕색은 월드 지붕색과 맞춘다(주점 붉은, 여관 푸른, 식료품점 초록, 장비점 강철빛).
 const CORE_COLOR := {
 	"keep": Color(0.55, 0.27, 0.22), "tavern": Color(0.62, 0.18, 0.15), "inn": Color(0.22, 0.36, 0.56),
-	"grocery": Color(0.2, 0.46, 0.32), "equipment": Color(0.16, 0.16, 0.18),
+	"grocery": Color(0.2, 0.46, 0.32), "equipment": Color(0.40, 0.47, 0.54),
 }
 
 var _camera_controller: Node = null

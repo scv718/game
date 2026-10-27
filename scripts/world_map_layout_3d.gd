@@ -30,12 +30,14 @@ class_name MapLayout3D
 ## - WorldMap(2D 공용, LOCK)은 그대로 두고 3D 런타임만 이 값을 쓴다. 위 "drift 없음" 원칙의
 ##   의도된 예외이며, 바뀐 값은 아래 static 함수 한 곳에서만 계산한다.
 ## - 정착지 중심·clearing·집결지(RALLY_SPACES)·남쪽 농경지·성문 후보는 그대로다.
-const OUTER_RING_SCALE := 1.8
+const OUTER_RING_SCALE := 2.52
+## 2026-10-28 영지 1.4배 확장: 성문 안쪽 방어 집결지도 같은 배율로 옮긴다(WorldMap 2D 값은 LOCK 유지).
+const RALLY_SCALE := 1.4
 ## 논리 px(1 unit = 8 px). 서쪽 = 서쪽 고개 너머 오염 지대, 북쪽 = 북쪽 고개 너머 균열.
-const VALLEY_SPAWNS := {"west": Vector2(-1520, 80), "north": Vector2(-80, -1480)}
-const FOREST_CENTERS := {"starter": Vector2(-336, -464), "large": Vector2(-400, 576), "sparse": Vector2(624, -464)}
+const VALLEY_SPAWNS := {"west": Vector2(-1720, 96), "north": Vector2(-96, -1696)}
+const FOREST_CENTERS := {"starter": Vector2(-470, -650), "large": Vector2(-560, 806), "sparse": Vector2(874, -650)}
 ## 마을 성벽 동문 밖(성벽과 개울 사이)
-const VALLEY_STARTER_TREES := [Vector2(464, 224), Vector2(496, 160), Vector2(432, 320)]
+const VALLEY_STARTER_TREES := [Vector2(650, 314), Vector2(694, 224), Vector2(605, 448)]
 
 const SETTLEMENT_CENTER := WorldMap.SETTLEMENT_CENTER
 const CLEARING_HALF := WorldMap.CLEARING_HALF
@@ -117,7 +119,10 @@ func get_clearing_rect() -> Rect2:
 
 
 func get_rally_space(direction: String) -> Rect2:
-	return WorldMap.RALLY_SPACES.get(direction, Rect2())
+	var r: Rect2 = WorldMap.RALLY_SPACES.get(direction, Rect2())
+	if r.size == Vector2.ZERO:
+		return r
+	return Rect2(r.get_center() * RALLY_SCALE - r.size / 2.0, r.size)
 
 
 func get_gate_anchor(direction: String) -> Vector2:

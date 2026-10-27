@@ -16,29 +16,30 @@ class_name FortressLayout3D
 ##     거점 = 북쪽 중앙의 영주 저택(낮은 벽돌 담장 정원), 진입로가 광장으로 곧장 이어진다.
 ##     핵심 상점은 광장 둘레 큰길·골목에 정면을 둔다. 군사 구역과 밭은 성 밖이다.
 ## 좌표: x = 동쪽(+), z = 남쪽(+), 마을 중심(SettlementCenter) 원점, 단위 = world unit.
+## 2026-10-28: 영지 전체를 1.4배로 넓혔다(위치·산 크기). 건물 실제 크기와 광장 반경은 그대로다.
 
 ## 서쪽 고개 방벽(남북 직선). 중간 꼭짓점마다 탑, 가운데 관문. 양 끝은 고개 절벽에 박힌다.
-const WEST_WALL := [Vector2(-76, -30), Vector2(-76, -15), Vector2(-76, 15), Vector2(-76, 30)]
-const WEST_GATES := [Vector2(-76, 0)]
+const WEST_WALL := [Vector2(-106.4, -42), Vector2(-106.4, -21), Vector2(-106.4, 21), Vector2(-106.4, 42)]
+const WEST_GATES := [Vector2(-106.4, 0)]
 ## 북쪽 고개 관문(동서 직선)
-const NORTH_WALL := [Vector2(-26, -94), Vector2(-13, -94), Vector2(13, -94), Vector2(26, -94)]
-const NORTH_GATES := [Vector2(0, -94)]
+const NORTH_WALL := [Vector2(-36.4, -131.6), Vector2(-18.2, -131.6), Vector2(18.2, -131.6), Vector2(36.4, -131.6)]
+const NORTH_GATES := [Vector2(0, -131.6)]
 ## 마을 성벽(12각). 성문은 큰길이 지나는 네 곳(서·동·남·북). 핵심 건물 위치는 main_3d.tscn과 맞춘다.
 const TOWN_WALL := [
-	Vector2(-46, -22), Vector2(-32, -40), Vector2(-12, -44), Vector2(14, -44), Vector2(34, -38), Vector2(48, -20),
-	Vector2(48, 20), Vector2(34, 40), Vector2(12, 46), Vector2(-12, 46), Vector2(-32, 40), Vector2(-46, 22),
+	Vector2(-64.4, -30.8), Vector2(-44.8, -56), Vector2(-16.8, -61.6), Vector2(19.6, -61.6), Vector2(47.6, -53.2), Vector2(67.2, -28),
+	Vector2(67.2, 28), Vector2(47.6, 56), Vector2(16.8, 64.4), Vector2(-16.8, 64.4), Vector2(-44.8, 56), Vector2(-64.4, 30.8),
 ]
-const TOWN_GATES := [Vector2(-46, 0), Vector2(48, 0), Vector2(0, 46), Vector2(-20, -42.4)]
+const TOWN_GATES := [Vector2(-64.4, 0), Vector2(67.2, 0), Vector2(0, 64.4), Vector2(-28, -59.4)]
 ## 거점(0, -27) = 영주 저택. 낮은 벽돌 담장으로 두르고 남쪽 철문으로 광장과 잇는다.
-const ESTATE := [Vector2(-10, -37), Vector2(10, -37), Vector2(10, -17), Vector2(-10, -17)]
-const ESTATE_GATES := [Vector2(0, -17)]
-const ESTATE_REF := Vector2(0, -27)
+const ESTATE := [Vector2(-14, -51.8), Vector2(14, -51.8), Vector2(14, -23.8), Vector2(-14, -23.8)]
+const ESTATE_GATES := [Vector2(0, -23.8)]
+const ESTATE_REF := Vector2(0, -37.8)
 
 ## 성벽 고리: 점, 닫힘, 성문, 크기 배율, 바깥 판정 기준점(이 점에서 먼 쪽이 바깥), 양식(TownWall3D.STYLES)
 const RINGS := [
-	{"name": "west_wall", "points": WEST_WALL, "closed": false, "gates": WEST_GATES, "scale": 1.0, "ref": Vector2.ZERO, "style": "fortress"},
-	{"name": "north_wall", "points": NORTH_WALL, "closed": false, "gates": NORTH_GATES, "scale": 0.9, "ref": Vector2.ZERO, "style": "fortress"},
-	{"name": "town_wall", "points": TOWN_WALL, "closed": true, "gates": TOWN_GATES, "scale": 0.75, "ref": Vector2.ZERO, "style": "fortress"},
+	{"name": "west_wall", "points": WEST_WALL, "closed": false, "gates": WEST_GATES, "scale": 1.25, "ref": Vector2.ZERO, "style": "fortress"},
+	{"name": "north_wall", "points": NORTH_WALL, "closed": false, "gates": NORTH_GATES, "scale": 1.15, "ref": Vector2.ZERO, "style": "fortress"},
+	{"name": "town_wall", "points": TOWN_WALL, "closed": true, "gates": TOWN_GATES, "scale": 1.0, "ref": Vector2.ZERO, "style": "fortress"},
 	{"name": "estate", "points": ESTATE, "closed": true, "gates": ESTATE_GATES, "scale": 1.0, "ref": ESTATE_REF, "style": "garden"},
 ]
 ## 무너진 구간: [고리 이름, 변 번호, 변 안 구간 번호]. 서쪽 방벽은 늘 보수 중이다.
@@ -49,78 +50,78 @@ const BROKEN := [["west_wall", 0, 0], ["west_wall", 2, 0]]
 ## 북쪽 고개(x -14..14)는 비워 둔다. 충돌은 Mountains3D가 몸통 크기 상자로 만든다.
 const MOUNTAINS := [
 	# 서쪽 산맥 - 북쪽 능선
-	["plateau_pass", Vector2(-84, -26), 0, 1.0], ["plateau_a", Vector2(-104, -52), 90, 1.0],
-	["plateau_b", Vector2(-96, -86), 90, 1.0], ["plateau_a", Vector2(-112, -124), 80, 1.1],
-	["mountain_b", Vector2(-150, -40), 70, 1.2], ["mountain_a", Vector2(-158, -96), 95, 1.2],
-	["plateau_pass", Vector2(-118, -24), 10, 1.1], ["plateau_pass", Vector2(-142, -22), -20, 1.0],
+	["plateau_pass", Vector2(-117.6, -36.4), 0, 1.4], ["plateau_a", Vector2(-145.6, -72.8), 90, 1.4],
+	["plateau_b", Vector2(-134.4, -120.4), 90, 1.4], ["plateau_a", Vector2(-156.8, -173.6), 80, 1.5],
+	["mountain_b", Vector2(-210, -56), 70, 1.7], ["mountain_a", Vector2(-221.2, -134.4), 95, 1.7],
+	["plateau_pass", Vector2(-165.2, -33.6), 10, 1.5], ["plateau_pass", Vector2(-198.8, -30.8), -20, 1.4],
 	# 서쪽 산맥 - 남쪽 능선
-	["plateau_pass", Vector2(-84, 26), 180, 1.0], ["plateau_a", Vector2(-104, 54), 95, 1.0],
-	["plateau_b", Vector2(-98, 90), 85, 1.0], ["plateau_a", Vector2(-114, 130), 100, 1.1],
-	["mountain_b", Vector2(-150, 44), 110, 1.2], ["mountain_a", Vector2(-160, 100), 85, 1.2],
-	["plateau_pass", Vector2(-118, 24), 170, 1.1], ["plateau_pass", Vector2(-142, 22), 200, 1.0],
-	["plateau_c", Vector2(-84, 108), 60, 1.0],
+	["plateau_pass", Vector2(-117.6, 36.4), 180, 1.4], ["plateau_a", Vector2(-145.6, 75.6), 95, 1.4],
+	["plateau_b", Vector2(-137.2, 126), 85, 1.4], ["plateau_a", Vector2(-159.6, 182), 100, 1.5],
+	["mountain_b", Vector2(-210, 61.6), 110, 1.7], ["mountain_a", Vector2(-224, 140), 85, 1.7],
+	["plateau_pass", Vector2(-165.2, 33.6), 170, 1.5], ["plateau_pass", Vector2(-198.8, 30.8), 200, 1.4],
+	["plateau_c", Vector2(-117.6, 151.2), 60, 1.4],
 	# 북쪽 산맥(동서) - 고개 서쪽·동쪽
-	["plateau_pass", Vector2(-28, -100), 90, 1.0], ["plateau_a", Vector2(-56, -114), 5, 1.0],
-	["plateau_b", Vector2(-72, -100), -10, 0.9], ["plateau_pass", Vector2(28, -100), -90, 1.0],
-	["plateau_a", Vector2(56, -116), -5, 1.0], ["plateau_b", Vector2(94, -108), 10, 1.0],
-	["plateau_c", Vector2(126, -96), 0, 1.0], ["mountain_a", Vector2(-34, -150), 15, 1.2],
-	["mountain_a", Vector2(40, -152), -15, 1.2], ["plateau_pass", Vector2(-24, -128), 70, 1.0],
-	["plateau_pass", Vector2(24, -128), -70, 1.0],
+	["plateau_pass", Vector2(-39.2, -140), 90, 1.4], ["plateau_a", Vector2(-78.4, -159.6), 5, 1.4],
+	["plateau_b", Vector2(-100.8, -140), -10, 1.3], ["plateau_pass", Vector2(39.2, -140), -90, 1.4],
+	["plateau_a", Vector2(78.4, -162.4), -5, 1.4], ["plateau_b", Vector2(131.6, -151.2), 10, 1.4],
+	["plateau_c", Vector2(176.4, -134.4), 0, 1.4], ["mountain_a", Vector2(-47.6, -210), 15, 1.7],
+	["mountain_a", Vector2(56, -212.8), -15, 1.7], ["plateau_pass", Vector2(-33.6, -179.2), 70, 1.4],
+	["plateau_pass", Vector2(33.6, -179.2), -70, 1.4],
 	# 능선 사이 빈틈 메우기(앞줄 낮은 봉우리 + 뒷줄 큰 봉우리)
-	["plateau_c", Vector2(-86, -44), 90, 0.9], ["mountain_b", Vector2(-130, -70), 60, 1.1],
-	["plateau_c", Vector2(-90, -112), 70, 1.0], ["mountain_b", Vector2(-138, -150), 90, 1.2],
-	["plateau_c", Vector2(-86, 44), 90, 0.9], ["mountain_b", Vector2(-130, 72), 120, 1.1],
-	["plateau_b", Vector2(-90, 70), 100, 0.9], ["mountain_b", Vector2(-138, 152), 90, 1.2],
-	["plateau_b", Vector2(-104, -118), 20, 1.0], ["plateau_c", Vector2(-46, -98), 0, 0.9],
-	["plateau_c", Vector2(46, -100), 0, 0.9], ["mountain_b", Vector2(78, -134), 0, 1.2],
-	["mountain_b", Vector2(-78, -142), 0, 1.2], ["mountain_a", Vector2(118, -132), 0, 1.1],
+	["plateau_c", Vector2(-120.4, -61.6), 90, 1.3], ["mountain_b", Vector2(-182, -98), 60, 1.5],
+	["plateau_c", Vector2(-126, -156.8), 70, 1.4], ["mountain_b", Vector2(-193.2, -210), 90, 1.7],
+	["plateau_c", Vector2(-120.4, 61.6), 90, 1.3], ["mountain_b", Vector2(-182, 100.8), 120, 1.5],
+	["plateau_b", Vector2(-126, 98), 100, 1.3], ["mountain_b", Vector2(-193.2, 212.8), 90, 1.7],
+	["plateau_b", Vector2(-145.6, -165.2), 20, 1.4], ["plateau_c", Vector2(-64.4, -137.2), 0, 1.3],
+	["plateau_c", Vector2(64.4, -140), 0, 1.3], ["mountain_b", Vector2(109.2, -187.6), 0, 1.7],
+	["mountain_b", Vector2(-109.2, -198.8), 0, 1.7], ["mountain_a", Vector2(165.2, -184.8), 0, 1.5],
 ]
 
 ## 길 [시작, 끝, 반폭, 포장 여부]. 마을 안 큰길·골목은 흙길, 자갈은 광장·저택 진입로뿐.
 const ROADS := [
 	# 동서 큰길: 서쪽 고개 → 군사 구역 → 서문 → 광장 → 동문 → 돌다리 → 왕도
-	[Vector2(-190, 10), Vector2(-120, 2), 1.8, false], [Vector2(-120, 2), Vector2(-76, 0), 2.0, false],
-	[Vector2(-76, 0), Vector2(-46, 0), 2.0, false], [Vector2(-46, 0), Vector2(-7, 0), 2.0, false],
-	[Vector2(7, 0), Vector2(48, 0), 2.0, false], [Vector2(48, 0), Vector2(64, 8), 2.0, false],
-	[Vector2(64, 8), Vector2(82, 10), 2.0, false], [Vector2(82, 10), Vector2(200, 1), 1.8, false],
+	[Vector2(-215, 12), Vector2(-168, 2.8), 1.8, false], [Vector2(-168, 2.8), Vector2(-106.4, 0), 2.0, false],
+	[Vector2(-106.4, 0), Vector2(-64.4, 0), 2.0, false], [Vector2(-64.4, 0), Vector2(-7, 0), 2.0, false],
+	[Vector2(7, 0), Vector2(67.2, 0), 2.0, false], [Vector2(67.2, 0), Vector2(89.6, 11.2), 2.0, false],
+	[Vector2(89.6, 11.2), Vector2(114.8, 14), 2.0, false], [Vector2(114.8, 14), Vector2(280, 1.4), 1.8, false],
 	# 남북: 북쪽 고개 → 북문 → 서쪽 남북길(넓은 주점 자리를 비켜 x=-24) → 큰길 / 광장 → 남문 → 농장
-	[Vector2(-10, -185), Vector2(-6, -135), 1.6, false], [Vector2(-6, -135), Vector2(0, -94), 1.8, false],
-	[Vector2(0, -94), Vector2(-12, -70), 1.8, false], [Vector2(-12, -70), Vector2(-20, -42.4), 1.8, false],
-	[Vector2(-20, -42.4), Vector2(-24, -34), 1.6, false], [Vector2(-24, -34), Vector2(-24, 0), 1.6, false],
-	[Vector2(0, 7), Vector2(0, 46), 1.8, false], [Vector2(0, 46), Vector2(3, 78), 1.6, false],
-	[Vector2(3, 78), Vector2(0, 125), 1.4, false],
+	[Vector2(-12, -212), Vector2(-8.4, -189), 1.6, false], [Vector2(-8.4, -189), Vector2(0, -131.6), 1.8, false],
+	[Vector2(0, -131.6), Vector2(-16.8, -98), 1.8, false], [Vector2(-16.8, -98), Vector2(-28, -59.4), 1.8, false],
+	[Vector2(-28, -59.4), Vector2(-33.6, -47.6), 1.6, false], [Vector2(-33.6, -47.6), Vector2(-33.6, 0), 1.6, false],
+	[Vector2(0, 7), Vector2(0, 64.4), 1.8, false], [Vector2(0, 64.4), Vector2(4.2, 109.2), 1.6, false],
+	[Vector2(4.2, 109.2), Vector2(0, 175), 1.4, false],
 	# 골목: 북쪽 줄(저택 양옆), 남쪽 줄
-	[Vector2(-40, -18), Vector2(-11, -18), 1.2, false], [Vector2(11, -18), Vector2(42, -18), 1.2, false],
-	[Vector2(-40, 20), Vector2(42, 20), 1.2, false], [Vector2(11, -18), Vector2(11, 0), 1.1, false],
+	[Vector2(-56, -25.2), Vector2(-15.4, -25.2), 1.2, false], [Vector2(15.4, -25.2), Vector2(58.8, -25.2), 1.2, false],
+	[Vector2(-56, 28), Vector2(58.8, 28), 1.2, false], [Vector2(15.4, -25.2), Vector2(15.4, 0), 1.1, false],
 	# 저택 진입로(자갈): 현관 계단 → 철문 → 광장
-	[Vector2(0, -22), Vector2(0, -17), 1.4, true], [Vector2(0, -17), Vector2(0, -7), 1.6, true],
+	[Vector2(0, -30.8), Vector2(0, -23.8), 1.4, true], [Vector2(0, -23.8), Vector2(0, -7), 1.6, true],
 	# 채석장 길, 군사 구역 골목(막사·묘지 / 훈련장)
-	[Vector2(84, 10), Vector2(132, 62), 1.3, false],
-	[Vector2(-60, 0), Vector2(-60, -36), 1.2, false], [Vector2(-60, 0), Vector2(-60, 32), 1.2, false],
+	[Vector2(117.6, 14), Vector2(184.8, 86.8), 1.3, false],
+	[Vector2(-84, 0), Vector2(-84, -50.4), 1.2, false], [Vector2(-84, 0), Vector2(-84, 44.8), 1.2, false],
 ]
 ## 길을 따라 집을 늘어세우는 구간: [시작, 끝, 양쪽(0) / 왼쪽(1) / 오른쪽(-1)]. 집 정면은 길을 본다.
 const STREETS := [
-	[Vector2(-44, 0), Vector2(-8, 0), 0], [Vector2(8, 0), Vector2(46, 0), 0],
-	[Vector2(0, 8), Vector2(0, 44), 0], [Vector2(-24, -32), Vector2(-24, -2), 0],
-	[Vector2(-44, -18), Vector2(-11, -18), 0], [Vector2(11, -18), Vector2(44, -18), 0],
-	[Vector2(-44, 20), Vector2(44, 20), 0],
+	[Vector2(-61.6, 0), Vector2(-11.2, 0), 0], [Vector2(11.2, 0), Vector2(64.4, 0), 0],
+	[Vector2(0, 11.2), Vector2(0, 61.6), 0], [Vector2(-33.6, -44.8), Vector2(-33.6, -2.8), 0],
+	[Vector2(-61.6, -25.2), Vector2(-15.4, -25.2), 0], [Vector2(15.4, -25.2), Vector2(61.6, -25.2), 0],
+	[Vector2(-61.6, 28), Vector2(61.6, 28), 0],
 ]
 ## 광장(중심 xz, 반지름): 분수대(반지름 3.3)를 두르는 둥근 자갈 광장.
 const PLAZA := Vector3(0.0, 0.0, 7.0)
 ## 마을 공터(중심 xz, 반지름): 이 안의 풀은 밟혀 메마른 톤.
-const VILLAGE := Vector3(0.0, 2.0, 46.0)
+const VILLAGE := Vector3(0.0, 2.8, 64.4)
 ## 군사 구역(마을 성벽과 서쪽 방벽 사이): 흙이 드러난 땅.
-const MILITARY := Rect2(-74, -46, 25, 90)
+const MILITARY := Rect2(-103.6, -64.4, 35, 126)
 ## 오염: 서쪽 고개 바깥(x < 이 값)과 북쪽 고개 바깥(z < 이 값)에서 점점 짙어진다.
-const CORRUPT_WEST_X := -96.0
-const CORRUPT_NORTH_Z := -112.0
+const CORRUPT_WEST_X := -134.4
+const CORRUPT_NORTH_Z := -156.8
 ## 동쪽 개울: x = STREAM.x + STREAM.y * sin(z * STREAM.z), 반폭 STREAM_HALF
-const STREAM := Vector3(70.0, 7.0, 0.035)
-const STREAM_HALF := 3.2
+const STREAM := Vector3(98.0, 9.8, 0.025)
+const STREAM_HALF := 3.8
 ## 밭: [중심 xz, 반폭 xz, 작물(0 밀 / 1 채소 / 2 밀·이랑 남북 / 3 채소·이랑 남북)]
 const FIELDS := [
-	[Vector2(25, 66), Vector2(17, 11), 0], [Vector2(-14, 98), Vector2(11, 12), 3],
-	[Vector2(24, 100), Vector2(13, 10), 2], [Vector2(-26, 64), Vector2(9, 8), 1],
+	[Vector2(35, 92.4), Vector2(23.8, 15.4), 0], [Vector2(-19.6, 137.2), Vector2(15.4, 16.8), 3],
+	[Vector2(33.6, 140), Vector2(18.2, 14), 2], [Vector2(-36.4, 89.6), Vector2(12.6, 11.2), 1],
 ]
 
 

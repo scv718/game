@@ -6,12 +6,12 @@ extends SceneTree
 
 ## 광장 남쪽 보행 고리(가운데는 분수대 collider가 막는다).
 const PLAZA := Vector3(0.0, 0.0, 5.2)
-const KEEP_FRONT := Vector3(0.0, 0.0, -20.0)
+const KEEP_FRONT := Vector3(0.0, 0.0, -28.0)
 ## 3D 분지 배치(MapLayout3D)의 적 출현 지점: 북(북쪽 고개 너머)·남·동(열린 후방)·서(서쪽 고개 너머)
-const SPAWNS := [Vector3(-10, 0, -185), Vector3(45, 0, 324), Vector3(324, 0, -45), Vector3(-190, 0, 10)]
+const SPAWNS := [Vector3(-12, 0, -212), Vector3(63, 0, 453.6), Vector3(453.6, 0, -63), Vector3(-215, 0, 12)]
 ## 서쪽·북쪽 적은 산맥 때문에 반드시 각 고개 관문을 지난다.
-const WEST_GATE := Vector3(-76, 0, 0)
-const NORTH_GATE := Vector3(0, 0, -94)
+const WEST_GATE := Vector3(-106.4, 0, 0)
+const NORTH_GATE := Vector3(0, 0, -131.6)
 
 var _frame := 0
 var _fails := 0
@@ -28,7 +28,7 @@ func _initialize() -> void:
 	ground.collision_layer = CollisionLayers3D.GROUND
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(760, 1, 760)
+	box.size = Vector3(1000, 1, 1000)
 	shape.shape = box
 	shape.position = Vector3(0, -0.5, 0)
 	ground.add_child(shape)

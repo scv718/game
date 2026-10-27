@@ -149,6 +149,8 @@ func _apply_placeholder() -> void:
 			child.material_override = _placeholder_material(
 				Color(0.35, 0.6, 0.28, 0.9))
 
+	# 통합(2026-10-28): 업종이 읽히는 low-poly 모델(건물·앞마당·문양 간판). 게임 충돌 4 x 4는 그대로.
+	BuildingDressing3D.attach_model($Visual, "res://assets/production/lowpoly_services/farm.glb")
 
 func _placeholder_material(color: Color) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()

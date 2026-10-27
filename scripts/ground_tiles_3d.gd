@@ -14,13 +14,13 @@ class_name GroundTiles3D
 ## - 꽃 무리: 풀밭에 흰·노랑·붉은·보라 작은 꽃을 무리 지어(참고작의 잔디테일) 흩는다.
 ## - 시각 전용: 충돌·내비게이션은 기존 Ground(StaticBody3D)가 맡는다.
 
-const CENTER := Vector2(-10.0, 0.0)
+const CENTER := Vector2(-14.0, 0.0)
 ## 분지 전체(고개 너머 출현 지점·채석장·농장)까지 덮는다.
-const RADIUS := Vector2(215.0, 200.0)
+const RADIUS := Vector2(301.0, 280.0)
 const Y := 0.006
 const SEED := 4127
 ## 덤불 밀도(제곱 유닛당 개수)와 건물 주변 비움 반경
-const TUFT_DENSITY := 0.04
+const TUFT_DENSITY := 0.026
 const BUILDING_CLEAR := 7.0
 ## 컨셉아트의 밝은 초록(lowpoly_kit 팔레트보다 한 단계 밝고 따뜻하게)
 ## 진중한 톤: 밝은 캐주얼 초록에서 채도·명도를 한 단계 낮춘 풀
@@ -53,12 +53,12 @@ const COBBLE_LIGHT := Color(0.55, 0.51, 0.45)
 const COBBLE_GAP := Color(0.27, 0.25, 0.22)
 const MAX_APRONS := 160
 ## 꽃 무리 수와 색(흰·노랑·붉은·보라)
-const FLOWER_PATCHES := 70
+const FLOWER_PATCHES := 110
 const FLOWER_COLORS := [Color(0.92, 0.90, 0.84), Color(0.95, 0.80, 0.30), Color(0.80, 0.28, 0.24), Color(0.62, 0.48, 0.80)]
 const MAX_ROADS := 40
 const MAX_FIELDS := 8
 ## 마을 중심에서 이 거리(타원 보정) 사이에서 원경 지면 색으로 넘어간다.
-const FAR_BLEND := Vector2(150.0, 205.0)
+const FAR_BLEND := Vector2(210.0, 287.0)
 
 const GROUND_SHADER := """
 shader_type spatial;
