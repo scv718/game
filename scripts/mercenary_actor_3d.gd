@@ -116,6 +116,8 @@ func _ready() -> void:
 	# hit flash가 인스턴스 단위로 동작하려면 scene 공유 material을 복제해 쓴다.
 	_body_mesh.set_surface_override_material(
 		0, _body_mesh.mesh.surface_get_material(0).duplicate())
+	# 밤 전투 가독성: 어둠에서도 보이는 발밑 팀 색 원판(NIGHT에만 표시).
+	TeamMarker3D.attach(self, TeamMarker3D.ALLY_COLOR)
 
 
 func _physics_process(delta: float) -> void:

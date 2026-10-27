@@ -32,7 +32,6 @@ script = ExtResource("1_script")
 unique_name_in_owner = true
 offset_right = 236.0
 offset_bottom = 152.0
-theme_override_styles/panel = SubResource("StyleBox_morale")
 
 [node name="Title" type="Label" parent="MoralePanel"]
 offset_left = 12.0

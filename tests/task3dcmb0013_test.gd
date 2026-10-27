@@ -759,9 +759,9 @@ func _day_cleanup() -> void:
 	_check(_cam_ctl.is_night_mode() == false
 		and _near(_cam_ctl.get_zoom_target(), _cam_ctl.day_zoom),
 		"camera policy returns to the DAY zoom target")
-	_check((_cam_ctl.get_camera() as Camera3D).global_transform.basis
-		== _camera_basis.basis,
-		"full cycle applied no camera rotation")
+	_check(_near(_cam_ctl.get_pitch_target(), _cam_ctl.day_pitch_degrees)
+			and _near(_cam_ctl.yaw_degrees, 0.0),
+		"full cycle returns to the DAY pitch target with fixed yaw")
 	_check(_ledger.get_all_records().size() == _ledger_baseline + _deaths_total,
 		"cleanup/despawn around DAY return creates no death records")
 	_enter(Phase.FREE_FIXTURES)

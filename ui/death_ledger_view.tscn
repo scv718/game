@@ -32,7 +32,6 @@ offset_left = 16.0
 offset_top = 140.0
 offset_right = 340.0
 offset_bottom = 486.0
-theme_override_styles/panel = SubResource("StyleBox_ledger")
 
 [node name="Title" type="Label" parent="LedgerPanel"]
 offset_left = 12.0

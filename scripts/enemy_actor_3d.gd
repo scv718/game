@@ -80,6 +80,8 @@ func _ready() -> void:
 	NavigationPolicy3D.configure_agent(_nav_agent)
 	_body_mesh.set_surface_override_material(
 		0, _body_mesh.mesh.surface_get_material(0).duplicate())
+	# 밤 전투 가독성: 어둠에서도 보이는 발밑 팀 색 원판(NIGHT에만 표시).
+	TeamMarker3D.attach(self, TeamMarker3D.ENEMY_COLOR)
 
 
 ## Spawner가 식별 정보/방향을 설정한다.

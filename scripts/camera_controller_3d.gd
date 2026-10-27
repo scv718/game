@@ -32,13 +32,20 @@ const FOCUS_MARGIN := 1.2
 ## HUMAN_CHECK 결과에 따라 export 튜닝으로만 조정한다. 런타임 회전 입력 없음.
 ## Reference direction: a 58-degree quarter-top-down elevation keeps the
 ## settlement overview while making facades, entrances and tower height legible.
-@export var pitch_degrees: float = -58.0
+## 통합(2026-10-27): 픽셀 아트 기준 각도. 낮은 55도 쿼터뷰(건물 정면이 읽힘), 밤은 85도에 가까운
+## 탑다운 전술 시점(기획 4절). pitch_degrees는 현재 적용 각도이며 phase 목표로 부드럽게 바뀐다.
+@export var pitch_degrees: float = -55.0
 @export var yaw_degrees: float = 0.0
+@export var day_pitch_degrees: float = -55.0
+@export var night_pitch_degrees: float = -85.0
+@export var pitch_transition_speed: float = 2.5
 
 ## 기존 2D 정책과 동일한 zoom 배율 값(클수록 확대). NIGHT는 마을 overview 지휘 시점.
 ## VIS-001-5: Increased day_zoom for RimWorld-style village readability.
-@export var day_zoom: float = 1.5
-@export var night_zoom: float = 0.7
+## 통합(2026-10-27): 픽셀 렌더(PixelView3D, 2배 확대) 기준 저해상도 px/unit = 8 * zoom / 2.
+## 낮 2.0 = 건물 아트 기준 밀도(8 px/u), 밤 1.5 = 더 넓게 보되 6 px/u로 형태가 남는 범위.
+@export var day_zoom: float = 2.0
+@export var night_zoom: float = 1.5
 @export var zoom_transition_speed: float = 3.0
 
 ## DAY 일반 camera pan 속도(logical px/s). PX_TO_UNIT으로 unit 변환해 적용한다.
@@ -50,9 +57,9 @@ const FOCUS_MARGIN := 1.2
 ## Mouse wheel zoom 스텝(zoom target 가/감).
 @export var wheel_zoom_step: float = 0.1
 
-## Mouse wheel zoom 허용 범위.
-@export var min_zoom: float = 0.2
-@export var max_zoom: float = 2.0
+## Mouse wheel zoom 허용 범위. 1.0 미만은 픽셀 렌더에서 건물이 4 px/u 아래로 뭉개진다.
+@export var min_zoom: float = 1.0
+@export var max_zoom: float = 3.0
 
 ## RTS-style edge scrolling. Values are viewport pixels and share the same
 ## speed policy as keyboard panning.
@@ -61,6 +68,7 @@ const FOCUS_MARGIN := 1.2
 
 var _night_mode := false
 var _zoom_target := 1.0
+var _pitch_target := -55.0
 var _camera: Camera3D = null
 ## 별도 공간(던전 arena 등)을 보여주는 동안의 pan 범위. 비어 있으면 world bounds를 쓴다.
 var _focus_bounds := AABB()
@@ -71,10 +79,11 @@ var _pre_focus_position := Vector3.ZERO
 func _ready() -> void:
 	add_to_group("camera_controller_3d")
 	_camera = $Camera3D
-	_apply_fixed_orientation()
 	_camera.make_current()
 	GameTime.phase_changed.connect(_on_phase_changed)
 	_apply_phase(GameTime.get_phase())
+	pitch_degrees = _pitch_target
+	_apply_fixed_orientation()
 
 
 ## 고정 사선 Pitch/Yaw를 적용한다. pivot(이 노드)이 항상 화면 중심에 오도록
@@ -98,6 +107,11 @@ func _ortho_size_for_zoom(zoom_value: float) -> float:
 func _process(delta: float) -> void:
 	if _camera == null:
 		return
+	if absf(pitch_degrees - _pitch_target) > 0.01:
+		pitch_degrees = lerpf(pitch_degrees, _pitch_target, clampf(pitch_transition_speed * delta, 0.0, 1.0))
+		if absf(pitch_degrees - _pitch_target) <= 0.05:
+			pitch_degrees = _pitch_target
+		_apply_fixed_orientation()
 	var target_size := _ortho_size_for_zoom(_zoom_target)
 	_camera.size = lerpf(_camera.size, target_size,
 		clampf(zoom_transition_speed * delta, 0.0, 1.0))
@@ -196,11 +210,17 @@ func _on_phase_changed(phase: int, _day_number: int) -> void:
 func _apply_phase(phase: int) -> void:
 	_night_mode = (phase == GameTime.Phase.NIGHT)
 	_zoom_target = night_zoom if _night_mode else day_zoom
+	_pitch_target = night_pitch_degrees if _night_mode else day_pitch_degrees
 
 
 ## 아래는 테스트/후속 태스크(Interaction3D, Tactical Migration)용 접근자.
 func is_night_mode() -> bool:
 	return _night_mode
+
+
+## phase가 정한 목표 pitch(현재 pitch_degrees는 이 값으로 부드럽게 수렴한다).
+func get_pitch_target() -> float:
+	return _pitch_target
 
 
 func get_camera() -> Camera3D:

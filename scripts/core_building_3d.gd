@@ -46,6 +46,16 @@ const PLACEHOLDER_COLORS := {
 const PROP_COLOR := Color(0.42, 0.34, 0.26)
 const FLAG_COLOR := Color(0.9, 0.82, 0.5)
 
+## 통합(2026-10-27): 픽셀 렌더용 low-poly 건물(D:\game-art 파이프라인 산출물). 있으면 Quaternius/
+## Cuteskull 조립 대신 쓴다. 원점 = 바닥 중앙, 정면 = 로컬 +Z(카메라 쪽).
+const LOWPOLY_ART := {
+	"keep": "res://assets/production/lowpoly_buildings/keep.glb",
+	"tavern": "res://assets/production/lowpoly_buildings/tavern.glb",
+	"inn": "res://assets/production/lowpoly_buildings/inn.glb",
+	"grocery": "res://assets/production/lowpoly_buildings/grocery.glb",
+	"equipment": "res://assets/production/lowpoly_buildings/blacksmith.glb",
+}
+
 const CUTESKULL_CITY := preload("res://assets/cuteskull-medieval-city/city16.fbx")
 const CUTESKULL_BUILDINGS := {
 	"keep": ["Church_2", "Castle_Tower_3", "Castle_Tower_1", "Castle_Tower_2"],
@@ -111,6 +121,7 @@ const BUILDING_PARTS := {
 }
 
 var _quaternius_models: Array = []
+var _lowpoly_art: Node3D = null
 
 ## 업그레이드 레벨 변화를 visual에 반영하기 위한 레벨 시그널 연결.
 var _props_root: Node3D = null
@@ -137,9 +148,44 @@ func _apply_config() -> void:
 	roof_material.roughness = 1.0
 	_roof_mesh.material_override = roof_material
 	_name_label.text = get_building_label()
-	_replace_with_quaternius()
+	if not _replace_with_lowpoly():
+		_replace_with_quaternius()
 	if core_type == "inn" and InnCapacity != null:
 		_update_inn_visual(InnCapacity.get_level())
+
+
+## low-poly 건물로 placeholder를 교체한다. 재질은 단계형 명암(toon)으로 바꿔 픽셀 렌더와 맞춘다.
+func _replace_with_lowpoly() -> bool:
+	var path: String = LOWPOLY_ART.get(core_type, "")
+	if path == "" or not ResourceLoader.exists(path):
+		return false
+	if _lowpoly_art != null and is_instance_valid(_lowpoly_art):
+		return true
+	var packed := load(path) as PackedScene
+	if packed == null:
+		return false
+	_body_mesh.visible = false
+	_roof_mesh.visible = false
+	_lowpoly_art = packed.instantiate() as Node3D
+	_lowpoly_art.name = "LowpolyBuilding"
+	_visual.add_child(_lowpoly_art)
+	_apply_toon(_lowpoly_art)
+	_name_label.visible = false
+	return true
+
+
+static func _apply_toon(node: Node) -> void:
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+		var mi := node as MeshInstance3D
+		for s in mi.mesh.get_surface_count():
+			var base := mi.mesh.surface_get_material(s)
+			var mat := (base.duplicate() if base is StandardMaterial3D else StandardMaterial3D.new()) as StandardMaterial3D
+			mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+			mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+			mat.roughness = 1.0
+			mi.set_surface_override_material(s, mat)
+	for child in node.get_children():
+		_apply_toon(child)
 
 
 ## Replace placeholder BoxMesh with a complete Quaternius modular building.
@@ -394,6 +440,9 @@ func _update_inn_visual(level: int) -> void:
 		_add_prop_box(Vector3(0.0, 4.5, 0.0), Vector3(4.6, 0.4, 4.6),
 			PLACEHOLDER_COLORS["inn"].darkened(0.45))
 		_add_prop_box(Vector3(-2.6, 0.9, 0.0), Vector3(0.6, 1.4, 0.6), PROP_COLOR.darkened(0.3))
+	# 레벨 prop은 placeholder 상자라 low-poly 건물 위에서는 숨긴다(노드·레벨 계약은 유지).
+	if _lowpoly_art != null and _props_root != null:
+		_props_root.visible = false
 
 
 ## prop 루트를 한 번만 생성하고 재사용한다. queue_free로 루트를 갈아엎으면

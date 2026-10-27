@@ -304,9 +304,11 @@ func _camera_night() -> void:
 	_check(_cam_ctl.is_night_mode(), "camera switches to the NIGHT tactical policy")
 	_check(_near(_cam_ctl.get_zoom_target(), _cam_ctl.night_zoom),
 		"NIGHT zoom target applies the tactical overview policy")
-	_check((_cam_ctl.get_camera() as Camera3D).global_transform.basis \
-			== _camera_basis.basis,
-		"phase switch applies no camera rotation (fixed oblique basis)")
+	# 통합(2026-10-27): 밤은 기획(4절)대로 위에서 내려보는 전술 시점으로 pitch만 바뀐다.
+	# 수평 회전(yaw)과 자유 회전 입력은 여전히 없다.
+	_check(_near(_cam_ctl.get_pitch_target(), _cam_ctl.night_pitch_degrees)
+			and _near(_cam_ctl.yaw_degrees, 0.0),
+		"phase switch targets the NIGHT tactical pitch with fixed yaw")
 	_check(_near((_cam_ctl as Node3D).position.y, WorldCoords3D.GROUND_Y),
 		"camera pivot stays height-locked on the ground plane")
 	_check(_tac.visible, "tactical command UI becomes visible on NIGHT")
@@ -663,9 +665,9 @@ func _day_cleanup() -> void:
 	_check(_cam_ctl.is_night_mode() == false
 		and _near(_cam_ctl.get_zoom_target(), _cam_ctl.day_zoom),
 		"camera policy returns to the DAY zoom target")
-	_check((_cam_ctl.get_camera() as Camera3D).global_transform.basis
-			== _camera_basis.basis,
-		"full cycle applied no camera rotation")
+	_check(_near(_cam_ctl.get_pitch_target(), _cam_ctl.day_pitch_degrees)
+			and _near(_cam_ctl.yaw_degrees, 0.0),
+		"full cycle returns to the DAY pitch target with fixed yaw")
 	_check(_ledger.get_all_records().size() == _ledger_before_day,
 		"cleanup/despawn around DAY return creates no death records")
 	_enter(Phase.FREE_MANUALS)

@@ -1,5 +1,8 @@
 extends CanvasLayer
 
+const SUN_ICON := preload("res://ui/icons/sun.png")
+const MOON_ICON := preload("res://ui/icons/moon.png")
+
 @onready var wood_label: Label = %WoodLabel
 @onready var stone_label: Label = %StoneLabel
 @onready var food_label: Label = %FoodLabel
@@ -191,6 +194,10 @@ func _refresh_daytime() -> void:
 	]
 	_compat_daytime_label.text = daytime_label.text
 	day_progress_bar.value = GameTime.get_phase_progress() * 100.0
+	# 3D HUD 상단 바의 해/달 아이콘(2D hud.tscn에는 없으므로 있을 때만).
+	var day_icon := get_node_or_null("StatusPanel/DayIcon") as TextureRect
+	if day_icon != null:
+		day_icon.texture = MOON_ICON if phase_key == "night" else SUN_ICON
 
 
 func _on_threat_changed(_current: float, _max_threat: float) -> void:

@@ -41,6 +41,10 @@ GameSettings="*res://scripts/game_settings.gd"
 
 import/blender/enabled=false
 
+[gui]
+
+theme/custom="res://ui/theme/game_theme.tres"
+
 [input]
 
 move_up={
