@@ -120,11 +120,31 @@ func set_equipment_summary(dungeon_id: String, summary: Array) -> void:
 ## --- 검증 / 출발 ---
 
 ## DungeonPreparationService.validate를 현재 상태(roster/active run) 기준으로 호출한다.
+## 재진입 가능한 종료 상태(FAILED, one_shot이 아닌 CLEARED)는 depart가 READY로 다시
+## 전환하므로 준비 불가 사유에서 제외한다. 결과 상태는 실제 출발 전까지 유지된다.
 func validate(dungeon_id: String) -> Dictionary:
 	var prep := get_preparation(dungeon_id)
 	var dungeon: DungeonDefinition = DungeonManager.get_dungeon(dungeon_id)
-	return DungeonPreparationService.validate(
+	var report := DungeonPreparationService.validate(
 		prep, dungeon, _roster(), get_unavailable_member_ids())
+	if _is_reenterable(dungeon):
+		var issues: Array = []
+		for issue in report.get("issues", []):
+			if issue.get("code") != DungeonPreparationService.IssueCode.DUNGEON_NOT_PREPARABLE:
+				issues.append(issue)
+		report["issues"] = issues
+		report["valid"] = issues.is_empty()
+		report["can_depart"] = issues.is_empty()
+	return report
+
+
+func _is_reenterable(dungeon: DungeonDefinition) -> bool:
+	if dungeon == null:
+		return false
+	var state := dungeon.get_state()
+	if state == DungeonDefinition.DungeonState.FAILED:
+		return true
+	return state == DungeonDefinition.DungeonState.CLEARED and not dungeon.one_shot
 
 
 ## 검증 후 출발한다. valid하면 non-READY(DISCOVERED/CLEARED/FAILED) -> READY ->

@@ -1,0 +1,155 @@
+# COMBAT_HANDOFF — Claude 전투·용병팀 인계
+
+브랜치 `ai/combat` (D:\game-combat). 작업 시작 기준 커밋: `2d80cad22f2baed1431ead00518590ddd5d49569`
+(공용 계약 커밋 `9d87492`를 조상으로 포함함을 확인). Godot 4.7.1 headless, 테스트는 모두 `timeout`으로 제한 실행.
+
+테스트 실행 형식:
+
+```
+timeout 300 Godot_v4.7.1-stable_win64_console.exe --headless --path . -s res://tests/<name>.gd
+```
+
+## 환경
+
+- 전투 worktree에서 `--headless --import`를 처음 실행했다(종료 코드 0). import가 추적 중인 `assets/**/*.import` 일부를 다시 썼다. 생성 캐시이므로 커밋하지 않았고 작업 트리에 미커밋으로 남아 있다.
+- `tests/baseline_3d_health_test.gd`: 수정 전 `BASELINE_3D_RESULT=PASS`, 31 PASS, 종료 코드 0. 종료 시 RID/CanvasItem/ObjectDB 누수 경고가 있다(마을 worktree와 동일한 기존 진단).
+- 헤드리스 실행 중 `ERROR: Parameter "material" is null`(dummy renderer, 사망 visual 처리 시점)이 출력된다. 기존 진단이며 게임 로직 실패가 아니다.
+- 기존 문제(이번 변경 전 HEAD 소스에서도 동일하게 실패): `task0222_test`(FAIL 3), `task0223_test`(FAIL 1), `task0224_test`(FAIL 3) — 3D 런타임에 inn core building이 없어 `count_inns()==0`. 이 테스트들은 FAIL이어도 종료 코드 0이다. `task0272_test`는 PASS지만 Tiny Swords 자산 부재로 preload parse 오류 9건을 출력한다(로컬 전용 자산 미설치).
+
+## 1. V4-003 승리·패배 처리 — 검증·복구 완료
+
+### 발견한 실제 결함 (기존 v4003_test는 59/59 PASS였지만 검출하지 못함)
+
+1. **실제 게임에서 결과가 확정되지 않음**: `evaluate_outcome()`/`end_run()`을 호출하는 production 코드가 없었다. 기존 테스트는 판정 함수를 직접 호출해서만 통과했다.
+2. **반복 원정의 적 사망이 Death Ledger에서 누락**: 던전 적 id가 매 원정 `enc_Ruins Guard_0..2`로 같아 DeathLedger의 source_uid 중복 가드가 두 번째 원정부터의 적 사망을 버렸다.
+3. **결과 후 재진입 불가**: 검증 서비스가 CLEARED/FAILED를 준비 불가로 거부하고, production에서 `mark_ready`를 부르는 곳이 없어 준비 UI의 출발 버튼이 영구 비활성화됐다.
+4. **사망 용병이 여관 정원을 영구 점유**: roster 정원 검사가 사망자를 포함해, 영구 사망 후 대체 용병을 고용할 수 없었다.
+5. `get_returned_alive_ids()`가 run마다 초기화되지 않고 누적됐으며 내부 배열을 그대로 반환했다.
+6. `start_run`/`complete_run`이 상태 전환 가능 여부 확인 전에 음식 차감/반환을 수행했다(거부된 호출에서도 재고 변동).
+
+### 바뀐 동작
+
+- `DungeonRuntime`: 파티·적 `died` 신호마다 프레임 끝 1회 `evaluate_outcome()`을 예약한다(`_queue_outcome_check`). 같은 프레임의 피해가 모두 반영된 뒤 판정하며 기존 run당 1회 가드를 그대로 쓴다. begin_run 직후에도 1회 예약해 적이 spawn되지 않은 run이 방치되지 않는다.
+- 원정별 고유 ID: `DungeonManager.get_current_run_id(dungeon_id) -> String` (`"ne_ruins#N"`, IN_PROGRESS 진입마다 증가). `DungeonRuntime.get_run_id()`, `get_last_run_id()`(end_run 후 유지). 던전 적 id는 `"<run_id>/enc_<type>_<idx>"`, 보스는 `"boss_<run_id>"`.
+- WaveManager 위협도 보고 키는 기존대로 `dungeon_id`("ne_ruins"). 바꾸지 않았다.
+- `DungeonPreparationManager.validate()`: FAILED와 one_shot이 아닌 CLEARED는 depart가 READY로 재무장하므로 `DUNGEON_NOT_PREPARABLE`을 제외한다. 순수 `DungeonPreparationService.validate`의 규칙은 그대로(task0272 계약 유지). 결과 상태는 다음 출발 전까지 그대로 보인다.
+- `MercenaryRoster`/`MercenaryRoster3D.add_mercenary`: 정원은 생존자 수로 검사한다. 사망 기록(데이터)은 roster에 남는다.
+- `get_returned_alive_ids()`는 begin_run마다 비우고 복사본을 반환한다.
+- `start_run`/`complete_run`은 전환 불가 시 음식 재고를 건드리지 않고 false를 반환한다. 완료 시 음식 1개 반환이라는 기존 동작 자체는 변경하지 않았다(확정 기획 아님, 아래 결정 필요 항목).
+
+### 명세 그대로 유지한 판단
+
+- 같은 프레임 양측 전멸은 V4-003 명세대로 `""`(미해소). 이 경우 run이 IN_PROGRESS로 남는다. production에서 수동 `end_run`을 부르는 UI가 없어 **소프트락 가능성**이 있다(드묾: 마지막 적과 마지막 용병이 같은 프레임에 사망). → 결정 필요.
+
+### 테스트
+
+| 테스트 | 결과 | 종료 코드 | 비고 |
+| --- | --- | --- | --- |
+| `tests/v4003_test.gd` (확장) | `V4003_ASSERTIONS=123/123`, `V4003_RESULT=PASS` | 0 | 4개 run: 수동 판정 VICTORY / DEFEAT / **판정 함수 직접 호출 없이** died 경로 자동 VICTORY(부분 사망 포함, FAILED 후 재출발) / 동시 전멸 명세 확인 |
+| 동일 테스트 + HEAD의 `dungeon_runtime.gd` | FAIL, 종료 코드 1 | 1 | 새 assertion이 원래 결함을 검출함을 확인 |
+| `tests/task0274_test.gd` (기대값 갱신) | `TASK0274_RESULT=PASS`, 58 PASS | 0 | 실제 AI 자동전투로 적 전멸 → 자동 VICTORY·복귀 |
+| `tests/task0273_test.gd`, `dungeon_runtime_integration_test.gd`, `v3001`, `v3005`, `v3008`, `v3013`, `v3014`, `task0272` | PASS | 0 | |
+| `tests/baseline_3d_health_test.gd` | `BASELINE_3D_RESULT=PASS`, 31 PASS | 0 | 종료 시 기존 누수 경고 |
+
+v4003_test 구조 보강: 모든 stage 함수의 끝 도달을 기록해 스크립트 오류로 중단된 stage가 있으면 FAIL, TIMEOUT은 종료 코드 1. task0274도 FAIL/TIMEOUT 시 종료 코드 1로 바꿨다.
+
+## 2. V4-004 보상·위협도·귀환 루프 — 전투 측 완료, 재고 정산은 통합 대기
+
+### 의존성 상태
+
+- `VillageEconomy.grant_dungeon_rewards(run_id, entries)`는 `ai/village`의 `d1fd05d`에 구현·검증되어 있지만 `ai/combat`과 main에는 없다. 계약(INTERFACES §1·§3)대로 병합하거나 존재를 가정해 호출하지 않았고, `VillageResources.add` 직접 지급이나 전투팀 내부 지급기도 만들지 않았다.
+- 따라서 이 브랜치 단독으로는 승리 보상이 재고에 들어가지 않는다. 보상은 `pending / economy_unavailable`로 남으며 지급 완료로 보고되지 않는다.
+
+### 바뀐 동작 (전투 소유 부분)
+
+- VICTORY 해소 시 `DungeonManager.register_run_victory(run_id, dungeon_id)`를 정확히 1회 호출한다(run_outcome emit 전). 기존 보상 테이블(`ne_ruins_clear`: arcane_dust 3, ghost_essence 1)을 결정 시점에 복사해 고정한다. 새 보상 종류·골드는 추가하지 않았다.
+- `DungeonManager` 공개 API(신규):
+  - `register_run_victory(run_id: String, dungeon_id: String) -> Dictionary` — 원정당 1회 결정. 같은 run_id 재보고는 기존 기록을 반환하고 추가 요청을 하지 않는다. 빈 run_id·미등록 던전은 `{}`.
+  - `settle_run_rewards(run_id: String) -> Dictionary` — pending 보상 정산 (재)요청. `ok=true`이고 `request_id==run_id`일 때만 `settled`.
+  - `settle_pending_rewards() -> int`, `get_pending_reward_run_ids() -> Array`, `get_run_reward(run_id) -> Dictionary`(복사본: `dungeon_id, entries, status, code`).
+  - `set_reward_settler(settler: Object) -> void` — 통합 시 경제 서비스를 주입한다. 주입 즉시 pending 보상을 정산 요청한다.
+  - 신호 `run_reward_status_changed(run_id, status, code)`. 상태: `pending`, `settled`, `no_table`(`reward_table_missing`, 지급 완료 아님).
+- 실패(`capacity_exceeded`, `busy` 등)는 코드와 함께 pending으로 남고 같은 run_id·같은 entries로 재시도된다. 이 기록은 재고 원장이 아니라 전투 결과가 결정한 청구 내용과 진행 상태다. 정산 완료 기록은 경제 서비스(VillageResources)가 소유한다.
+- 위협도: `WaveManager.report_dungeon_result(DUNGEON_CLEARED, dungeon_id)` 키와 중복 정책을 바꾸지 않았다. 따라서 같은 던전의 두 번째 승리는 위협도를 다시 줄이지 않는다(기존 정책). 보상 run_id(`ne_ruins#N`)는 위협도 키로 쓰이지 않는다.
+- 패배·실패 원정에는 보상 청구가 생기지 않는다. 퇴각(RETREAT) 결과 경로는 아직 없다.
+
+### 테스트
+
+| 테스트 | 결과 | 종료 코드 |
+| --- | --- | --- |
+| `tests/v4004_test.gd` (신규) | `V4004_ASSERTIONS=49/49`, `V4004_RESULT=PASS`, `V4004_REAL_ECONOMY=NOT_RUN` | 0 |
+| `v4003`, `task0272`, `task0273`, `task0274`, `dungeon_runtime_integration`, `v3001`, `v3013` | PASS | 0 |
+| `baseline_3d_health_test.gd` | `BASELINE_3D_RESULT=PASS` | 0 |
+
+v4004_test는 production depart(CLEARED에서 mark_ready 호출 없이 재진입)와 died 자동 해소만 사용한다. 정산 계약은 테스트 파일 안의 기록용 double로 검증했다(첫 요청 실패 → pending, 같은 ID·내용 재시도 → settled, 재보고 0회, 두 번째 원정 새 ID 1회, 패배 0회, 테이블 누락 no_table). **실제 재고 반영은 이 브랜치에서 실행되지 않았다.** 소스에 `res://scripts/village_economy.gd`가 있으면 같은 테스트가 실제 `VillageEconomy`를 주입해 원정마다 재고 +3/+1 정확히 1회와 `already_committed`를 검증한다.
+
+### 통합 시 연결
+
+- `VillageEconomy.new(VillageResources)` 인스턴스를 만든 뒤 `DungeonManager.set_reward_settler(economy)`를 호출한다(서비스 수명 소유자는 통합 단계에서 결정). 이후 `tests/v4004_test.gd`가 `V4004_REAL_ECONOMY=RUN`으로 통과해야 한다.
+- 보상 상태 표시 UI(pending/실패 사유)는 아직 없다.
+
+## 3. Death Ledger·망령 생명주기 — 반복 NIGHT 사망 누락 수정
+
+- 결함: 3D NIGHT spawner가 매 밤 같은 적 id(`enemy_<dir>_<i>`)를 써서 DeathLedger의 source_uid 중복 가드가 둘째 밤부터의 적 처치를 모두 버렸다(재현: 둘째 밤 처치 후 ledger 3 유지).
+- 수정: `first_encounter_spawner_3d.gd`의 적 id를 `enemy_d<day>_<dir>_<i>`로 바꿨다(NIGHT당 spawn 1회 가드는 기존대로).
+- `tests/night_death_ledger_test.gd`(신규): 3번의 NIGHT. 수정 전 12/14 FAIL(종료 1), 수정 후 `NIGHT_LEDGER_ASSERTIONS=14/14`, PASS, 종료 0. 둘째 밤 처치가 새 기록, 망령 사망은 새 기록 없이 원본 RESOLVED, RESOLVED 원본은 재등장하지 않고 다른 PENDING 기록이 다음 망령으로 나옴, 모든 source_uid·record_id 고유.
+- 회귀: `task0252/0253/0254/0173/0281`, `task3dcmb0012/0013`, `v3003`, `v3014` PASS(종료 0). `baseline_3d_health_test` PASS.
+- 기존 문제(변경과 무관, 3D spawner를 쓰지 않는 레거시 2D `main.tscn` 테스트): `task0162`(FAIL 2), `task0164`(FAIL 5), `task0251`(FAIL 1)은 Tiny Swords 로컬 자산 부재로 parse 오류 후 FAIL, `task0163`·`task0166`은 오류 반복으로 300초 timeout(종료 124).
+- 관찰만 하고 바꾸지 않은 것: `DeathRecord.eligible_day`(death_day+1)는 계산되지만 Ghost 선택에서 쓰이지 않는다. 낮 던전에서 죽은 용병이 같은 밤 망령으로 나올 수 있다. 기존 ghost 테스트가 같은 날 기록의 같은 밤 출현을 기대하므로 설계 결정 없이 바꾸지 않았다. 망령이 처치되지 않고 DAY despawn되면 원본 기록은 ACTIVE로 남고 다시 나오지 않는다(“정확히 한 번 귀환”과 부합하지만 영구 미종결 기록).
+
+## 4. 마을·던전 Actor 생명주기 — 같은 용병의 이중 Actor 방지
+
+- 결함: 주점 고용 데이터는 autoload `MercenaryRoster`와 `MercenaryRoster3D`가 같은 `MercenaryData` 참조를 공유한다. 방어 구역이 지정된 용병이 원정 중이면 밤에 마을에도 spawn되고, 밤에 출발하면 마을 Actor가 그대로 남아 같은 용병이 두 곳에서 동시에 싸웠다.
+- 수정: `MercenaryRoster3D.spawn_night_actors()`가 `DungeonPreparationManager.get_unavailable_member_ids()`(IN_PROGRESS 원정 편성원)를 건너뛴다. 신규 `MercenaryRoster3D.despawn_actor(mercenary_id) -> bool`(queue_free, 사망 기록 없음)을 `DungeonRuntime.spawn_party`가 arena Actor 생성 전에 호출한다.
+- `tests/dungeon_village_actor_test.gd`(신규): HEAD 스크립트로는 FAIL 3건(종료 1), 수정 후 `DUNGEON_VILLAGE_ACTOR_ASSERTIONS=15/15`, PASS, 종료 0. 밤 출발 시 Actor 1개, 원정 중 다음 밤 미spawn, 복귀 후 다음 밤 재배치, 사망 기록 0.
+- 회귀: `v4003` 123/123, `v4004` 49/49, `task0273/0274`, `task3dcmb0012/0013`, baseline PASS. `task0224`는 기존 inn 부재 FAIL 3건 그대로.
+- 남은 한계: 원정에서 복귀한 용병은 그 밤에는 즉시 마을에 재배치되지 않고 다음 NIGHT부터 배치된다. 두 roster 병존 자체는 계약대로 해소하지 않았다.
+
+## 5. 포션 자동 사용 — 재고 차감 성공 1회 = 효과 1회
+
+- 결함: `MercenaryPotionService.auto_consume`이 회복·slot 감소를 먼저 적용하고 `spend()` 결과를 무시했다. 원장이 차감을 거절하면(경제 거래 중 등) 재고 차감 없이 회복됐다(INTERFACES §5 위반).
+- 수정: spend 성공 후에만 회복과 `potion_slot_count` 감소를 적용한다. 실패 시 `{"ok": false, "reason": "stock_spend_failed", consumed 유지}`라서 Actor는 같은 전투에서 다시 시도할 수 있다. 수치·조건(HP 30% 이하, +30)은 그대로다.
+- `tests/potion_auto_consume_test.gd`(신규): HEAD 서비스로는 spend 거절 검사 FAIL(종료 1), 수정 후 `POTION_AUTO_ASSERTIONS=13/13`, PASS, 종료 0. 실제 `MercenaryActor3D` 물리 tick으로 저HP 1회 사용, 공유 재고 1 감소, 같은 전투 재사용 없음까지 확인. 거절 원장은 테스트 파일 내부 double이다.
+- 회귀: `task0213`, `task0275`, baseline PASS.
+- 남은 한계: 한 Actor(밤/원정)당 1회만 자동 사용하는 기존 규칙을 유지했다. slot_count가 2 이상이어도 같은 전투에서 두 번째 사용은 없다(설계 수치 미정).
+
+## 6. 장비·스킬 기존 테스트 감사 (테스트만 수정, 기능 미구현 상태를 정직하게 보고)
+
+- `tests/v3006_test.gd`: 존재하지 않는 `get_mercenary_data`를 `.call()`해 스크립트 오류 후 `quit()`에 도달하지 못하고 멈췄다(60초 timeout, 종료 124 재현). 실제 `add_mercenary`/`get_mercenary`로 바꾸고 장비 검사 11개를 조건 없이 실행한다. 결과: FAIL 11, `V3006_EQUIPMENT=NOT_IMPLEMENTED`, `RESULT=FAIL`, 종료 1(즉시 종료). 수정 중 장비 검사가 `if` 블록 안에 들어가 건너뛰어지는 vacuous PASS가 한 번 나와 구조를 다시 썼다.
+- `tests/v3007_test.gd`: Godot 4에 없는 `Script.has_constant`/`has_variable` 호출로 스킬 검사 전체가 중단된 뒤 PASS를 출력했다. `get_script_constant_map()`과 실제 instance의 속성·메서드로 바꾸고, 완료 표시 검사를 추가했다. 결과: FAIL 20, `V3007_SKILLS=NOT_IMPLEMENTED_OR_INCOMPLETE`, `V3007_RESULT=FAIL`, 종료 1.
+- 두 테스트의 weapon/armor/accessory·basic_attack/shield_bash 기대는 V3 당시의 것이며 확정 설계가 아니다(INTERFACES §4, 설계 브리프 §19 “직업·스킬 목록 미정”). 장비 시스템은 Codex 개별 아이템 인벤토리(`get_item/bind_item/unbind_item`, 미구현)와 슬롯 설계 결정이 필요해 구현하지 않았다. 가짜 인벤토리로 완료를 선언하지 않았다.
+- `v3012_test.gd`(진영 API를 WaveManager에서 기대)는 계약대로 스텁을 추가하지 않았고 미구현 상태 그대로다(이번 세션에서 실행하지 않음).
+
+## 통합 요청
+
+- `scripts/inn_roster_ui.gd:215`(공유 UI): 용병 정원 표시가 `MercenaryRoster.get_count()`(사망자 포함)를 쓴다. 정원 규칙과 맞추려면 `get_alive_count()`로 표시해야 한다. 공유 레이아웃 파일이라 수정하지 않았다.
+
+## 결정 필요
+
+- 망령 출현 최소 날짜(eligible_day)를 강제할지, 처치되지 않은 망령 기록(ACTIVE)을 어떻게 종결할지.
+
+- 같은 프레임 양측 전멸의 결과(현재 명세: 미해소). 후보: DEFEAT로 처리(파티 전멸 우선) 또는 수동 철수 UI 제공.
+- 던전 완료 시 준비 음식 1개 반환(V3-005 코드)을 유지할지.
+
+## 세션 요약 (2026-10-27 야간)
+
+- 시작 커밋 `2d80cad`. 기능 커밋: `fcd2c46`(V4-003 복구), `a0f678f`(V4-004 전투 측), `3b6d230`(NIGHT 사망 기록), `46df28c`(마을·던전 Actor 단일화), `aa87655`(포션 차감 후 효과), `b3f6952`(v3006/v3007 감사), 그리고 이 인계 갱신 커밋.
+- 최종 HEAD 재검증(모두 종료 0): baseline PASS, `v4003` 123/123, `v4004` 49/49(`V4004_REAL_ECONOMY=NOT_RUN`), `night_death_ledger` 14/14, `dungeon_village_actor` 15/15, `potion_auto_consume` 13/13, `task0274` PASS.
+- 미커밋으로 남긴 것: Godot import가 다시 쓴 `assets/**/*.import`, 생성된 `tests/*.gd.uid`, `.claude/`, 작업 지시문 `NIGHT_PROMPT_COMBAT.md`.
+- 실행하지 못한 검증: 실제 `VillageEconomy`로의 보상 재고 반영. scratchpad에 임시 worktree를 만들어 `ai/village`를 미커밋 병합하려 했으나 권한 분류기가 거부했고 우회하지 않았다.
+
+| 항목 | 상태 |
+| --- | --- |
+| V4-003 승리·패배 | 완료(실제 died 경로 자동 해소, 재진입, 영구 사망, 사망 기록 1회) |
+| V4-004 보상·위협도·귀환 | 부분 완료: 전투 측 결정·1회 청구·재시도·위협도 키 분리·귀환 완료. 재고 정산은 `VillageEconomy` 통합 대기 |
+| Death Ledger·망령 | 반복 NIGHT 사망 누락 수정. eligible_day·미처치 망령 종결은 결정 필요 |
+| 웨이브·Actor 생명주기 | 마을/던전 이중 Actor 수정 |
+| 전술·AI | 기존 테스트 PASS 확인, 결함 근거 없어 변경 없음 |
+| 포션 자동 사용 | 차감 성공 후 효과로 수정 |
+| 장비·스킬 | 미구현(설계·인벤토리 의존). 테스트가 멈춤/허위 PASS 없이 FAIL 보고 |
+
+### 다음 세션 첫 작업
+
+1. 통합 단계에서 `ai/village`의 `VillageEconomy`가 포함된 소스에 이 브랜치를 합친 뒤 `DungeonManager.set_reward_settler(VillageEconomy.new(VillageResources))`를 연결하고 `tests/v4004_test.gd`가 `V4004_REAL_ECONOMY=RUN`으로 통과하는지 확인한다.
+2. 위 “결정 필요” 항목(동시 전멸, 완료 시 음식 반환, eligible_day, 미처치 망령)에 대한 사용자 결정을 받는다.
+3. 장비는 Codex 인벤토리 API와 슬롯 설계가 확정된 뒤 시작한다.

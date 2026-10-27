@@ -66,6 +66,12 @@ var _last_outcome: Outcome = Outcome.NONE
 ## V4-003: 진행 중 run에서 해소가 일어났는지 run당 정확히 1회 가드(2차 호출 ""));
 ## begin_run 시작 시(또는 이전 해소 완료 시) NONE으로 리셋된다.
 var _resolved_outcome: Outcome = Outcome.NONE
+## 진행 중 원정의 고유 ID(DungeonManager.get_current_run_id). begin_run에서 고정된다.
+var _run_id := ""
+## 마지막으로 종료된 원정의 ID. end_run 후에도 유지되어 결과 후속 처리에 쓰인다.
+var _last_run_id := ""
+## 전투 사망 후 결과 판정이 이번 프레임 끝에 예약되어 있는지(중복 예약 방지).
+var _outcome_check_queued := false
 
 signal encounter_started(dungeon_id: String)
 signal encounter_ended(dungeon_id: String)
@@ -165,6 +171,8 @@ func begin_run(dungeon_id: String) -> bool:
 	var scene: PackedScene = load(ARENA_SCENE)
 	if scene == null:
 		return false
+	_run_id = DungeonManager.get_current_run_id(dungeon_id)
+	_returned_alive_ids = []
 	_arena = scene.instantiate()
 	add_child(_arena)
 	if spawn_party(member_ids) > 0:
@@ -172,6 +180,7 @@ func begin_run(dungeon_id: String) -> bool:
 	if _party_actors.is_empty():
 		# 파티가 전혀 spawn되지 않으면(전원 dead 등) 실패로 간주하고 rollback.
 		_cleanup_arena()
+		_run_id = ""
 		return false
 	# TASK-027-4: 파티를 encounter rally로 진군시켜 기존 auto combat으로 교전시킨다.
 	_activate_encounter_advance()
@@ -184,6 +193,8 @@ func begin_run(dungeon_id: String) -> bool:
 	if get_alive_enemy_count() > 0:
 		_set_phase(RunPhase.COMBAT)
 	encounter_started.emit(dungeon_id)
+	# 적이 하나도 spawn되지 않은 run도 판정 경로를 거치게 한다(미해소 방치 방지).
+	_queue_outcome_check()
 	return true
 
 
@@ -210,6 +221,8 @@ func end_run() -> int:
 	_enemy_actors.clear()
 	_active = false
 	_dungeon_id = ""
+	_last_run_id = _run_id
+	_run_id = ""
 	_cleanup_arena()
 	encounter_ended.emit("")
 	# V4-002: cleanup 후 IDLE로 복귀(다음 run 재진입 허용).
@@ -245,7 +258,7 @@ func evaluate_outcome() -> String:
 
 
 ## 해소 순서(고정): dungeon 상태 반영(complete/fail_run) → WaveManager 결과 보고 →
-## last_outcome 갱신 → run_outcome emit(end_run cleanup 전) → RESOLVED 전이 → end_run.
+## (VICTORY만) 원정 보상 결정·정산 요청 → last_outcome 갱신 → run_outcome emit(end_run cleanup 전) → RESOLVED 전이 → end_run.
 ## run당 정확히 1회(_resolved_outcome 가드)만 실행된다.
 func _resolve_run(outcome: int) -> void:
 	_resolved_outcome = outcome
@@ -254,6 +267,8 @@ func _resolve_run(outcome: int) -> void:
 		Outcome.VICTORY:
 			DungeonManager.complete_run(dungeon_id)
 			WaveManager.report_dungeon_result(WaveManager.DUNGEON_CLEARED, dungeon_id)
+			# V4-004: 보상은 원정별 run_id로 1회 결정·정산 요청한다(위협도 키와 별개).
+			DungeonManager.register_run_victory(_run_id, dungeon_id)
 		Outcome.DEFEAT:
 			DungeonManager.fail_run(dungeon_id)
 			WaveManager.report_dungeon_result(WaveManager.DUNGEON_FAILED, dungeon_id)
@@ -265,6 +280,21 @@ func _resolve_run(outcome: int) -> void:
 	run_outcome.emit(_last_outcome, dungeon_id)
 	_set_phase(RunPhase.RESOLVED)
 	end_run()
+
+
+## 전투 사망(died) 직후 결과 판정을 이번 프레임 끝으로 예약한다. 같은 프레임의 다른
+## 피해·사망이 모두 반영된 상태에서 evaluate_outcome()을 1회 실행하며, 해소 가드로
+## 이미 해소된 run에는 영향이 없다. 실제 게임에서 결과를 확정하는 production 경로다.
+func _queue_outcome_check() -> void:
+	if _outcome_check_queued:
+		return
+	_outcome_check_queued = true
+	_run_queued_outcome_check.call_deferred()
+
+
+func _run_queued_outcome_check() -> void:
+	_outcome_check_queued = false
+	evaluate_outcome()
 
 
 ## phase 전이 helper: 불필요한 중복 emit을 방지한다(변경 시에만 phase_changed emit).
@@ -295,7 +325,7 @@ func spawn_boss_for_dungeon(dungeon_id: String) -> int:
 		return 0
 		
 	# Boss type naming convention - use "Boss" prefix to identify boss enemies
-	enemy.setup("boss_%s" % dungeon_id, "Boss", "north")
+	enemy.setup("boss_%s" % _run_id_or(dungeon_id), "Boss", "north")
 	enemy.position = ENEMY_START + _spawn_offset(0) # Spawn at the first offset position
 	_arena.add_child(enemy)
 	enemy.died.connect(_on_enemy_died)
@@ -323,6 +353,7 @@ func spawn_party(member_ids: Array) -> int:
 	if _arena == null or not is_instance_valid(_arena):
 		return 0
 	var roster: Node = get_node_or_null("/root/MercenaryRoster")
+	var village_roster: Node = get_tree().get_first_node_in_group("mercenary_roster_3d")
 	var scene: PackedScene = load(MERCENARY_SCENE)
 	if scene == null:
 		return 0
@@ -343,6 +374,9 @@ func spawn_party(member_ids: Array) -> int:
 		var actor := scene.instantiate() as MercenaryActor3D
 		if actor == null:
 			continue
+		# 밤에 출발하면 마을 방어 Actor가 남아 같은 용병이 두 곳에 존재하므로 정리한다.
+		if village_roster != null and village_roster.has_method("despawn_actor"):
+			village_roster.despawn_actor(member_id)
 		actor.merc_data = mercenary
 		actor.position = PARTY_START + _spawn_offset(i)
 		actor.defense_point = actor.position
@@ -374,7 +408,9 @@ func spawn_enemies_for_dungeon(dungeon_id: String) -> int:
 			var enemy := scene.instantiate() as EnemyActor3D
 			if enemy == null:
 				break
-			enemy.setup("enc_%s_%d" % [etype, idx], etype, "north")
+			# DeathLedger는 source_uid로 중복 사망을 막으므로, 반복 원정의 적도 서로 다른
+			# 죽음으로 기록되도록 원정 ID를 포함한 고유 id를 쓴다.
+			enemy.setup("%s/enc_%s_%d" % [_run_id_or(dungeon_id), etype, idx], etype, "north")
 			enemy.position = ENEMY_START + _spawn_offset(idx)
 			_arena.add_child(enemy)
 			enemy.died.connect(_on_enemy_died)
@@ -559,9 +595,24 @@ func get_party_actor(member_id: String) -> Node:
 	return null
 
 
-## 이 encounter에서 살아서 roster 복귀된 party identity 목록(검증용).
+## 이 encounter에서 살아서 roster 복귀된 party identity 목록(검증용). begin_run마다
+## 비워지므로 가장 최근 run의 생존 복귀자만 담는다. 복사본을 반환한다.
 func get_returned_alive_ids() -> Array:
-	return _returned_alive_ids
+	return _returned_alive_ids.duplicate()
+
+
+## 진행 중 원정의 고유 ID(없으면 "").
+func get_run_id() -> String:
+	return _run_id
+
+
+## 마지막으로 종료된 원정의 고유 ID(없으면 "").
+func get_last_run_id() -> String:
+	return _last_run_id
+
+
+func _run_id_or(fallback: String) -> String:
+	return _run_id if not _run_id.is_empty() else fallback
 
 
 func _spawn_offset(i: int) -> Vector3:
@@ -573,9 +624,11 @@ func _spawn_offset(i: int) -> Vector3:
 ## 전투로 사망한 party actor를 추적에서 즉시 제거한다(died signal 동기 처리).
 func _on_party_actor_died(_actor: Node, member_id: String) -> void:
 	_party_actors.erase(member_id)
+	_queue_outcome_check()
 
 
 ## 전투로 사망한 enemy actor를 추적에서 즉시 제거한다(died signal 동기 처리).
 func _on_enemy_died(enemy: Node) -> void:
 	_enemy_actors.erase(enemy)
+	_queue_outcome_check()
 

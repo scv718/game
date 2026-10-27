@@ -114,7 +114,9 @@ func spawn_encounter() -> int:
 		var enemy := scene.instantiate() as EnemyActor3D
 		if enemy == null:
 			continue
-		enemy.setup("enemy_%s_%d" % [direction, i], "Raider", direction)
+		# DeathLedger는 source_uid로 중복 사망을 막으므로 NIGHT마다 다른 id를 써야
+		# 다음 NIGHT의 처치도 새 죽음으로 기록된다(NIGHT당 spawn은 1회로 가드됨).
+		enemy.setup("enemy_d%d_%s_%d" % [GameTime.get_day_number(), direction, i], "Raider", direction)
 		enemy.position = spawn_world_point + _spawn_offset(i)
 		world.add_child(enemy)
 		enemy.set_route(waypoints, core)
