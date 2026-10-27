@@ -2,17 +2,12 @@ extends Node3D
 class_name BuildingDressing3D
 
 ## 통합(2026-10-27): low-poly 건물 주변 연출을 건물 자식으로 붙인다.
-## - 바닥 패드: 건물 GLB에는 바닥이 없으므로 footprint보다 약간 큰 지면 타일(포장석/흙)을 깐다.
+## - 바닥: 건물 둘레 자갈 앞마당은 GroundTiles3D 지면 셰이더가 그린다(여기서는 깔지 않는다).
 ## - 밤 조명: 입구 옆 횃불 기둥(점광원) + 정면 창문 빛 번짐(점광원). NIGHT에만 켠다.
 ## 건물의 Visual 슬롯 아래에 붙는 시각 요소만 추가하며 충돌·내비게이션·선택에는 관여하지 않는다(그림자도 끈다).
 
 const TORCH := preload("res://assets/production/lowpoly_env/torch.glb")
-const PADS := {
-	"paving": preload("res://assets/production/lowpoly_env/ground_paving.glb"),
-	"dirt": preload("res://assets/production/lowpoly_env/ground_dirt.glb"),
-}
-const TILE := 4.0
-## core_type -> [footprint(x, z), 바닥 종류]
+## core_type -> [footprint(x, z), 예전 바닥 종류(현재 미사용, 지면 셰이더가 자갈로 통일)]
 const CONFIG := {
 	"keep": [Vector2(10, 8), "paving"],
 	"tavern": [Vector2(6, 5), "paving"],
@@ -39,14 +34,6 @@ static func attach(building: Node3D, core_type: String) -> BuildingDressing3D:
 
 func _build(core_type: String) -> void:
 	var foot: Vector2 = CONFIG[core_type][0]
-	var pad_kind: String = CONFIG[core_type][1]
-	# 바닥 패드(GLB 원점 = 타일 중앙 바닥, 4 x 4)
-	var pad := (PADS[pad_kind] as PackedScene).instantiate() as Node3D
-	pad.name = "GroundPad"
-	pad.scale = Vector3((foot.x + 1.0) / TILE, 1.0, (foot.y + 1.0) / TILE)
-	pad.position = Vector3(0.0, 0.004, 0.0)
-	add_child(pad)
-	_toon_no_shadow(pad)
 	# 입구 옆 횃불(정면 = +Z, 오른쪽 앞 모서리)
 	var torch := TORCH.instantiate() as Node3D
 	torch.name = "EntranceTorch"

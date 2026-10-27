@@ -48,6 +48,14 @@ func _ready() -> void:
 	add_child(ground_tiles)
 	if grass_only:
 		return
+	# 통합(2026-10-27): 크로스로드식 옛 성벽(사방 성문). nav bake보다 먼저 collider가 있어야 한다.
+	var town_wall := TownWall3D.new()
+	town_wall.name = "TownWall3D"
+	add_child(town_wall)
+	# 성내 채움(민가·판잣집·천막·소품). 핵심 건물 위치를 읽으므로 성벽 다음에 만든다.
+	var town_fill := TownFill3D.new()
+	town_fill.name = "TownFill3D"
+	add_child(town_fill)
 	_spawn_starter_trees()
 	_spawn_forest_clusters()
 	_spawn_stone_deposit()
