@@ -38,7 +38,9 @@ func _ready() -> void:
 	# apply_ground_tone 재사용. 이 노드의 parent가 world3d.tscn World3D 루트다.)
 	var composition: Node = VILLAGE_COMPOSITION_SCRIPT.new()
 	composition.apply_ground_tone(get_parent())
-	composition.spawn_distant_portal(self, Vector3(-175.0, 0.0, 0.0))
+	# 통합(2026-10-27): 원경 포탈을 서쪽 적 출현 지점(MapLayout3D 외곽 링) 바로 뒤로 옮긴다.
+	var west_spawn := WorldCoords3D.to_world_xz(MapLayout3D.outer(WorldMap.SPAWN_CANDIDATES["west"]))
+	composition.spawn_distant_portal(self, west_spawn + Vector3(-14.0, 0.0, 0.0))
 	composition.free()
 	var nature := preload("res://scripts/natural_world_3d.gd").new()
 	add_child(nature)
@@ -76,22 +78,21 @@ func get_stone_deposit() -> StoneDeposit3D:
 	return null
 
 
+## 통합(2026-10-27): 나무·채석장 위치는 MapLayout3D 외곽 링(요새 바깥으로 확장한 값)을 쓴다.
 func _spawn_starter_trees() -> void:
-	for logical in WorldMap.STARTER_TREES:
+	for logical in MapLayout3D.outer_starter_trees():
 		_spawn_tree(logical)
 
 
 func _spawn_forest_clusters() -> void:
-	for cluster in WorldMap.FOREST_CLUSTERS:
+	for cluster in MapLayout3D.outer_forest_clusters():
 		for logical in cluster.get("trees", []):
 			_spawn_tree(logical)
 
 
 func _spawn_stone_deposit() -> void:
 	var deposit := STONE_DEPOSIT_SCENE.instantiate() as StoneDeposit3D
-	# WorldMap.STONE_ZONE.deposit_pos(읽기 전용 상수). world_map.gd의
-	# get_stone_deposit_pos()와 동일 조회다(instance helper가 아닌 상수 직접 참조).
-	var logical: Vector2 = Vector2(WorldMap.STONE_ZONE.get("deposit_pos", Vector2.ZERO))
+	var logical: Vector2 = MapLayout3D.outer_stone_deposit()
 	deposit.position = WorldCoords3D.to_world_xz(logical)
 	add_child(deposit)
 

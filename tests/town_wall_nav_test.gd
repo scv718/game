@@ -7,7 +7,8 @@ extends SceneTree
 ## 광장 남쪽 보행 고리(가운데는 분수대 collider가 막는다).
 const PLAZA := Vector3(1.5, 0.0, 6.0)
 const KEEP_FRONT := Vector3(25.0, 0.0, 5.5)
-const SPAWNS := [Vector3(-25, 0, -180), Vector3(25, 0, 180), Vector3(180, 0, -25), Vector3(-180, 0, 25)]
+## 3D 외곽 링(MapLayout3D)으로 옮긴 적 출현 지점: 북·남·동·서
+const SPAWNS := [Vector3(-45, 0, -324), Vector3(45, 0, 324), Vector3(324, 0, -45), Vector3(-324, 0, 45)]
 
 var _frame := 0
 var _fails := 0
@@ -24,7 +25,7 @@ func _initialize() -> void:
 	ground.collision_layer = CollisionLayers3D.GROUND
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(420, 1, 420)
+	box.size = Vector3(760, 1, 760)
 	shape.shape = box
 	shape.position = Vector3(0, -0.5, 0)
 	ground.add_child(shape)
@@ -46,6 +47,9 @@ func _physics_process(_d: float) -> bool:
 		return false
 	_check(_wall.get_segment_count() > 40, "fortress walls build outer/inner/citadel segments (got %d)" % _wall.get_segment_count())
 	_check(_wall.get_gate_centers().size() == 6, "fortress has 4 outer + 1 inner + 1 estate gate (got %d)" % _wall.get_gate_centers().size())
+	var expected := MapLayout3D.outer_spawn_candidates()
+	_check(WorldCoords3D.to_world_xz(expected["west"]).is_equal_approx(SPAWNS[3]),
+		"test spawns match MapLayout3D outer-ring spawn candidates")
 	_check(_fill.get_skipped_count() == 0, "town fill places every layout entry off roads/core (skipped %d)" % _fill.get_skipped_count())
 	var map: RID = _nav.get_navigation_map()
 	for sp in SPAWNS:

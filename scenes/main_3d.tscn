@@ -47,16 +47,16 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 187.5, 0, 0)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -187.5, 0, 0)
 
 [node name="SpawnCandidate_NORTH" type="Marker3D" parent="World3D/MapLayout"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -25, 0, -180)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -45, 0, -324)
 
 [node name="SpawnCandidate_SOUTH" type="Marker3D" parent="World3D/MapLayout"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 25, 0, 180)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 45, 0, 324)
 
 [node name="SpawnCandidate_EAST" type="Marker3D" parent="World3D/MapLayout"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 180, 0, -25)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 324, 0, -45)
 
 [node name="SpawnCandidate_WEST" type="Marker3D" parent="World3D/MapLayout"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -180, 0, 25)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -324, 0, 45)
 
 [node name="RallySpace_NORTH" type="Marker3D" parent="World3D/MapLayout"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -38.125)

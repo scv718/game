@@ -54,6 +54,7 @@ const POLL_BUDGET_PRODUCTION := 1500
 const POLL_BUDGET_REGROW := 300
 const POLL_BUDGET_COMBAT := 1200
 
+const LUMBERYARD_SPOT := Vector3(84, 0, 64)
 var _frame := 0
 var _wait := 0
 var _failed := false
@@ -290,8 +291,8 @@ func _content_audit() -> void:
 	var deposit: Node3D = _content.get_stone_deposit()
 	_check(deposit != null \
 			and deposit.global_position.is_equal_approx(
-				Vector3(600 * PX, 0, 300 * PX)),
-		"StoneDeposit3D sits at the WorldMap stone zone position")
+				WorldCoords3D.to_world_xz(MapLayout3D.outer_stone_deposit())),
+		"StoneDeposit3D sits at the MapLayout3D outer-ring stone zone position")
 	_check(_layout != null and _layout.get_script() == layout_script,
 		"MapLayout3D is wired under the world root")
 	_check(_layout.has_method("get_rally_space") \
@@ -316,7 +317,9 @@ func _content_audit() -> void:
 	_check(_keep != null and _keep.get_parent() == _world,
 		"Keep is a direct world-root child so spawner/retreat resolve the village core")
 	var spawn_point: Vector3 = _spawner_3d.get_spawn_world_point("west", _world)
-	_check(spawn_point.is_equal_approx(Vector3(-180, 0, 25)),
+	# 통합(2026-10-27): 요새 확장으로 3D 출현 지점은 MapLayout3D 외곽 링(WorldMap x1.8)이다.
+	_check(spawn_point.is_equal_approx(
+			WorldCoords3D.to_world_xz(MapLayout3D.outer(WorldMap.SPAWN_CANDIDATES["west"]))),
 		"encounter spawner resolves the west spawn candidate through MapLayout3D")
 	var defense_zone_west: int = (load(MERC_DATA_SCRIPT_PATH) as Script).DefenseZone.WEST
 	var rally_west: Vector3 = _roster_3d.get_rally_point_for_zone(defense_zone_west, _world)
@@ -396,11 +399,12 @@ func _modal_guard() -> void:
 func _build_lumberyard() -> void:
 	_resources.add("wood", 40)
 	_wood_baseline = _wood()
-	_pan_for(Vector3(51, 0, 45))
+	# 통합(2026-10-27): 초반 나무가 요새 밖 외곽 링으로 옮겨져 그 근처(성 밖 동남쪽)에 짓는다.
+	_pan_for(LUMBERYARD_SPOT)
 	_push_key(KEY_1)
 	_push_key(KEY_B)
 	_check(_placement.is_active(), "B enters build mode (scenario 11)")
-	_push_left_click(_screen_pos_of(Vector3(51, 0, 45)))
+	_push_left_click(_screen_pos_of(LUMBERYARD_SPOT))
 	_check(_placement.is_active() == false,
 		"single-unit buildings exit build mode after placement")
 	_wait = 0
@@ -422,10 +426,11 @@ func _build_quarry() -> void:
 		"lumberyard cost deducts Wood exactly once (%d -> %d)" % [_wood_baseline, _wood()])
 	var deposits := get_nodes_in_group("stone_deposits_3d")
 	var deposit: Node3D = deposits[0] if not deposits.is_empty() else null
-	_pan_for(Vector3(75, 0, 37.5))
+	var stone_spot := WorldCoords3D.to_world_xz(MapLayout3D.outer_stone_deposit())
+	_pan_for(stone_spot)
 	_push_key(KEY_2)
 	_push_key(KEY_B)
-	_push_left_click(_screen_pos_of(Vector3(75, 0, 37.5)))
+	_push_left_click(_screen_pos_of(stone_spot))
 	var quarries := get_nodes_in_group("quarries")
 	_check(quarries.size() == 1, "Quarry3D placed onto the Stone Deposit")
 	if quarries.size() == 1:

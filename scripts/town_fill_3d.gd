@@ -117,7 +117,7 @@ func _ready() -> void:
 	_body.collision_layer = CollisionLayers3D.BUILDING
 	_body.collision_mask = 0
 	add_child(_body)
-	for t in WorldMap.STARTER_TREES:
+	for t in MapLayout3D.outer_starter_trees():
 		_trees.append(t * WorldCoords3D.PX_TO_UNIT)
 	var cores := _core_rects()
 	var i := 0

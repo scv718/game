@@ -11,12 +11,15 @@ class_name GroundTiles3D
 ##   성 밖으로 이어지는 구간은 흙길이다(안팎 대비). 외성벽 바깥에는 말라붙은 해자가 돈다.
 ##   성 안 풀은 밟혀 메마르고, 서쪽 군사 구역은 흙이 드러나며 두 성벽 사이 살상 지대는 그을렸다.
 ## - 건물 앞마당: 핵심 건물과 성내 집 둘레를 자갈 포장으로 깐다(TownFill3D가 set_aprons로 넘김).
+## - 바깥으로 갈수록 자연 지형(natural_world_3d 원경 지면)과 같은 노이즈·색 공식으로 섞어,
+##   타원 경계에서 색이 끊기지 않게 한다(원경의 고주파 잔무늬만 뺀다).
 ## - 가장자리는 타원 + 노이즈로 들쭉날쭉하게 잘라 사각 경계가 보이지 않게 한다.
 ## - 시각 전용: 충돌·내비게이션은 기존 Ground(StaticBody3D)가 맡는다.
 
-const CENTER := Vector2(2.0, 0.0)
+const CENTER := Vector2(0.0, 0.0)
 ## 기본 카메라(낮 줌 2.0, 밤 줌 1.5) 화면 밖까지 덮어 경계가 거의 보이지 않게 한다.
-const RADIUS := Vector2(110.0, 80.0)
+## 요새 바깥 일터(숲·채석장)와 접근로까지 덮는다(MapLayout3D 외곽 링).
+const RADIUS := Vector2(205.0, 170.0)
 const Y := 0.006
 const SEED := 4127
 ## 덤불 밀도(제곱 유닛당 개수)와 건물 주변 비움 반경
@@ -39,6 +42,8 @@ const COBBLE_DARK := Color(0.35, 0.32, 0.28)
 const COBBLE_LIGHT := Color(0.53, 0.49, 0.43)
 const COBBLE_GAP := Color(0.26, 0.24, 0.21)
 const MAX_APRONS := 160
+## 요새 중심에서 이 거리(타원 보정) 사이에서 원경 지면 색으로 넘어간다.
+const FAR_BLEND := Vector2(85.0, 150.0)
 const MAX_ROADS := 32
 
 const GROUND_SHADER := """
@@ -65,6 +70,9 @@ uniform vec2 moat;
 uniform float gate_bridge;
 uniform float inner_west_x;
 uniform vec4 estate;
+uniform sampler2D far_noise : filter_linear_mipmap, repeat_enable;
+uniform float has_far;
+uniform vec2 far_blend;
 uniform vec3 c_lawn : source_color;
 uniform vec3 c_moat : source_color;
 uniform vec3 c_scorch : source_color;
@@ -125,6 +133,15 @@ float outer_dist(vec2 p){
 	}
 	return d;
 }
+// natural_world_3d 원경 지면과 같은 공식(고주파 잔무늬 제외). 원경 값은 선형 색이다.
+vec3 far_color(vec2 xz){
+	vec2 p = xz / 3.0;
+	float n = texture(far_noise, p * 0.045 * 0.025).r * 0.65 + texture(far_noise, p * 0.12 * 0.025).r * 0.35;
+	vec3 g = mix(vec3(0.105, 0.16, 0.067), vec3(0.31, 0.34, 0.14), n);
+	float dead = 1.0 - smoothstep(-170.0, -80.0, p.x + (n - 0.5) * 24.0);
+	vec3 ash = mix(vec3(0.055, 0.045, 0.062), vec3(0.17, 0.145, 0.155), n);
+	return mix(g, ash, dead);
+}
 varying vec3 world;
 void vertex(){ world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment(){
@@ -138,6 +155,11 @@ void fragment(){
 	else if (t < 0.40) col = c_mid;
 	else if (t > 0.66) col = c_light;
 	float edge = texture(tone_noise, world.xz / 6.0 + vec2(0.13, 0.57)).r;
+	// 요새에서 멀어질수록 원경 지면 색으로(경계 노이즈로 들쭉날쭉하게)
+	if (has_far > 0.5) {
+		float r = length(world.xz / vec2(1.2, 1.0)) + (mid - 0.5) * 18.0;
+		col = mix(col, far_color(world.xz), smoothstep(far_blend.x, far_blend.y, r));
+	}
 	// 성 안: 밟혀 메마른 풀(흙빛 25%). 서쪽 군사 구역은 흙이 드러나고 살상 지대는 그을렸다.
 	bool in_town = in_outer(world.xz);
 	float inside = in_town ? 1.0 : 0.0;
@@ -315,6 +337,7 @@ func _build_ground() -> void:
 	mat.set_shader_parameter("c_cob_dark", COBBLE_DARK)
 	mat.set_shader_parameter("c_cob_light", COBBLE_LIGHT)
 	mat.set_shader_parameter("c_cob_gap", COBBLE_GAP)
+	_link_far_ground(mat)
 	_material = mat
 	_apron_cache = _core_aprons()
 	_upload_aprons()
@@ -325,6 +348,18 @@ func _build_ground() -> void:
 	mi.position = Vector3(CENTER.x, Y, CENTER.y)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+
+
+## 원경 지면(natural_world_3d)의 노이즈 텍스처를 받아 같은 색으로 섞는다. 없으면 섞지 않는다.
+func _link_far_ground(mat: ShaderMaterial) -> void:
+	mat.set_shader_parameter("far_blend", FAR_BLEND)
+	mat.set_shader_parameter("has_far", 0.0)
+	for c in get_parent().get_children():
+		var tm = c.get("terrain_material")
+		if tm is ShaderMaterial:
+			mat.set_shader_parameter("far_noise", (tm as ShaderMaterial).get_shader_parameter("terrain_noise"))
+			mat.set_shader_parameter("has_far", 1.0)
+			return
 
 
 func _scatter_tufts() -> void:

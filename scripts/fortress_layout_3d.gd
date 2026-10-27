@@ -43,17 +43,20 @@ const BROKEN := [
 ## 길 [시작, 끝, 반폭]. 성 안·다리는 자갈 포장, 성 밖은 흙길(GroundTiles3D).
 const ROADS := [
 	# 서쪽 주 도로: 외성문 → 내성문 → 광장
-	[Vector2(-92, 0), Vector2(-64, 0), 1.8], [Vector2(-64, 0), Vector2(-50, 0), 2.0],
+	[Vector2(-200, 0), Vector2(-64, 0), 1.8], [Vector2(-64, 0), Vector2(-50, 0), 2.0],
 	[Vector2(-50, 0), Vector2(1.5, 1), 2.0],
 	# 북쪽
-	[Vector2(1, -78), Vector2(1, -50), 1.6], [Vector2(1, -50), Vector2(1.5, -14), 1.8],
+	[Vector2(1, -165), Vector2(1, -50), 1.6], [Vector2(1, -50), Vector2(1.5, -14), 1.8],
 	[Vector2(1.5, -14), Vector2(1.5, 1), 1.8],
 	# 남쪽
 	[Vector2(1.5, 1), Vector2(1.5, 14), 1.8], [Vector2(1.5, 14), Vector2(1, 50), 1.8],
-	[Vector2(1, 50), Vector2(1, 78), 1.6],
+	[Vector2(1, 50), Vector2(1, 165), 1.6],
 	# 동쪽 왕도: 남쪽 길에서 갈라져 저택 담장 남쪽을 돌아 동문으로
 	[Vector2(1.5, 16), Vector2(38, 15.5), 2.0], [Vector2(38, 15.5), Vector2(58, 1), 2.0],
-	[Vector2(58, 1), Vector2(94, 1), 1.8],
+	[Vector2(58, 1), Vector2(200, 1), 1.8],
+	# 성 밖 일터로 가는 흙길(MapLayout3D 외곽 링): 채석장, 북서·북동·남서 벌목 숲
+	[Vector2(72, 1), Vector2(132, 62), 1.3], [Vector2(-78, 0), Vector2(-112, -86), 1.2],
+	[Vector2(84, 1), Vector2(140, -112), 1.2], [Vector2(1, 74), Vector2(-150, 128), 1.2],
 	# 저택 진입로: 현관 계단 → 철문 → 왕도
 	[Vector2(25, 1.5), Vector2(25, 9), 1.3], [Vector2(25, 9), Vector2(25, 15.5), 1.5],
 	# 핵심 건물 앞 갈림길(정면 = +Z)
