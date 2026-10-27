@@ -38,8 +38,8 @@ func _ready() -> void:
 	# apply_ground_tone 재사용. 이 노드의 parent가 world3d.tscn World3D 루트다.)
 	var composition: Node = VILLAGE_COMPOSITION_SCRIPT.new()
 	composition.apply_ground_tone(get_parent())
-	# 통합(2026-10-27): 원경 포탈을 서쪽 적 출현 지점(MapLayout3D 외곽 링) 바로 뒤로 옮긴다.
-	var west_spawn := WorldCoords3D.to_world_xz(MapLayout3D.outer(WorldMap.SPAWN_CANDIDATES["west"]))
+	# 통합(2026-10-27): 원경 포탈을 서쪽 적 출현 지점(서쪽 고개 너머) 바로 뒤로 옮긴다.
+	var west_spawn := WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["west"])
 	composition.spawn_distant_portal(self, west_spawn + Vector3(-14.0, 0.0, 0.0))
 	composition.free()
 	var nature := preload("res://scripts/natural_world_3d.gd").new()
@@ -50,7 +50,10 @@ func _ready() -> void:
 	add_child(ground_tiles)
 	if grass_only:
 		return
-	# 통합(2026-10-27): 크로스로드식 옛 성벽(사방 성문). nav bake보다 먼저 collider가 있어야 한다.
+	# 통합(2026-10-27): 분지 산맥과 고개 관문·방벽. nav bake보다 먼저 collider가 있어야 한다.
+	var mountains := Mountains3D.new()
+	mountains.name = "Mountains3D"
+	add_child(mountains)
 	var town_wall := TownWall3D.new()
 	town_wall.name = "TownWall3D"
 	add_child(town_wall)

@@ -1,22 +1,28 @@
 extends Node3D
 class_name TownFill3D
 
-## 통합(2026-10-27): 최전선 요새 크로스로드의 성내 채움. 평면은 FortressLayout3D를 따른다.
-## - 손으로 놓는 랜드마크(LAYOUT): 광장 분수대·노점, 서쪽 군사 구역(막사·훈련장·망루·천막촌),
-##   북서 전사자 묘지와 추모비, 두 성벽 사이 살상 지대의 방책·화로, 성문 안 노포, 영주 저택 앞마당 정원.
-## - 구역 채움(DISTRICTS): 민간 구역과 동문 밖 판자촌에 민가·석조집·판잣집을 결정적 난수 격자로
-##   깐다. 길·성벽·핵심 건물·다른 집·초반 나무와 겹치는 칸은 건너뛰고, 정면은 가장 가까운 길을 본다.
-## - 무너진 성벽 구간마다 안쪽에 보수 비계와 석재 더미를 둔다(TownWall3D.get_broken_transforms).
-## - 집·막사·망루는 정적 BoxShape(BUILDING layer)로 내비게이션에 반영, 소품은 시각 전용.
-## - 놓은 집들의 자갈 앞마당을 지면(GroundTiles3D.set_aprons)에 넘긴다.
+## 통합(2026-10-27): 변방 분지 크로스로드의 채움. 평면은 FortressLayout3D, 기준은 컨셉아트 3장.
+## - 마을(LAYOUT): 성벽 없이 숲속 공터에 열린 마을. 분수 광장과 노점, 넉넉한 간격의 목골조 집,
+##   집 사이 텃밭·울타리·나무, 길가 등불. 영주 저택 앞마당 정원.
+## - 서쪽 군사 구역(방벽 안쪽): 막사·망루·훈련장·천막촌·전사자 묘지와 추모비.
+## - 서쪽 고개(방벽 바깥): 목책 두 줄·망루·화톳불·방책. 고개 너머 오염 지대: 수정·죽은 나무.
+## - 북쪽 고개 너머 균열, 남쪽 농장(풍차·농가·울타리), 동쪽 개울 돌다리, 동남쪽 채석장(기중기·바위).
+## - 무너진 방벽 구간마다 안쪽에 보수 비계와 석재 더미(TownWall3D.get_broken_transforms).
+## - 숲(FOREST_BELTS): 산기슭과 분지 가장자리를 침엽수·활엽수 MultiMesh로 빽빽하게 채운다(시각 전용).
+## - 집·막사·망루 등은 정적 BoxShape(BUILDING layer)로 내비게이션에 반영, 소품은 시각 전용.
+## - 배치가 길·성벽·산·개울·밭·핵심 건물과 겹치면 건너뛰고 경고만 남긴다(지도 수정 시 안전장치).
+## - 놓은 집들의 흙 마당을 지면(GroundTiles3D.set_aprons)에 넘긴다.
 ## WorldContent3D 아래에서 TownWall3D 다음에 생성되어 첫 nav bake 전에 존재한다.
 
 const TOWN := "res://assets/production/lowpoly_town/"
 const FORT := "res://assets/production/lowpoly_fort/"
 const MANOR := "res://assets/production/lowpoly_manor/"
+const VALLEY := "res://assets/production/lowpoly_valley/"
+const ENV := "res://assets/production/lowpoly_env/"
 ## 종류: [glb 경로, footprint(x, z), 충돌 여부, 밤 불빛(0 없음 / 1 창문 / 2 화톳불 / 3 등불)]
 const KINDS := {
 	"fountain": [TOWN + "town_fountain.glb", Vector2(6.6, 6.6), true, 0],
+	"longhouse": [VALLEY + "valley_longhouse.glb", Vector2(7.0, 5.2), true, 1],
 	"house": [TOWN + "town_house.glb", Vector2(4.4, 3.8), true, 1],
 	"stonehouse": [TOWN + "town_stonehouse.glb", Vector2(4.8, 4.0), true, 1],
 	"shack": [TOWN + "town_shack.glb", Vector2(3.8, 3.0), true, 0],
@@ -41,71 +47,98 @@ const KINDS := {
 	"bed": [MANOR + "bed.glb", Vector2(2.4, 1.4), false, 0],
 	"statue": [MANOR + "statue.glb", Vector2(1.45, 1.45), false, 0],
 	"lamp": [MANOR + "lamp.glb", Vector2(0.4, 0.4), false, 3],
+	"palisade": [VALLEY + "valley_palisade.glb", Vector2(8.0, 2.0), true, 0],
+	"windmill": [VALLEY + "valley_windmill.glb", Vector2(4.6, 4.6), true, 1],
+	"bridge": [VALLEY + "valley_bridge.glb", Vector2(12.5, 4.4), false, 3],
+	"crystals": [VALLEY + "valley_crystals.glb", Vector2(2.7, 1.9), false, 0],
+	"deadtree": [VALLEY + "valley_deadtree.glb", Vector2(1.2, 1.2), false, 0],
+	"rift": [VALLEY + "valley_rift.glb", Vector2(10.3, 2.9), false, 0],
+	"crane": [VALLEY + "valley_crane.glb", Vector2(8.2, 3.0), false, 0],
+	"cliffrock": [VALLEY + "valley_cliff.glb", Vector2(18.0, 15.0), true, 0],
+	"fence": [ENV + "env_fence.glb", Vector2(4.0, 0.4), false, 0],
+	"oak": [ENV + "env_oak.glb", Vector2(1.6, 1.6), false, 0],
 }
 ## 회전: 0 = 정면 +Z(남쪽), PI = 북쪽, PI/2 = 동쪽, -PI/2 = 서쪽
 const N := PI
 const S := 0.0
 const E := PI / 2.0
 const W := -PI / 2.0
+## 길 위·특수 자리에 놓는 것이 정상인 종류(겹침 검사 생략)
+const FREE_KINDS := ["fountain", "scaffold", "bridge", "rift"]
 ## [종류, x, z, 바라보는 방향]
 const LAYOUT := [
-	# 중앙 광장: 분수대(광장 원 = FortressLayout3D.PLAZA)와 노점
+	# 중앙 광장: 분수대와 노점, 길가 등불
 	["fountain", 1.5, 1.0, S],
 	["stall", -7.0, -4.5, E], ["stall", 9.5, -6.0, W], ["stall", -6.5, 13.5, E], ["stall", 10.0, -11.0, W],
-	["crates", -10.5, -6.0, S], ["barrels", 7.0, -15.0, S], ["cart", -24.0, 4.5, E],
-	["barrels", -11.0, 3.4, S], ["crates", -4.5, 19.0, S], ["crates", -2.5, 16.5, S],
-	# 영주 저택 앞마당: 진입로 양옆 등주, 저택 앞 생울타리, 화단, 선대 영주 석상 둘
+	["crates", -9.5, -5.5, S], ["barrels", 12.0, -14.0, S], ["cart", -24.0, 5.0, E],
+	["lamp", -11.0, -3.0, S], ["lamp", 5.5, -12.0, S], ["lamp", -3.0, 11.0, S],
+	["lamp", -31.0, 3.2, S], ["lamp", 22.0, 18.5, S],
+	# 마을 집: 넉넉한 간격의 큰 목골조 집과 민가, 집 사이 텃밭·울타리
+	["longhouse", -31.0, -13.0, E], ["longhouse", -30.0, 14.0, E], ["longhouse", 12.0, -33.0, S],
+	["longhouse", -14.0, -36.0, S], ["longhouse", 14.0, 30.0, N], ["longhouse", -13.0, 33.0, N],
+	["longhouse", 48.0, 40.0, N], ["longhouse", 40.0, -22.0, W],
+	["house", 12.0, -26.0, S], ["house", -26.0, -27.0, E], ["house", -27.0, 27.0, E],
+	["stonehouse", 25.0, 26.0, N], ["stonehouse", 27.0, -24.0, S], ["house", -37.0, -4.0, E],
+	["shack", 30.0, 44.0, N], ["house", 47.0, 4.0, W],
+	["bed", -21.0, -32.0, S], ["bed", 6.0, -38.0, S], ["bed", 20.0, 35.0, S], ["bed", -6.0, 38.0, S],
+	["fence", -21.0, -35.0, S], ["fence", 6.0, -41.0, S], ["fence", 20.0, 38.0, S], ["fence", -10.0, 41.0, S],
+	# 영주 저택 앞마당: 진입로 등주, 생울타리, 화단, 선대 영주 석상 둘
 	["lamp", 23.0, 4.0, S], ["lamp", 27.0, 4.0, S], ["lamp", 23.0, 6.8, S], ["lamp", 27.0, 6.8, S],
 	["hedge", 20.0, 3.2, S], ["hedge", 30.0, 3.2, S], ["bed", 21.0, 6.2, S], ["bed", 29.0, 6.2, S],
 	["statue", 18.0, 6.0, S], ["statue", 32.0, 6.0, S],
 	["hedge", 17.2, -7.0, E], ["hedge", 32.8, -7.0, E],
-	# 서쪽 군사 구역: 막사 두 동, 망루, 훈련장, 천막촌
-	["barracks", -43.5, -14.0, E], ["barracks", -43.5, -23.5, E],
-	["watchtower", -44.5, -35.0, E], ["watchtower", -44.5, 35.0, E],
-	["dummies", -42.0, 9.0, E], ["dummies", -42.0, 15.0, E], ["targets", -44.5, 22.0, E],
-	["weaponrack", -39.0, 6.5, E], ["brazier", -39.0, 12.0, S], ["brazier", -39.0, 19.0, S],
-	["tent", -30.0, 27.0, S], ["tent", -25.5, 30.0, S], ["tent", -30.5, 34.0, S], ["tent", -25.0, 37.5, S],
-	["tent", -31.0, 41.0, S], ["brazier", -27.5, 24.0, S],
-	["crates", -39.0, -8.0, S], ["barrels", -39.5, -29.5, S],
-	# 군사 구역 안쪽: 셋째 막사와 무기고(석조), 보급 상자
-	["barracks", -28.0, 12.5, N], ["stonehouse", -28.0, -11.5, S], ["stonehouse", -27.5, -20.5, S],
-	["crates", -24.0, -15.5, S], ["barrels", -32.0, 7.0, S], ["cart", -24.0, 17.5, E],
-	# 북서 전사자 묘지와 군사 골목 끝 추모비
-	["graves", -29.0, -39.0, S], ["graves", -22.5, -39.0, S], ["graves", -29.0, -33.5, S],
-	["graves", -22.5, -33.5, S], ["memorial", -36.0, -35.5, S],
-	# 두 성벽 사이 살상 지대: 방책 두 줄(엇갈림), 서문 길 양옆 화로
-	["barricade", -57.5, -32.0, E], ["barricade", -57.5, -22.0, E], ["barricade", -57.5, -9.0, E],
-	["barricade", -57.5, 9.0, E], ["barricade", -57.5, 22.0, E], ["barricade", -57.5, 32.0, E],
-	["barricade", -53.5, -27.0, E], ["barricade", -53.5, -15.0, E], ["barricade", -53.5, 15.0, E],
-	["barricade", -53.5, 27.0, E],
-	["brazier", -56.0, -4.0, S], ["brazier", -56.0, 4.0, S],
-	# 내성문 안쪽 노포(서쪽 조준), 북·남문 안쪽 노포
-	["ballista", -45.0, -6.0, W], ["ballista", -45.0, 6.0, W],
-	["ballista", 6.5, -45.0, N], ["ballista", -4.5, 45.0, S],
+	# 서쪽 군사 구역(방벽 안쪽): 막사·망루·훈련장·천막촌·묘지
+	["barracks", -61.0, -16.0, E], ["barracks", -61.0, 20.0, E],
+	["watchtower", -69.0, -36.0, E], ["watchtower", -69.0, 36.0, E],
+	["dummies", -55.0, 11.0, E], ["dummies", -55.0, 17.0, E], ["targets", -57.0, 28.0, E],
+	["weaponrack", -53.0, 6.5, E], ["brazier", -52.0, 13.0, S], ["brazier", -52.0, 22.0, S],
+	["tent", -67.0, 43.0, S], ["tent", -61.0, 42.0, S], ["tent", -54.0, 38.0, S],
+	["crates", -55.0, -8.0, S], ["barrels", -54.0, -26.0, S], ["ballista", -66.0, -5.0, W], ["ballista", -66.0, 6.0, W],
+	["graves", -60.0, -38.0, S], ["graves", -57.5, -43.5, S], ["memorial", -46.0, -43.5, S],
+	# 서쪽 고개(방벽 바깥): 목책 두 줄(가운데 길은 비움)·망루·화톳불·방책
+	["palisade", -92.0, -8.5, E], ["palisade", -92.0, 8.5, E], ["palisade", -110.0, -9.0, E],
+	["palisade", -110.0, 9.0, E], ["watchtower", -86.0, -12.0, W], ["watchtower", -86.0, 12.0, W],
+	["brazier", -86.0, -4.0, S], ["brazier", -86.0, 4.5, S], ["brazier", -104.0, -4.0, S], ["brazier", -104.0, 4.5, S],
+	["barricade", -99.0, -7.0, E], ["barricade", -99.0, 8.0, E], ["stonepile", -82.0, 9.0, S],
+	# 고개 너머 오염 지대(서쪽 보라)
+	["crystals", -133.0, -7.0, S], ["crystals", -148.0, 12.0, E], ["crystals", -164.0, -9.0, S],
+	["crystals", -178.0, 22.0, W], ["crystals", -142.0, -12.0, N], ["crystals", -190.0, -6.0, S],
+	["deadtree", -128.0, 10.0, S], ["deadtree", -145.0, 2.0, E], ["deadtree", -158.0, 16.0, S],
+	["deadtree", -170.0, -16.0, W], ["deadtree", -182.0, 6.0, S], ["rift", -168.0, 2.0, E],
+	# 북쪽 고개 너머 균열
+	["rift", -4.0, -150.0, S], ["rift", -10.0, -172.0, E], ["deadtree", -14.0, -140.0, S],
+	["deadtree", 8.0, -158.0, S], ["deadtree", -2.0, -182.0, S], ["crystals", 10.0, -175.0, S],
+	["watchtower", -18.0, -86.0, S], ["watchtower", 18.0, -86.0, S], ["brazier", -6.0, -88.0, S], ["brazier", 6.0, -88.0, S],
+	# 남쪽 농장: 풍차·농가·울타리·수레
+	["windmill", 47.0, 92.0, S], ["longhouse", 50.0, 68.0, W], ["house", -32.0, 96.0, E],
+	["fence", 12.0, 53.5, S], ["fence", 20.0, 53.5, S], ["fence", 28.0, 53.5, S], ["fence", 36.0, 53.5, S],
+	["fence", -18.0, 84.5, S], ["fence", -10.0, 84.5, S], ["cart", 44.0, 58.0, E], ["crates", 52.0, 82.0, S],
+	# 동쪽 개울 돌다리(왕도), 동남쪽 채석장
+	["bridge", 72.6, 10.5, S], ["cliffrock", 150.0, 78.0, N], ["crane", 126.0, 74.0, W],
+	["stonepile", 140.0, 58.0, S], ["stonepile", 124.0, 82.0, E], ["cart", 118.0, 62.0, E],
 ]
-## 구역 채움: [사각형, 성 안 여부, 종류 가중치 [[종류, 비중]...], 이웃 간격]
-const DISTRICTS := [
-	[Rect2(-12, -47, 60, 33), true, [["house", 5], ["stonehouse", 3], ["shack", 2]], Vector2(6.4, 6.0)],
-	[Rect2(-19, 15, 70, 33), true, [["house", 5], ["stonehouse", 2], ["shack", 3]], Vector2(6.4, 6.0)],
-	[Rect2(37, -30, 20, 58), true, [["house", 4], ["stonehouse", 3], ["shack", 2]], Vector2(6.2, 6.2)],
-	[Rect2(-19, -34, 10, 20), true, [["house", 4], ["shack", 3]], Vector2(6.2, 6.0)],
-	# 동문 밖 판자촌(왕도 양옆, 성벽에 다 못 들어온 사람들)
-	[Rect2(68, -20, 22, 16), false, [["shack", 5], ["tent", 3]], Vector2(5.2, 5.0)],
-	[Rect2(68, 5, 22, 16), false, [["shack", 5], ["tent", 3]], Vector2(5.2, 5.0)],
+## 숲 띠: [사각형, 개수, 활엽수 비율]. 길·밭·개울·마을·산 몸통·건물은 비운다(시각 전용).
+const FOREST_BELTS := [
+	[Rect2(-74, -92, 50, 40), 110, 0.2], [Rect2(36, -92, 80, 55), 170, 0.25],
+	[Rect2(86, -36, 60, 70), 120, 0.35], [Rect2(-76, 46, 44, 60), 110, 0.3],
+	[Rect2(58, 30, 60, 30), 50, 0.4], [Rect2(-70, 110, 150, 40), 140, 0.3],
+	[Rect2(76, 86, 70, 50), 60, 0.4], [Rect2(-28, -92, 18, 30), 30, 0.2],
+	[Rect2(10, -92, 20, 30), 30, 0.2],
 ]
+const VILLAGE_OAKS := 26
 const SEED := 7349
 const WINDOW_LIGHT := Color(1.0, 0.7, 0.4)
 const FIRE_LIGHT := Color(1.0, 0.6, 0.3)
 ## 핵심 건물 주변 비움 여유(footprint 반폭 + 이 값)
 const CORE_MARGIN := 1.0
-## 초반 벌목용 나무(WorldMap.STARTER_TREES, 논리 px * 0.125) 주변은 비운다.
+## 초반 벌목용 나무 주변은 비운다.
 const TREE_CLEAR := 4.0
 
 var _body: StaticBody3D
 var _night_lights: Array = []
 var _placed := 0
 var _skipped := 0
-var _district_houses := 0
+var _forest_trees := 0
 var _taken: Array[Rect2] = []
 var _aprons: Array[Rect2] = []
 var _trees: Array[Vector2] = []
@@ -119,6 +152,9 @@ func _ready() -> void:
 	add_child(_body)
 	for t in MapLayout3D.outer_starter_trees():
 		_trees.append(t * WorldCoords3D.PX_TO_UNIT)
+	for cluster in MapLayout3D.outer_forest_clusters():
+		for t in cluster.get("trees", []):
+			_trees.append(t * WorldCoords3D.PX_TO_UNIT)
 	var cores := _core_rects()
 	var i := 0
 	for entry in LAYOUT:
@@ -127,7 +163,7 @@ func _ready() -> void:
 			push_warning("TownFill3D: %s at (%s, %s) overlaps road/wall/core, skipped" % [entry[0], entry[1], entry[2]])
 		i += 1
 	_place_repairs()
-	_fill_districts(cores)
+	_plant_forests(cores)
 	var ground := get_parent().get_node_or_null("GroundTiles3D")
 	if ground != null:
 		ground.set_aprons(_aprons)
@@ -148,15 +184,15 @@ func get_skipped_count() -> int:
 	return _skipped
 
 
+## 장식 숲 나무 수(띠 + 마을 활엽수).
 func get_district_house_count() -> int:
-	return _district_houses
+	return _forest_trees
 
 
 func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bool, hand: bool) -> bool:
 	var spec: Array = KINDS[kind]
 	var rect := _footprint(kind, pos, yaw)
-	# 분수대는 광장(포장) 한가운데, 비계는 무너진 성벽 바로 앞에 놓이는 것이 정상이다.
-	if kind != "fountain" and kind != "scaffold" and _blocked(rect, cores, spec[2]):
+	if not kind in FREE_KINDS and _blocked(rect, cores, spec[2]):
 		return false
 	for t in _taken:
 		if t.intersects(rect):
@@ -170,6 +206,9 @@ func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bo
 	node.rotation.y = yaw
 	add_child(node)
 	BuildingDressing3D._toon_no_shadow(node)
+	if kind in ["windmill", "cliffrock", "watchtower", "longhouse"]:
+		for mi in node.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if spec[2]:
 		var shape := BoxShape3D.new()
 		shape.size = Vector3(rect.size.x - 0.4, 2.4, rect.size.y - 0.4)
@@ -177,7 +216,7 @@ func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bo
 		cs.shape = shape
 		cs.position = pos + Vector3(0, 1.2, 0)
 		_body.add_child(cs)
-	if kind in ["house", "stonehouse", "shack", "barracks"]:
+	if kind in ["house", "stonehouse", "shack", "barracks", "longhouse"]:
 		_aprons.append(rect.grow(0.8))
 	var light_kind: int = spec[3]
 	if light_kind == 1 and lit:
@@ -191,7 +230,7 @@ func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bo
 	return true
 
 
-## 무너진 성벽 안쪽에 보수 비계 + 석재 더미.
+## 무너진 방벽 안쪽에 보수 비계 + 석재 더미.
 func _place_repairs() -> void:
 	var wall := get_parent().get_node_or_null("TownWall3D")
 	if wall == null:
@@ -204,58 +243,94 @@ func _place_repairs() -> void:
 		_place("stonepile", xf.origin + inward * 5.0 + xf.basis.x.normalized() * 2.0, yaw, none, false, false)
 
 
-## 구역마다 결정적 난수 격자로 집을 깐다.
-func _fill_districts(cores: Array[Rect2]) -> void:
+## 숲 띠와 마을 안 활엽수를 MultiMesh로 심는다(결정적 난수).
+func _plant_forests(cores: Array[Rect2]) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED
-	var count := 0
-	for d in DISTRICTS:
-		var area: Rect2 = d[0]
-		var inside: bool = d[1]
-		var weights: Array = d[2]
-		var step: Vector2 = d[3]
-		var y := area.position.y + step.y / 2.0
-		while y < area.end.y:
-			var x := area.position.x + step.x / 2.0
-			while x < area.end.x:
-				var p := Vector2(x + rng.randf_range(-0.8, 0.8), y + rng.randf_range(-0.6, 0.6))
-				var roll := rng.randf()
-				var kind := _pick(weights, rng.randf())
-				x += step.x
-				# 빈터(텃밭·마당)를 남겨 격자처럼 보이지 않게 한다.
-				if roll < 0.14:
-					continue
-				if inside != FortressLayout3D.inside_outer(p) or FortressLayout3D.inside_estate(p):
-					continue
-				var yaw := _face_road(p)
-				if _place(kind, Vector3(p.x, 0, p.y), yaw, cores, count % 3 == 0, false):
-					count += 1
-			y += step.y
-	_district_houses = count
+	var pines: Array[Transform3D] = []
+	var oaks: Array[Transform3D] = []
+	for belt in FOREST_BELTS:
+		var area: Rect2 = belt[0]
+		for i in int(belt[1]):
+			var p := area.position + Vector2(rng.randf() * area.size.x, rng.randf() * area.size.y)
+			var s := rng.randf_range(1.3, 2.2)
+			var yaw := rng.randf() * TAU
+			var is_oak := rng.randf() < float(belt[2])
+			if not _tree_ok(p, cores, 2.5):
+				continue
+			var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(s, s, s)), Vector3(p.x, 0, p.y))
+			if is_oak:
+				oaks.append(xf)
+			else:
+				pines.append(xf)
+	var vill := FortressLayout3D.VILLAGE
+	for i in VILLAGE_OAKS:
+		var a := rng.randf() * TAU
+		var r := sqrt(rng.randf()) * vill.z
+		var p := Vector2(vill.x, vill.y) + Vector2(cos(a), sin(a)) * r
+		var s := rng.randf_range(1.1, 1.6)
+		if not _tree_ok(p, cores, 3.0):
+			continue
+		oaks.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(p.x, 0, p.y)))
+	_multimesh(ENV + "env_pine.glb", pines, "ForestPines")
+	_multimesh(ENV + "env_oak.glb", oaks, "ForestOaks")
+	_forest_trees = pines.size() + oaks.size()
 
 
-static func _pick(weights: Array, r: float) -> String:
-	var total := 0.0
-	for w in weights:
-		total += float(w[1])
-	var acc := 0.0
-	for w in weights:
-		acc += float(w[1]) / total
-		if r <= acc:
-			return w[0]
-	return weights[weights.size() - 1][0]
+func _tree_ok(p: Vector2, cores: Array[Rect2], road_clear: float) -> bool:
+	if FortressLayout3D.road_distance(p) < road_clear or FortressLayout3D.in_field(p, 1.0) \
+			or FortressLayout3D.in_stream(p, 2.0) or FortressLayout3D.in_mountain(p) \
+			or FortressLayout3D.wall_distance(p) < 4.0 or FortressLayout3D.inside_estate(p):
+		return false
+	for c in cores:
+		if c.grow(1.5).has_point(p):
+			return false
+	for t in _taken:
+		if t.grow(1.0).has_point(p):
+			return false
+	for t in _trees:
+		if p.distance_to(t) < 1.5:
+			return false
+	return true
 
 
-## 네 방향 중 길에 가장 가까워지는 쪽을 정면으로 삼는다.
-static func _face_road(p: Vector2) -> float:
-	var best := S
-	var best_d := INF
-	for pair in [[S, Vector2(0, 4)], [N, Vector2(0, -4)], [E, Vector2(4, 0)], [W, Vector2(-4, 0)]]:
-		var d: float = FortressLayout3D.road_distance(p + pair[1])
-		if d < best_d:
-			best_d = d
-			best = pair[0]
-	return best
+## GLB의 메시(여러 조각)를 조각마다 MultiMesh 하나로 그린다.
+func _multimesh(path: String, xfs: Array[Transform3D], node_name: String) -> void:
+	if xfs.is_empty():
+		return
+	var src := (load(path) as PackedScene).instantiate() as Node3D
+	var holder := Node3D.new()
+	holder.name = node_name
+	add_child(holder)
+	_mm_build(src, Transform3D.IDENTITY, xfs, holder)
+	src.free()
+
+
+func _mm_build(node: Node, parent_xf: Transform3D, xfs: Array[Transform3D], holder: Node3D) -> void:
+	var xf := parent_xf
+	if node is Node3D:
+		xf = parent_xf * (node as Node3D).transform
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+		var mesh := ((node as MeshInstance3D).mesh as Mesh).duplicate() as Mesh
+		for s in mesh.get_surface_count():
+			var base := mesh.surface_get_material(s)
+			var mat := (base.duplicate() if base is StandardMaterial3D else StandardMaterial3D.new()) as StandardMaterial3D
+			mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+			mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+			mat.roughness = 1.0
+			mesh.surface_set_material(s, mat)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = xfs.size()
+		for i in xfs.size():
+			mm.set_instance_transform(i, xfs[i] * xf)
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		holder.add_child(mmi)
+	for c in node.get_children():
+		_mm_build(c, xf, xfs, holder)
 
 
 static func _footprint(kind: String, pos: Vector3, yaw: float) -> Rect2:
@@ -265,7 +340,7 @@ static func _footprint(kind: String, pos: Vector3, yaw: float) -> Rect2:
 	return Rect2(Vector2(pos.x, pos.z) - size / 2.0, size)
 
 
-## 길·성벽·핵심 건물·초반 나무와 겹치면 막힌 것으로 본다. 충돌체가 있는 것은 성벽에서 더 띄운다.
+## 길·성벽·산·개울·밭·핵심 건물·초반 나무와 겹치면 막힌 것으로 본다.
 func _blocked(rect: Rect2, cores: Array[Rect2], solid: bool) -> bool:
 	for c in cores:
 		if c.intersects(rect):
@@ -275,10 +350,11 @@ func _blocked(rect: Rect2, cores: Array[Rect2], solid: bool) -> bool:
 		c0, Vector2(c0.x, rect.position.y), Vector2(c0.x, rect.end.y), Vector2(rect.position.x, c0.y), Vector2(rect.end.x, c0.y)]
 	var wall_clear := 3.2 if solid else 1.8
 	for p in pts:
-		if FortressLayout3D.road_distance(p) < 0.0 or FortressLayout3D.wall_distance(p) < wall_clear:
+		if FortressLayout3D.road_distance(p) < 0.0 or FortressLayout3D.wall_distance(p) < wall_clear \
+				or FortressLayout3D.in_stream(p, 0.5) or FortressLayout3D.in_field(p) or FortressLayout3D.in_mountain(p):
 			return true
 	for t in _trees:
-		if rect.grow(TREE_CLEAR).has_point(t):
+		if rect.grow(TREE_CLEAR if solid else 1.0).has_point(t):
 			return true
 	return false
 

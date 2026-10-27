@@ -54,7 +54,7 @@ const POLL_BUDGET_PRODUCTION := 1500
 const POLL_BUDGET_REGROW := 300
 const POLL_BUDGET_COMBAT := 1200
 
-const LUMBERYARD_SPOT := Vector3(84, 0, 64)
+const LUMBERYARD_SPOT := Vector3(36, 0, 33)
 var _frame := 0
 var _wait := 0
 var _failed := false
@@ -317,9 +317,9 @@ func _content_audit() -> void:
 	_check(_keep != null and _keep.get_parent() == _world,
 		"Keep is a direct world-root child so spawner/retreat resolve the village core")
 	var spawn_point: Vector3 = _spawner_3d.get_spawn_world_point("west", _world)
-	# 통합(2026-10-27): 요새 확장으로 3D 출현 지점은 MapLayout3D 외곽 링(WorldMap x1.8)이다.
+	# 통합(2026-10-27): 3D 분지 배치에서 서쪽 출현 지점은 서쪽 고개 너머(MapLayout3D)다.
 	_check(spawn_point.is_equal_approx(
-			WorldCoords3D.to_world_xz(MapLayout3D.outer(WorldMap.SPAWN_CANDIDATES["west"]))),
+			WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["west"])),
 		"encounter spawner resolves the west spawn candidate through MapLayout3D")
 	var defense_zone_west: int = (load(MERC_DATA_SCRIPT_PATH) as Script).DefenseZone.WEST
 	var rally_west: Vector3 = _roster_3d.get_rally_point_for_zone(defense_zone_west, _world)
@@ -399,7 +399,7 @@ func _modal_guard() -> void:
 func _build_lumberyard() -> void:
 	_resources.add("wood", 40)
 	_wood_baseline = _wood()
-	# 통합(2026-10-27): 초반 나무가 요새 밖 외곽 링으로 옮겨져 그 근처(성 밖 동남쪽)에 짓는다.
+	# 통합(2026-10-27): 초반 나무가 마을 동남쪽(MapLayout3D)으로 옮겨져 그 사이에 짓는다.
 	_pan_for(LUMBERYARD_SPOT)
 	_push_key(KEY_1)
 	_push_key(KEY_B)

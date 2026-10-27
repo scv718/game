@@ -21,14 +21,20 @@ class_name MapLayout3D
 ##   roster의 RallySpace_<DIR> marker fallback 경로(Node3D cast)와 에디터/디버그
 ##   식별용으로 유지한다.
 
-## 통합(2026-10-27) 외곽 링 확장: 마을이 최전선 요새(FortressLayout3D, 외성벽 반경 ~65 + 해자)로
-## 커지면서, 예전 작은 마을 기준이던 요새 바깥 게임플레이 구역(적 출현 지점, 벌목 숲, 채석장,
-## 초반 나무, 접근로, 던전 후보)을 OUTER_RING_SCALE배로 바깥에 다시 놓는다.
+## 통합(2026-10-27) 분지 배치: 3D 월드는 산맥에 둘러싸인 분지(FortressLayout3D)다. 예전 작은 마을
+## 기준이던 바깥 게임플레이 구역을 분지에 맞게 다시 놓는다.
+## - 서쪽·북쪽 적 출현 지점은 각 고개 바로 너머(VALLEY_SPAWNS)라, 적이 약 10초 만에 관문에 닿는다.
+##   나머지 방향(동쪽 왕도·남쪽 이벤트, 비활성)은 OUTER_RING_SCALE배 바깥.
+## - 벌목 숲 군락은 분지 안 숲 자리(FOREST_CENTERS)로 옮기고 나무 간격은 유지한다.
+## - 초반 나무는 마을 동남쪽(VALLEY_STARTER_TREES), 채석장은 개울 건너 동남쪽(외곽 링).
 ## - WorldMap(2D 공용, LOCK)은 그대로 두고 3D 런타임만 이 값을 쓴다. 위 "drift 없음" 원칙의
 ##   의도된 예외이며, 바뀐 값은 아래 static 함수 한 곳에서만 계산한다.
-## - 숲은 군락 중심만 바깥으로 옮기고 나무 간격은 유지한다(군락이 성기게 퍼지지 않게).
 ## - 정착지 중심·clearing·집결지(RALLY_SPACES)·남쪽 농경지·성문 후보는 그대로다.
 const OUTER_RING_SCALE := 1.8
+## 논리 px(1 unit = 8 px). 서쪽 = 서쪽 고개 너머 오염 지대, 북쪽 = 북쪽 고개 너머 균열.
+const VALLEY_SPAWNS := {"west": Vector2(-1520, 80), "north": Vector2(-80, -1480)}
+const FOREST_CENTERS := {"starter": Vector2(-336, -464), "large": Vector2(-400, 576), "sparse": Vector2(624, -464)}
+const VALLEY_STARTER_TREES := [Vector2(224, 272), Vector2(320, 224), Vector2(128, 336)]
 
 const SETTLEMENT_CENTER := WorldMap.SETTLEMENT_CENTER
 const CLEARING_HALF := WorldMap.CLEARING_HALF
@@ -52,7 +58,7 @@ static func outer(logical: Vector2) -> Vector2:
 static func outer_spawn_candidates() -> Dictionary:
 	var out := {}
 	for dir in WorldMap.SPAWN_CANDIDATES:
-		out[dir] = outer(WorldMap.SPAWN_CANDIDATES[dir])
+		out[dir] = VALLEY_SPAWNS.get(dir, outer(WorldMap.SPAWN_CANDIDATES[dir]))
 	return out
 
 
@@ -61,17 +67,15 @@ static func outer_stone_deposit() -> Vector2:
 
 
 static func outer_starter_trees() -> Array:
-	var out := []
-	for t in WorldMap.STARTER_TREES:
-		out.append(outer(t))
-	return out
+	return VALLEY_STARTER_TREES.duplicate()
 
 
 static func outer_forest_clusters() -> Array:
 	var out := []
 	for cluster in WorldMap.FOREST_CLUSTERS:
 		var c: Dictionary = cluster.duplicate(true)
-		var shift: Vector2 = outer(cluster["center"]) - cluster["center"]
+		var target: Vector2 = FOREST_CENTERS.get(cluster.get("role", ""), outer(cluster["center"]))
+		var shift: Vector2 = target - cluster["center"]
 		c["center"] = cluster["center"] + shift
 		var trees := []
 		for t in cluster.get("trees", []):
