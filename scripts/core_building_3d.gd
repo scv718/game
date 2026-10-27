@@ -51,10 +51,12 @@ const FLAG_COLOR := Color(0.9, 0.82, 0.5)
 const LOWPOLY_ART := {
 	# 거점 = 변방 영주 저택(붉은 벽돌·대리석). 성 모양 keep.glb 대신 쓴다.
 	"keep": "res://assets/production/lowpoly_buildings/manor.glb",
-	"tavern": "res://assets/production/lowpoly_buildings/tavern.glb",
-	"inn": "res://assets/production/lowpoly_buildings/inn.glb",
-	"grocery": "res://assets/production/lowpoly_buildings/grocery.glb",
-	"equipment": "res://assets/production/lowpoly_buildings/blacksmith.glb",
+	# 통합(2026-10-27): 건물 표준(캐릭터 1.8 기준 문 2.1·석조 1층 2.6·목골 2층 2.4·지붕 ~47도)으로
+	# 다시 만든 모델. 바닥 크기는 각 부지(게임 데이터) 안에 맞췄다.
+	"tavern": "res://assets/production/lowpoly_hero/hero_tavern.glb",
+	"inn": "res://assets/production/lowpoly_hero/hero_inn.glb",
+	"grocery": "res://assets/production/lowpoly_hero/hero_grocery.glb",
+	"equipment": "res://assets/production/lowpoly_hero/hero_smithy.glb",
 }
 
 const CUTESKULL_CITY := preload("res://assets/cuteskull-medieval-city/city16.fbx")

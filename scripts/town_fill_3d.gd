@@ -18,6 +18,8 @@ class_name TownFill3D
 ## WorldContent3D 아래에서 TownWall3D 다음에 생성되어 첫 nav bake 전에 존재한다.
 
 const TOWN := "res://assets/production/lowpoly_town/"
+## 건물 표준(문 2.1·석조 1층 2.6·목골 2층 2.4·지붕 ~47도)으로 다시 만든 마을 집·막사
+const HERO := "res://assets/production/lowpoly_hero/"
 const FORT := "res://assets/production/lowpoly_fort/"
 const MANOR := "res://assets/production/lowpoly_manor/"
 const VALLEY := "res://assets/production/lowpoly_valley/"
@@ -25,20 +27,19 @@ const ENV := "res://assets/production/lowpoly_env/"
 ## 종류: [glb 경로, footprint(x, z), 충돌 여부, 밤 불빛(0 없음 / 1 창문 / 2 화톳불 / 3 등불)]
 const KINDS := {
 	"fountain": [TOWN + "town_fountain.glb", Vector2(6.6, 6.6), true, 0],
-	"longhouse": [VALLEY + "valley_longhouse.glb", Vector2(7.0, 5.2), true, 1],
-	# 기준 건물(스케일·디테일 표준, 캐릭터 1.8 기준 문 2.1·석조 1층 2.6·목골 2층 2.4). 검증 화면에 먼저 둔다.
-	"hero_townhouse": ["res://assets/production/lowpoly_hero/hero_townhouse.glb", Vector2(9.0, 6.2), true, 1],
-	"hero_hall": ["res://assets/production/lowpoly_hero/hero_hall.glb", Vector2(9.0, 9.8), true, 1],
-	"house": [TOWN + "town_house.glb", Vector2(4.4, 3.8), true, 1],
-	"stonehouse": [TOWN + "town_stonehouse.glb", Vector2(4.8, 4.0), true, 1],
-	"shack": [TOWN + "town_shack.glb", Vector2(3.8, 3.0), true, 0],
+	"longhouse": [HERO + "hero_hall.glb", Vector2(9.0, 9.8), true, 1],
+	"hero_townhouse": [HERO + "hero_townhouse.glb", Vector2(9.0, 6.2), true, 1],
+	"hero_hall": [HERO + "hero_hall.glb", Vector2(9.0, 9.8), true, 1],
+	"house": [HERO + "hero_townhouse.glb", Vector2(9.0, 6.2), true, 1],
+	"stonehouse": [HERO + "hero_stonehouse.glb", Vector2(6.8, 6.0), true, 1],
+	"shack": [HERO + "hero_cottage.glb", Vector2(8.8, 6.6), true, 1],
 	"tent": [TOWN + "town_tent.glb", Vector2(3.1, 3.3), true, 0],
 	"crates": [TOWN + "town_crates.glb", Vector2(1.4, 1.2), false, 0],
 	"barrels": [TOWN + "town_barrels.glb", Vector2(1.2, 1.2), false, 0],
 	"cart": [TOWN + "town_cart.glb", Vector2(2.6, 1.3), false, 0],
 	"ballista": [TOWN + "town_ballista.glb", Vector2(2.0, 2.0), false, 0],
 	"barricade": [TOWN + "town_barricade.glb", Vector2(4.0, 1.0), false, 0],
-	"barracks": ["res://assets/production/lowpoly_buildings/barracks.glb", Vector2(7.0, 6.0), true, 1],
+	"barracks": [HERO + "hero_barracks.glb", Vector2(8.0, 6.6), true, 1],
 	"watchtower": [FORT + "fort_watchtower.glb", Vector2(3.6, 3.6), true, 2],
 	"dummies": [FORT + "fort_dummies.glb", Vector2(3.4, 0.8), false, 0],
 	"targets": [FORT + "fort_targets.glb", Vector2(3.2, 1.2), false, 0],
@@ -83,11 +84,11 @@ const LAYOUT := [
 	["hero_hall", -31.0, -12.0, S], ["hero_townhouse", -30.0, 15.0, S], ["longhouse", 12.0, -33.0, S],
 	["longhouse", -14.0, -36.0, S], ["longhouse", 14.0, 30.0, N], ["longhouse", -13.0, 33.0, N],
 	["longhouse", 48.0, 40.0, N], ["longhouse", 40.0, -22.0, W],
-	["house", 12.0, -26.0, S], ["house", -26.0, -27.0, E], ["house", -27.0, 27.0, E],
-	["stonehouse", 25.0, 26.0, N], ["stonehouse", 27.0, -24.0, S], ["house", -37.0, -4.0, E],
+	["house", -26.0, -27.0, E], ["house", -27.0, 27.0, E],
+	["stonehouse", 25.0, 26.0, N], ["stonehouse", 27.0, -24.0, S], ["house", -41.5, -10.0, E],
 	["shack", 30.0, 44.0, N], ["house", 47.0, 4.0, W],
-	["bed", -21.0, -32.0, S], ["bed", 6.0, -38.0, S], ["bed", 20.0, 35.0, S], ["bed", -6.0, 38.0, S],
-	["fence", -21.0, -35.0, S], ["fence", 6.0, -41.0, S], ["fence", 20.0, 38.0, S], ["fence", -10.0, 41.0, S],
+	["bed", -21.0, -32.0, S], ["bed", 4.0, -40.0, S], ["bed", 22.0, 36.0, S], ["bed", -6.0, 38.0, S],
+	["fence", -23.5, -35.0, S], ["fence", 4.0, -42.5, S], ["fence", 22.0, 39.0, S], ["fence", -10.0, 41.0, S],
 	# 영주 저택 앞마당: 진입로 등주, 생울타리, 화단, 선대 영주 석상 둘
 	["lamp", 23.0, 4.0, S], ["lamp", 27.0, 4.0, S], ["lamp", 23.0, 6.8, S], ["lamp", 27.0, 6.8, S],
 	["hedge", 20.0, 3.2, S], ["hedge", 30.0, 3.2, S], ["bed", 21.0, 6.2, S], ["bed", 29.0, 6.2, S],
