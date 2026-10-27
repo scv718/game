@@ -1,9 +1,19 @@
 extends SceneTree
 
 var _failures := 0
+var _started := false
 
 
-func _init() -> void:
+## autoload 등록 이후 첫 프레임에 main scene을 로드한다(_init 로드는 autoload 식별자 컴파일 오류를 낸다).
+func _process(_delta: float) -> bool:
+	if _started:
+		return false
+	_started = true
+	_run()
+	return false
+
+
+func _run() -> void:
 	var packed := load("res://scenes/main_3d.tscn") as PackedScene
 	_check(packed != null, "main 3D scene loads")
 	if packed == null:
@@ -12,12 +22,15 @@ func _init() -> void:
 	var main := packed.instantiate()
 	var world := main.get_node_or_null("World3D")
 	_check(world != null, "main world remains present")
-	_check(main.get_node_or_null("World3D/Keep") == null,
-		"automatic Keep is removed from the empty map")
+	# 통합(2026-10-27): DESIGN_BRIEF 10절에 따라 기본 건물 5종은 시작부터 존재하고 시작 자원도
+	# 생성한다. 장식용 마을 구성은 비주얼 작업 전까지 계속 제거 상태로 둔다.
+	for core_name in ["Keep", "Tavern", "Inn", "Grocery", "EquipmentShop"]:
+		_check(main.get_node_or_null("World3D/" + core_name) != null,
+			"starting core building %s is present" % core_name)
 	_check(main.get_node_or_null("World3D/VillageComposition3D") == null,
-		"automatic village composition is removed from the empty map")
-	_check(main.get_node_or_null("World3D/WorldContent3D").grass_only,
-		"world content runs in grass-only mode")
+		"automatic village composition is removed from the map")
+	_check(not main.get_node_or_null("World3D/WorldContent3D").grass_only,
+		"world content spawns starter resources (grass_only off)")
 	_check(world.get_node_or_null("GroundVisual") != null,
 		"grass ground visual remains")
 	main.free()

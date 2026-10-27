@@ -8,7 +8,8 @@ class_name CoreBuildingInteractable3D
 ##
 ## - prompt는 parent CoreBuilding3D의 identity data에서 가져온다(2D와 동일 위임 구조).
 ## - interact 그룹 계약도 2D와 동일하다: 주점(tavern)은 "recruitment_ui" 그룹 노드의
-##   open(), 여관(inn)은 "inn_roster_ui" 그룹 노드의 open(). 거점/식료품점/장비점은
+##   open(), 여관(inn)은 "inn_roster_ui" 그룹 노드의 open(). 식료품점(grocery)은 통합 단계에서
+##   "village_supply_ui" 그룹 노드(요리·포션 제작·거래 패널)의 open()을 연다. 거점/장비점은
 ##   최소 prompt까지만 허용된다(기존 TASK-011-1 경계 유지).
 ## - 선택 가능 대상이므로 is_selectable은 재정의하지 않는다(Foundation 기본값 true).
 
@@ -42,4 +43,8 @@ func interact(_interactor: Node) -> Variant:
 		var roster_ui := get_tree().get_first_node_in_group("inn_roster_ui")
 		if roster_ui != null and roster_ui.has_method("open"):
 			roster_ui.open()
+	elif core_type == "grocery":
+		var supply_ui := get_tree().get_first_node_in_group("village_supply_ui")
+		if supply_ui != null and supply_ui.has_method("open"):
+			supply_ui.open()
 	return {}
