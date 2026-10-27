@@ -11,8 +11,10 @@ class_name FortressLayout3D
 ##   - 북쪽 = 보조 위협. 북쪽 산맥 고개에 관문, 그 너머에 균열.
 ##   - 동쪽 = 왕도(후방). 개울과 돌다리, 동남쪽 채석장.
 ##   - 남쪽 = 농장 지대(밀밭·풍차·농가).
-##   - 마을: 성벽 없이 숲속 공터에 열린 마을. 분수 광장, 넉넉한 간격의 목골조 집, 곡선 흙길.
-##     거점 = 영주 저택(낮은 벽돌 담장 정원).
+##   - 마을(컨셉아트 2): 12각 마을 성벽 안의 계획된 마을. 사방 성문에서 들어온 큰길이 중앙 분수
+##     광장에서 만나고, 위아래 골목 두 줄이 구획을 나눈다. 집은 길을 따라 늘어서 길을 바라본다.
+##     거점 = 북쪽 중앙의 영주 저택(낮은 벽돌 담장 정원), 진입로가 광장으로 곧장 이어진다.
+##     핵심 상점은 광장 둘레 큰길·골목에 정면을 둔다. 군사 구역과 밭은 성 밖이다.
 ## 좌표: x = 동쪽(+), z = 남쪽(+), 마을 중심(SettlementCenter) 원점, 단위 = world unit.
 
 ## 서쪽 고개 방벽(남북 직선). 중간 꼭짓점마다 탑, 가운데 관문. 양 끝은 고개 절벽에 박힌다.
@@ -21,15 +23,22 @@ const WEST_GATES := [Vector2(-76, 0)]
 ## 북쪽 고개 관문(동서 직선)
 const NORTH_WALL := [Vector2(-26, -94), Vector2(-13, -94), Vector2(13, -94), Vector2(26, -94)]
 const NORTH_GATES := [Vector2(0, -94)]
-## 거점(25, -3) = 영주 저택. 낮은 벽돌 담장으로 두르고 남쪽 철문 하나로 드나든다.
-const ESTATE := [Vector2(15, -11), Vector2(35, -11), Vector2(35, 9), Vector2(15, 9)]
-const ESTATE_GATES := [Vector2(25, 9)]
-const ESTATE_REF := Vector2(25, -1)
+## 마을 성벽(12각). 성문은 큰길이 지나는 네 곳(서·동·남·북). 핵심 건물 위치는 main_3d.tscn과 맞춘다.
+const TOWN_WALL := [
+	Vector2(-46, -22), Vector2(-32, -40), Vector2(-12, -44), Vector2(14, -44), Vector2(34, -38), Vector2(48, -20),
+	Vector2(48, 20), Vector2(34, 40), Vector2(12, 46), Vector2(-12, 46), Vector2(-32, 40), Vector2(-46, 22),
+]
+const TOWN_GATES := [Vector2(-46, 0), Vector2(48, 0), Vector2(0, 46), Vector2(-20, -42.4)]
+## 거점(0, -27) = 영주 저택. 낮은 벽돌 담장으로 두르고 남쪽 철문으로 광장과 잇는다.
+const ESTATE := [Vector2(-10, -37), Vector2(10, -37), Vector2(10, -17), Vector2(-10, -17)]
+const ESTATE_GATES := [Vector2(0, -17)]
+const ESTATE_REF := Vector2(0, -27)
 
 ## 성벽 고리: 점, 닫힘, 성문, 크기 배율, 바깥 판정 기준점(이 점에서 먼 쪽이 바깥), 양식(TownWall3D.STYLES)
 const RINGS := [
 	{"name": "west_wall", "points": WEST_WALL, "closed": false, "gates": WEST_GATES, "scale": 1.0, "ref": Vector2.ZERO, "style": "fortress"},
 	{"name": "north_wall", "points": NORTH_WALL, "closed": false, "gates": NORTH_GATES, "scale": 0.9, "ref": Vector2.ZERO, "style": "fortress"},
+	{"name": "town_wall", "points": TOWN_WALL, "closed": true, "gates": TOWN_GATES, "scale": 0.75, "ref": Vector2.ZERO, "style": "fortress"},
 	{"name": "estate", "points": ESTATE, "closed": true, "gates": ESTATE_GATES, "scale": 1.0, "ref": ESTATE_REF, "style": "garden"},
 ]
 ## 무너진 구간: [고리 이름, 변 번호, 변 안 구간 번호]. 서쪽 방벽은 늘 보수 중이다.
@@ -67,39 +76,41 @@ const MOUNTAINS := [
 	["mountain_b", Vector2(-78, -142), 0, 1.2], ["mountain_a", Vector2(118, -132), 0, 1.1],
 ]
 
-## 길 [시작, 끝, 반폭, 포장 여부]. 마을 안 길은 곡선 흙길, 자갈은 광장·저택 진입로뿐.
+## 길 [시작, 끝, 반폭, 포장 여부]. 마을 안 큰길·골목은 흙길, 자갈은 광장·저택 진입로뿐.
 const ROADS := [
-	# 서쪽: 광장 → 군사 구역 → 서쪽 관문 → 고개 → 출현 지점
-	[Vector2(1.5, 1), Vector2(-20, -2), 1.8, false], [Vector2(-20, -2), Vector2(-46, 3), 1.8, false],
-	[Vector2(-46, 3), Vector2(-76, 0), 2.0, false], [Vector2(-76, 0), Vector2(-120, 2), 2.0, false],
-	[Vector2(-120, 2), Vector2(-190, 10), 1.8, false],
-	# 북쪽: 광장 → 북쪽 관문 → 균열
-	[Vector2(1.5, 1), Vector2(3, -20), 1.6, false], [Vector2(3, -20), Vector2(-3, -46), 1.6, false],
-	[Vector2(-3, -46), Vector2(0, -94), 1.8, false], [Vector2(0, -94), Vector2(-6, -135), 1.8, false],
-	[Vector2(-6, -135), Vector2(-10, -185), 1.6, false],
-	# 남쪽: 광장 → 농장
-	[Vector2(1.5, 1), Vector2(2, 20), 1.6, false], [Vector2(2, 20), Vector2(-4, 44), 1.6, false],
-	[Vector2(-4, 44), Vector2(3, 78), 1.6, false], [Vector2(3, 78), Vector2(0, 125), 1.4, false],
-	# 동쪽 왕도: 광장 → 저택 앞 → 돌다리 → 동쪽
-	[Vector2(1.5, 1), Vector2(13, 15), 1.8, false], [Vector2(13, 15), Vector2(38, 16), 1.8, false],
-	[Vector2(38, 16), Vector2(62, 11), 1.8, false], [Vector2(62, 11), Vector2(82, 10), 2.0, false],
-	[Vector2(82, 10), Vector2(200, 1), 1.8, false],
-	# 저택 진입로(자갈): 현관 계단 → 철문 → 왕도
-	[Vector2(25, 1.5), Vector2(25, 9), 1.3, true], [Vector2(25, 9), Vector2(25, 16), 1.5, true],
-	# 채석장 길, 마을 골목(둥근 고리)
+	# 동서 큰길: 서쪽 고개 → 군사 구역 → 서문 → 광장 → 동문 → 돌다리 → 왕도
+	[Vector2(-190, 10), Vector2(-120, 2), 1.8, false], [Vector2(-120, 2), Vector2(-76, 0), 2.0, false],
+	[Vector2(-76, 0), Vector2(-46, 0), 2.0, false], [Vector2(-46, 0), Vector2(-7, 0), 2.0, false],
+	[Vector2(7, 0), Vector2(48, 0), 2.0, false], [Vector2(48, 0), Vector2(64, 8), 2.0, false],
+	[Vector2(64, 8), Vector2(82, 10), 2.0, false], [Vector2(82, 10), Vector2(200, 1), 1.8, false],
+	# 남북: 북쪽 고개 → 북문 → 서쪽 남북길 → 큰길 / 광장 → 남문 → 농장
+	[Vector2(-10, -185), Vector2(-6, -135), 1.6, false], [Vector2(-6, -135), Vector2(0, -94), 1.8, false],
+	[Vector2(0, -94), Vector2(-12, -70), 1.8, false], [Vector2(-12, -70), Vector2(-20, -42.4), 1.8, false],
+	[Vector2(-20, -42.4), Vector2(-20, 0), 1.6, false],
+	[Vector2(0, 7), Vector2(0, 46), 1.8, false], [Vector2(0, 46), Vector2(3, 78), 1.6, false],
+	[Vector2(3, 78), Vector2(0, 125), 1.4, false],
+	# 골목: 북쪽 줄(저택 양옆), 남쪽 줄
+	[Vector2(-40, -18), Vector2(-11, -18), 1.2, false], [Vector2(11, -18), Vector2(42, -18), 1.2, false],
+	[Vector2(-40, 20), Vector2(42, 20), 1.2, false], [Vector2(11, -18), Vector2(11, 0), 1.1, false],
+	# 저택 진입로(자갈): 현관 계단 → 철문 → 광장
+	[Vector2(0, -22), Vector2(0, -17), 1.4, true], [Vector2(0, -17), Vector2(0, -7), 1.6, true],
+	# 채석장 길, 군사 구역 골목(막사·묘지 / 훈련장)
 	[Vector2(84, 10), Vector2(132, 62), 1.3, false],
-	[Vector2(-20, -2), Vector2(-17, -24), 1.1, false], [Vector2(-17, -24), Vector2(3, -20), 1.1, false],
-	[Vector2(-20, -2), Vector2(-16, 22), 1.1, false], [Vector2(-16, 22), Vector2(2, 20), 1.1, false],
-	[Vector2(3, -20), Vector2(14, -22), 1.0, false],
-	# 군사 구역 골목(막사·묘지 / 훈련장)
-	[Vector2(-46, 3), Vector2(-50, -40), 1.2, false], [Vector2(-46, 3), Vector2(-50, 36), 1.2, false],
+	[Vector2(-60, 0), Vector2(-60, -36), 1.2, false], [Vector2(-60, 0), Vector2(-60, 32), 1.2, false],
+]
+## 길을 따라 집을 늘어세우는 구간: [시작, 끝, 양쪽(0) / 왼쪽(1) / 오른쪽(-1)]. 집 정면은 길을 본다.
+const STREETS := [
+	[Vector2(-44, 0), Vector2(-8, 0), 0], [Vector2(8, 0), Vector2(46, 0), 0],
+	[Vector2(0, 8), Vector2(0, 44), 0], [Vector2(-20, -40), Vector2(-20, -2), 0],
+	[Vector2(-44, -18), Vector2(-11, -18), 0], [Vector2(11, -18), Vector2(44, -18), 0],
+	[Vector2(-44, 20), Vector2(44, 20), 0],
 ]
 ## 광장(중심 xz, 반지름): 분수대(반지름 3.3)를 두르는 둥근 자갈 광장.
-const PLAZA := Vector3(1.5, 1.0, 7.0)
+const PLAZA := Vector3(0.0, 0.0, 7.0)
 ## 마을 공터(중심 xz, 반지름): 이 안의 풀은 밟혀 메마른 톤.
 const VILLAGE := Vector3(0.0, 2.0, 46.0)
-## 군사 구역(방벽 안쪽): 흙이 드러난 땅.
-const MILITARY := Rect2(-74, -46, 30, 90)
+## 군사 구역(마을 성벽과 서쪽 방벽 사이): 흙이 드러난 땅.
+const MILITARY := Rect2(-74, -46, 25, 90)
 ## 오염: 서쪽 고개 바깥(x < 이 값)과 북쪽 고개 바깥(z < 이 값)에서 점점 짙어진다.
 const CORRUPT_WEST_X := -96.0
 const CORRUPT_NORTH_Z := -112.0
@@ -171,6 +182,10 @@ static func in_mountain(p: Vector2, margin := 0.0) -> bool:
 		if absf(local.x) < half.x and absf(local.y) < half.y:
 			return true
 	return false
+
+
+static func inside_town(p: Vector2) -> bool:
+	return Geometry2D.is_point_in_polygon(p, PackedVector2Array(TOWN_WALL))
 
 
 static func inside_estate(p: Vector2) -> bool:

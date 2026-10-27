@@ -74,34 +74,23 @@ const W := -PI / 2.0
 const FREE_KINDS := ["fountain", "scaffold", "bridge", "rift"]
 ## [종류, x, z, 바라보는 방향]
 const LAYOUT := [
-	# 중앙 광장: 분수대와 노점, 길가 등불
-	["fountain", 1.5, 1.0, S],
-	["stall", -7.0, -4.5, E], ["stall", 9.5, -6.0, W], ["stall", -6.5, 13.5, E], ["stall", 10.0, -11.0, W],
-	["crates", -9.5, -5.5, S], ["barrels", 12.0, -14.0, S], ["cart", -24.0, 5.0, E],
-	["lamp", -11.0, -3.0, S], ["lamp", 5.5, -12.0, S], ["lamp", -3.0, 11.0, S],
-	["lamp", -31.0, 3.2, S], ["lamp", 22.0, 18.5, S],
-	# 마을 집: 넉넉한 간격의 큰 목골조 집과 민가, 집 사이 텃밭·울타리
-	["hero_hall", -31.0, -12.0, S], ["hero_townhouse", -30.0, 15.0, S], ["longhouse", 12.0, -33.0, S],
-	["longhouse", -14.0, -36.0, S], ["longhouse", 14.0, 30.0, N], ["longhouse", -13.0, 33.0, N],
-	["longhouse", 48.0, 40.0, N], ["longhouse", 40.0, -22.0, W],
-	["house", -26.0, -27.0, E], ["house", -27.0, 27.0, E],
-	["stonehouse", 25.0, 26.0, N], ["stonehouse", 27.0, -24.0, S], ["house", -41.5, -10.0, E],
-	["shack", 30.0, 44.0, N], ["house", 47.0, 4.0, W],
-	["bed", -21.0, -32.0, S], ["bed", 4.0, -40.0, S], ["bed", 22.0, 36.0, S], ["bed", -6.0, 38.0, S],
-	["fence", -23.5, -35.0, S], ["fence", 4.0, -42.5, S], ["fence", 22.0, 39.0, S], ["fence", -10.0, 41.0, S],
-	# 영주 저택 앞마당: 진입로 등주, 생울타리, 화단, 선대 영주 석상 둘
-	["lamp", 23.0, 4.0, S], ["lamp", 27.0, 4.0, S], ["lamp", 23.0, 6.8, S], ["lamp", 27.0, 6.8, S],
-	["hedge", 20.0, 3.2, S], ["hedge", 30.0, 3.2, S], ["bed", 21.0, 6.2, S], ["bed", 29.0, 6.2, S],
-	["statue", 18.0, 6.0, S], ["statue", 32.0, 6.0, S],
-	["hedge", 17.2, -7.0, E], ["hedge", 32.8, -7.0, E],
-	# 서쪽 군사 구역(방벽 안쪽): 막사·망루·훈련장·천막촌·묘지
-	["barracks", -61.0, -16.0, E], ["barracks", -61.0, 20.0, E],
-	["watchtower", -69.0, -36.0, E], ["watchtower", -69.0, 36.0, E],
-	["dummies", -55.0, 11.0, E], ["dummies", -55.0, 17.0, E], ["targets", -57.0, 28.0, E],
-	["weaponrack", -53.0, 6.5, E], ["brazier", -52.0, 13.0, S], ["brazier", -52.0, 22.0, S],
+	# 중앙 광장: 분수대, 네 귀퉁이 노점, 광장 둘레 등불
+	["fountain", 0.0, 0.0, S],
+	["stall", -8.0, 7.0, E], ["stall", 8.0, 7.0, W], ["stall", -8.0, -7.0, E], ["stall", 8.0, -7.0, W],
+	["lamp", -5.7, -5.7, S], ["lamp", 5.7, 5.7, S], ["lamp", -5.7, 5.7, S], ["lamp", 5.7, -5.7, S],
+	["crates", -10.0, 4.0, S], ["barrels", 10.5, 4.0, S],
+	# 영주 저택 앞마당(북쪽 중앙): 진입로 등주, 생울타리. 선대 영주 석상 둘은 철문 밖 진입로 양옆
+	["lamp", -2.2, -20.5, S], ["lamp", 2.2, -20.5, S],
+	["hedge", -5.0, -20.6, S], ["hedge", 5.0, -20.6, S],
+	["statue", -3.5, -14.0, S], ["statue", 3.5, -14.0, S],
+	# 서쪽 군사 구역(마을 성벽과 서쪽 방벽 사이): 막사·망루·훈련장·천막촌·묘지
+	["barracks", -67.0, -16.0, E], ["barracks", -67.0, 18.0, E],
+	["watchtower", -69.0, -32.0, E], ["watchtower", -69.0, 34.0, E],
+	["dummies", -55.0, 11.0, E], ["dummies", -55.0, 17.0, E], ["targets", -56.0, 26.0, E],
+	["weaponrack", -53.0, 6.5, E], ["brazier", -52.5, 13.0, S], ["brazier", -52.5, 22.0, S],
 	["tent", -67.0, 43.0, S], ["tent", -61.0, 42.0, S], ["tent", -54.0, 38.0, S],
-	["crates", -55.0, -8.0, S], ["barrels", -54.0, -26.0, S], ["ballista", -66.0, -5.0, W], ["ballista", -66.0, 6.0, W],
-	["graves", -60.0, -38.0, S], ["graves", -57.5, -43.5, S], ["memorial", -46.0, -43.5, S],
+	["crates", -55.0, -8.0, S], ["barrels", -54.0, -26.0, S], ["ballista", -71.0, -5.0, W], ["ballista", -71.0, 6.0, W],
+	["graves", -67.0, -42.0, S], ["graves", -53.0, -42.0, S], ["memorial", -60.0, -40.5, S],
 	# 서쪽 고개(방벽 바깥): 목책 두 줄(가운데 길은 비움)·망루·화톳불·방책
 	["palisade", -92.0, -8.5, E], ["palisade", -92.0, 8.5, E], ["palisade", -110.0, -9.0, E],
 	["palisade", -110.0, 9.0, E], ["watchtower", -86.0, -12.0, W], ["watchtower", -86.0, 12.0, W],
@@ -117,7 +106,7 @@ const LAYOUT := [
 	["deadtree", 8.0, -158.0, S], ["deadtree", -2.0, -182.0, S], ["crystals", 10.0, -175.0, S],
 	["watchtower", -18.0, -86.0, S], ["watchtower", 18.0, -86.0, S], ["brazier", -6.0, -88.0, S], ["brazier", 6.0, -88.0, S],
 	# 남쪽 농장: 풍차·농가·울타리·수레
-	["windmill", 47.0, 92.0, S], ["longhouse", 50.0, 68.0, W], ["house", -32.0, 96.0, E],
+	["windmill", 47.0, 92.0, S], ["longhouse", 52.0, 70.0, W], ["house", -34.0, 96.0, E],
 	["fence", 12.0, 53.5, S], ["fence", 20.0, 53.5, S], ["fence", 28.0, 53.5, S], ["fence", 36.0, 53.5, S],
 	["fence", -18.0, 84.5, S], ["fence", -10.0, 84.5, S], ["cart", 44.0, 58.0, E], ["crates", 52.0, 82.0, S],
 	# 동쪽 개울 돌다리(왕도), 동남쪽 채석장
@@ -133,6 +122,8 @@ const FOREST_BELTS := [
 	[Rect2(10, -92, 20, 30), 30, 0.2],
 ]
 const VILLAGE_OAKS := 26
+## 길가 집 종류 비중(목골조 집·석조집·오두막·회관)
+const STREET_KINDS := [["house", 5], ["stonehouse", 3], ["shack", 2], ["longhouse", 1]]
 const SEED := 7349
 const WINDOW_LIGHT := Color(1.0, 0.7, 0.4)
 const FIRE_LIGHT := Color(1.0, 0.6, 0.3)
@@ -150,6 +141,8 @@ var _taken: Array[Rect2] = []
 var _aprons: Array[Rect2] = []
 var _trees: Array[Vector2] = []
 var _grove_centers: Array[Vector2] = []
+var _homes: Array = []
+var _street_houses := 0
 var _clutter_count := 0
 
 
@@ -171,6 +164,7 @@ func _ready() -> void:
 			_skipped += 1
 			push_warning("TownFill3D: %s at (%s, %s) overlaps road/wall/core, skipped" % [entry[0], entry[1], entry[2]])
 		i += 1
+	_line_streets(cores)
 	_place_repairs()
 	_place_yards(cores)
 	_plant_forests(cores)
@@ -295,11 +289,63 @@ func _plant_forests(cores: Array[Rect2]) -> void:
 	_forest_trees = pines.size() + oaks.size()
 
 
+## 마을 성벽 안 길(FortressLayout3D.STREETS)을 따라 집을 늘어세운다. 정면은 길을 보고(90도 단위),
+## 길 가장자리에서 한 걸음 물러나며, 집 사이는 1~2.5u 띄운다. 막힌 자리는 건너뛰고 가끔 빈 텃밭을 둔다.
+func _line_streets(cores: Array[Rect2]) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = SEED + 31
+	var count := 0
+	for st in FortressLayout3D.STREETS:
+		var a: Vector2 = st[0]
+		var b: Vector2 = st[1]
+		var length := a.distance_to(b)
+		var dir := (b - a) / length
+		var road_half := 2.0
+		var sides: Array = [1, -1] if int(st[2]) == 0 else [int(st[2])]
+		for side in sides:
+			var n := Vector2(-dir.y, dir.x) * float(side)
+			var front := -n
+			var yaw := roundf(atan2(front.x, front.y) / (PI / 2.0)) * (PI / 2.0)
+			var t := rng.randf_range(1.0, 3.0)
+			while t < length:
+				var kind := _pick(STREET_KINDS, rng.randf())
+				var foot: Vector2 = KINDS[kind][1]
+				if rng.randf() < 0.12:
+					t += 5.0
+					continue
+				var c := a + dir * (t + foot.x / 2.0) + n * (road_half + 1.0 + foot.y / 2.0)
+				if FortressLayout3D.inside_town(c) and \
+						_place(kind, Vector3(c.x, 0, c.y), yaw, cores, count % 3 == 0, false):
+					_homes.append([kind, c.x, c.y, yaw])
+					count += 1
+					t += foot.x + rng.randf_range(1.0, 2.5)
+				else:
+					t += 3.0
+	_street_houses = count
+
+
+## 가중치 목록 [[종류, 비중]...]에서 r(0~1)로 하나 고른다.
+static func _pick(weights: Array, r: float) -> String:
+	var total := 0.0
+	for w in weights:
+		total += float(w[1])
+	var acc := 0.0
+	for w in weights:
+		acc += float(w[1]) / total
+		if r <= acc:
+			return w[0]
+	return weights[weights.size() - 1][0]
+
+
+func get_street_house_count() -> int:
+	return _street_houses
+
+
 ## 집마다 옆·뒤에 마당 소품 1~3개(상자·통·텃밭·수레). 자리가 막히면 건너뛴다.
 func _place_yards(cores: Array[Rect2]) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED + 11
-	var homes: Array = []
+	var homes: Array = _homes.duplicate()
 	for entry in LAYOUT:
 		if entry[0] in ["house", "stonehouse", "longhouse", "shack", "barracks", "hero_townhouse", "hero_hall"]:
 			homes.append(entry)
@@ -332,7 +378,7 @@ func _scatter_clutter(cores: Array[Rect2]) -> void:
 			var p: Vector2 = c + Vector2(cos(a), sin(a)) * rng.randf_range(8.0, 12.0)
 			_add_clutter(bushes, p, rng.randf_range(0.7, 1.3), rng, cores)
 	# 집 둘레 덤불
-	for entry in LAYOUT:
+	for entry in LAYOUT + _homes:
 		if entry[0] in ["house", "stonehouse", "longhouse", "shack"]:
 			for i in 2:
 				var a := rng.randf() * TAU
@@ -387,6 +433,7 @@ func get_clutter_count() -> int:
 
 func _tree_ok(p: Vector2, cores: Array[Rect2], road_clear: float) -> bool:
 	if FortressLayout3D.road_distance(p) < road_clear or FortressLayout3D.in_field(p, 1.0) \
+			or (road_clear < 3.0 and FortressLayout3D.inside_town(p)) \
 			or FortressLayout3D.in_stream(p, 2.0) or FortressLayout3D.in_mountain(p) \
 			or FortressLayout3D.wall_distance(p) < 4.0 or FortressLayout3D.inside_estate(p):
 		return false

@@ -54,7 +54,7 @@ const POLL_BUDGET_PRODUCTION := 1500
 const POLL_BUDGET_REGROW := 300
 const POLL_BUDGET_COMBAT := 1200
 
-const LUMBERYARD_SPOT := Vector3(36, 0, 33)
+const LUMBERYARD_SPOT := Vector3(57, 0, 31)
 var _frame := 0
 var _wait := 0
 var _failed := false
@@ -399,7 +399,7 @@ func _modal_guard() -> void:
 func _build_lumberyard() -> void:
 	_resources.add("wood", 40)
 	_wood_baseline = _wood()
-	# 통합(2026-10-27): 초반 나무가 마을 동남쪽(MapLayout3D)으로 옮겨져 그 사이에 짓는다.
+	# 통합(2026-10-27): 초반 나무가 마을 성벽 동문 밖(MapLayout3D)으로 옮겨져 그 사이에 짓는다.
 	_pan_for(LUMBERYARD_SPOT)
 	_push_key(KEY_1)
 	_push_key(KEY_B)

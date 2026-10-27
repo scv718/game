@@ -34,7 +34,8 @@ const OUTER_RING_SCALE := 1.8
 ## 논리 px(1 unit = 8 px). 서쪽 = 서쪽 고개 너머 오염 지대, 북쪽 = 북쪽 고개 너머 균열.
 const VALLEY_SPAWNS := {"west": Vector2(-1520, 80), "north": Vector2(-80, -1480)}
 const FOREST_CENTERS := {"starter": Vector2(-336, -464), "large": Vector2(-400, 576), "sparse": Vector2(624, -464)}
-const VALLEY_STARTER_TREES := [Vector2(224, 272), Vector2(320, 224), Vector2(128, 336)]
+## 마을 성벽 동문 밖(성벽과 개울 사이)
+const VALLEY_STARTER_TREES := [Vector2(464, 224), Vector2(496, 160), Vector2(432, 320)]
 
 const SETTLEMENT_CENTER := WorldMap.SETTLEMENT_CENTER
 const CLEARING_HALF := WorldMap.CLEARING_HALF

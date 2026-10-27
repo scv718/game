@@ -5,8 +5,8 @@ extends SceneTree
 ## (main_3d 전체 장면의 headless map 동기화 이상과 분리해 성벽 collider 계약만 검사한다.)
 
 ## 광장 남쪽 보행 고리(가운데는 분수대 collider가 막는다).
-const PLAZA := Vector3(1.5, 0.0, 6.0)
-const KEEP_FRONT := Vector3(25.0, 0.0, 5.5)
+const PLAZA := Vector3(0.0, 0.0, 5.2)
+const KEEP_FRONT := Vector3(0.0, 0.0, -20.0)
 ## 3D 분지 배치(MapLayout3D)의 적 출현 지점: 북(북쪽 고개 너머)·남·동(열린 후방)·서(서쪽 고개 너머)
 const SPAWNS := [Vector3(-10, 0, -185), Vector3(45, 0, 324), Vector3(324, 0, -45), Vector3(-190, 0, 10)]
 ## 서쪽·북쪽 적은 산맥 때문에 반드시 각 고개 관문을 지난다.
@@ -50,7 +50,7 @@ func _physics_process(_d: float) -> bool:
 	if _frame < 60:
 		return false
 	_check(_wall.get_segment_count() > 10, "pass walls and estate wall build segments (got %d)" % _wall.get_segment_count())
-	_check(_wall.get_gate_centers().size() == 3, "valley has west pass + north pass + estate gate (got %d)" % _wall.get_gate_centers().size())
+	_check(_wall.get_gate_centers().size() == 7, "valley has 2 pass gates + 4 town gates + estate gate (got %d)" % _wall.get_gate_centers().size())
 	var expected := MapLayout3D.outer_spawn_candidates()
 	_check(WorldCoords3D.to_world_xz(expected["west"]).is_equal_approx(SPAWNS[3]),
 		"test spawns match MapLayout3D outer-ring spawn candidates")
