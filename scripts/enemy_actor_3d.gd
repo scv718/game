@@ -82,6 +82,8 @@ func _ready() -> void:
 		0, _body_mesh.mesh.surface_get_material(0).duplicate())
 	# 밤 전투 가독성: 어둠에서도 보이는 발밑 팀 색 원판(NIGHT에만 표시).
 	TeamMarker3D.attach(self, TeamMarker3D.ENEMY_COLOR)
+	# 캡슐 placeholder 대신 low-poly 캐릭터 모델(캡슐은 숨김, 계약 유지).
+	ActorModel3D.attach(_visual, _body_mesh, ActorModel3D.RAIDER)
 
 
 ## Spawner가 식별 정보/방향을 설정한다.
@@ -377,6 +379,7 @@ func _apply_hit_visual() -> void:
 	if mat is StandardMaterial3D:
 		(mat as StandardMaterial3D).emission_enabled = true
 		(mat as StandardMaterial3D).emission = Color(0.9, 0.15, 0.1)
+	ActorModel3D.set_flash(_visual, true)
 	_hit_flash_left = 0.15
 
 
@@ -388,6 +391,7 @@ func _tick_hit_flash(delta: float) -> void:
 		var mat := _body_mesh.get_surface_override_material(0)
 		if mat is StandardMaterial3D:
 			(mat as StandardMaterial3D).emission_enabled = false
+		ActorModel3D.set_flash(_visual, false)
 
 
 ## death visual placeholder(월드 제거 직전 1회). VIS 교체 지점.

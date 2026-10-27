@@ -42,6 +42,10 @@ func _ready() -> void:
 	composition.free()
 	var nature := preload("res://scripts/natural_world_3d.gd").new()
 	add_child(nature)
+	# 통합(2026-10-27): 마을 중심부 지면은 low-poly 잔디 타일로 덮는다(픽셀 렌더 노이즈 완화).
+	var ground_tiles := GroundTiles3D.new()
+	ground_tiles.name = "GroundTiles3D"
+	add_child(ground_tiles)
 	if grass_only:
 		return
 	_spawn_starter_trees()

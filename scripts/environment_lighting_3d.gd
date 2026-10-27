@@ -43,12 +43,14 @@ const PRESETS := {
 		"ambient_energy": 0.75,
 		"background_color": Color(0.58, 0.72, 0.84),
 	},
+	# 통합(2026-10-27): 픽셀 렌더(toon·밝기 단계화)에서는 기존 밤 값이 거의 검게 뭉개져 달빛 수준으로 올렸다.
+	# 건물·길의 형태는 달빛으로, 따뜻한 강조는 횃불·창문 점광원(NightLights3D)으로 만든다.
 	Phase.NIGHT: {
 		"sun_rotation_degrees": Vector3(-55.0, 25.0, 0.0),
-		"sun_energy": 0.35,
+		"sun_energy": 0.3,
 		"sun_color": Color(0.6, 0.7, 1.0),
-		"ambient_color": Color(0.16, 0.2, 0.32),
-		"ambient_energy": 0.85,
+		"ambient_color": Color(0.34, 0.4, 0.58),
+		"ambient_energy": 0.7,
 		"background_color": Color(0.05, 0.07, 0.12),
 	},
 }

@@ -171,6 +171,8 @@ func _replace_with_lowpoly() -> bool:
 	_visual.add_child(_lowpoly_art)
 	_apply_toon(_lowpoly_art)
 	_name_label.visible = false
+	# 바닥 패드 + 밤 조명(입구 횃불·창문 빛)
+	BuildingDressing3D.attach(_visual, core_type)
 	return true
 
 
