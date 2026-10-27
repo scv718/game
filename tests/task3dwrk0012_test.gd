@@ -55,6 +55,11 @@ var _miner2 = null
 
 var _lj_wood_before := 0
 var _miner_stone_before := 0
+var _two_wood_before := 0
+var _two_stone_before := 0
+var _two_saw_gather := false
+var _two_saw_mine := false
+var _claim_wood_before := 0
 
 var _anim_started := {}
 var _anim_stopped := {}
@@ -320,6 +325,10 @@ func _miner_loop() -> void:
 
 
 func _two_arm() -> void:
+	_two_wood_before = _resources.get_amount("wood")
+	_two_stone_before = _resources.get_amount("stone")
+	_two_saw_gather = false
+	_two_saw_mine = false
 	_lj2 = _lj_script.new()
 	_lj2.name = "LJ2"
 	_world.add_child(_lj2)
@@ -343,16 +352,18 @@ func _two_arm() -> void:
 
 func _two_loop() -> void:
 	_wait += 1
+	_two_saw_gather = _two_saw_gather or _lumberjack.is_gathering() or _lj2.is_gathering()
+	_two_saw_mine = _two_saw_mine or _miner.is_gathering() or _miner2.is_gathering()
 	if _wait < LOOP_FRAME_LIMIT:
 		return
-	var wood_gained: int = _resources.get_amount("wood")
-	var stone_gained: int = _resources.get_amount("stone")
+	var wood_gained: int = _resources.get_amount("wood") - _two_wood_before
+	var stone_gained: int = _resources.get_amount("stone") - _two_stone_before
 	_check(wood_gained > 0, "2 lumberjacks produced wood (%d total)" % wood_gained)
 	_check(stone_gained > 0, "2 miners produced stone (%d total)" % stone_gained)
-	_check(_lumberjack.is_gathering() or _lj2.is_gathering(),
-		"at least one lumberjack in GATHER concurrently")
-	_check(_miner.is_gathering() or _miner2.is_gathering(),
-		"at least one miner in MINE concurrently")
+	_check(_two_saw_gather,
+		"observed lumberjack GATHER during concurrent production")
+	_check(_two_saw_mine,
+		"observed miner MINE during concurrent production")
 	# Miner는 carry 없이 직접 반납하므로 즉시 해제된다.
 	for w in [_miner, _miner2]:
 		w._on_unassigned()
@@ -394,7 +405,7 @@ func _claim_arm() -> void:
 	_world.add_child(only)
 	only.global_position = Vector3(-25, 0, -25)
 	_trees.append(only)
-	var before: int = _resources.get_amount("wood")
+	_claim_wood_before = _resources.get_amount("wood")
 	_lumberjack._on_assigned(_lumberyard)
 	_lj2._on_assigned(_lumberyard)
 	_wait = 0
@@ -405,7 +416,7 @@ func _claim_loop() -> void:
 	_wait += 1
 	if _wait < LOOP_FRAME_LIMIT:
 		return
-	var wood_gained: int = _resources.get_amount("wood")
+	var wood_gained: int = _resources.get_amount("wood") - _claim_wood_before
 	_check(wood_gained > 0, "two lumberjacks still produce wood with a single tree")
 	# 동시에 한 worker만이 같은 tree를 claim 상태로 둔다.
 	var both_claiming: bool = is_instance_valid(_lumberjack.target_tree) \

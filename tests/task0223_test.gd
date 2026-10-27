@@ -60,6 +60,10 @@ func _props_count(inn: Node) -> int:
 
 func _run_checks() -> void:
 	var inn_cap: Node = root.get_node("InnCapacity")
+	var upgrade_budget := 0
+	for row in inn_cap.INN_LEVELS:
+		upgrade_budget += int(row.cost)
+	root.get_node("VillageResources").add("wood", upgrade_budget)
 	var worker_roster: Node = root.get_node("WorkerRoster")
 	var merc_roster: Node = root.get_node("MercenaryRoster")
 	_check(inn_cap != null, "InnCapacity autoload available")
@@ -105,8 +109,12 @@ func _run_checks() -> void:
 		"UI refreshes worker capacity after upgrade ('%s')" % cap_label.text)
 
 	# 5. 최대 레벨까지 업그레이드 후 불가 사유 + 비활성.
-	while inn_cap.can_upgrade():
-		inn_cap.upgrade()
+	for step in range(inn_cap.get_max_level()):
+		if not inn_cap.can_upgrade():
+			break
+		if not inn_cap.upgrade():
+			_check(false, "funded upgrade must succeed before reaching maximum level")
+			break
 	_check(not inn_cap.can_upgrade(), "reached inn max level")
 	ui._refresh_inn_upgrade()
 	_check(btn.disabled, "upgrade button disabled at max level")

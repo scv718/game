@@ -114,6 +114,10 @@ func spawn_worker_actor(_worker: WorkerData) -> Node:
 ## TASK-011-5 규약 유지: Actor가 begin_despawn을 지원하면 시설 복귀 → despawn 흐름,
 ## 아니면 callback 즉시 호출. 실제 제거는 callback(WorkerRoster)이 담당한다.
 func despawn_worker_actor(_worker: WorkerData, actor: Node, callback: Callable) -> void:
+	if _assigned_workers.has(actor):
+		_assigned_workers.erase(actor)
+		_disconnect_worker_cleanup(actor)
+		workers_changed.emit(get_filled_slots(), get_slot_capacity())
 	if actor != null and is_instance_valid(actor) and actor.has_method("begin_despawn"):
 		actor.begin_despawn(callback)
 	elif callback.is_valid():

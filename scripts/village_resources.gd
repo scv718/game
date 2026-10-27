@@ -21,29 +21,36 @@ const FOOD_DEFS := {
 	"berry": {"category": FoodCategory.RAW_EDIBLE, "efficiency": 1},
 	"apple": {"category": FoodCategory.RAW_EDIBLE, "efficiency": 1},
 	"stew": {"category": FoodCategory.COOKED_MEAL, "efficiency": 3},
+	"crop": {"category": FoodCategory.RAW_EDIBLE, "efficiency": 1},
+	"meat": {"category": FoodCategory.RAW_EDIBLE, "efficiency": 2},
+	"meal_cooked_meat": {"category": FoodCategory.COOKED_MEAL, "efficiency": 6},
+	"meal_hearty_stew": {"category": FoodCategory.COOKED_MEAL, "efficiency": 10},
 }
 
 var _amounts: Dictionary = {"wood": 0, "stone": 0}
 ## Capacity tracking for resources. Key is resource_id, value is capacity (int)
 var _capacities: Dictionary = {}
+var _completed_transactions: Dictionary = {}
+var _transaction_busy := false
+
+const MAX_AMOUNT := 9223372036854775807
 
 signal changed(resource_id: String, amount: int)
+signal capacity_changed(resource_id: String, capacity: int)
 
 
 func add(resource_id: String, amount: int) -> void:
-	if amount <= 0:
+	if _transaction_busy or resource_id.is_empty() or amount <= 0:
 		return
-	var current: int = int(_amounts.get(resource_id, 0))
-	## Check if there's a capacity limit for this resource
-	var capacity: int = int(_capacities.get(resource_id, -1))  # -1 means no capacity limit
-	if capacity != -1 and (current + amount) > capacity:
-		## Handle overflow by adding only up to capacity
-		var overflow: int = current + amount - capacity
-		amount = amount - overflow
-		current = capacity
-	else:
-		current += amount
-	_amounts[resource_id] = current
+	var current := get_amount(resource_id)
+	var available := MAX_AMOUNT - current
+	var capacity := get_capacity(resource_id)
+	if capacity >= 0:
+		available = mini(available, maxi(capacity - current, 0))
+	var accepted := mini(amount, available)
+	if accepted <= 0:
+		return
+	_amounts[resource_id] = current + accepted
 	changed.emit(resource_id, _amounts[resource_id])
 
 
@@ -60,23 +67,87 @@ func get_capacity(resource_id: String) -> int:
 
 
 func set_capacity(resource_id: String, capacity: int) -> void:
+	if _transaction_busy or resource_id.is_empty():
+		return
+	var previous := get_capacity(resource_id)
 	if capacity < 0:
 		_capacities.erase(resource_id)
 	else:
 		_capacities[resource_id] = capacity
+	if previous != get_capacity(resource_id):
+		capacity_changed.emit(resource_id, get_capacity(resource_id))
 
 
 func has(resource_id: String, amount: int) -> bool:
-	return get_amount(resource_id) >= amount
+	return not resource_id.is_empty() and amount >= 0 and get_amount(resource_id) >= amount
 
 
 func spend(resource_id: String, amount: int) -> bool:
-	if not has(resource_id, amount):
+	if _transaction_busy or not has(resource_id, amount):
 		return false
+	if amount == 0:
+		return true
 	var current: int = get_amount(resource_id)
 	_amounts[resource_id] = current - amount
 	changed.emit(resource_id, _amounts[resource_id])
 	return true
+
+
+func apply_transaction(debits: Dictionary, credits: Dictionary, request_id: String = "", commit_action: Callable = Callable(), context: Dictionary = {}) -> Dictionary:
+	if _transaction_busy:
+		return _transaction_result(false, "busy", request_id)
+	if not _valid_transaction_amounts(debits) or not _valid_transaction_amounts(credits):
+		return _transaction_result(false, "invalid_request", request_id)
+	var signature := {"debits": debits.duplicate(true), "credits": credits.duplicate(true), "context": context.duplicate(true)}
+	if not request_id.is_empty() and _completed_transactions.has(request_id):
+		if _completed_transactions[request_id] != signature:
+			return _transaction_result(false, "request_conflict", request_id)
+		return _transaction_result(true, "already_committed", request_id)
+	var next_amounts := _amounts.duplicate()
+	for resource_id in debits:
+		var amount: int = debits[resource_id]
+		var current := get_amount(resource_id)
+		if amount > current:
+			return _transaction_result(false, "insufficient_stock", request_id)
+		next_amounts[resource_id] = current - amount
+	for resource_id in credits:
+		var amount: int = credits[resource_id]
+		var current: int = int(next_amounts.get(resource_id, 0))
+		if amount > MAX_AMOUNT - current:
+			return _transaction_result(false, "invalid_request", request_id)
+		var capacity := get_capacity(resource_id)
+		if amount > 0 and capacity >= 0 and current + amount > capacity:
+			return _transaction_result(false, "capacity_exceeded", request_id)
+		next_amounts[resource_id] = current + amount
+	var before := _amounts
+	_transaction_busy = true
+	_amounts = next_amounts
+	if commit_action.is_valid():
+		var accepted: Variant = commit_action.call()
+		if typeof(accepted) != TYPE_BOOL or accepted != true:
+			_amounts = before
+			_transaction_busy = false
+			return _transaction_result(false, "registration_failed", request_id)
+	if not request_id.is_empty():
+		_completed_transactions[request_id] = signature
+	for resource_id in next_amounts:
+		if int(before.get(resource_id, 0)) != int(next_amounts[resource_id]):
+			changed.emit(resource_id, int(next_amounts[resource_id]))
+	_transaction_busy = false
+	return _transaction_result(true, "committed", request_id)
+
+
+func _valid_transaction_amounts(amounts: Dictionary) -> bool:
+	for resource_id in amounts:
+		if typeof(resource_id) != TYPE_STRING or String(resource_id).strip_edges().is_empty():
+			return false
+		if typeof(amounts[resource_id]) != TYPE_INT or int(amounts[resource_id]) < 0:
+			return false
+	return true
+
+
+func _transaction_result(ok: bool, code: String, request_id: String) -> Dictionary:
+	return {"ok": ok, "code": code, "request_id": request_id, "applied": ok and code == "committed"}
 
 
 ## ---- TASK-018-1 Food layer ----
@@ -167,6 +238,8 @@ func get_facility_output_capacity(facility_name: String, resource_id: String) ->
 
 ## Updates facility output tracking. Returns whether the update was successful.
 func update_facility_output(facility_name: String, resource_id: String, amount: int) -> bool:
+	if _transaction_busy or amount <= 0:
+		return false
 	if not _output_capacities.has(facility_name) or not _output_capacities[facility_name].has(resource_id):
 		return true  # No capacity limits, so always successful
 	
@@ -211,10 +284,7 @@ func handle_overflow(resource_id: String, amount: int) -> int:
 
 ## Task-009: Add resource storage capacity tracking
 func add_resource_storage(resource_id: String, capacity: int) -> void:
-	if capacity < 0:
-		_capacities.erase(resource_id)
-	else:
-		_capacities[resource_id] = capacity
+	set_capacity(resource_id, capacity)
 
 ## Task-009: Get the capacity of a resource
 func get_resource_capacity(resource_id: String) -> int:

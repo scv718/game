@@ -73,19 +73,29 @@ offset_right = 448.0
 offset_bottom = 72.0
 text = ""
 
-[node name="FacilityList" type="VBoxContainer" parent="Panel"]
-unique_name_in_owner = true
+[node name="FacilityScroll" type="ScrollContainer" parent="Panel"]
 offset_left = 16.0
 offset_top = 132.0
 offset_right = 464.0
 offset_bottom = 180.0
+horizontal_scroll_mode = 0
 
-[node name="WorkerList" type="VBoxContainer" parent="Panel"]
+[node name="FacilityList" type="VBoxContainer" parent="Panel/FacilityScroll"]
 unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="WorkerScroll" type="ScrollContainer" parent="Panel"]
 offset_left = 16.0
 offset_top = 188.0
 offset_right = 464.0
 offset_bottom = 288.0
+horizontal_scroll_mode = 0
+
+[node name="WorkerList" type="VBoxContainer" parent="Panel/WorkerScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
 
 [node name="MercenaryList" type="VBoxContainer" parent="Panel"]
 unique_name_in_owner = true

@@ -57,10 +57,8 @@ const STATE_NAMES := {
 }
 
 ## 기존 lumberjack.gd 비율 보존값(px -> unit 환산은 WorldCoords3D.PX_TO_UNIT).
-## GATHER 진입 14px, BLOCKED 종료 위치 판정 여유 4px(nav cell/path desired
-## distance 경계 오차 흡수 - trunk carve 경계가 정확히 14px에 걸린다).
 const GATHER_REACH_UNITS := 14.0 * WorldCoords3D.PX_TO_UNIT
-const GATHER_REACH_SLACK_UNITS := 4.0 * WorldCoords3D.PX_TO_UNIT
+const GATHER_REACH_SLACK_UNITS := NavigationPolicy3D.PATH_DESIRED_DISTANCE_UNITS + NavigationPolicy3D.NAV_CELL_SIZE_UNITS
 ## 기존 deposit 도달 판정 12px / navigation_failed 완화 판정 24px.
 const DEPOSIT_REACH_UNITS := 12.0 * WorldCoords3D.PX_TO_UNIT
 const DESPAWN_REACH_UNITS := 24.0 * WorldCoords3D.PX_TO_UNIT
