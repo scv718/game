@@ -26,6 +26,9 @@ const ENV := "res://assets/production/lowpoly_env/"
 const KINDS := {
 	"fountain": [TOWN + "town_fountain.glb", Vector2(6.6, 6.6), true, 0],
 	"longhouse": [VALLEY + "valley_longhouse.glb", Vector2(7.0, 5.2), true, 1],
+	# 기준 건물(스케일·디테일 표준, 캐릭터 1.8 기준 문 2.1·석조 1층 2.6·목골 2층 2.4). 검증 화면에 먼저 둔다.
+	"hero_townhouse": ["res://assets/production/lowpoly_hero/hero_townhouse.glb", Vector2(9.0, 6.2), true, 1],
+	"hero_hall": ["res://assets/production/lowpoly_hero/hero_hall.glb", Vector2(9.0, 9.8), true, 1],
 	"house": [TOWN + "town_house.glb", Vector2(4.4, 3.8), true, 1],
 	"stonehouse": [TOWN + "town_stonehouse.glb", Vector2(4.8, 4.0), true, 1],
 	"shack": [TOWN + "town_shack.glb", Vector2(3.8, 3.0), true, 0],
@@ -77,7 +80,7 @@ const LAYOUT := [
 	["lamp", -11.0, -3.0, S], ["lamp", 5.5, -12.0, S], ["lamp", -3.0, 11.0, S],
 	["lamp", -31.0, 3.2, S], ["lamp", 22.0, 18.5, S],
 	# 마을 집: 넉넉한 간격의 큰 목골조 집과 민가, 집 사이 텃밭·울타리
-	["longhouse", -31.0, -13.0, E], ["longhouse", -30.0, 14.0, E], ["longhouse", 12.0, -33.0, S],
+	["hero_hall", -31.0, -12.0, S], ["hero_townhouse", -30.0, 15.0, S], ["longhouse", 12.0, -33.0, S],
 	["longhouse", -14.0, -36.0, S], ["longhouse", 14.0, 30.0, N], ["longhouse", -13.0, 33.0, N],
 	["longhouse", 48.0, 40.0, N], ["longhouse", 40.0, -22.0, W],
 	["house", 12.0, -26.0, S], ["house", -26.0, -27.0, E], ["house", -27.0, 27.0, E],
@@ -213,7 +216,7 @@ func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bo
 	node.rotation.y = yaw
 	add_child(node)
 	BuildingDressing3D._toon_no_shadow(node)
-	if kind in ["windmill", "cliffrock", "watchtower", "longhouse"]:
+	if kind in ["windmill", "cliffrock", "watchtower", "longhouse", "hero_townhouse", "hero_hall"]:
 		for mi in node.find_children("*", "MeshInstance3D", true, false):
 			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if spec[2]:
@@ -223,7 +226,7 @@ func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bo
 		cs.shape = shape
 		cs.position = pos + Vector3(0, 1.2, 0)
 		_body.add_child(cs)
-	if kind in ["house", "stonehouse", "shack", "barracks", "longhouse"]:
+	if kind in ["house", "stonehouse", "shack", "barracks", "longhouse", "hero_townhouse", "hero_hall"]:
 		_aprons.append(rect.grow(0.8))
 	var light_kind: int = spec[3]
 	if light_kind == 1 and lit:
@@ -297,7 +300,7 @@ func _place_yards(cores: Array[Rect2]) -> void:
 	rng.seed = SEED + 11
 	var homes: Array = []
 	for entry in LAYOUT:
-		if entry[0] in ["house", "stonehouse", "longhouse", "shack", "barracks"]:
+		if entry[0] in ["house", "stonehouse", "longhouse", "shack", "barracks", "hero_townhouse", "hero_hall"]:
 			homes.append(entry)
 	for entry in homes:
 		var foot: Vector2 = KINDS[entry[0]][1]

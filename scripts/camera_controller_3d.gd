@@ -34,9 +34,11 @@ const FOCUS_MARGIN := 1.2
 ## settlement overview while making facades, entrances and tower height legible.
 ## 통합(2026-10-27): 픽셀 아트 기준 각도. 낮은 55도 쿼터뷰(건물 정면이 읽힘), 밤은 85도에 가까운
 ## 탑다운 전술 시점(기획 4절). pitch_degrees는 현재 적용 각도이며 phase 목표로 부드럽게 바뀐다.
-@export var pitch_degrees: float = -55.0
+@export var pitch_degrees: float = -38.0
 @export var yaw_degrees: float = 0.0
-@export var day_pitch_degrees: float = -55.0
+## 통합(2026-10-27): 낮은 2.5D 쿼터뷰(-38도). 같은 자리 비교에서 벽면·문·지붕 구조가 읽히면서
+## 건물 뒤가 크게 가리지 않는 각도로 골랐다(-55는 지붕만, -32는 뒤가림이 커짐).
+@export var day_pitch_degrees: float = -38.0
 @export var night_pitch_degrees: float = -85.0
 @export var pitch_transition_speed: float = 2.5
 
@@ -68,7 +70,7 @@ const FOCUS_MARGIN := 1.2
 
 var _night_mode := false
 var _zoom_target := 1.0
-var _pitch_target := -55.0
+var _pitch_target := -38.0
 var _camera: Camera3D = null
 ## 별도 공간(던전 arena 등)을 보여주는 동안의 pan 범위. 비어 있으면 world bounds를 쓴다.
 var _focus_bounds := AABB()

@@ -23,10 +23,14 @@ const SEED := 4127
 const TUFT_DENSITY := 0.04
 const BUILDING_CLEAR := 7.0
 ## 컨셉아트의 밝은 초록(lowpoly_kit 팔레트보다 한 단계 밝고 따뜻하게)
-const GRASS_DARK := Color(0.25, 0.33, 0.18)
-const GRASS_MID := Color(0.29, 0.38, 0.20)
-const GRASS := Color(0.33, 0.42, 0.22)
-const GRASS_LIGHT := Color(0.40, 0.49, 0.27)
+## 진중한 톤: 밝은 캐주얼 초록에서 채도·명도를 한 단계 낮춘 풀
+const GRASS_DARK := Color(0.23, 0.29, 0.17)
+const GRASS_MID := Color(0.27, 0.34, 0.20)
+const GRASS := Color(0.31, 0.38, 0.22)
+const GRASS_LIGHT := Color(0.37, 0.44, 0.26)
+const BEDROCK := Color(0.36, 0.34, 0.32)
+const BEDROCK_DARK := Color(0.25, 0.24, 0.23)
+const MAX_MOUNTAINS := 64
 const DIRT := Color(0.42, 0.35, 0.25)
 const DIRT_DARK := Color(0.32, 0.27, 0.20)
 const DIRT_LIGHT := Color(0.50, 0.43, 0.31)
@@ -102,6 +106,12 @@ uniform float field_kind[8];
 uniform int field_count;
 uniform vec4 estate;
 uniform vec4 aprons[160];
+uniform vec4 mountains[64];
+uniform float mountain_angle[64];
+uniform int mountain_count;
+uniform vec3 c_bedrock : source_color;
+uniform vec3 c_bedrock_dark : source_color;
+uniform float relief;
 uniform int apron_count;
 uniform sampler2D far_noise : filter_linear_mipmap, repeat_enable;
 uniform float has_far;
@@ -194,6 +204,20 @@ void fragment(){
 	float cn_noise = texture(tone_noise, xz / 14.0 + vec2(0.61, 0.19)).r;
 	float crack = 1.0 - smoothstep(0.0, 0.02, abs(cn_noise - 0.5));
 	glow += g_cw * crack * cw * 0.9 + g_cn * crack * cn * 0.9;
+	// 산기슭 암반: 산 몸통 둘레 몇 유닛에 회색 바위·흙이 드러나 산이 땅에 박힌 것처럼 보이게 한다.
+	float dm = 1e9;
+	for (int i = 0; i < mountain_count; i++) {
+		vec2 rel = xz - mountains[i].xy;
+		float ca = cos(mountain_angle[i]);
+		float sa = sin(mountain_angle[i]);
+		vec2 loc = vec2(rel.x * ca - rel.y * sa, rel.x * sa + rel.y * ca);
+		vec2 q = abs(loc) - mountains[i].zw;
+		dm = min(dm, length(max(q, 0.0)) + min(max(q.x, q.y), 0.0));
+	}
+	float dmw = dm + (edge - 0.5) * 3.0 + (mid - 0.5) * 3.0;
+	if (dmw < 5.0) {
+		col = (dmw < 2.2) ? ((edge > 0.55) ? c_bedrock : c_bedrock_dark) : mix(col, c_dirt_dark, 0.55);
+	}
 	// 남쪽 밭: 밀(노랑)·채소(초록) 이랑 줄무늬, 둘레는 흙둑
 	for (int i = 0; i < field_count; i++) {
 		float fd = box_dist(xz, fields[i]);
@@ -216,10 +240,16 @@ void fragment(){
 	// 길: 흙길(가장자리 노이즈로 흔들림), 포장 길은 자갈. 광장은 동심원 자갈.
 	float ddirt = 1e9;
 	float dpave = 1e9;
+	float rut = 1e9;
 	for (int i = 0; i < road_count; i++) {
-		float dd = seg_dist(xz, roads[i].xy, roads[i].zw) - road_w[i];
+		float cd = seg_dist(xz, roads[i].xy, roads[i].zw);
+		float dd = cd - road_w[i];
 		if (road_paved[i] > 0.5) dpave = min(dpave, dd);
-		else ddirt = min(ddirt, dd);
+		else if (dd < ddirt) {
+			ddirt = dd;
+			// 바퀴 자국: 중심선에서 반폭의 45% 떨어진 두 줄
+			rut = abs(cd - road_w[i] * 0.45);
+		}
 	}
 	float dplaza = length(xz - plaza.xy) - plaza.z;
 	float dapron = 1e9;
@@ -228,11 +258,18 @@ void fragment(){
 	}
 	float wob = (edge - 0.5) * 0.9;
 	if (sx >= stream_half) {
-		if (min(ddirt + wob, dapron + wob * 1.5) < 0.0) {
+		float wob2 = (edge - 0.5) * 1.2;
+		if (min(ddirt + wob2, dapron + wob * 1.5) < 0.0) {
 			col = c_dirt;
 			if (mid < 0.30) col = c_dirt_dark;
 			else if (edge > 0.68) col = c_dirt_light;
-		} else if (min(ddirt, dapron) + wob < 1.0) {
+			// 길 가장자리로 밀려드는 풀 조각
+			if (ddirt > -0.35 && edge > 0.66) col = mix(c_dirt, c_mid, 0.5);
+			// 바퀴 자국(어두운 두 줄)과 길에 박힌 작은 돌
+			if (ddirt < -0.4 && rut < 0.11) col = mix(col, c_dirt_dark, 0.55);
+			vec2 cell = floor(xz / 0.75);
+			if (ddirt < -0.3 && hash(cell) > 0.965) col = (hash(cell + 3.1) > 0.5) ? c_bedrock : c_cob_light;
+		} else if (min(ddirt, dapron) + wob2 < 1.2) {
 			col = mix(col, c_dirt, 0.35);
 		}
 	}
@@ -246,6 +283,12 @@ void fragment(){
 	ALBEDO = col;
 	EMISSION = glow;
 	ROUGHNESS = 1.0;
+	// 큰 굴곡 명암: 저주파 노이즈의 기울기로 법선을 기울여 평면이 언덕처럼 빛을 받게 한다.
+	float e = 1.5;
+	float hx = texture(tone_noise, (xz + vec2(e, 0.0)) / 45.0).r - texture(tone_noise, (xz - vec2(e, 0.0)) / 45.0).r;
+	float hz = texture(tone_noise, (xz + vec2(0.0, e)) / 45.0).r - texture(tone_noise, (xz - vec2(0.0, e)) / 45.0).r;
+	vec3 nw = normalize(vec3(-hx * relief, 1.0, -hz * relief));
+	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 }
 """
 
@@ -374,6 +417,21 @@ func _build_ground() -> void:
 	mat.set_shader_parameter("fields", fields)
 	mat.set_shader_parameter("field_kind", kinds)
 	mat.set_shader_parameter("field_count", field_count)
+	var mts := PackedVector4Array()
+	var angs := PackedFloat32Array()
+	for m in FortressLayout3D.MOUNTAINS:
+		var half: Vector2 = Mountains3D.body_half(m[0]) * float(m[3])
+		mts.append(Vector4(m[1].x, m[1].y, half.x, half.y))
+		angs.append(deg_to_rad(float(m[2])))
+	var mcount := mini(mts.size(), MAX_MOUNTAINS)
+	mts.resize(MAX_MOUNTAINS)
+	angs.resize(MAX_MOUNTAINS)
+	mat.set_shader_parameter("mountains", mts)
+	mat.set_shader_parameter("mountain_angle", angs)
+	mat.set_shader_parameter("mountain_count", mcount)
+	mat.set_shader_parameter("c_bedrock", BEDROCK)
+	mat.set_shader_parameter("c_bedrock_dark", BEDROCK_DARK)
+	mat.set_shader_parameter("relief", 0.8)
 	var est := Rect2(FortressLayout3D.ESTATE[0], FortressLayout3D.ESTATE[2] - FortressLayout3D.ESTATE[0])
 	mat.set_shader_parameter("estate", Vector4(est.get_center().x, est.get_center().y, est.size.x / 2.0, est.size.y / 2.0))
 	_link_far_ground(mat)
@@ -422,7 +480,7 @@ func _scatter_tufts() -> void:
 		var pick_light := rng.randf() < 0.6
 		var clear := false
 		for q in blocked:
-			if p.distance_to(q) < BUILDING_CLEAR:
+			if p.distance_to(q) < 4.0:
 				clear = true
 				break
 		if clear or road_distance(p) < 1.5 or _in_apron(p) or FortressLayout3D.wall_distance(p) < 3.0 \
@@ -434,6 +492,20 @@ func _scatter_tufts() -> void:
 			light.append(xf)
 		else:
 			dark.append(xf)
+	# 마당 가장자리 풀 치마: 건물이 땅에 앉아 보이도록 마당 둘레에 덤불을 촘촘히.
+	for r in _apron_cache:
+		var perim := 2.0 * (r.size.x + r.size.y)
+		for k in int(perim * 1.6):
+			var t := rng.randf() * perim
+			var p := _rect_perimeter_point(r.grow(0.4), t) + Vector2(rng.randf_range(-0.5, 0.5), rng.randf_range(-0.5, 0.5))
+			if road_distance(p) < 0.8 or FortressLayout3D.in_field(p) or FortressLayout3D.in_stream(p, 1.0):
+				continue
+			var s := rng.randf_range(0.9, 1.5)
+			var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(p.x, Y, p.y))
+			if rng.randf() < 0.5:
+				light.append(xf)
+			else:
+				dark.append(xf)
 	_add_tufts("TuftsLight", light, GRASS_LIGHT)
 	_add_tufts("TuftsDark", dark, GRASS_DARK)
 	_tuft_count = light.size() + dark.size()
@@ -512,6 +584,18 @@ static func _flower_mesh(color: Color) -> Mesh:
 	mat.roughness = 1.0
 	st.set_material(mat)
 	return st.commit()
+
+
+static func _rect_perimeter_point(r: Rect2, t: float) -> Vector2:
+	var w := r.size.x
+	var h := r.size.y
+	if t < w:
+		return r.position + Vector2(t, 0)
+	if t < w + h:
+		return r.position + Vector2(w, t - w)
+	if t < 2.0 * w + h:
+		return r.position + Vector2(w - (t - w - h), h)
+	return r.position + Vector2(0, h - (t - 2.0 * w - h))
 
 
 func _add_tufts(node_name: String, xfs: Array[Transform3D], color: Color) -> void:

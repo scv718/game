@@ -44,10 +44,10 @@ const PRESETS := {
 	# 그늘(ambient)은 푸르게 해서 절벽·건물의 높이와 방향이 위에서도 읽히게 한다.
 	Phase.DAY: {
 		"sun_rotation_degrees": Vector3(-36.0, -38.0, 0.0),
-		"sun_energy": 1.3,
-		"sun_color": Color(1.0, 0.92, 0.78),
-		"ambient_color": Color(0.55, 0.64, 0.82),
-		"ambient_energy": 0.62,
+		"sun_energy": 1.15,
+		"sun_color": Color(1.0, 0.9, 0.78),
+		"ambient_color": Color(0.58, 0.64, 0.78),
+		"ambient_energy": 0.72,
 		"background_color": Color(0.58, 0.72, 0.84),
 	},
 	# 통합(2026-10-27): 픽셀 렌더(toon·밝기 단계화)에서는 기존 밤 값이 거의 검게 뭉개져 달빛 수준으로 올렸다.
@@ -83,6 +83,8 @@ func _apply_shadow_config() -> void:
 	# 통합(2026-10-27): 픽셀 화면에서는 부드러운 그림자 필터가 디더링 얼룩으로 보여 딱딱한 가장자리로 둔다.
 	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
 	_sun.shadow_blur = 0.0
+	# 그림자를 완전히 검게 두지 않아 부드러운 깊이감만 남긴다.
+	_sun.shadow_opacity = 0.82
 
 
 ## post-processing 예산 고정(태스크 금지 항목의 코드화).
