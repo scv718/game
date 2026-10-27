@@ -6,10 +6,11 @@ class_name GroundTiles3D
 ## 마을 범위만 바꾼다. 바깥(숲·강·부패지)은 기존 지면을 그대로 쓴다.
 ## - 바닥: 평면 하나 + 저주파 노이즈를 3~4단 색으로 끊은 큰 얼룩(타일 반복 무늬 없음).
 ## - 풀 덤불: 결정적 난수로 흩뿌린 작은 덤불 MultiMesh 2종(밝은/어두운). 건물 주변은 비운다.
-## - 길: 크로스로드(교차로)답게 사방 성문 → 중앙 광장 십자 도로 + 건물 앞 갈림길.
-##   성 안은 엇갈려 쌓은 자갈 포장(가장자리 연석), 광장은 분수대를 둘러싼 동심원 포장,
-##   성 밖으로 이어지는 구간만 흙길이다(안팎 대비). 성벽 안쪽 풀은 밟혀 메마른 톤이다.
-## - 건물 앞마당: 핵심 건물과 성내 집 둘레를 자갈 포장으로 깐다(TownFill3D.apron_rects).
+## - 길·광장·해자는 FortressLayout3D(요새 평면 단일 소스)를 따른다.
+##   성 안과 성문 다리는 엇갈려 쌓은 자갈 포장(가장자리 연석), 광장은 분수대를 둘러싼 동심원 포장,
+##   성 밖으로 이어지는 구간은 흙길이다(안팎 대비). 외성벽 바깥에는 말라붙은 해자가 돈다.
+##   성 안 풀은 밟혀 메마르고, 서쪽 군사 구역은 흙이 드러나며 두 성벽 사이 살상 지대는 그을렸다.
+## - 건물 앞마당: 핵심 건물과 성내 집 둘레를 자갈 포장으로 깐다(TownFill3D가 set_aprons로 넘김).
 ## - 가장자리는 타원 + 노이즈로 들쭉날쭉하게 잘라 사각 경계가 보이지 않게 한다.
 ## - 시각 전용: 충돌·내비게이션은 기존 Ground(StaticBody3D)가 맡는다.
 
@@ -29,29 +30,16 @@ const GRASS_LIGHT := Color(0.36, 0.43, 0.26)
 const DIRT := Color(0.37, 0.32, 0.25)
 const DIRT_DARK := Color(0.29, 0.25, 0.19)
 const DIRT_LIGHT := Color(0.44, 0.38, 0.29)
-## 성벽 안 범위(TownWall3D.HALF와 같은 값). 이 안의 풀은 밟혀 흙빛이 섞인다.
-const TOWN_HALF := 36.0
-## 흙길 구간 [시작 xz, 끝 xz, 반폭]. 성문(0,±36)/(±36,0) → 광장(1.5,1). 성 밖으로도 조금 이어진다.
-const ROADS := [
-	[Vector2(0, -60), Vector2(0, -36), 1.6], [Vector2(0, -36), Vector2(1.5, -14), 1.8],
-	[Vector2(1.5, -14), Vector2(1.5, 1), 1.8], [Vector2(1.5, 1), Vector2(1.5, 14), 1.8],
-	[Vector2(1.5, 14), Vector2(0, 36), 1.8], [Vector2(0, 36), Vector2(0, 60), 1.6],
-	[Vector2(-60, 0), Vector2(-36, 0), 1.6], [Vector2(-36, 0), Vector2(1.5, 1), 1.8],
-	[Vector2(1.5, 1), Vector2(18, 3.2), 1.8], [Vector2(18, 3.2), Vector2(32, 3.2), 1.8],
-	[Vector2(32, 3.2), Vector2(36, 0), 1.8], [Vector2(36, 0), Vector2(60, 0), 1.6],
-	# 건물 앞 갈림길(정면 = +Z)
-	[Vector2(-4, -7), Vector2(-2, -1), 1.1], [Vector2(25, 1.5), Vector2(25, 3.2), 1.4],
-	[Vector2(8, 13.5), Vector2(1.5, 13), 1.1], [Vector2(-5, 9.5), Vector2(1.5, 9.5), 1.1],
-	[Vector2(-13, 11), Vector2(-5, 9.5), 1.1],
-]
-## 광장(중심 xz, 반지름). 가운데 분수대(반지름 3.3)를 두르는 보행 고리를 남긴다.
-const PLAZA := Vector3(1.5, 1.0, 7.0)
+## 해자 바닥(마른 진흙)과 그을린 살상 지대
+const MOAT_FLOOR := Color(0.22, 0.19, 0.15)
+const SCORCH := Color(0.16, 0.14, 0.12)
 ## 자갈 포장 색(석재보다 살짝 따뜻하게 해 회색 성벽·거점과 구분)
 const COBBLE := Color(0.45, 0.41, 0.36)
 const COBBLE_DARK := Color(0.35, 0.32, 0.28)
 const COBBLE_LIGHT := Color(0.53, 0.49, 0.43)
 const COBBLE_GAP := Color(0.26, 0.24, 0.21)
-const MAX_APRONS := 48
+const MAX_APRONS := 160
+const MAX_ROADS := 32
 
 const GROUND_SHADER := """
 shader_type spatial;
@@ -66,16 +54,23 @@ uniform vec2 radius;
 uniform vec3 c_dirt : source_color;
 uniform vec3 c_dirt_dark : source_color;
 uniform vec3 c_dirt_light : source_color;
-uniform vec4 roads[24];
-uniform float road_w[24];
+uniform vec4 roads[32];
+uniform float road_w[32];
 uniform int road_count;
 uniform vec3 plaza;
-uniform float town_half;
+uniform vec2 outer[12];
+uniform int outer_count;
+uniform vec2 gates[4];
+uniform vec2 moat;
+uniform float gate_bridge;
+uniform float inner_west_x;
+uniform vec3 c_moat : source_color;
+uniform vec3 c_scorch : source_color;
 uniform vec3 c_cob : source_color;
 uniform vec3 c_cob_dark : source_color;
 uniform vec3 c_cob_light : source_color;
 uniform vec3 c_cob_gap : source_color;
-uniform vec4 aprons[48];
+uniform vec4 aprons[160];
 uniform int apron_count;
 float hash(vec2 c){ return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
 vec3 stone_tone(float h){
@@ -112,6 +107,22 @@ float seg_dist(vec2 p, vec2 a, vec2 b){
 	float h = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0);
 	return length(p - a - ab * h);
 }
+bool in_outer(vec2 p){
+	bool inside = false;
+	for (int i = 0, j = outer_count - 1; i < outer_count; j = i++) {
+		vec2 a = outer[i];
+		vec2 b = outer[j];
+		if (((a.y > p.y) != (b.y > p.y)) && (p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x)) inside = !inside;
+	}
+	return inside;
+}
+float outer_dist(vec2 p){
+	float d = 1e9;
+	for (int i = 0; i < outer_count; i++) {
+		d = min(d, seg_dist(p, outer[i], outer[(i + 1) % outer_count]));
+	}
+	return d;
+}
 varying vec3 world;
 void vertex(){ world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment(){
@@ -124,22 +135,39 @@ void fragment(){
 	if (t < 0.30) col = c_dark;
 	else if (t < 0.40) col = c_mid;
 	else if (t > 0.66) col = c_light;
-	// 성벽 안: 밟혀 메마른 풀(흙빛 25%)
-	float inside = step(max(abs(world.x), abs(world.z)), town_half);
-	col = mix(col, mix(col, c_dirt, 0.25), inside);
-	// 길: 반폭 기준 거리. 성 안(성문 통로 포함)은 자갈 포장, 성 밖은 흙길.
 	float edge = texture(tone_noise, world.xz / 6.0 + vec2(0.13, 0.57)).r;
+	// 성 안: 밟혀 메마른 풀(흙빛 25%). 서쪽 군사 구역은 흙이 드러나고 살상 지대는 그을렸다.
+	bool in_town = in_outer(world.xz);
+	float inside = in_town ? 1.0 : 0.0;
+	col = mix(col, mix(col, c_dirt, 0.25), inside);
+	if (in_town && world.x < inner_west_x + 1.0) {
+		col = (edge > 0.62 || mid < 0.33) ? c_scorch : c_dirt_dark;
+	} else if (in_town && world.x < -18.0 && mid + (edge - 0.5) * 0.4 < 0.55) {
+		col = c_dirt;
+	}
+	// 해자: 외성벽 바깥 띠. 성문 앞은 다리(포장)로 끊는다.
+	float dgate = 1e9;
+	for (int i = 0; i < 4; i++) { dgate = min(dgate, length(world.xz - gates[i])); }
+	float dw = outer_dist(world.xz);
+	bool in_moat = !in_town && dw > moat.x && dw < moat.y && dgate > gate_bridge;
+	if (in_moat) {
+		col = c_moat;
+		// 해자 양쪽 석축 가장자리(한 줄)와 바닥의 마른 웅덩이 얼룩
+		if (dw < moat.x + 0.45 || dw > moat.y - 0.45) col = c_cob_dark;
+		else if (mid < 0.32) col = c_dirt_dark;
+	}
+	// 길: 반폭 기준 거리. 성 안과 성문 다리는 자갈 포장, 성 밖은 흙길.
 	float dmin = 1e9;
 	for (int i = 0; i < road_count; i++) {
 		dmin = min(dmin, seg_dist(world.xz, roads[i].xy, roads[i].zw) - road_w[i]);
 	}
-	float paved_zone = step(max(abs(world.x), abs(world.z)), town_half + 2.0);
+	float paved_zone = (in_town || dgate < moat.y + 1.0) ? 1.0 : 0.0;
 	float dplaza = length(world.xz - plaza.xy) - plaza.z;
 	float dapron = 1e9;
 	for (int i = 0; i < apron_count; i++) {
 		dapron = min(dapron, box_dist(world.xz, aprons[i]));
 	}
-	float dpave = min(min(dplaza, dapron), mix(1e9, dmin, paved_zone));
+	float dpave = min(min(dplaza, dapron), paved_zone > 0.5 ? dmin : 1e9);
 	if (dpave < 0.0) {
 		if (dplaza < 0.0) col = radial_cobble(world.xz, plaza.xy);
 		else col = cobble(world.xz);
@@ -150,7 +178,7 @@ void fragment(){
 		// 바퀴 자국/웅덩이 자리 같은 어두운 얼룩과 밝은 흙
 		if (mid < 0.30) col = c_dirt_dark;
 		else if (edge > 0.68) col = c_dirt_light;
-	} else if (min(dpave, dmin) + (edge - 0.5) * 0.9 < 1.0 + inside * 0.6) {
+	} else if (!in_moat && min(dpave, dmin) + (edge - 0.5) * 0.9 < 1.0 + inside * 0.6) {
 		// 포장/길 가장자리에 닳은 풀 띠
 		col = mix(col, c_dirt, 0.35);
 	}
@@ -164,6 +192,7 @@ void fragment(){
 
 var _tuft_count := 0
 var _apron_cache: Array[Rect2] = []
+var _material: ShaderMaterial
 
 
 func _ready() -> void:
@@ -175,20 +204,26 @@ func get_tile_count() -> int:
 	return _tuft_count
 
 
-## 가장 가까운 흙길/광장 가장자리까지 거리(음수 = 길 위). 덤불·소품 배치 회피용.
+## 가장 가까운 길/광장 가장자리까지 거리(음수 = 길 위). 덤불·소품 배치 회피용.
 static func road_distance(p: Vector2) -> float:
-	var best := INF
-	for r in ROADS:
-		var a: Vector2 = r[0]
-		var b: Vector2 = r[1]
-		var ab := b - a
-		var h := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
-		best = minf(best, (p - a - ab * h).length() - float(r[2]))
-	return minf(best, p.distance_to(Vector2(PLAZA.x, PLAZA.y)) - PLAZA.z)
+	return FortressLayout3D.road_distance(p)
 
 
-## 자갈 앞마당: 핵심 건물(footprint + 2u)과 성내 집들.
-func _apron_rects() -> Array[Rect2]:
+## 자갈 앞마당을 바꾼다(핵심 건물 + extra). 성내 채움이 집을 놓은 뒤 부른다. 덤불도 다시 뿌린다.
+func set_aprons(extra: Array[Rect2]) -> void:
+	_apron_cache = _core_aprons()
+	_apron_cache.append_array(extra)
+	_upload_aprons()
+	for n in ["TuftsLight", "TuftsDark"]:
+		var old := get_node_or_null(n)
+		if old != null:
+			remove_child(old)
+			old.queue_free()
+	_scatter_tufts()
+
+
+## 핵심 건물 앞마당(footprint + 2u).
+func _core_aprons() -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	for b in get_tree().get_nodes_in_group("core_buildings_3d"):
 		var core_type: String = b.get("core_type")
@@ -197,13 +232,24 @@ func _apron_rects() -> Array[Rect2]:
 		var foot: Vector2 = BuildingDressing3D.CONFIG[core_type][0] + Vector2(2.0, 2.0)
 		var p := (b as Node3D).global_position
 		out.append(Rect2(Vector2(p.x, p.z) - foot / 2.0, foot))
-	out.append_array(TownFill3D.apron_rects())
 	return out
 
 
+func _upload_aprons() -> void:
+	var aprons := PackedVector4Array()
+	for r in _apron_cache:
+		if aprons.size() >= MAX_APRONS:
+			push_warning("GroundTiles3D: more than %d aprons, extra ignored" % MAX_APRONS)
+			break
+		var c := r.get_center()
+		aprons.append(Vector4(c.x, c.y, r.size.x / 2.0, r.size.y / 2.0))
+	var apron_count := aprons.size()
+	aprons.resize(MAX_APRONS)
+	_material.set_shader_parameter("aprons", aprons)
+	_material.set_shader_parameter("apron_count", apron_count)
+
+
 func _in_apron(p: Vector2) -> bool:
-	if _apron_cache.is_empty():
-		_apron_cache = _apron_rects()
 	for r in _apron_cache:
 		if r.grow(0.5).has_point(p):
 			return true
@@ -238,31 +284,31 @@ func _build_ground() -> void:
 	mat.set_shader_parameter("c_dirt_light", DIRT_LIGHT)
 	var segs := PackedVector4Array()
 	var widths := PackedFloat32Array()
-	for r in ROADS:
+	for r in FortressLayout3D.ROADS:
 		segs.append(Vector4(r[0].x, r[0].y, r[1].x, r[1].y))
 		widths.append(r[2])
-	segs.resize(24)
-	widths.resize(24)
+	var road_count := segs.size()
+	segs.resize(MAX_ROADS)
+	widths.resize(MAX_ROADS)
 	mat.set_shader_parameter("roads", segs)
 	mat.set_shader_parameter("road_w", widths)
-	mat.set_shader_parameter("road_count", ROADS.size())
-	mat.set_shader_parameter("plaza", PLAZA)
+	mat.set_shader_parameter("road_count", road_count)
+	mat.set_shader_parameter("plaza", FortressLayout3D.PLAZA)
+	mat.set_shader_parameter("outer", PackedVector2Array(FortressLayout3D.OUTER))
+	mat.set_shader_parameter("outer_count", FortressLayout3D.OUTER.size())
+	mat.set_shader_parameter("gates", PackedVector2Array(FortressLayout3D.OUTER_GATES))
+	mat.set_shader_parameter("moat", FortressLayout3D.MOAT)
+	mat.set_shader_parameter("gate_bridge", FortressLayout3D.GATE_BRIDGE)
+	mat.set_shader_parameter("inner_west_x", FortressLayout3D.INNER_WEST[0].x)
+	mat.set_shader_parameter("c_moat", MOAT_FLOOR)
+	mat.set_shader_parameter("c_scorch", SCORCH)
 	mat.set_shader_parameter("c_cob", COBBLE)
 	mat.set_shader_parameter("c_cob_dark", COBBLE_DARK)
 	mat.set_shader_parameter("c_cob_light", COBBLE_LIGHT)
 	mat.set_shader_parameter("c_cob_gap", COBBLE_GAP)
-	var aprons := PackedVector4Array()
-	for r in _apron_rects():
-		if aprons.size() >= MAX_APRONS:
-			push_warning("GroundTiles3D: more than %d aprons, extra ignored" % MAX_APRONS)
-			break
-		var c := r.get_center()
-		aprons.append(Vector4(c.x, c.y, r.size.x / 2.0, r.size.y / 2.0))
-	var apron_count := aprons.size()
-	aprons.resize(MAX_APRONS)
-	mat.set_shader_parameter("aprons", aprons)
-	mat.set_shader_parameter("apron_count", apron_count)
-	mat.set_shader_parameter("town_half", TOWN_HALF)
+	_material = mat
+	_apron_cache = _core_aprons()
+	_upload_aprons()
 	var mi := MeshInstance3D.new()
 	mi.name = "GrassGround"
 	mi.mesh = plane
@@ -292,7 +338,7 @@ func _scatter_tufts() -> void:
 			if p.distance_to(q) < BUILDING_CLEAR:
 				clear = true
 				break
-		if clear or road_distance(p) < 1.5 or _in_apron(p):
+		if clear or road_distance(p) < 1.5 or _in_apron(p) or FortressLayout3D.wall_distance(p) < 3.0:
 			continue
 		var s := rng.randf_range(0.7, 1.3)
 		var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.8, 1.2), s)),

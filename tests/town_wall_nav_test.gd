@@ -6,6 +6,7 @@ extends SceneTree
 
 ## 광장 남쪽 보행 고리(가운데는 분수대 collider가 막는다).
 const PLAZA := Vector3(1.5, 0.0, 6.0)
+const KEEP_FRONT := Vector3(25.0, 0.0, 5.5)
 const SPAWNS := [Vector3(-25, 0, -180), Vector3(25, 0, 180), Vector3(180, 0, -25), Vector3(-180, 0, 25)]
 
 var _frame := 0
@@ -43,17 +44,23 @@ func _physics_process(_d: float) -> bool:
 	# bake 결과가 navigation map에 동기화될 때까지 몇 physics 프레임 기다린다.
 	if _frame < 60:
 		return false
-	_check(_wall.get_segment_count() == 24, "town wall builds 24 straight/broken segments (got %d)" % _wall.get_segment_count())
+	_check(_wall.get_segment_count() > 40, "fortress walls build outer/inner/citadel segments (got %d)" % _wall.get_segment_count())
+	_check(_wall.get_gate_centers().size() == 7, "fortress has 4 outer + 1 inner + 2 citadel gates (got %d)" % _wall.get_gate_centers().size())
 	_check(_fill.get_skipped_count() == 0, "town fill places every layout entry off roads/core (skipped %d)" % _fill.get_skipped_count())
 	var map: RID = _nav.get_navigation_map()
 	for sp in SPAWNS:
 		var path := NavigationServer3D.map_get_path(map, sp, PLAZA, true)
 		var reached: bool = path.size() > 0 and path[path.size() - 1].distance_to(PLAZA) < 1.0
 		_check(reached, "spawn %s reaches the plaza" % sp)
-		_check(_crosses_only_gates(path), "path from %s enters the town only through a gate" % sp)
-	# 성벽 직선 구간 바로 바깥 -> 안쪽은 성문을 돌아가야 하므로 직선거리보다 길어야 한다.
-	var outside := Vector3(-20, 0, -42)
-	var inside := Vector3(-20, 0, -26)
+		_check(_crosses_only_gates(path), "path from %s crosses walls only through gates" % sp)
+	# 거점(성채 안)까지도 성채 문으로만 들어간다.
+	var keep_path := NavigationServer3D.map_get_path(map, SPAWNS[3], KEEP_FRONT, true)
+	_check(keep_path.size() > 0 and keep_path[keep_path.size() - 1].distance_to(KEEP_FRONT) < 1.0,
+		"west spawn reaches the keep front inside the citadel")
+	_check(_crosses_only_gates(keep_path), "keep path passes the inner and citadel walls only through gates")
+	# 북쪽 외성벽 바로 바깥 -> 안쪽은 성문을 돌아가야 하므로 직선거리보다 길어야 한다.
+	var outside := Vector3(-20, 0, -57)
+	var inside := Vector3(-14, 0, -43)
 	var p2 := NavigationServer3D.map_get_path(map, outside, inside, true)
 	var length := 0.0
 	for i in range(1, p2.size()):
@@ -64,24 +71,23 @@ func _physics_process(_d: float) -> bool:
 	return true
 
 
-## 경로 선분이 성벽선(|x| 또는 |z| = 36)을 넘는 지점이 모두 성문 통로(축 ±3) 안인지.
+## 경로 선분이 어떤 성벽 변을 넘는다면 그 지점이 그 고리의 성문 통로 안이어야 한다.
 func _crosses_only_gates(path: PackedVector3Array) -> bool:
-	var half := TownWall3D.HALF
 	for i in range(1, path.size()):
-		var a := path[i - 1]
-		var b := path[i]
-		for axis in [0, 2]:
-			var other: int = 2 - axis
-			for sgn in [-1.0, 1.0]:
-				var line: float = sgn * half
-				var da: float = a[axis] - line
-				var db: float = b[axis] - line
-				if da * db < 0.0:
-					var t: float = da / (da - db)
-					var cross: float = lerpf(a[other], b[other], t)
-					# 이 성벽 면 범위 안에서 넘었는데 성문 밖이면 실패
-					if absf(cross) <= half and absf(cross) > TownWall3D.GATE_OPEN / 2.0:
-						return false
+		var a := Vector2(path[i - 1].x, path[i - 1].z)
+		var b := Vector2(path[i].x, path[i].z)
+		for ring in FortressLayout3D.RINGS:
+			var half_open: float = TownWall3D.GATE_OPEN / 2.0 * float(ring["scale"]) + 0.5
+			for e in FortressLayout3D.ring_edges(ring):
+				var hit = Geometry2D.segment_intersects_segment(a, b, e[0], e[1])
+				if hit == null:
+					continue
+				var through_gate := false
+				for g in ring["gates"]:
+					if (hit as Vector2).distance_to(g) <= half_open:
+						through_gate = true
+				if not through_gate:
+					return false
 	return true
 
 
