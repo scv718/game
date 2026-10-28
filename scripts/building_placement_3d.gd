@@ -94,11 +94,11 @@ const PIXEL_BUILDING_FOOTPRINT_UNITS := {
 	"Keep": Vector2(10.0, 8.0),
 }
 const BUILD_COSTS := {
-	"lumberyard": {"wood": 0},
-	"quarry": {"wood": 0},
-	"farm": {"wood": 0},
-	"wall": {"wood": 0},
-	"gate": {"wood": 0},
+	"lumberyard": {"wood": 10},
+	"quarry": {"wood": 10},
+	"farm": {"wood": 10},
+	"wall": {"wood": 2},
+	"gate": {"wood": 5},
 }
 ## gameplay footprint(논리 px). collision shape 단일 소스이며 visual mesh 크기와 무관.
 ## 기존 2D BUILDING_SIZE/WALL_FOOTPRINT/GATE 사이즈와 동일 값이다.
@@ -1000,7 +1000,7 @@ func _apply_ghost_material(node: Node, mat: StandardMaterial3D) -> void:
 
 func _cost_for_type(building_type: String) -> int:
 	if building_type.begins_with("cuteskull/") or building_type.begins_with("pixel/"):
-		return 0
+		return 10
 	return int(BUILD_COSTS.get(building_type, {}).get("wood", 0))
 
 
@@ -1174,7 +1174,7 @@ func get_building_catalog() -> Array:
 	var result: Array = []
 	for category in _catalog_groups:
 		for asset_name in _catalog_groups[category]:
-			result.append({"asset_name": asset_name, "category": category, "cost": {"wood": 0},
+			result.append({"asset_name": asset_name, "category": category, "cost": {"wood": 10},
 				"complete": category == "Buildings" or category == "Pixel Buildings"})
 	return result
 

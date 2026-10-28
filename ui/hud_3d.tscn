@@ -335,7 +335,7 @@ grow_vertical = 0
 theme_override_styles/normal = SubResource("StyleBox_prompt")
 horizontal_alignment = 1
 vertical_alignment = 1
-text = "Lumberyard - Free
+text = "Lumberyard - Wood 10
 1/2: Select Building / Left Click: Build / ESC: Cancel"
 
 [node name="BuildingHoverInfo" type="Control" parent="."]

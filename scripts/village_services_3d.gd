@@ -9,6 +9,10 @@ class_name VillageServices3D
 ##   2026-10-28: 마을팀(Codex) 작업을 이어받아 첫 기본 단가를 정했다(밸런스 미검증, 이 표만 고치면 된다).
 ##   판매가는 구매가보다 낮다(되팔기 차익 없음). 시작 골드는 0이라 첫 거래는 판매부터다.
 
+## 시작 물자: 건설 비용(벌목장·채석장·농장 목재 10, 성벽 2, 성문 5)을 되살렸으므로 첫 벌목장을 지을
+## 목재를 메인 게임 시작 때 한 번 지급한다(없으면 목재 0에서 아무것도 못 짓는 교착). 2D·단위 테스트 장면은 0 그대로.
+const STARTING_STOCK := {"wood": 30}
+
 const DEFAULT_TRADE_PRICES := {
 	"wood": {"buy": 4, "sell": 2},
 	"stone": {"buy": 5, "sell": 2},
@@ -24,6 +28,7 @@ var equipment_inventory: EquipmentInventory = null
 func _ready() -> void:
 	add_to_group("village_services")
 	economy = VillageEconomy.new(VillageResources)
+	_grant_starting_stock()
 	equipment_inventory = EquipmentInventory.new()
 	equipment_inventory.name = "EquipmentInventory"
 	add_child(equipment_inventory)
@@ -32,6 +37,15 @@ func _ready() -> void:
 	var supply_ui := get_tree().get_first_node_in_group("village_supply_ui")
 	if supply_ui != null and supply_ui.has_method("configure"):
 		supply_ui.configure(VillageResources, DEFAULT_TRADE_PRICES)
+
+
+## 새 게임(재고가 비어 있을 때)에만 지급한다. 장면을 다시 열거나 이미 자원이 있으면 더하지 않는다.
+func _grant_starting_stock() -> void:
+	for resource_id in STARTING_STOCK:
+		if VillageResources.get_amount(resource_id) > 0:
+			return
+	for resource_id in STARTING_STOCK:
+		VillageResources.add(resource_id, int(STARTING_STOCK[resource_id]))
 
 
 func _exit_tree() -> void:
