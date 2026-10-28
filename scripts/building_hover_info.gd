@@ -12,7 +12,22 @@ const INFO := {
 	"grocery": {"ko": ["식료품점", "식량 사고팔기"], "en": ["Grocery", "Buy and sell food"]},
 	"equipment": {"ko": ["장비점", "장비 사고팔기 · 교체"], "en": ["Armory", "Buy, sell and swap equipment"]},
 }
+## 마을 시설(TownFill3D, 그룹 service_buildings_3d). 연결 화면이 없는 시설은 "준비 중" 안내를 띄운다.
+const SERVICE_INFO := {
+	"svc_kitchen": {"ko": ["주방 · 식당", "식재료로 요리"], "en": ["Kitchen", "Cook meals"]},
+	"svc_alchemy": {"ko": ["연금술 공방", "약초로 포션 제조"], "en": ["Alchemy Workshop", "Brew potions"]},
+	"svc_trading": {"ko": ["교역소", "자원 사고팔기"], "en": ["Trading Post", "Buy and sell resources"]},
+	"svc_expedition": {"ko": ["원정대 회관", "원정 준비 · 출정"], "en": ["Expedition Hall", "Prepare expeditions"]},
+	"svc_memorial": {"ko": ["추모관 · 기록소", "사망 기록부 열람"], "en": ["Memorial Hall", "Read the death ledger"]},
+	"svc_smithy": {"ko": ["대장간", "장비 제작 · 강화"], "en": ["Smithy", "Craft and upgrade gear"]},
+	"svc_warehouse": {"ko": ["창고", "자원 보관"], "en": ["Warehouse", "Resource storage"]},
+	"svc_training": {"ko": ["훈련장", "지휘 기능 훈련"], "en": ["Training Ground", "Command training"]},
+	"svc_infirmary": {"ko": ["치료소", "부상자 치료"], "en": ["Infirmary", "Treat the wounded"]},
+	"svc_engineer": {"ko": ["공병소", "방어시설 수리"], "en": ["Engineer Workshop", "Repair defenses"]},
+	"svc_farm": {"ko": ["농가", "곡물 생산"], "en": ["Farmstead", "Grow crops"]},
+}
 const HINT := {"ko": "클릭하여 이용", "en": "Click to use"}
+const HINT_SOON := {"ko": "기능 준비 중", "en": "Coming soon"}
 ## 마우스 판정용 건물 높이
 const BODY_HEIGHT := 8.0
 const PLATE_EDGE := Color(0.3, 0.31, 0.33, 0.9)
@@ -64,8 +79,25 @@ func _draw() -> void:
 			if depth < best_depth:
 				best_depth = depth
 				_hovered = building
+	for b in get_tree().get_nodes_in_group("service_buildings_3d"):
+		var svc := b as Node3D
+		var st: String = svc.get_meta("service_type", "")
+		if not SERVICE_INFO.has(st) or not svc.is_visible_in_tree() or cam.is_position_behind(svc.global_position):
+			continue
+		var foot: Vector2 = svc.get_meta("footprint", Vector2(8, 8)) * 0.8
+		if _rect_of(cam, svc.global_position, Rect2(-foot / 2.0, foot)).has_point(mouse):
+			var d := cam.global_position.distance_to(svc.global_position)
+			if d < best_depth:
+				best_depth = d
+				_hovered = svc
 	if _hovered != null:
-		_draw_tooltip(font, mouse, _hovered.get("core_type"))
+		if _hovered.has_meta("service_type"):
+			var st: String = _hovered.get_meta("service_type")
+			var lines: Array = SERVICE_INFO[st].get(GameSettings.locale, SERVICE_INFO[st]["en"])
+			var hint: Dictionary = HINT if ServiceInteractable3D.has_target(st) else HINT_SOON
+			_draw_box(font, mouse, lines, hint.get(GameSettings.locale, hint["en"]))
+		else:
+			_draw_tooltip(font, mouse, _hovered.get("core_type"))
 
 
 func _text(t: String) -> Array:
@@ -75,18 +107,23 @@ func _text(t: String) -> Array:
 ## 건물 몸체 상자(높이 BODY_HEIGHT)의 8개 꼭짓점을 화면에 투영한 경계 사각형
 func _screen_rect(cam: Camera3D, building: Node3D, t: String) -> Rect2:
 	var foot: Vector2 = BuildingDressing3D.CONFIG.get(t, [Vector2(6, 5)])[0]
-	var body: Rect2 = BuildingDressing3D.BODY.get(t, Rect2(-foot / 2.0, foot))
-	var r := Rect2(cam.unproject_position(building.global_position), Vector2.ZERO)
+	return _rect_of(cam, building.global_position, BuildingDressing3D.BODY.get(t, Rect2(-foot / 2.0, foot)))
+
+
+func _rect_of(cam: Camera3D, origin: Vector3, body: Rect2) -> Rect2:
+	var r := Rect2(cam.unproject_position(origin), Vector2.ZERO)
 	for x in [body.position.x, body.end.x]:
 		for z in [body.position.y, body.end.y]:
 			for y in [0.0, BODY_HEIGHT]:
-				r = r.expand(cam.unproject_position(building.global_position + Vector3(x, y, z)))
+				r = r.expand(cam.unproject_position(origin + Vector3(x, y, z)))
 	return r
 
 
 func _draw_tooltip(font: Font, mouse: Vector2, t: String) -> void:
-	var lines := _text(t)
-	var hint: String = HINT.get(GameSettings.locale, HINT["en"])
+	_draw_box(font, mouse, _text(t), HINT.get(GameSettings.locale, HINT["en"]))
+
+
+func _draw_box(font: Font, mouse: Vector2, lines: Array, hint: String) -> void:
 	var w := maxf(font.get_string_size(lines[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x,
 		font.get_string_size(lines[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x) + 20.0
 	var r := Rect2(mouse + Vector2(18, 14), Vector2(maxf(w, 140.0), 64))

@@ -244,6 +244,8 @@ func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bo
 		_body.add_child(cs)
 	if kind in ["house", "stonehouse", "shack", "barracks", "longhouse", "hero_townhouse", "hero_hall"] or kind.begins_with("svc_"):
 		_aprons.append(rect.grow(0.8))
+	if kind.begins_with("svc_"):
+		_register_service(node, kind, rect)
 	var light_kind: int = spec[3]
 	if light_kind == 1 and lit:
 		var front := Vector3(sin(yaw), 0.0, cos(yaw))
@@ -518,6 +520,27 @@ static func _footprint(kind: String, pos: Vector3, yaw: float) -> Rect2:
 	# 90도 회전이면 footprint 축이 바뀐다.
 	var size := Vector2(foot.y, foot.x) if absf(sin(yaw)) > 0.5 else foot
 	return Rect2(Vector2(pos.x, pos.z) - size / 2.0, size)
+
+
+## 시설 등록: 호버 설명(BuildingHoverInfo)용 그룹·메타, 기능 화면이 있는 시설은 클릭 영역(INTERACTABLE).
+func _register_service(node: Node3D, kind: String, rect: Rect2) -> void:
+	node.add_to_group("service_buildings_3d")
+	node.set_meta("service_type", kind)
+	node.set_meta("footprint", rect.size)
+	if not ServiceInteractable3D.has_target(kind):
+		return
+	var area := ServiceInteractable3D.new()
+	area.name = "Interact"
+	area.service_type = kind
+	area.collision_layer = CollisionLayers3D.INTERACTABLE
+	area.collision_mask = 0
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(rect.size.x * 0.8, 6.0, rect.size.y * 0.8)
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	cs.position = Vector3(0, 3.0, 0)
+	area.add_child(cs)
+	node.add_child(area)
 
 
 ## 길·성벽·산·개울·밭·핵심 건물·초반 나무와 겹치면 막힌 것으로 본다.

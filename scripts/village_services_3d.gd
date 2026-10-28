@@ -5,8 +5,17 @@ class_name VillageServices3D
 ## - INTERFACES 9절: VillageEconomy는 기존 VillageResources를 주입해 생성한다(새 autoload 없음).
 ## - INTERFACES 10절: EquipmentInventory는 세션당 하나를 생성해 필요한 서비스에 주입한다.
 ## - V4-004: DungeonManager의 보상 정산자로 경제 서비스를 연결한다. 연결 즉시 미정산 원정을 재요청한다.
-## - 물자 패널은 VillageResources와 가격표로 구성한다. 기본 가격표는 아직 결정되지 않아 빈 표다
-##   (거래 상품 없음, 요리·포션 제작만 가능). 임의 단가를 정하지 않는다.
+## - 물자 패널은 VillageResources와 기본 가격표(DEFAULT_TRADE_PRICES)로 구성한다. 교역소에서 사고팔 수 있다.
+##   2026-10-28: 마을팀(Codex) 작업을 이어받아 첫 기본 단가를 정했다(밸런스 미검증, 이 표만 고치면 된다).
+##   판매가는 구매가보다 낮다(되팔기 차익 없음). 시작 골드는 0이라 첫 거래는 판매부터다.
+
+const DEFAULT_TRADE_PRICES := {
+	"wood": {"buy": 4, "sell": 2},
+	"stone": {"buy": 5, "sell": 2},
+	"crop": {"buy": 3, "sell": 1},
+	"meat": {"buy": 6, "sell": 3},
+	"herb": {"buy": 6, "sell": 3},
+}
 
 var economy: VillageEconomy = null
 var equipment_inventory: EquipmentInventory = null
@@ -22,7 +31,7 @@ func _ready() -> void:
 	DungeonManager.set_reward_settler(economy)
 	var supply_ui := get_tree().get_first_node_in_group("village_supply_ui")
 	if supply_ui != null and supply_ui.has_method("configure"):
-		supply_ui.configure(VillageResources, {})
+		supply_ui.configure(VillageResources, DEFAULT_TRADE_PRICES)
 
 
 func _exit_tree() -> void:

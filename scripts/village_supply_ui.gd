@@ -6,6 +6,8 @@ signal action_completed(kind: String, result: Dictionary)
 const EconomyScript := preload("res://scripts/village_economy.gd")
 const CookingScript := preload("res://scripts/cooking_production.gd")
 const PotionScript := preload("res://scripts/potion_craft_service.gd")
+## 시설별 진입 구역: ""(전체, 식료품점) / "cooking"(주방) / "alchemy"(연금술 공방) / "trade"(교역소)
+const SECTION_TITLES := {"": "마을 물자 관리", "cooking": "주방 · 요리", "alchemy": "연금술 공방 · 포션 제조", "trade": "교역소 · 자원 거래"}
 const RESOURCE_NAMES := {"gold": "골드", "wood": "목재", "stone": "석재", "crop": "곡물", "meat": "고기", "herb": "약초"}
 
 var _resources: Node = null
@@ -20,6 +22,9 @@ var _close_button: Button
 var _recipe_rows: Dictionary = {}
 var _potion_rows: Dictionary = {}
 var _trade_rows: Dictionary = {}
+var _title: Label
+var _tabs: TabContainer
+var _section := ""
 var _action_busy := false
 var _request_number := 0
 
@@ -97,11 +102,11 @@ func _build_ui() -> void:
 	panel.add_child(content)
 	var heading := HBoxContainer.new()
 	content.add_child(heading)
-	var title := Label.new()
-	title.text = "마을 물자 관리"
-	title.add_theme_font_size_override("font_size", 22)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	heading.add_child(title)
+	_title = Label.new()
+	_title.text = SECTION_TITLES[""]
+	_title.add_theme_font_size_override("font_size", 22)
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_child(_title)
 	_close_button = Button.new()
 	_close_button.text = "닫기"
 	_close_button.pressed.connect(close)
@@ -112,6 +117,7 @@ func _build_ui() -> void:
 	var tabs := TabContainer.new()
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_child(tabs)
+	_tabs = tabs
 	var production := _tab_list(tabs, "제작")
 	for recipe_id in CookingRecipes.get_all_recipe_ids():
 		var recipe := CookingRecipes.get_recipe(recipe_id)
@@ -151,7 +157,7 @@ func _action_row(parent: VBoxContainer, title: String, action: String, handler: 
 	button.text = action
 	button.pressed.connect(handler)
 	row.add_child(button)
-	return {"label": label, "button": button}
+	return {"label": label, "button": button, "row": row}
 
 
 func _build_trade_rows() -> void:
@@ -322,6 +328,35 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func open() -> void:
+	_set_section("")
+	_show_panel()
+
+
+## 시설 클릭 진입: 해당 시설이 다루는 행·탭만 보인다(주방=요리, 연금술 공방=포션, 교역소=거래).
+func open_section(section: String) -> void:
+	_set_section(section)
+	_show_panel()
+
+
+func get_section() -> String:
+	return _section
+
+
+func _set_section(section: String) -> void:
+	_section = section if SECTION_TITLES.has(section) else ""
+	_title.text = SECTION_TITLES[_section]
+	for row in _recipe_rows.values():
+		(row["row"] as Control).visible = _section in ["", "cooking"]
+	for row in _potion_rows.values():
+		(row["row"] as Control).visible = _section in ["", "alchemy"]
+	_tabs.set_tab_hidden(0, _section == "trade")
+	_tabs.set_tab_hidden(1, _section in ["cooking", "alchemy"])
+	_tabs.current_tab = 1 if _section == "trade" else 0
+	if is_instance_valid(_resources):
+		_feedback_label.text = "사고팔 자원과 수량을 고르세요." if _section == "trade" else "제작할 물자를 선택하세요."
+
+
+func _show_panel() -> void:
 	_refresh()
 	show()
 	_close_button.grab_focus()

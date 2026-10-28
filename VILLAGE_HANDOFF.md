@@ -151,3 +151,21 @@ panel.open()
 - 검증 증거는 `D:\game-wt\village_followup_verification_20261027.json`, `followup_*.stdout.log`, `followup_*.stderr.log`다. 마지막 source 구독 정리 변경 후 UI 29/29도 별도로 다시 실행했다.
 - Godot editor import 종료 0, ERROR/SCRIPT ERROR 없음. 새 소스·테스트의 uid만 추가하며 import 캐시·기존 변경은 커밋에 섞지 않는다.
 - OpenGL 실제 렌더링 검수 종료 0, SUPPLY_PREVIEW_RESULT=PASS. 화면은 `D:\game-wt\village_supply_production_20261027.png`, `D:\game-wt\village_supply_trading_20261027.png`다. 캡처 자원/가격은 테스트 fixture이며 게임의 기본 시작 자금·가격표가 아니다. 두 탭의 문자·배치가 잘리지 않는 것을 확인했다.
+
+## 2026-10-28 통합 브랜치에서 이어받음(Claude): 시설 연결·기본 가격표
+
+Codex 사용이 당분간 어려워 마을 작업을 통합 브랜치(`integration/v3-combat-village`)에서 이어간다.
+
+- 마을 시설 11종(주방·연금술 공방·교역소·원정대 회관·추모관·대장간·창고·훈련장·치료소·공병소·농가)을
+  TownFill3D가 세우고 `service_buildings_3d` 그룹·`service_type` 메타로 등록한다.
+- `scripts/service_interactable_3d.gd`: 클릭 진입. 주방 → 물자 패널 요리 구역, 연금술 공방 → 포션 구역,
+  교역소 → 거래 탭(`VillageSupplyUI.open_section`), 원정대 회관 → 원정 준비, 추모관 → 사망 기록부.
+  대장간·창고·훈련장·치료소·공병소·농가는 연결할 화면이 없어 선택되지 않고 호버에 "기능 준비 중"을 띄운다.
+- `VillageSupplyUI.open()`은 기존처럼 전체 구역(식료품점). `open_section("cooking"|"alchemy"|"trade")`과
+  `get_section()`을 추가했다. 기존 행 딕셔너리에 `row`(행 컨테이너)를 더했다.
+- 기본 가격표 `VillageServices3D.DEFAULT_TRADE_PRICES`(골드/개): 목재 4/2, 석재 5/2, 곡물 3/1, 고기 6/3, 약초 6/3
+  (구매/판매). 판매가 < 구매가라 되팔기 차익이 없다. 밸런스는 검증하지 않았고 시작 골드는 0 그대로다.
+- 검증: `tests/village_facility_service_test.gd` 20/20 PASS(실제 main_3d에서 시설 클릭·구역·판매 정산),
+  village_supply_ui 29/29, village_economy, integration_main_village_loop PASS.
+- 남은 일: 건설 비용(사용자 커밋 b7dfad6에서 의도적으로 0), 유료 고용, 대장간 제작·강화 화면, 창고 용량과
+  물류 운반, 훈련장·치료소·공병소 기능, 시설 자체를 건설 메뉴로 짓는 흐름.
