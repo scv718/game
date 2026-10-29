@@ -100,40 +100,45 @@ offset_right = 264.0
 offset_bottom = 172.0
 text = "성문"
 
-[node name="GateList" type="VBoxContainer" parent="TacticalPanel"]
-unique_name_in_owner = true
+[node name="GateScroll" type="ScrollContainer" parent="TacticalPanel"]
 offset_left = 12.0
 offset_top = 174.0
 offset_right = 264.0
-offset_bottom = 250.0
+offset_bottom = 326.0
+horizontal_scroll_mode = 0
+
+[node name="GateList" type="VBoxContainer" parent="TacticalPanel/GateScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
 
 [node name="TimeHint" type="Label" parent="TacticalPanel"]
 offset_left = 12.0
-offset_top = 254.0
+offset_top = 330.0
 offset_right = 264.0
-offset_bottom = 270.0
+offset_bottom = 346.0
 text = "전술 시간"
 
 [node name="TimePauseButton" type="Button" parent="TacticalPanel"]
 unique_name_in_owner = true
 offset_left = 12.0
-offset_top = 272.0
+offset_top = 348.0
 offset_right = 88.0
-offset_bottom = 296.0
+offset_bottom = 372.0
 text = "II"
 
 [node name="Time1xButton" type="Button" parent="TacticalPanel"]
 unique_name_in_owner = true
 offset_left = 96.0
-offset_top = 272.0
+offset_top = 348.0
 offset_right = 172.0
-offset_bottom = 296.0
+offset_bottom = 372.0
 text = "1x"
 
 [node name="Time2xButton" type="Button" parent="TacticalPanel"]
 unique_name_in_owner = true
 offset_left = 180.0
-offset_top = 272.0
+offset_top = 348.0
 offset_right = 264.0
-offset_bottom = 296.0
+offset_bottom = 372.0
 text = "2x"

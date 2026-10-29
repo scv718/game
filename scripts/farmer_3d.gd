@@ -90,6 +90,7 @@ var _despawn_timeout := 0.0
 
 var _carry_prop: MeshInstance3D = null
 var _work_anim_active := false
+var _navigation_retry_frames := 0
 
 
 func _ready() -> void:
@@ -97,10 +98,23 @@ func _ready() -> void:
 	add_to_group("farmers_3d")
 	move_finished.connect(_on_move_finished)
 	_create_carry_prop()
+	NavigationServer3D.map_changed.connect(_on_navigation_map_changed)
+
+
+func _on_navigation_map_changed(map: RID) -> void:
+	if map == get_nav_agent().get_navigation_map():
+		_navigation_retry_frames = 2
 
 
 func _physics_process(delta: float) -> void:
 	super(delta)
+	if _navigation_retry_frames > 0:
+		_navigation_retry_frames -= 1
+		if _navigation_retry_frames == 0 and is_instance_valid(workplace) and not _despawn_pending and not _final_deposit:
+			if state == State.IDLE:
+				_set_state(State.RETURN_TO_FARM if carried_amount > 0 else State.MOVE_TO_WORK)
+			elif state == State.MOVE_TO_WORK or state == State.RETURN_TO_FARM:
+				_start_move()
 	_harvest_timer = maxf(_harvest_timer - delta, 0.0)
 	if _despawn_pending:
 		_despawn_timeout -= delta

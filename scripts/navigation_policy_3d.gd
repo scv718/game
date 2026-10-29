@@ -113,6 +113,7 @@ const ACTOR_HEIGHT_UNITS := 2.0
 ##   int)로 우회/pen/gate/placement 동작 등가를 검증했다.
 const NAV_CELL_SIZE_UNITS := WorldCoords3D.PX_TO_UNIT * 4.0
 const NAV_CELL_HEIGHT_UNITS := WorldCoords3D.PX_TO_UNIT
+const NAV_BAKE_RADIUS_UNITS := ACTOR_RADIUS_UNITS + NAV_CELL_SIZE_UNITS
 
 ## 기존 lumberjack.tscn/miner.tscn NavigationAgent2D 튜닝(4px)의 unit 환산값.
 const PATH_DESIRED_DISTANCE_UNITS := 4.0 * WorldCoords3D.PX_TO_UNIT

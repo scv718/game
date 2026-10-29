@@ -71,8 +71,10 @@ func _ready() -> void:
 	_region = NavigationRegion3D.new()
 	_region.name = "NavigationRegion"
 	add_child(_region)
+	NavigationServer3D.region_set_use_async_iterations(_region.get_rid(), false)
 	# map raster도 navmesh와 동일 해상도로 맞춘다(불일치 시 런타임 경고 + edge 오차).
 	var map := _region.get_navigation_map()
+	NavigationServer3D.map_set_use_async_iterations(map, false)
 	NavigationServer3D.map_set_cell_size(map, NavigationPolicy3D.NAV_CELL_SIZE_UNITS)
 	NavigationServer3D.map_set_cell_height(map, NavigationPolicy3D.NAV_CELL_HEIGHT_UNITS)
 	rebuild_navigation()
@@ -182,7 +184,7 @@ func _make_nav_mesh() -> NavigationMesh:
 	var nav_mesh := NavigationMesh.new()
 	nav_mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
 	nav_mesh.geometry_collision_mask = NavigationPolicy3D.BAKE_MASK
-	nav_mesh.agent_radius = NavigationPolicy3D.ACTOR_RADIUS_UNITS
+	nav_mesh.agent_radius = NavigationPolicy3D.NAV_BAKE_RADIUS_UNITS
 	nav_mesh.agent_height = NavigationPolicy3D.ACTOR_HEIGHT_UNITS
 	nav_mesh.cell_size = NavigationPolicy3D.NAV_CELL_SIZE_UNITS
 	nav_mesh.cell_height = NavigationPolicy3D.NAV_CELL_HEIGHT_UNITS

@@ -12,6 +12,8 @@ class_name TownWall3D
 
 const WALLS := "res://assets/production/lowpoly_walls/"
 const MANOR := "res://assets/production/lowpoly_manor/"
+const GATE_SCENE := preload("res://scenes/gate_3d.tscn")
+const TOWN_GATE_SCRIPT := preload("res://scripts/town_gate_3d.gd")
 ## 양식별 GLB와 기준 치수(배율 1). corner = 꼭짓점 탑/문기둥, corner_light = 꼭짓점 불빛 여부.
 const STYLES := {
 	"fortress": {
@@ -152,6 +154,18 @@ func _place_gate(pos: Vector3, basis: Basis, s: float, st: Dictionary) -> void:
 	var open: float = st["gate_open"]
 	var tw: float = st["gate_tower_w"]
 	var gh: float = st["gate_h"]
+	if st == STYLES["fortress"]:
+		var gate := GATE_SCENE.instantiate() as Gate3D
+		gate.set_script(TOWN_GATE_SCRIPT)
+		gate.set("passage_size", Vector2(open * s, 0.6 * s))
+		gate.set("door_height", gh * s * 0.7)
+		if absf(pos.x) > absf(pos.z):
+			gate.setup("west" if pos.x < 0 else "east")
+		else:
+			gate.setup("north" if pos.z < 0 else "south")
+		gate.state = Gate3D.GateState.OPEN
+		gate.transform = Transform3D(basis, pos)
+		add_child(gate)
 	for k in [-1.0, 1.0]:
 		var c: Vector3 = pos + along * k * (open / 2.0 + tw / 2.0) * s
 		_add_box(Transform3D(basis, c + Vector3(0, gh * s / 2.0, 0)),

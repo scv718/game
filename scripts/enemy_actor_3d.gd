@@ -34,6 +34,10 @@ const STUCK_TIMEOUT := 2.0
 const ATTACK_RANGE := 26.0 * WorldCoords3D.PX_TO_UNIT
 ## CLOSED 성문을 공격으로 전환하는 감지 거리(2D 40px 환산).
 const GATE_ATTACK_RANGE := 40.0 * WorldCoords3D.PX_TO_UNIT
+const ENTRY_AXES := {
+	"west": Vector3.RIGHT, "east": Vector3.LEFT,
+	"north": Vector3.BACK, "south": Vector3.FORWARD,
+}
 
 var enemy_id: String = ""
 var display_name: String = ""
@@ -93,6 +97,7 @@ func _ready() -> void:
 		_model_height = ActorModel3D.AI_HEIGHT.get(model_id, 1.8)
 	else:
 		ActorModel3D.attach(_visual, _body_mesh, ActorModel3D.RAIDER)
+	NavigationServer3D.map_changed.connect(_on_navigation_map_changed)
 
 
 ## Spawner가 식별 정보/방향을 설정한다.
@@ -208,7 +213,13 @@ func _tick_move(delta: float) -> void:
 		_gate_target = gate
 		state = EnemyState.GATE_ATTACK
 		return
+	while not _waypoints.is_empty() and WorldCoords3D.distance_xz(global_position, _waypoints[0]) <= REACH_DISTANCE:
+		_waypoints.pop_front()
+		_has_nav_dest = false
 	var dest := _current_dest()
+	var route_gate := _find_route_gate(dest)
+	if route_gate != null:
+		dest = route_gate.global_position
 	if not _move_towards(dest, delta):
 		# BLOCKED/stuck: 남은 waypoint가 있으면 다음 목표로 bounded skip하고,
 		# 최종 목표에 막힌 것이면 영구 재시도 없이 HOLD로 종료한다.
@@ -245,6 +256,31 @@ func _move_towards(dest: Vector3, delta: float) -> bool:
 	_face_velocity(delta)
 	move_and_slide()
 	return true
+
+
+func _find_route_gate(dest: Vector3) -> Node3D:
+	var axis: Vector3 = ENTRY_AXES.get(direction, Vector3.ZERO)
+	var nearest: Node3D = null
+	var nearest_distance := INF
+	for candidate in get_tree().get_nodes_in_group("gates_3d"):
+		var gate := candidate as Gate3D
+		if gate == null or not gate.is_closed() or gate.get_direction() != direction:
+			continue
+		if (global_position - gate.global_position).dot(axis) >= 0.0 or (dest - gate.global_position).dot(axis) <= 0.0:
+			continue
+		var distance := WorldCoords3D.distance_xz(global_position, gate.global_position)
+		if distance < nearest_distance:
+			nearest = gate
+			nearest_distance = distance
+	return nearest
+
+
+func _on_navigation_map_changed(map: RID) -> void:
+	if map != _nav_agent.get_navigation_map():
+		return
+	_has_nav_dest = false
+	if alive and _has_final and state == EnemyState.HOLD:
+		state = EnemyState.MOVE
 
 
 func _current_dest() -> Vector3:

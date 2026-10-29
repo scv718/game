@@ -81,3 +81,29 @@ task3dint0021은 5→11: 통합 전에는 건물 부재 검사에서 멈춰 뒤 
 4. 기본 가격표·시작 자금 결정 후 `VillageServices3D`에서 물자 패널에 주입.
 5. 장비 장착(슬롯·스탯 정의), 음식 버프 수치, 전투 결정 3건(동시 전멸, 완료 시 음식 반환, 망령 eligible_day).
 6. 검토 후 main 병합은 사용자가 수행.
+
+## 2026-10-30: 도시 성문 방어와 메인 생산 흐름 보정
+
+기준은 `290d258`의 통합 장면이다. 과거 개발 worktree, Auto Lane, 게임 디자인 기준은 변경하지 않았다.
+
+- `EnemyActor3D`는 도착한 경유지를 소비한다. 진행 방향에서 다음 목적지까지의 길을 막는 닫힌 성문이 있으면 그 문에 먼저 접근해 기존 공격 루프로 파괴한다. 길찾기 맵 변경 후 대기 중인 적은 경로를 다시 요청한다.
+- `TownWall3D`가 만든 도시 성문 네 곳은 기존 `Gate3D`를 상속하는 `town_gate_3d.gd`로 연결했다. 시작은 OPEN이며 낮에는 기존 클릭 상호작용, 밤에는 기존 전술 명령으로 개폐한다. 내구도는 기존 200을 사용하고 BREACHED 이후에는 다시 닫을 수 없다. 저택 정원 문은 전투용 성문으로 바꾸지 않았다.
+- 도시 성문 문짝과 충돌체는 각 아치의 폭과 방향에 맞춘다. 열린 문과 파괴된 문은 문짝 및 통로 충돌체가 사라진다. 성벽 자체는 여전히 공격 불가한 지형이다.
+- NavigationManager3D의 무거운 bake는 기존 비동기·세대 검사 경로를 유지한다. 서버의 map/region iteration 반영은 동기로 설정해 새 mesh와 실제 경로 데이터 사이의 지연을 줄였다. 물리 반경은 1.0u로 유지하고 bake 여유 반경만 1.5u로 분리했다.
+- 농부는 실제 `NavigationServer3D.map_changed` 뒤에 막혔던 작업을 재개한다. 운반 중이면 작업장으로 돌아가 반납하며, 이동 중인 경로도 갱신한다. 철거·퇴근·최종 반납 중인 농부는 새 작업으로 되돌리지 않는다.
+- 야간 전술 패널의 성문 목록에 스크롤을 추가하고 시간 조절 버튼과 겹치지 않게 배치했다.
+
+`tests/town_defense_loop_test.gd`: 일반 headless 실행에서 24/24 PASS. 실제 main_3d, 시작 목재를 쓰는 농장 건설, 주점 고용 버튼, 여관 배치, 수확·반납, 야간 성문 목록과 전술 명령, 실제 습격 생성과 경유지 전진, 정상 공격으로 성문 파괴, 파괴 후 재폐쇄 거부, 서문 통로를 지난 도시 내부 진입을 검사한다. 적 순간이동·강제 처치·전투 능력치 변경은 사용하지 않는다. 작물 성장과 수확 대기 시간만 테스트 fixture에서 단축한다.
+
+최종 재실행 PASS 7개: town_defense_loop(24/24), baseline_3d_health, town_wall_nav, village_production_loop(31/31), village_facility_service(20/20), integration_main_village_loop(47/47), ai_monster_walk.
+
+별도 이동 검사 두 개는 FAIL이다. `290d258`의 NavigationManager3D 원본을 프로젝트 밖에 재구성해 같은 fixture로 비교했고 수정 전에도 각각 같은 assertion이 실패했다. 두 기존 테스트는 실패해도 종료 코드가 0이므로 내부 RESULT를 기준으로 FAIL로 기록한다.
+
+- task3d0015: CLOSED gate가 통로를 막는다는 검사 1개. 현재 world3d 지면은 반폭 768u지만 fixture 봉쇄벽 끝은 ±196u라 끝을 돌아갈 수 있다. 테스트 조건을 완화하거나 이번 변경에 포함하지 않았다.
+- task3dwrk0011: 도달 불가 작업자가 시작점에서 12u 이내에 멈춰야 한다는 검사 1개. 원본 manager 22.28u, 수정 후 22.50u로 양쪽 모두 실패하며, BLOCKED/STALLED 종료·정지 속도·유한 좌표 검사는 양쪽 모두 통과한다.
+
+최종 실행 로그는 `D:/game-wt/final_<test_name>.log`, 비교 로그는 `D:/game-wt/before_task3d0015_test.log` 및 `D:/game-wt/before_task3dwrk0011_test.log`에 있다. 실패한 중간 실행 및 메모리 부족으로 bake가 실패한 실행을 최종 PASS 근거로 사용하지 않았다.
+
+이 검사는 실제 포인터 조작이나 그래픽 품질 검수가 아니다. 장비점 기능, 유료 고용, 저장·불러오기, 전체 기존 테스트의 실패 정리는 이번 변경 범위에 포함하지 않았다.
+
+서버 동기화 API 참고: https://docs.godotengine.org/en/stable/classes/class_navigationserver3d.html#class-navigationserver3d-method-map-set-use-async-iterations 및 같은 문서의 region_set_use_async_iterations / map_changed.
