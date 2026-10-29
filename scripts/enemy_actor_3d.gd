@@ -64,6 +64,10 @@ var _nav_dest := Vector3.ZERO
 ## Vector3.ZERO를 미설정 센티널로 쓸 수 없다(mercenary_actor_3d와 동일 규약).
 var _has_nav_dest := false
 var _hit_flash_left := 0.0
+## 외형 전용(전투 stat 무관): AI 몬스터 id. add_child 전에 Spawner가 설정한다.
+var model_id: String = ""
+var _walk_player: AnimationPlayer = null
+var _model_height := 1.8
 
 @onready var _nav_agent: NavigationAgent3D = $NavigationAgent3D
 @onready var _visual: Node3D = $Visual
@@ -82,8 +86,13 @@ func _ready() -> void:
 		0, _body_mesh.mesh.surface_get_material(0).duplicate())
 	# 밤 전투 가독성: 어둠에서도 보이는 발밑 팀 색 원판(NIGHT에만 표시).
 	TeamMarker3D.attach(self, TeamMarker3D.ENEMY_COLOR)
-	# 캡슐 placeholder 대신 low-poly 캐릭터 모델(캡슐은 숨김, 계약 유지).
-	ActorModel3D.attach(_visual, _body_mesh, ActorModel3D.RAIDER)
+	# 캡슐 placeholder 대신 캐릭터 모델(캡슐은 숨김, 계약 유지). Spawner가 model_id를 주면
+	# AI 몬스터 외형 + 걷기 동작, 아니면(또는 로드 실패 시) 기존 low-poly raider.
+	if model_id != "" and ResourceLoader.exists(ActorModel3D.ai_monster_path(model_id)):
+		_walk_player = ActorModel3D.attach_ai_monster(_visual, _body_mesh, model_id)
+		_model_height = ActorModel3D.AI_HEIGHT.get(model_id, 1.8)
+	else:
+		ActorModel3D.attach(_visual, _body_mesh, ActorModel3D.RAIDER)
 
 
 ## Spawner가 식별 정보/방향을 설정한다.
@@ -183,6 +192,7 @@ func _physics_process(delta: float) -> void:
 			_tick_attack(delta)
 		EnemyState.GATE_ATTACK:
 			_tick_gate_attack(delta)
+	ActorModel3D.update_walk(_walk_player, Vector2(velocity.x, velocity.z).length(), _model_height)
 
 
 func _tick_move(delta: float) -> void:
