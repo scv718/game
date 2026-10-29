@@ -50,10 +50,7 @@ func _ready() -> void:
 	add_child(ground_tiles)
 	if grass_only:
 		return
-	# 통합(2026-10-27): 분지 산맥과 고개 관문·방벽. nav bake보다 먼저 collider가 있어야 한다.
-	var mountains := Mountains3D.new()
-	mountains.name = "Mountains3D"
-	add_child(mountains)
+	# 고개 관문·방벽. nav bake보다 먼저 collider가 있어야 한다.
 	var town_wall := TownWall3D.new()
 	town_wall.name = "TownWall3D"
 	add_child(town_wall)

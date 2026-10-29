@@ -2,13 +2,13 @@ extends RefCounted
 class_name FortressLayout3D
 
 ## 통합(2026-10-27): 변방 분지 크로스로드의 평면 배치(단일 소스). 컨셉아트 3장 기준.
-## 성벽·관문(TownWall3D), 산맥(Mountains3D), 지면(GroundTiles3D), 마을 채움(TownFill3D), 테스트가
+## 성벽·관문(TownWall3D), 지면(GroundTiles3D), 마을 채움(TownFill3D), 테스트가
 ## 모두 이 값을 읽는다.
 ##
 ## 방향(WorldMap.DIRECTION_ROLES와 일치):
-##   - 서쪽 = 주 위협. 눈 덮인 서쪽 산맥이 분지를 막고, 가운데 고개에 사각 탑 방벽과 관문.
-##     방벽 바깥(고개 안)은 목책·망루·화톳불이 있는 메마른 전선, 고개 너머는 오염 지대와 포탈.
-##   - 북쪽 = 보조 위협. 북쪽 산맥 고개에 관문, 그 너머에 균열.
+##   - 서쪽 = 주 위협. 트인 평야 너머 오염 지대와 포탈, 그 앞에 목책·화톳불이 있는 메마른 전선.
+##   - 북쪽 = 보조 위협. 평야 너머 균열.
+##   (2026-10-29 산맥과 고개 방벽을 뺐다. 마을 성벽이 유일한 방어선이다.)
 ##   - 동쪽 = 왕도(후방). 개울과 돌다리, 동남쪽 채석장.
 ##   - 남쪽 = 농장 지대(밀밭·풍차·농가).
 ##   - 마을(컨셉아트 2): 12각 마을 성벽 안의 계획된 마을. 사방 성문에서 들어온 큰길이 중앙 분수
@@ -35,47 +35,18 @@ const ESTATE := [Vector2(-14, -51.8), Vector2(14, -51.8), Vector2(14, -23.8), Ve
 const ESTATE_GATES := [Vector2(0, -23.8)]
 const ESTATE_REF := Vector2(0, -37.8)
 
-## 성벽 고리: 점, 닫힘, 성문, 크기 배율, 바깥 판정 기준점(이 점에서 먼 쪽이 바깥), 양식(TownWall3D.STYLES)
+## 성벽 고리: 고개 방벽(WEST_WALL·NORTH_WALL)은 산맥과 함께 뺐다(지면 오염 경계 기준으로만 쓴다).
+## 점, 닫힘, 성문, 크기 배율, 바깥 판정 기준점(이 점에서 먼 쪽이 바깥), 양식(TownWall3D.STYLES)
 const RINGS := [
-	{"name": "west_wall", "points": WEST_WALL, "closed": false, "gates": WEST_GATES, "scale": 1.25, "ref": Vector2.ZERO, "style": "fortress"},
-	{"name": "north_wall", "points": NORTH_WALL, "closed": false, "gates": NORTH_GATES, "scale": 1.15, "ref": Vector2.ZERO, "style": "fortress"},
 	{"name": "town_wall", "points": TOWN_WALL, "closed": true, "gates": TOWN_GATES, "scale": 1.0, "ref": Vector2.ZERO, "style": "fortress"},
 	{"name": "estate", "points": ESTATE, "closed": true, "gates": ESTATE_GATES, "scale": 1.0, "ref": ESTATE_REF, "style": "garden"},
 ]
 ## 무너진 구간: [고리 이름, 변 번호, 변 안 구간 번호]. 서쪽 방벽은 늘 보수 중이다.
 const BROKEN := [["west_wall", 0, 0], ["west_wall", 2, 0]]
 
-## 산맥: [종류, 중심 xz, y 회전(도), 배율]. 분지에 닿는 앞줄은 절벽 고원(plateau_*: 평평한 윗면 + 수직
-## 절벽, 위에서 높이가 잘 읽힌다), 뒷줄(x <= -128 또는 z <= -128)만 뾰족한 설산(mountain_*). 서쪽 고개(z -14..14)와
-## 북쪽 고개(x -14..14)는 비워 둔다. 충돌은 Mountains3D가 몸통 크기 상자로 만든다.
-const MOUNTAINS := [
-	# 서쪽 산맥 - 북쪽 능선
-	["plateau_pass", Vector2(-117.6, -36.4), 0, 1.4], ["plateau_a", Vector2(-145.6, -72.8), 90, 1.4],
-	["plateau_b", Vector2(-134.4, -120.4), 90, 1.4], ["plateau_a", Vector2(-156.8, -173.6), 80, 1.5],
-	["mountain_b", Vector2(-210, -56), 70, 1.7], ["mountain_a", Vector2(-221.2, -134.4), 95, 1.7],
-	["plateau_pass", Vector2(-165.2, -33.6), 10, 1.5], ["plateau_pass", Vector2(-198.8, -30.8), -20, 1.4],
-	# 서쪽 산맥 - 남쪽 능선
-	["plateau_pass", Vector2(-117.6, 36.4), 180, 1.4], ["plateau_a", Vector2(-145.6, 75.6), 95, 1.4],
-	["plateau_b", Vector2(-137.2, 126), 85, 1.4], ["plateau_a", Vector2(-159.6, 182), 100, 1.5],
-	["mountain_b", Vector2(-210, 61.6), 110, 1.7], ["mountain_a", Vector2(-224, 140), 85, 1.7],
-	["plateau_pass", Vector2(-165.2, 33.6), 170, 1.5], ["plateau_pass", Vector2(-198.8, 30.8), 200, 1.4],
-	["plateau_c", Vector2(-117.6, 151.2), 60, 1.4],
-	# 북쪽 산맥(동서) - 고개 서쪽·동쪽
-	["plateau_pass", Vector2(-39.2, -140), 90, 1.4], ["plateau_a", Vector2(-78.4, -159.6), 5, 1.4],
-	["plateau_b", Vector2(-100.8, -140), -10, 1.3], ["plateau_pass", Vector2(39.2, -140), -90, 1.4],
-	["plateau_a", Vector2(78.4, -162.4), -5, 1.4], ["plateau_b", Vector2(131.6, -151.2), 10, 1.4],
-	["plateau_c", Vector2(176.4, -134.4), 0, 1.4], ["mountain_a", Vector2(-47.6, -210), 15, 1.7],
-	["mountain_a", Vector2(56, -212.8), -15, 1.7], ["plateau_pass", Vector2(-33.6, -179.2), 70, 1.4],
-	["plateau_pass", Vector2(33.6, -179.2), -70, 1.4],
-	# 능선 사이 빈틈 메우기(앞줄 낮은 봉우리 + 뒷줄 큰 봉우리)
-	["plateau_c", Vector2(-120.4, -61.6), 90, 1.3], ["mountain_b", Vector2(-182, -98), 60, 1.5],
-	["plateau_c", Vector2(-126, -156.8), 70, 1.4], ["mountain_b", Vector2(-193.2, -210), 90, 1.7],
-	["plateau_c", Vector2(-120.4, 61.6), 90, 1.3], ["mountain_b", Vector2(-182, 100.8), 120, 1.5],
-	["plateau_b", Vector2(-126, 98), 100, 1.3], ["mountain_b", Vector2(-193.2, 212.8), 90, 1.7],
-	["plateau_b", Vector2(-145.6, -165.2), 20, 1.4], ["plateau_c", Vector2(-64.4, -137.2), 0, 1.3],
-	["plateau_c", Vector2(64.4, -140), 0, 1.3], ["mountain_b", Vector2(109.2, -187.6), 0, 1.7],
-	["mountain_b", Vector2(-109.2, -198.8), 0, 1.7], ["mountain_a", Vector2(165.2, -184.8), 0, 1.5],
-]
+## 산맥: [종류, 중심 xz, y 회전(도), 배율]. 2026-10-29 산맥을 뺐다(화면이 깔끔하고, 적이 고개 밖으로도
+## 돌아 들어와 방어가 어려워진다). 비워 두면 지면 암반·미니맵·산기슭 돌·나무 제외가 모두 사라진다.
+const MOUNTAINS := []
 
 ## 길 [시작, 끝, 반폭, 포장 여부]. 마을 안 큰길·골목은 흙길, 자갈은 광장·저택 진입로뿐.
 const ROADS := [
