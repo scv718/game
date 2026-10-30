@@ -89,8 +89,8 @@ func _run() -> void:
 	var farm: Node
 	var stock := root.get_node("VillageResources")
 	var wood_before: int = stock.get_amount("wood")
-	for z in [100.0, 120.0, 140.0]:
-		for x in [-20.0, 0.0, 20.0]:
+	for z in [150.0, 180.0, 210.0]:
+		for x in [-30.0, 0.0, 30.0]:
 			var pos := Vector3(x, 0, z)
 			if placement._is_valid_position(pos):
 				placement._try_place_at(pos)
@@ -117,7 +117,7 @@ func _run() -> void:
 			actor.harvest_interval = 0.05
 			actor.carry_capacity = 2
 		await _wait_navigation(nav)
-		for frame in range(1800):
+		for frame in range(2700):
 			if stock.get_amount("crop") > 0:
 				break
 			await physics_frame

@@ -14,9 +14,9 @@ class_name GroundTiles3D
 ## - 꽃 무리: 풀밭에 흰·노랑·붉은·보라 작은 꽃을 무리 지어(참고작의 잔디테일) 흩는다.
 ## - 시각 전용: 충돌·내비게이션은 기존 Ground(StaticBody3D)가 맡는다.
 
-const CENTER := Vector2(-14.0, 0.0)
+const CENTER := Vector2(-21.0, 0.0)
 ## 분지 전체(고개 너머 출현 지점·채석장·농장)까지 덮는다.
-const RADIUS := Vector2(301.0, 280.0)
+const RADIUS := Vector2(451.5, 420.0)
 const Y := 0.006
 const SEED := 4127
 ## 덤불 밀도(제곱 유닛당 개수)와 건물 주변 비움 반경
@@ -58,7 +58,7 @@ const FLOWER_COLORS := [Color(0.92, 0.90, 0.84), Color(0.95, 0.80, 0.30), Color(
 const MAX_ROADS := 40
 const MAX_FIELDS := 8
 ## 마을 중심에서 이 거리(타원 보정) 사이에서 원경 지면 색으로 넘어간다.
-const FAR_BLEND := Vector2(210.0, 287.0)
+const FAR_BLEND := Vector2(315.0, 430.5)
 
 const GROUND_SHADER := """
 shader_type spatial;
@@ -156,7 +156,7 @@ vec3 far_color(vec2 xz){
 	vec2 p = xz / 3.0;
 	float n = texture(far_noise, p * 0.045 * 0.025).r * 0.65 + texture(far_noise, p * 0.12 * 0.025).r * 0.35;
 	vec3 g = mix(vec3(0.105, 0.16, 0.067), vec3(0.31, 0.34, 0.14), n);
-	float dead = 1.0 - smoothstep(-170.0, -80.0, p.x + (n - 0.5) * 24.0);
+	float dead = 1.0 - smoothstep(-255.0, -120.0, p.x + (n - 0.5) * 24.0);
 	vec3 ash = mix(vec3(0.055, 0.045, 0.062), vec3(0.17, 0.145, 0.155), n);
 	return mix(g, ash, dead);
 }

@@ -175,7 +175,7 @@ func _replace_with_lowpoly() -> bool:
 	_roof_mesh.visible = false
 	_lowpoly_art = packed.instantiate() as Node3D
 	_lowpoly_art.name = "LowpolyBuilding"
-	_lowpoly_art.scale = Vector3.ONE * float(ART_SCALE.get(core_type, 1.0))
+	_lowpoly_art.scale = Vector3.ONE * float(ART_SCALE.get(core_type, 1.0)) * FortressLayout3D.BUILDING_SCALE
 	_visual.add_child(_lowpoly_art)
 	_apply_toon(_lowpoly_art)
 	_name_label.visible = false

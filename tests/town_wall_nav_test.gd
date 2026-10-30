@@ -5,10 +5,10 @@ extends SceneTree
 ## (main_3d 전체 장면의 headless map 동기화 이상과 분리해 성벽 collider 계약만 검사한다.)
 
 ## 광장 남쪽 보행 고리(가운데는 분수대 collider가 막는다).
-const PLAZA := Vector3(0.0, 0.0, 5.2)
-const KEEP_FRONT := Vector3(0.0, 0.0, -28.0)
+const PLAZA := Vector3(0.0, 0.0, 7.8)
+const KEEP_FRONT := Vector3(0.0, 0.0, -42.0)
 ## 3D 분지 배치(MapLayout3D)의 적 출현 지점: 북(북쪽 고개 너머)·남·동(열린 후방)·서(서쪽 고개 너머)
-const SPAWNS := [Vector3(-12, 0, -212), Vector3(63, 0, 453.6), Vector3(453.6, 0, -63), Vector3(-215, 0, 12)]
+const SPAWNS := [Vector3(-18, 0, -318), Vector3(94.5, 0, 680.4), Vector3(680.4, 0, -94.5), Vector3(-322.5, 0, 18)]
 
 var _frame := 0
 var _fails := 0

@@ -9,22 +9,22 @@ class_name BuildingDressing3D
 const TORCH := preload("res://assets/production/lowpoly_env/torch.glb")
 ## core_type -> [footprint(x, z), 예전 바닥 종류(현재 미사용, 지면 셰이더가 자갈로 통일)]
 const CONFIG := {
-	"keep": [Vector2(13.5, 10.8), "paving"],
+	"keep": [Vector2(20.25, 16.2), "paving"],
 	# 핵심 가게는 일반 집(몸체 6 x 5)보다 크게: 주점(용병·모험가 집회소) 가장 넓게, 여관 가장 높게, 대장간은 트인 작업장까지.
-	"tavern": [Vector2(14.4, 8.8), "paving"],
-	"inn": [Vector2(10.4, 8.4), "dirt"],
-	"grocery": [Vector2(9.4, 8), "dirt"],
-	"equipment": [Vector2(9.6, 8.4), "dirt"],
-	"barracks": [Vector2(7, 6), "dirt"],
+	"tavern": [Vector2(21.6, 13.2), "paving"],
+	"inn": [Vector2(15.6, 12.6), "dirt"],
+	"grocery": [Vector2(14.1, 12.0), "dirt"],
+	"equipment": [Vector2(14.4, 12.6), "dirt"],
+	"barracks": [Vector2(10.5, 9.0), "dirt"],
 }
 ## core_type -> 건물 몸체(벽) 범위 Rect2(x, z, 폭, 깊이), 건물 기준 좌표(정면 = +Z). 충돌 상자를 여기에 맞춘다.
 ## 앞마당(술자리·진열대·무기대·간판)은 몸체 밖이라 지나다닐 수 있다.
 const BODY := {
-	"keep": Rect2(-6.75, -5.4, 13.5, 10.8),
-	"tavern": Rect2(-6.5, -4.1, 13.0, 5.6),
-	"inn": Rect2(-5.0, -3.9, 7.5, 5.4),
-	"grocery": Rect2(-4.0, -3.8, 8.2, 5.6),
-	"equipment": Rect2(-4.3, -3.9, 7.4, 5.2),
+	"keep": Rect2(-10.125, -8.1, 20.25, 16.2),
+	"tavern": Rect2(-9.75, -6.15, 19.5, 8.4),
+	"inn": Rect2(-7.5, -5.85, 11.25, 8.1),
+	"grocery": Rect2(-6.0, -5.7, 12.3, 8.4),
+	"equipment": Rect2(-6.45, -5.85, 11.1, 7.8),
 }
 ## 간판이 오른쪽 앞에 있는 가게는 입구 횃불을 왼쪽 앞에 둔다(기본 오른쪽).
 const TORCH_SIDE := {"tavern": -1.0, "grocery": -1.0}

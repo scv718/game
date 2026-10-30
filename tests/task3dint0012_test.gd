@@ -54,7 +54,7 @@ const POLL_BUDGET_PRODUCTION := 1500
 const POLL_BUDGET_REGROW := 300
 const POLL_BUDGET_COMBAT := 1200
 
-const LUMBERYARD_SPOT := Vector3(80, 0, 43)
+const LUMBERYARD_SPOT := Vector3(120, 0, 64.5)
 var _frame := 0
 var _wait := 0
 var _failed := false
@@ -323,7 +323,7 @@ func _content_audit() -> void:
 		"encounter spawner resolves the west spawn candidate through MapLayout3D")
 	var defense_zone_west: int = (load(MERC_DATA_SCRIPT_PATH) as Script).DefenseZone.WEST
 	var rally_west: Vector3 = _roster_3d.get_rally_point_for_zone(defense_zone_west, _world)
-	_check(rally_west.is_equal_approx(Vector3(-53.375, 0, 0)),
+	_check(rally_west.is_equal_approx(Vector3(-80.0625, 0, 0)),
 		"west defense rally resolves to the rally space center")
 	_check(_nav_manager.nav_rebuild_count >= 1,
 		"initial navigation bake covers the composed world (no stale startup nav)")
@@ -552,22 +552,22 @@ func _deplete_regrow_check() -> void:
 ## -- 시나리오 12: Wall 연속 배치 + Gate(corridor snap) 배치 --
 func _wall_gate_build() -> void:
 	_resources.add("wood", 40)
-	_pan_for(Vector3(0, 0, -57))
+	_pan_for(Vector3(12, 0, -86))
 	_push_key(KEY_3)
 	_push_key(KEY_B)
 	_check(_placement.is_active(), "build mode re-enters for walls")
 	# 클릭/차감 확인은 같은 tick 안에서 수행한다(생산 입금과의 경합 제거).
 	var wood_before_walls := _wood()
-	_push_left_click(_screen_pos_of(Vector3(0, 0, -57)))
-	_push_left_click(_screen_pos_of(Vector3(0, 0, -53)))
+	_push_left_click(_screen_pos_of(Vector3(12, 0, -86)))
+	_push_left_click(_screen_pos_of(Vector3(12, 0, -82)))
 	_check(get_nodes_in_group("walls_3d").size() == 2,
 		"two wall segments placed in continuous build mode (scenario 12)")
 	_check(_wood() == wood_before_walls - 2 * 2,
 		"each wall segment deducts its Wood cost once")
-	_pan_for(Vector3(0, 0, -62.5))
+	_pan_for(Vector3(0, 0, -83))
 	_push_key(KEY_4)
 	var wood_before_gate := _wood()
-	_push_left_click(_screen_pos_of(Vector3(0, 0, -62.5)))
+	_push_left_click(_screen_pos_of(Vector3(0, 0, -83)))
 	var gates := get_nodes_in_group("gates_3d")
 	_check(gates.size() == 1, "gate placed inside the north gate corridor")
 	if gates.size() == 1:

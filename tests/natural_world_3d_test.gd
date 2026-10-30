@@ -17,8 +17,8 @@ func _run() -> void:
 	_check(WorldCoords3D.WORLD_HALF_UNITS==768.0,"playable bounds are 1536 by 1536 metres")
 	var ground:=main.get_node("World3D/Ground/GroundShape") as CollisionShape3D
 	_check(ground.shape.size==Vector3(1536,1,1536),"physical ground matches world bounds")
-	for x in [-160.0,-80.0,0.0,80.0,160.0]:
-		for z in [-160.0,-80.0,0.0,80.0,160.0]:
+	for x in [-240.0,-120.0,0.0,120.0,240.0]:
+		for z in [-240.0,-120.0,0.0,120.0,240.0]:
 			_check(placement._is_valid_position(Vector3(x,0,z)),"clearing accepts House at %s,%s"%[x,z])
 	var river_pos:=Vector3(nature.river_x(180.0),0,180)
 	_check(not placement._is_valid_position(river_pos),"deep river rejects construction through existing overlap flow")

@@ -29,55 +29,55 @@ const ENV := "res://assets/production/lowpoly_env/"
 const SVC := "res://assets/production/lowpoly_services/"
 ## 종류: [glb 경로, footprint(x, z), 충돌 여부, 밤 불빛(0 없음 / 1 창문 / 2 화톳불 / 3 등불)]
 const KINDS := {
-	"fountain": [TOWN + "town_fountain.glb", Vector2(6.6, 6.6), true, 0],
-	"svc_alchemy": [SVC + "alchemy.glb", Vector2(8.6, 8.2), true, 1],
-	"svc_kitchen": [SVC + "kitchen.glb", Vector2(11.8, 8.4), true, 1],
-	"svc_smithy": [HERO + "hero_smithy.glb", Vector2(11.6, 8.4), true, 1],
-	"svc_warehouse": [SVC + "warehouse.glb", Vector2(10.0, 8.5), true, 1],
-	"svc_trading": [SVC + "trading.glb", Vector2(10.4, 8.3), true, 1],
-	"svc_training": [SVC + "training.glb", Vector2(11.4, 9.4), true, 1],
-	"svc_expedition": [SVC + "expedition.glb", Vector2(10.2, 8.6), true, 1],
-	"svc_infirmary": [SVC + "infirmary.glb", Vector2(9.8, 8.5), true, 1],
-	"svc_memorial": [SVC + "memorial.glb", Vector2(9.0, 9.0), true, 2],
-	"svc_engineer": [SVC + "engineer.glb", Vector2(9.2, 8.4), true, 1],
-	"svc_farm": [SVC + "farm.glb", Vector2(9.7, 8.1), true, 1],
-	"longhouse": [HERO + "hero_hall.glb", Vector2(9.0, 9.8), true, 1],
-	"hero_townhouse": [HERO + "hero_townhouse.glb", Vector2(9.0, 6.2), true, 1],
-	"hero_hall": [HERO + "hero_hall.glb", Vector2(9.0, 9.8), true, 1],
-	"house": [HERO + "hero_townhouse.glb", Vector2(9.0, 6.2), true, 1],
-	"stonehouse": [HERO + "hero_stonehouse.glb", Vector2(6.8, 6.0), true, 1],
-	"shack": [HERO + "hero_cottage.glb", Vector2(8.8, 6.6), true, 1],
-	"tent": [TOWN + "town_tent.glb", Vector2(3.1, 3.3), true, 0],
-	"crates": [TOWN + "town_crates.glb", Vector2(1.4, 1.2), false, 0],
-	"barrels": [TOWN + "town_barrels.glb", Vector2(1.2, 1.2), false, 0],
-	"cart": [TOWN + "town_cart.glb", Vector2(2.6, 1.3), false, 0],
-	"ballista": [TOWN + "town_ballista.glb", Vector2(2.0, 2.0), false, 0],
-	"barricade": [TOWN + "town_barricade.glb", Vector2(4.0, 1.0), false, 0],
-	"barracks": [HERO + "hero_barracks.glb", Vector2(8.0, 6.6), true, 1],
-	"watchtower": [FORT + "fort_watchtower.glb", Vector2(3.6, 3.6), true, 2],
-	"dummies": [FORT + "fort_dummies.glb", Vector2(3.4, 0.8), false, 0],
-	"targets": [FORT + "fort_targets.glb", Vector2(3.2, 1.2), false, 0],
-	"weaponrack": [FORT + "fort_weaponrack.glb", Vector2(2.2, 0.8), false, 0],
-	"graves": [FORT + "fort_graves.glb", Vector2(6.0, 4.5), false, 0],
-	"memorial": [FORT + "fort_memorial.glb", Vector2(3.6, 3.6), true, 2],
-	"scaffold": [FORT + "fort_scaffold.glb", Vector2(6.2, 2.2), false, 0],
-	"stall": [FORT + "fort_stall.glb", Vector2(3.4, 2.4), false, 0],
-	"brazier": [FORT + "fort_brazier.glb", Vector2(0.9, 0.9), false, 2],
-	"stonepile": [FORT + "fort_stonepile.glb", Vector2(2.0, 1.4), false, 0],
-	"hedge": [MANOR + "hedge.glb", Vector2(3.0, 0.7), false, 0],
-	"bed": [MANOR + "bed.glb", Vector2(2.4, 1.4), false, 0],
-	"statue": [MANOR + "statue.glb", Vector2(1.45, 1.45), false, 0],
-	"lamp": [MANOR + "lamp.glb", Vector2(0.4, 0.4), false, 3],
-	"palisade": [VALLEY + "valley_palisade.glb", Vector2(8.0, 2.0), true, 0],
-	"windmill": [VALLEY + "valley_windmill.glb", Vector2(4.6, 4.6), true, 1],
-	"bridge": [VALLEY + "valley_bridge.glb", Vector2(12.5, 4.4), false, 3],
-	"crystals": [VALLEY + "valley_crystals.glb", Vector2(2.7, 1.9), false, 0],
-	"deadtree": [VALLEY + "valley_deadtree.glb", Vector2(1.2, 1.2), false, 0],
-	"rift": [VALLEY + "valley_rift.glb", Vector2(10.3, 2.9), false, 0],
-	"crane": [VALLEY + "valley_crane.glb", Vector2(8.2, 3.0), false, 0],
-	"cliffrock": [VALLEY + "valley_cliff.glb", Vector2(18.0, 15.0), true, 0],
-	"fence": [ENV + "env_fence.glb", Vector2(4.0, 0.4), false, 0],
-	"oak": [ENV + "env_oak.glb", Vector2(1.6, 1.6), false, 0],
+	"fountain": [TOWN + "town_fountain.glb", Vector2(9.9, 9.9), true, 0],
+	"svc_alchemy": [SVC + "alchemy.glb", Vector2(12.9, 12.3), true, 1],
+	"svc_kitchen": [SVC + "kitchen.glb", Vector2(17.7, 12.6), true, 1],
+	"svc_smithy": [HERO + "hero_smithy.glb", Vector2(17.4, 12.6), true, 1],
+	"svc_warehouse": [SVC + "warehouse.glb", Vector2(15.0, 12.75), true, 1],
+	"svc_trading": [SVC + "trading.glb", Vector2(15.6, 12.45), true, 1],
+	"svc_training": [SVC + "training.glb", Vector2(17.1, 14.1), true, 1],
+	"svc_expedition": [SVC + "expedition.glb", Vector2(15.3, 12.9), true, 1],
+	"svc_infirmary": [SVC + "infirmary.glb", Vector2(14.7, 12.75), true, 1],
+	"svc_memorial": [SVC + "memorial.glb", Vector2(13.5, 13.5), true, 2],
+	"svc_engineer": [SVC + "engineer.glb", Vector2(13.8, 12.6), true, 1],
+	"svc_farm": [SVC + "farm.glb", Vector2(14.55, 12.15), true, 1],
+	"longhouse": [HERO + "hero_hall.glb", Vector2(13.5, 14.7), true, 1],
+	"hero_townhouse": [HERO + "hero_townhouse.glb", Vector2(13.5, 9.3), true, 1],
+	"hero_hall": [HERO + "hero_hall.glb", Vector2(13.5, 14.7), true, 1],
+	"house": [HERO + "hero_townhouse.glb", Vector2(13.5, 9.3), true, 1],
+	"stonehouse": [HERO + "hero_stonehouse.glb", Vector2(10.2, 9.0), true, 1],
+	"shack": [HERO + "hero_cottage.glb", Vector2(13.2, 9.9), true, 1],
+	"tent": [TOWN + "town_tent.glb", Vector2(4.65, 4.95), true, 0],
+	"crates": [TOWN + "town_crates.glb", Vector2(2.1, 1.8), false, 0],
+	"barrels": [TOWN + "town_barrels.glb", Vector2(1.8, 1.8), false, 0],
+	"cart": [TOWN + "town_cart.glb", Vector2(3.9, 1.95), false, 0],
+	"ballista": [TOWN + "town_ballista.glb", Vector2(3.0, 3.0), false, 0],
+	"barricade": [TOWN + "town_barricade.glb", Vector2(6.0, 1.5), false, 0],
+	"barracks": [HERO + "hero_barracks.glb", Vector2(12.0, 9.9), true, 1],
+	"watchtower": [FORT + "fort_watchtower.glb", Vector2(5.4, 5.4), true, 2],
+	"dummies": [FORT + "fort_dummies.glb", Vector2(5.1, 1.2), false, 0],
+	"targets": [FORT + "fort_targets.glb", Vector2(4.8, 1.8), false, 0],
+	"weaponrack": [FORT + "fort_weaponrack.glb", Vector2(3.3, 1.2), false, 0],
+	"graves": [FORT + "fort_graves.glb", Vector2(9.0, 6.75), false, 0],
+	"memorial": [FORT + "fort_memorial.glb", Vector2(5.4, 5.4), true, 2],
+	"scaffold": [FORT + "fort_scaffold.glb", Vector2(9.3, 3.3), false, 0],
+	"stall": [FORT + "fort_stall.glb", Vector2(5.1, 3.6), false, 0],
+	"brazier": [FORT + "fort_brazier.glb", Vector2(1.35, 1.35), false, 2],
+	"stonepile": [FORT + "fort_stonepile.glb", Vector2(3.0, 2.1), false, 0],
+	"hedge": [MANOR + "hedge.glb", Vector2(4.5, 1.05), false, 0],
+	"bed": [MANOR + "bed.glb", Vector2(3.6, 2.1), false, 0],
+	"statue": [MANOR + "statue.glb", Vector2(2.175, 2.175), false, 0],
+	"lamp": [MANOR + "lamp.glb", Vector2(0.6, 0.6), false, 3],
+	"palisade": [VALLEY + "valley_palisade.glb", Vector2(12.0, 3.0), true, 0],
+	"windmill": [VALLEY + "valley_windmill.glb", Vector2(6.9, 6.9), true, 1],
+	"bridge": [VALLEY + "valley_bridge.glb", Vector2(18.75, 6.6), false, 3],
+	"crystals": [VALLEY + "valley_crystals.glb", Vector2(4.05, 2.85), false, 0],
+	"deadtree": [VALLEY + "valley_deadtree.glb", Vector2(1.8, 1.8), false, 0],
+	"rift": [VALLEY + "valley_rift.glb", Vector2(15.45, 4.35), false, 0],
+	"crane": [VALLEY + "valley_crane.glb", Vector2(12.3, 4.5), false, 0],
+	"cliffrock": [VALLEY + "valley_cliff.glb", Vector2(27.0, 22.5), true, 0],
+	"fence": [ENV + "env_fence.glb", Vector2(6.0, 0.6), false, 0],
+	"oak": [ENV + "env_oak.glb", Vector2(2.4, 2.4), false, 0],
 }
 ## 회전: 0 = 정면 +Z(남쪽), PI = 북쪽, PI/2 = 동쪽, -PI/2 = 서쪽
 const N := PI
@@ -90,55 +90,55 @@ const FREE_KINDS := ["fountain", "scaffold", "bridge", "rift"]
 const LAYOUT := [
 	# 중앙 광장: 분수대, 네 귀퉁이 노점, 광장 둘레 등불
 	["fountain", 0.0, 0.0, S],
-	["stall", -8.0, 7.0, E], ["stall", 8.0, 7.0, W], ["stall", -8.0, -7.0, E], ["stall", 8.0, -7.0, W],
-	["lamp", -5.7, -5.7, S], ["lamp", 5.7, 5.7, S], ["lamp", -5.7, 5.7, S], ["lamp", 5.7, -5.7, S],
-	["crates", -10.0, 4.0, S], ["barrels", 10.5, 4.0, S],
+	["stall", -12.0, 10.5, E], ["stall", 12.0, 10.5, W], ["stall", -12.0, -10.5, E], ["stall", 12.0, -10.5, W],
+	["lamp", -8.55, -8.55, S], ["lamp", 8.55, 8.55, S], ["lamp", -8.55, 8.55, S], ["lamp", 8.55, -8.55, S],
+	["crates", -15.0, 6.0, S], ["barrels", 15.75, 6.0, S],
 	# 영주 저택 앞마당(북쪽 중앙): 진입로 등주, 생울타리. 선대 영주 석상 둘은 철문 밖 진입로 양옆
-	["lamp", -3.1, -28.7, S], ["lamp", 3.1, -28.7, S],
-	["hedge", -7.0, -28.8, S], ["hedge", 7.0, -28.8, S],
-	["statue", -4.9, -19.6, S], ["statue", 4.9, -19.6, S],
+	["lamp", -4.65, -43.05, S], ["lamp", 4.65, -43.05, S],
+	["hedge", -10.5, -43.2, S], ["hedge", 10.5, -43.2, S],
+	["statue", -7.35, -29.4, S], ["statue", 7.35, -29.4, S],
 	# 생산·지원 시설: 핵심 가게 바깥 블록에 큰길을 바라보게 선다(북쪽 줄 z -9.5, 남쪽 줄 z 11, 남쪽 골목 너머 z 42)
-	["svc_alchemy", -41.0, -9.5, S], ["svc_expedition", -53.5, -9.5, S],
-	["svc_warehouse", 36.5, -9.5, S], ["svc_trading", 49.5, -9.5, S],
-	["svc_kitchen", -33.0, 11.0, S], ["svc_infirmary", -47.5, 11.0, S],
-	["svc_smithy", 34.5, 11.0, S], ["svc_engineer", 48.5, 11.0, S],
-	["svc_training", 30.0, 41.0, S], ["svc_memorial", -30.0, 41.0, S],
-	["svc_farm", 72.0, 82.0, S],
+	["svc_alchemy", -61.5, -14.25, S], ["svc_expedition", -80.25, -14.25, S],
+	["svc_warehouse", 54.75, -14.25, S], ["svc_trading", 74.25, -14.25, S],
+	["svc_kitchen", -49.5, 16.5, S], ["svc_infirmary", -71.25, 16.5, S],
+	["svc_smithy", 51.75, 16.5, S], ["svc_engineer", 72.75, 16.5, S],
+	["svc_training", 45.0, 61.5, S], ["svc_memorial", -45.0, 61.5, S],
+	["svc_farm", 108.0, 123.0, S],
 	# 서쪽 군사 구역(마을 성벽과 서쪽 방벽 사이): 막사·망루·훈련장·천막촌·묘지
-	["barracks", -93.8, -22.4, E], ["barracks", -93.8, 25.2, E],
-	["watchtower", -96.6, -44.8, E], ["watchtower", -96.6, 47.6, E],
-	["dummies", -77.0, 15.4, E], ["dummies", -77.0, 23.8, E], ["targets", -78.4, 36.4, E],
-	["weaponrack", -74.2, 9.1, E], ["brazier", -73.5, 18.2, S], ["brazier", -73.5, 30.8, S],
-	["tent", -93.8, 60.2, S], ["tent", -85.4, 58.8, S], ["tent", -75.6, 53.2, S],
-	["crates", -77.0, -11.2, S], ["barrels", -75.6, -36.4, S], ["ballista", -99.4, -7.0, W], ["ballista", -99.4, 8.4, W],
-	["graves", -93.8, -58.8, S], ["graves", -74.2, -58.8, S], ["memorial", -84.0, -56.7, S],
+	["barracks", -140.7, -33.6, E], ["barracks", -140.7, 37.8, E],
+	["watchtower", -144.9, -67.2, E], ["watchtower", -144.9, 71.4, E],
+	["dummies", -115.5, 23.1, E], ["dummies", -115.5, 35.7, E], ["targets", -117.6, 54.6, E],
+	["weaponrack", -111.3, 13.65, E], ["brazier", -110.25, 27.3, S], ["brazier", -110.25, 46.2, S],
+	["tent", -140.7, 90.3, S], ["tent", -128.1, 88.2, S], ["tent", -113.4, 79.8, S],
+	["crates", -115.5, -16.8, S], ["barrels", -113.4, -54.6, S], ["ballista", -149.1, -10.5, W], ["ballista", -149.1, 12.6, W],
+	["graves", -140.7, -88.2, S], ["graves", -111.3, -88.2, S], ["memorial", -126.0, -85.05, S],
 	# 서쪽 전선(군사 구역 바깥): 목책 두 줄(가운데 길은 비움)·화톳불·방책. 고개 방벽과 그 망루는 산맥과 함께 뺐다.
-	["palisade", -128.8, -11.9, E], ["palisade", -128.8, 11.9, E], ["palisade", -154.0, -12.6, E],
-	["palisade", -154.0, 12.6, E], ["brazier", -145.6, -5.6, S], ["brazier", -145.6, 6.3, S],
-	["barricade", -138.6, -9.8, E], ["barricade", -138.6, 11.2, E],
+	["palisade", -193.2, -17.85, E], ["palisade", -193.2, 17.85, E], ["palisade", -231.0, -18.9, E],
+	["palisade", -231.0, 18.9, E], ["brazier", -218.4, -8.4, S], ["brazier", -218.4, 9.45, S],
+	["barricade", -207.9, -14.7, E], ["barricade", -207.9, 16.8, E],
 	# 고개 너머 오염 지대(서쪽 보라)
-	["crystals", -186.2, -9.8, S], ["crystals", -207.2, 16.8, E], ["crystals", -229.6, -12.6, S],
-	["crystals", -249.2, 30.8, W], ["crystals", -194.6, -9.1, N], ["crystals", -266.0, -8.4, S],
-	["deadtree", -179.2, 14.0, S], ["deadtree", -203.0, 2.8, E], ["deadtree", -221.2, 22.4, S],
-	["deadtree", -238.0, -22.4, W], ["deadtree", -254.8, 8.4, S], ["rift", -235.2, 2.8, E],
+	["crystals", -279.3, -14.7, S], ["crystals", -310.8, 25.2, E], ["crystals", -344.4, -18.9, S],
+	["crystals", -373.8, 46.2, W], ["crystals", -291.9, -13.65, N], ["crystals", -399.0, -12.6, S],
+	["deadtree", -268.8, 21.0, S], ["deadtree", -304.5, 4.2, E], ["deadtree", -331.8, 33.6, S],
+	["deadtree", -357.0, -33.6, W], ["deadtree", -382.2, 12.6, S], ["rift", -352.8, 4.2, E],
 	# 북쪽 균열
-	["rift", -5.6, -210.0, S], ["rift", -14.0, -240.8, E], ["deadtree", -19.6, -196.0, S],
-	["deadtree", 11.2, -221.2, S], ["deadtree", -2.8, -254.8, S], ["crystals", 14.0, -245.0, S],
+	["rift", -8.4, -315.0, S], ["rift", -21.0, -361.2, E], ["deadtree", -29.4, -294.0, S],
+	["deadtree", 16.8, -331.8, S], ["deadtree", -4.2, -382.2, S], ["crystals", 21.0, -367.5, S],
 	# 남쪽 농장: 풍차·농가·울타리·수레
-	["windmill", 65.8, 128.8, S], ["longhouse", 72.8, 98.0, W], ["house", -47.6, 134.4, E],
-	["fence", 16.8, 74.9, S], ["fence", 28.0, 74.9, S], ["fence", 39.2, 74.9, S], ["fence", 50.4, 74.9, S],
-	["fence", -25.2, 118.3, S], ["fence", -14.0, 118.3, S], ["cart", 61.6, 81.2, E], ["crates", 72.8, 114.8, S],
+	["windmill", 98.7, 193.2, S], ["longhouse", 109.2, 147.0, W], ["house", -71.4, 201.6, E],
+	["fence", 25.2, 112.35, S], ["fence", 42.0, 112.35, S], ["fence", 58.8, 112.35, S], ["fence", 75.6, 112.35, S],
+	["fence", -37.8, 177.45, S], ["fence", -21.0, 177.45, S], ["cart", 92.4, 121.8, E], ["crates", 109.2, 172.2, S],
 	# 동쪽 개울 돌다리(왕도), 동남쪽 채석장
-	["bridge", 101.6, 14.7, S], ["cliffrock", 210.0, 109.2, N], ["crane", 176.4, 103.6, W],
-	["stonepile", 196.0, 81.2, S], ["stonepile", 173.6, 114.8, E], ["cart", 165.2, 86.8, E],
+	["bridge", 152.4, 22.05, S], ["cliffrock", 315.0, 163.8, N], ["crane", 264.6, 155.4, W],
+	["stonepile", 294.0, 121.8, S], ["stonepile", 260.4, 172.2, E], ["cart", 247.8, 130.2, E],
 ]
 ## 숲 띠: [사각형, 개수, 활엽수 비율]. 길·밭·개울·마을·산 몸통·건물은 비운다(시각 전용).
 const FOREST_BELTS := [
-	[Rect2(-103.6, -128.8, 70, 56), 176, 0.2], [Rect2(50.4, -128.8, 112, 77), 272, 0.25],
-	[Rect2(120.4, -50.4, 84, 98), 192, 0.35], [Rect2(-106.4, 64.4, 61.6, 84), 176, 0.3],
-	[Rect2(81.2, 42, 84, 42), 80, 0.4], [Rect2(-98, 154, 210, 56), 224, 0.3],
-	[Rect2(106.4, 120.4, 98, 70), 96, 0.4], [Rect2(-39.2, -128.8, 25.2, 42), 48, 0.2],
-	[Rect2(14, -128.8, 28, 42), 48, 0.2],
+	[Rect2(-155.4, -193.2, 105.0, 84.0), 264, 0.2], [Rect2(75.6, -193.2, 168.0, 115.5), 408, 0.25],
+	[Rect2(180.6, -75.6, 126.0, 147.0), 288, 0.35], [Rect2(-159.6, 96.6, 92.4, 126.0), 264, 0.3],
+	[Rect2(121.8, 63.0, 126.0, 63.0), 120, 0.4], [Rect2(-147.0, 231.0, 315.0, 84.0), 336, 0.3],
+	[Rect2(159.6, 180.6, 147.0, 105.0), 144, 0.4], [Rect2(-58.8, -193.2, 37.8, 63.0), 72, 0.2],
+	[Rect2(21.0, -193.2, 42.0, 63.0), 72, 0.2],
 ]
 const VILLAGE_OAKS := 40
 ## 길가 집 종류 비중(목골조 집·석조집·오두막·회관)
@@ -228,6 +228,7 @@ func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bo
 	var node := scene.instantiate() as Node3D
 	node.position = pos
 	node.rotation.y = yaw
+	node.scale = Vector3.ONE * FortressLayout3D.BUILDING_SCALE
 	add_child(node)
 	BuildingDressing3D._toon_no_shadow(node)
 	if kind in ["windmill", "cliffrock", "watchtower", "longhouse", "hero_townhouse", "hero_hall"] or kind.begins_with("svc_"):
@@ -321,27 +322,27 @@ func _line_streets(cores: Array[Rect2]) -> void:
 		var b: Vector2 = st[1]
 		var length := a.distance_to(b)
 		var dir := (b - a) / length
-		var road_half := 2.0
+		var road_half := 3.0
 		var sides: Array = [1, -1] if int(st[2]) == 0 else [int(st[2])]
 		for side in sides:
 			var n := Vector2(-dir.y, dir.x) * float(side)
 			var front := -n
 			var yaw := roundf(atan2(front.x, front.y) / (PI / 2.0)) * (PI / 2.0)
-			var t := rng.randf_range(1.0, 3.0)
+			var t := rng.randf_range(1.5, 4.5)
 			while t < length:
 				var kind := _pick(STREET_KINDS, rng.randf())
 				var foot: Vector2 = KINDS[kind][1]
 				if rng.randf() < 0.12:
-					t += 5.0
+					t += 7.5
 					continue
-				var c := a + dir * (t + foot.x / 2.0) + n * (road_half + 1.0 + foot.y / 2.0)
+				var c := a + dir * (t + foot.x / 2.0) + n * (road_half + 1.5 + foot.y / 2.0)
 				if FortressLayout3D.inside_town(c) and \
 						_place(kind, Vector3(c.x, 0, c.y), yaw, cores, count % 3 == 0, false):
 					_homes.append([kind, c.x, c.y, yaw])
 					count += 1
-					t += foot.x + rng.randf_range(1.0, 2.5)
+					t += foot.x + rng.randf_range(1.5, 3.8)
 				else:
-					t += 3.0
+					t += 4.5
 	_street_houses = count
 
 
@@ -533,7 +534,8 @@ func _register_service(node: Node3D, kind: String, rect: Rect2) -> void:
 	area.collision_layer = CollisionLayers3D.INTERACTABLE
 	area.collision_mask = 0
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(rect.size.x * 0.8, 6.0, rect.size.y * 0.8)
+	# 건물 노드가 BUILDING_SCALE로 커져 있으므로 자식 영역은 그만큼 나눈다.
+	shape.size = Vector3(rect.size.x * 0.8, 6.0, rect.size.y * 0.8) / FortressLayout3D.BUILDING_SCALE
 	var cs := CollisionShape3D.new()
 	cs.shape = shape
 	cs.position = Vector3(0, 3.0, 0)

@@ -30,14 +30,14 @@ class_name MapLayout3D
 ## - WorldMap(2D 공용, LOCK)은 그대로 두고 3D 런타임만 이 값을 쓴다. 위 "drift 없음" 원칙의
 ##   의도된 예외이며, 바뀐 값은 아래 static 함수 한 곳에서만 계산한다.
 ## - 정착지 중심·clearing·집결지(RALLY_SPACES)·남쪽 농경지·성문 후보는 그대로다.
-const OUTER_RING_SCALE := 2.52
+const OUTER_RING_SCALE := 3.78
 ## 2026-10-28 영지 1.4배 확장: 성문 안쪽 방어 집결지도 같은 배율로 옮긴다(WorldMap 2D 값은 LOCK 유지).
-const RALLY_SCALE := 1.4
+const RALLY_SCALE := 2.1
 ## 논리 px(1 unit = 8 px). 서쪽 = 서쪽 고개 너머 오염 지대, 북쪽 = 북쪽 고개 너머 균열.
-const VALLEY_SPAWNS := {"west": Vector2(-1720, 96), "north": Vector2(-96, -1696)}
-const FOREST_CENTERS := {"starter": Vector2(-470, -650), "large": Vector2(-560, 806), "sparse": Vector2(874, -650)}
+const VALLEY_SPAWNS := {"west": Vector2(-2580.0, 144.0), "north": Vector2(-144.0, -2544.0)}
+const FOREST_CENTERS := {"starter": Vector2(-705.0, -975.0), "large": Vector2(-840.0, 1209.0), "sparse": Vector2(1311.0, -975.0)}
 ## 마을 성벽 동문 밖(성벽과 개울 사이)
-const VALLEY_STARTER_TREES := [Vector2(650, 314), Vector2(694, 224), Vector2(605, 448)]
+const VALLEY_STARTER_TREES := [Vector2(975.0, 471.0), Vector2(1041.0, 336.0), Vector2(907.5, 672.0)]
 
 const SETTLEMENT_CENTER := WorldMap.SETTLEMENT_CENTER
 const CLEARING_HALF := WorldMap.CLEARING_HALF
