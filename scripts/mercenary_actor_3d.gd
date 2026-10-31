@@ -98,6 +98,9 @@ signal died(mercenary: Node)
 ## spawn되므로 이 flag는 전투 단위로 자연 리셋되어 동일 조건에서 multi-consume을
 ## 방지한다. pause/2x 무관하게 상태(trigger/HP)만으로 결정해 deterministic.
 var _potion_consumed := false
+## PixelLab 8방향 스프라이트(시트가 없으면 null). model_look을 비우면 용병 id로 외형을 고른다.
+var model_look := ""
+var _sprite: AnimatedSprite3D = null
 var _potion_service = null
 
 @onready var _nav_agent: NavigationAgent3D = $NavigationAgent3D
@@ -118,11 +121,19 @@ func _ready() -> void:
 		0, _body_mesh.mesh.surface_get_material(0).duplicate())
 	# 밤 전투 가독성: 어둠에서도 보이는 발밑 팀 색 원판(NIGHT에만 표시).
 	TeamMarker3D.attach(self, TeamMarker3D.ALLY_COLOR)
-	# 캡슐 placeholder 대신 low-poly 캐릭터 모델(캡슐은 숨김, 계약 유지).
-	ActorModel3D.attach(_visual, _body_mesh, ActorModel3D.MERC)
+	# 캡슐 placeholder 대신 도트 스프라이트(캡슐은 숨김, 계약 유지). 시트가 없으면 기존 low-poly 용병.
+	var look: String = model_look if model_look != "" else MercSprite3D.look_for(merc_data.id if merc_data != null else String(name))
+	_sprite = MercSprite3D.attach(_visual, _body_mesh, look)
+	if _sprite == null:
+		ActorModel3D.attach(_visual, _body_mesh, ActorModel3D.MERC)
+	attack_performed.connect(_on_attack_visual)
 
 
 func _physics_process(delta: float) -> void:
+	# 스프라이트는 직전 프레임 이동 속도와 바라보는 방향으로 맞춘다.
+	var moving := alive and state != MercState.DEAD
+	MercSprite3D.update(_sprite, MercSprite3D.facing_from_yaw(_visual.rotation.y),
+		Vector2(velocity.x, velocity.z).length() if moving else 0.0)
 	if not alive or state == MercState.DEAD:
 		velocity = Vector3.ZERO
 		return
@@ -473,6 +484,7 @@ func _apply_hit_visual() -> void:
 		(mat as StandardMaterial3D).emission_enabled = true
 		(mat as StandardMaterial3D).emission = Color(0.9, 0.15, 0.1)
 	ActorModel3D.set_flash(_visual, true)
+	MercSprite3D.set_flash(_sprite, true)
 	_hit_flash_left = 0.15
 
 
@@ -485,6 +497,11 @@ func _tick_hit_flash(delta: float) -> void:
 		if mat is StandardMaterial3D:
 			(mat as StandardMaterial3D).emission_enabled = false
 		ActorModel3D.set_flash(_visual, false)
+		MercSprite3D.set_flash(_sprite, false)
+
+
+func _on_attack_visual(_attack_target: Node) -> void:
+	MercSprite3D.play_attack(_sprite, MercSprite3D.facing_from_yaw(_visual.rotation.y))
 
 
 ## death visual placeholder(월드 제거 직전 1회). VIS 교체 지점.

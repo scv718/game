@@ -1,0 +1,111 @@
+extends RefCounted
+class_name MercSprite3D
+
+## PixelLab 8방향 용병 스프라이트. 시트 한 장에 8방향(행)과 대기 1칸 + 공격 6칸 + 걷기 6칸(열)이 들어 있다.
+## 그림은 카메라를 정면으로 본다(BILLBOARD_ENABLED). FIXED_Y는 내려다보는 카메라에서 세로가 눌린다.
+
+const SHEET_DIR := "res://assets/production/ai_mercs/sheets/"
+const LOOKS := ["dusk_cartographer", "rustcloak_swordsman", "mothbound_scholar", "rose_sash_duelist", "night_courier",
+	"beastkin_archer", "mountain_warder", "field_alchemist", "rune_artificer", "crimson_berserker"]
+## 시트 행 순서. 월드 +X = 동쪽(화면 오른쪽), +Z = 남쪽(화면 아래).
+const DIRS := ["south", "south-east", "east", "north-east", "north", "north-west", "west", "south-west"]
+const CELL := 80
+const ATTACK_FRAMES := 6
+const ATTACK_FPS := 14.0
+const WALK_FRAMES := 6
+const WALK_FPS := 10.0
+## 칸 아래쪽 여백(px): 그림을 칸 가운데에 놓았을 때 발이 원점에 오도록 내린다.
+const FEET_OFFSET := 16.0
+const PIXEL_SIZE := 0.125
+const MOVE_THRESHOLD := 0.05
+
+
+## 용병 id로 외형을 고른다(같은 용병은 항상 같은 외형).
+static func look_for(merc_id: String) -> String:
+	return LOOKS[absi(hash(merc_id)) % LOOKS.size()]
+
+
+static func sheet_path(look: String) -> String:
+	return SHEET_DIR + look + ".png"
+
+
+## visual 아래에 스프라이트를 붙이고 body_mesh를 숨긴다. 시트가 없으면 null(캡슐 유지).
+static func attach(visual: Node3D, body_mesh: MeshInstance3D, look: String) -> AnimatedSprite3D:
+	if visual == null or not ResourceLoader.exists(sheet_path(look)):
+		return null
+	var sheet := load(sheet_path(look)) as Texture2D
+	var frames := SpriteFrames.new()
+	frames.remove_animation(&"default")
+	for r in DIRS.size():
+		var idle := StringName("idle_" + DIRS[r])
+		frames.add_animation(idle)
+		frames.add_frame(idle, _cell(sheet, 0, r))
+		var attack := StringName("attack_" + DIRS[r])
+		frames.add_animation(attack)
+		frames.set_animation_loop(attack, false)
+		frames.set_animation_speed(attack, ATTACK_FPS)
+		for c in ATTACK_FRAMES:
+			frames.add_frame(attack, _cell(sheet, c + 1, r))
+		var walk := StringName("walk_" + DIRS[r])
+		frames.add_animation(walk)
+		frames.set_animation_speed(walk, WALK_FPS)
+		for c in WALK_FRAMES:
+			frames.add_frame(walk, _cell(sheet, c + 1 + ATTACK_FRAMES, r))
+	var pivot := Node3D.new()
+	pivot.name = ActorModel3D.PIVOT_NAME
+	visual.add_child(pivot)
+	var sprite := AnimatedSprite3D.new()
+	sprite.name = "MercSprite"
+	sprite.sprite_frames = frames
+	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	sprite.shaded = false
+	sprite.centered = false
+	sprite.offset = Vector2(-CELL / 2.0, -FEET_OFFSET)
+	sprite.pixel_size = PIXEL_SIZE
+	sprite.animation = &"idle_south"
+	pivot.add_child(sprite)
+	if body_mesh != null:
+		body_mesh.visible = false
+	return sprite
+
+
+static func _cell(sheet: Texture2D, col: int, row: int) -> AtlasTexture:
+	var atlas := AtlasTexture.new()
+	atlas.atlas = sheet
+	atlas.region = Rect2(col * CELL, row * CELL, CELL, CELL)
+	return atlas
+
+
+## 바라보는 방향(XZ)을 8방향 이름으로 바꾼다.
+static func dir_name(facing: Vector3) -> String:
+	var angle := atan2(facing.x, facing.z)   # 남쪽 0, 동쪽 +90도, 서쪽 -90도
+	return DIRS[posmod(int(round(angle / (TAU / 8.0))), 8)]
+
+
+## 액터의 yaw 규약(-Z가 정면)에서 바라보는 방향을 구한다.
+static func facing_from_yaw(yaw: float) -> Vector3:
+	return Vector3(-sin(yaw), 0.0, -cos(yaw))
+
+
+## 공격 중이 아니면 이동 속도에 따라 방향에 맞는 걷기나 대기를 재생한다.
+static func update(sprite: AnimatedSprite3D, facing: Vector3, speed: float) -> void:
+	if sprite == null:
+		return
+	if String(sprite.animation).begins_with("attack_") and sprite.is_playing():
+		return
+	var anim := StringName(("walk_" if speed > MOVE_THRESHOLD else "idle_") + dir_name(facing))
+	if sprite.animation != anim or not sprite.is_playing():
+		sprite.play(anim)
+
+
+static func play_attack(sprite: AnimatedSprite3D, facing: Vector3) -> void:
+	if sprite != null:
+		sprite.play(StringName("attack_" + dir_name(facing)))
+
+
+## 피격 번쩍임: 스프라이트 색만 바꾼다.
+static func set_flash(sprite: AnimatedSprite3D, on: bool) -> void:
+	if sprite != null:
+		sprite.modulate = Color(1.0, 0.35, 0.3) if on else Color.WHITE
