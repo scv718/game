@@ -82,6 +82,18 @@ task3dint0021은 5→11: 통합 전에는 건물 부재 검사에서 멈춰 뒤 
 5. 장비 장착(슬롯·스탯 정의), 음식 버프 수치, 전투 결정 3건(동시 전멸, 완료 시 음식 반환, 망령 eligible_day).
 6. 검토 후 main 병합은 사용자가 수행.
 
+## 2026-11-02: VFX 변경을 현재 통합본으로 이식
+
+현재 실행·개발 기준은 `D:/game-wt/integration-v3`의 `integration/v3-combat-village`다. `D:/game`의 main은 이전 게임 코드이며, 그곳의 미커밋 VFX 작업에서 호출부와 에셋을 가져왔다. 원본 폴더의 작업은 삭제하거나 덮어쓰지 않았다.
+
+- `assets/vfx/common_effects/`에 사용자 생성 PixelLab VFX 12종의 실행용 PNG·JSON 24개를 복사했다. GIF, ZIP, game-pack 중복 파일은 실행에 필요하지 않아 복사하지 않았다.
+- `VfxPlayer3D.play(id, world_position, parent, loops=1)`은 메타데이터의 프레임 사각형·각 프레임 시간·anchor를 읽는다. 실제 게임 스프라이트와 같은 0.125u 픽셀 크기를 사용하고, 현재 픽셀 후처리에 표시되도록 ALPHA_CUT_DISCARD로 렌더링한다. 추가 그림자는 만들지 않는다.
+- 용병 공격 crescent_slash, 용병·적 피격 hit_spark, 용병 포션 회복 heal, 용병·적 사망 critical_burst를 연결했다. 나머지 8종도 재생 API에서 사용할 수 있지만 신규 스킬에 임의 연결하지 않았다.
+- 사망 효과는 액터의 형제로 생성해 액터 제거 뒤에도 끝까지 재생한다. 마지막 프레임 이후와 월드 종료 시 정리되고, heal 원본 파일의 loop 값과 관계없이 호출자가 요청한 횟수만 재생한다. 불필요한 무한 반복은 추가하지 않았다.
+- 기존 스프라이트·공격 모션·피격 flash·성문 AI·사망 기록 로직은 유지했다. EnemyActor3D는 기존 미커밋 몬스터 변경과 겹치므로 VFX 변경 구간만 Git에 반영하며, 기존 로컬 몬스터/스프라이트 작업은 그대로 남긴다.
+
+실행 검증: `vfx_integration_3d_test` 45/45 PASS(12종 로드, 프레임 진행, 픽셀 크기/anchor, 반복 종료, 실제 액터 공격·피격·포션·양쪽 사망·중복 방지·효과 수명·월드 정리), baseline_3d_health PASS, potion_auto_consume 13/13 PASS, night_death_ledger 14/14 PASS, integration_main_village_loop 47/47 PASS. 최종 로그는 `D:/game-art/mercs_ai/pixellab/in_game_review_20261102/`에 있다.
+
 ## 2026-10-30: 도시 성문 방어와 메인 생산 흐름 보정
 
 기준은 `290d258`의 통합 장면이다. 과거 개발 worktree, Auto Lane, 게임 디자인 기준은 변경하지 않았다.

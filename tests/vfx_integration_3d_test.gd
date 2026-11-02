@@ -1,0 +1,115 @@
+extends SceneTree
+
+const VFX = preload("res://scripts/vfx_player_3d.gd")
+const EXPECTED := 45
+var _checks := 0
+var _failures := 0
+var _world: Node3D
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _check(condition: bool, label: String) -> void:
+	_checks += 1
+	if not condition:
+		_failures += 1
+	print(("PASS: " if condition else "FAIL: ") + label)
+
+
+func _effects(id: String) -> Array:
+	return get_nodes_in_group("vfx_players_3d").filter(func(node): return node.effect_name == id)
+
+
+func _run() -> void:
+	root.get_node("GameTime").set_auto_advance(false)
+	root.get_node("ThreatSystem").set_auto_grow(false)
+	_world = Node3D.new()
+	_world.position = Vector3(17, 0, -9)
+	root.add_child(_world)
+	for id in VFX.EFFECTS:
+		var effect: Node = VFX.play(id, Vector3(20, 2, -7), _world)
+		_check(effect != null and effect.texture != null and effect._frames.size() >= 7,
+			"real VFX sheet and metadata load: " + id)
+		if effect == null:
+			continue
+		var first_two: float = effect._durations[0] + effect._durations[1] + effect._durations[2] * 0.5
+		effect._process(first_two)
+		_check(effect._frame_index == 2 and effect.region_rect == effect._frames[2],
+			"frame durations and multi-frame catch-up: " + id)
+		effect.queue_free()
+		await process_frame
+	_check(VFX.play("unknown", Vector3.ZERO, _world) == null, "unknown effect is rejected")
+	_check(VFX.play("hit_spark", Vector3.ZERO, null) == null, "missing parent does not leak an effect")
+	var effect: Node = VFX.play("heal", Vector3(20, 2, -7), _world, 2)
+	_check(effect.global_position.is_equal_approx(Vector3(20, 2, -7)), "effect placement respects a translated world")
+	_check(is_equal_approx(effect.pixel_size, MercSprite3D.PIXEL_SIZE), "VFX and pixel characters share a world pixel scale")
+	var meta: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/vfx/common_effects/heal/shared-heal-pillar.json"))
+	var anchor: Dictionary = meta["meta"]["anchor"]
+	_check(effect.offset == Vector2(-float(anchor["x"]), float(anchor["y"]) - effect._frames[0].size.y), "PixelLab export anchor is preserved")
+	var duration := 0.0
+	for seconds in effect._durations:
+		duration += seconds
+	effect._process(duration + 0.001)
+	_check(not effect.is_queued_for_deletion() and effect._loops_left == 1, "explicit two-loop playback completes its first cycle")
+	effect._process(duration)
+	await process_frame
+	_check(not is_instance_valid(effect), "effect frees itself after its final cycle")
+
+	var data := MercenaryData.new("vfx_merc", "VFX Merc", MercenaryData.MercClass.SWORDSMAN)
+	var merc: MercenaryActor3D = load("res://scenes/mercenary_3d.tscn").instantiate()
+	merc.merc_data = data
+	_world.add_child(merc)
+	merc.set_physics_process(false)
+	var enemy: EnemyActor3D = load("res://scenes/enemy_3d.tscn").instantiate()
+	enemy.setup("vfx_enemy", "VFX Enemy", "west")
+	if enemy.get_property_list().any(func(property): return property["name"] == "sprite_look"):
+		enemy.set("sprite_look", "goblin_warrior")
+	enemy.max_hp = 100
+	enemy.position = Vector3(2, 0, 0)
+	_world.add_child(enemy)
+	enemy.set_physics_process(false)
+	_check(merc._sprite != null and enemy._visual.get_node_or_null(ActorModel3D.PIVOT_NAME) != null,
+		"existing mercenary and enemy visuals remain attached")
+	merc._target = enemy
+	merc._attack_cd = 0
+	var hp_before := enemy.current_hp
+	merc._tick_attack(0.016)
+	_check(enemy.current_hp < hp_before, "real mercenary attack still deals damage")
+	_check(_effects("crescent_slash").size() == 1, "mercenary attack spawns crescent slash")
+	_check(_effects("hit_spark").size() == 1, "enemy damage spawns hit spark")
+	var hits := _effects("hit_spark").size()
+	enemy.take_damage(0)
+	_check(_effects("hit_spark").size() == hits, "zero damage creates no extra hit effect")
+	merc.take_damage(1)
+	_check(_effects("hit_spark").size() == hits + 1, "mercenary damage spawns hit spark")
+	var stock := root.get_node("VillageResources")
+	stock.add("potion:healing_potion", 1)
+	data.equip_potion("healing_potion", 1)
+	merc.current_hp = 20
+	merc._tick_auto_potion()
+	_check(merc.current_hp > 20 and stock.get_amount("potion:healing_potion") == 0, "real potion consumption still heals and spends stock")
+	_check(_effects("heal").size() == 1, "successful potion healing spawns heal VFX")
+	merc._tick_auto_potion()
+	_check(_effects("heal").size() == 1, "consumed potion cannot spawn duplicate healing")
+	var hp_with_potion := merc.current_hp
+	merc.take_damage(0)
+	_check(merc.current_hp == hp_with_potion, "zero damage does not change mercenary health")
+	enemy.die()
+	merc.die()
+	var deaths := _effects("critical_burst")
+	_check(deaths.size() == 2, "both deaths spawn their burst exactly once")
+	enemy.die()
+	merc.die()
+	_check(_effects("critical_burst").size() == 2, "duplicate death calls do not repeat bursts")
+	await process_frame
+	_check(not is_instance_valid(enemy) and not is_instance_valid(merc) and deaths.all(func(node): return is_instance_valid(node) and node.get_parent() == _world),
+		"death effects outlive their actors even without a current scene")
+	_world.queue_free()
+	await process_frame
+	_check(get_nodes_in_group("vfx_players_3d").is_empty(), "world teardown clears remaining effects")
+	var passed := _failures == 0 and _checks == EXPECTED
+	print("VFX_INTEGRATION_ASSERTIONS=%d/%d" % [_checks - _failures, EXPECTED])
+	print("VFX_INTEGRATION_RESULT=%s" % ("PASS" if passed else "FAIL"))
+	quit(0 if passed else 1)

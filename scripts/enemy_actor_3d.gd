@@ -1,6 +1,8 @@
 extends CharacterBody3D
 class_name EnemyActor3D
 
+const VFX = preload("res://scripts/vfx_player_3d.gd")
+
 ## TASK-3D-CMB-001-1 첫 일반 근접 Enemy Actor3D.
 ## 기존 enemy_actor.gd(CharacterBody2D)의 이동/교전/Gate Breach FSM을 3D Runtime으로
 ## 이전한 신규 파일이다. 기존 2D enemy_actor.gd / enemy.tscn은 LOCK 12에 따라
@@ -128,6 +130,7 @@ func take_damage(amount: int) -> void:
 	current_hp = maxi(0, current_hp - amount)
 	_apply_hit_visual()
 	hit_taken.emit(amount)
+	VFX.play("hit_spark", global_position + Vector3.UP * 2.5, get_parent())
 	if current_hp <= 0:
 		die()
 
@@ -143,6 +146,7 @@ func die() -> void:
 	death_started.emit(self)
 	_apply_death_visual()
 	_record_death()
+	VFX.play("critical_burst", global_position + Vector3.UP * 1.5, get_parent())
 	died.emit(self)
 	queue_free()
 

@@ -1,6 +1,8 @@
 extends CharacterBody3D
 class_name MercenaryActor3D
 
+const VFX = preload("res://scripts/vfx_player_3d.gd")
+
 ## TASK-3D-CMB-001-1 Mercenary Actor3D.
 ## 기존 mercenary_actor.gd(CharacterBody2D)의 자동전투 FSM을 3D Runtime으로 이전한
 ## 신규 파일이다. 기존 2D mercenary_actor.gd / mercenary.tscn은 LOCK 12에 따라
@@ -236,9 +238,11 @@ func _tick_attack(delta: float) -> void:
 	velocity = Vector3.ZERO
 	_face_towards(_target.global_position, delta)
 	if _attack_cd <= 0.0:
+		var impact_position: Vector3 = _target.global_position + Vector3.UP * 2.5
 		if _target.has_method("take_damage"):
 			_target.take_damage(_get_attack_damage())
 		attack_performed.emit(_target)
+		VFX.play("crescent_slash", impact_position, get_parent())
 		_attack_cd = _get_attack_interval()
 
 
@@ -406,6 +410,7 @@ func _tick_auto_potion() -> void:
 	if result.get("ok") == true:
 		current_hp = int(result.get("new_hp", current_hp))
 		_potion_consumed = true
+		VFX.play("heal", global_position, get_parent())
 
 
 func _target_invalid() -> bool:
@@ -486,6 +491,7 @@ func _apply_hit_visual() -> void:
 	ActorModel3D.set_flash(_visual, true)
 	MercSprite3D.set_flash(_sprite, true)
 	_hit_flash_left = 0.15
+	VFX.play("hit_spark", global_position + Vector3.UP * 2.5, get_parent())
 
 
 func _tick_hit_flash(delta: float) -> void:
@@ -507,6 +513,7 @@ func _on_attack_visual(_attack_target: Node) -> void:
 ## death visual placeholder(월드 제거 직전 1회). VIS 교체 지점.
 func _apply_death_visual() -> void:
 	_visual.visible = false
+	VFX.play("critical_burst", global_position + Vector3.UP * 1.5, get_parent())
 
 
 func _state_to(new_state: MercState) -> void:
