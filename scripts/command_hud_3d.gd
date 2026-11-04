@@ -28,6 +28,9 @@ var cards: Array[Dictionary] = []
 var context: VBoxContainer
 var context_panel: PanelContainer
 var context_info: Label
+var context_value: Label
+var context_bar: ProgressBar
+var context_title: Label
 var context_key := ""
 var events: VBoxContainer
 var event_items: Array[Dictionary] = []
@@ -303,7 +306,13 @@ func _build_elites() -> void:
 
 func _build_context() -> void:
 	context_panel = _panel(self)
+	context_panel.name = "SelectionWindow"
+	var box := _frame(Color(0.09, 0.07, 0.05, 0.97), Color("a07a44"))
+	box.set_border_width_all(3)
+	box.set_content_margin_all(10)
+	context_panel.add_theme_stylebox_override("panel", box)
 	context = _column(context_panel)
+	context.add_theme_constant_override("separation", 6)
 
 
 # ── 알림 ──────────────────────────────────────────────────
@@ -407,7 +416,7 @@ func _layout() -> void:
 	elite_commands.visible = night
 	elite_panel.size = Vector2.ZERO
 	elite_panel.position = Vector2(12, top.position.y + top.get_combined_minimum_size().y + 10)
-	context_panel.size = Vector2(240, 0)
+	context_panel.size = Vector2(236, 0)
 	if elite_panel.visible:
 		context_panel.position = Vector2(elite_panel.position.x + elite_panel.get_combined_minimum_size().x + 8, elite_panel.position.y)
 	else:
@@ -445,16 +454,22 @@ func _refresh() -> void:
 	var key := _context_signature()
 	if context_key != key:
 		_refresh_context()
-	if is_instance_valid(context_info):
+	if is_instance_valid(context_bar):
+		var value := 0
+		var maximum := 1
 		if not selected_id.is_empty():
 			var merc: MercenaryData = roster.get_mercenary(selected_id)
 			if merc != null:
 				var actor: Node = roster.get_actor(selected_id)
-				context_info.text = "HP %d / %d" % [actor.current_hp if is_instance_valid(actor) else (merc.max_hp if merc.alive else 0), merc.max_hp]
-		elif selected_building is Gate3D:
-			context_info.text = "내구도 %d / %d" % [selected_building.current_hp, selected_building.max_hp]
-		elif is_instance_valid(selected_building) and selected_building.has_method("get_core_type") and selected_building.get_core_type() == "keep":
-			context_info.text = "내구도 %d / %d" % [selected_building.current_hp, selected_building.max_hp]
+				value = actor.current_hp if is_instance_valid(actor) else (merc.max_hp if merc.alive else 0)
+				maximum = merc.max_hp
+		elif is_instance_valid(selected_building):
+			context_info.text = "내구도"
+			value = selected_building.current_hp
+			maximum = selected_building.max_hp
+		context_bar.max_value = maximum
+		context_bar.value = value
+		context_value.text = "%d / %d" % [value, maximum]
 	for button in management_buttons:
 		button.disabled = night
 		button.tooltip_text = String(button.get_meta("label", "")) + (" · 낮에만" if night else "")
@@ -533,10 +548,13 @@ func _building_selected(target: Node) -> void:
 	_refresh_context()
 
 
-## 무언가를 골랐을 때만 작은 정보 창을 띄운다. 지원되지 않는 기능 버튼은 두지 않는다.
+## 무언가를 골랐을 때만 별도 창을 띄운다(제목 줄 + 닫기, 체력 바, 명령, 방어 위치 나침반).
+## 지원되지 않는 기능 버튼은 두지 않는다.
 func _refresh_context() -> void:
 	context_key = _context_signature()
 	context_info = null
+	context_bar = null
+	context_title = null
 	for child in context.get_children():
 		context.remove_child(child)
 		child.queue_free()
@@ -547,32 +565,137 @@ func _refresh_context() -> void:
 			selected_id = ""
 			return
 		context_panel.visible = true
-		_label(merc.display_name + " · 개별 지휘", context, true)
 		var actor: Node = roster.get_actor(selected_id)
-		context_info = _label("", context)
+		var look: String = actor._vfx_look if is_instance_valid(actor) else MercSprite3D.look_for(merc.id)
+		var portrait := AtlasTexture.new()
+		portrait.atlas = load(MercSprite3D.sheet_path(look))
+		portrait.region = Rect2(20, 18, 48, 48)
+		_window_header(merc.display_name, "Lv.%d · %s" % [merc.level, "검사" if merc.merc_class == MercenaryData.MercClass.SWORDSMAN else merc.get_class_name()], portrait)
+		_window_bar(Color("5fae4f"))
+		context_info.text = "HP"
 		if is_instance_valid(actor):
+			_section("명령")
 			var row := _row(context)
-			_button("집결", row, _individual_command.bind(false))
-			_button("퇴각", row, _individual_command.bind(true))
-		var zones := _row(context)
-		_label("방어", zones)
-		for zone in [1, 2, 3, 4]:
-			_button(["북", "동", "남", "서"][zone - 1], zones, _defend.bind(zone))
+			row.add_theme_constant_override("separation", 6)
+			for entry in [["집결", false], ["퇴각", true]]:
+				var b := _button(entry[0], row, _individual_command.bind(entry[1]))
+				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_section("방어 위치")
+		_zone_compass(merc.defense_zone)
 	elif is_instance_valid(selected_building) and (selected_building is Gate3D or (selected_building.has_method("get_core_type") and selected_building.get_core_type() == "keep")):
 		context_panel.visible = true
 		if selected_building is Gate3D:
-			_label(_gate_name(selected_building.get_direction()), context, true)
-			context_info = _label("", context)
+			_window_header(_gate_name(selected_building.get_direction()), "파괴됨" if selected_building.is_breached() else ("열림" if selected_building.is_open() else "닫힘"), null)
+			_window_bar(Color("c9a24a"))
 			if not selected_building.is_breached():
-				_button("열기 / 닫기", context, _toggle_gate)
+				var toggle := _button("열기 / 닫기", context, _toggle_gate)
+				toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		else:
-			_label(selected_building.get_building_label(), context, true)
-			context_info = _label("", context)
+			_window_header(selected_building.get_building_label(), "거점", null)
+			_window_bar(Color("c9483d"))
+
+
+## 창 제목 줄: [초상] 이름 / 부제 ............ [X]
+func _window_header(title: String, subtitle: String, portrait: Texture2D) -> void:
+	var head := _row(context)
+	head.add_theme_constant_override("separation", 8)
+	if portrait != null:
+		var frame := PanelContainer.new()
+		frame.add_theme_stylebox_override("panel", _frame(Color("1c150f"), Color("4a3a2a")))
+		head.add_child(frame)
+		var image := TextureRect.new()
+		image.texture = portrait
+		image.custom_minimum_size = Vector2(40, 40)
+		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		frame.add_child(image)
+	var names := _column(head)
+	names.add_theme_constant_override("separation", 0)
+	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	context_title = _label(title, names, true)
+	context_title.add_theme_font_size_override("font_size", 16)
+	var sub := _label(subtitle, names)
+	sub.add_theme_font_size_override("font_size", 12)
+	sub.add_theme_color_override("font_color", Color("b8a888"))
+	var close := _button("X", head, close_context)
+	close.custom_minimum_size = Vector2(24, 24)
+	close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	close.tooltip_text = "닫기 (Esc)"
+	var line := ColorRect.new()
+	line.color = WOOD_FRAME
+	line.custom_minimum_size = Vector2(0, 2)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	context.add_child(line)
+
+
+## 체력·내구도 바와 수치(_refresh에서 갱신).
+func _window_bar(color: Color) -> void:
+	var row := _row(context)
+	context_info = _label("", row)
+	context_info.add_theme_font_size_override("font_size", 12)
+	context_bar = ProgressBar.new()
+	context_bar.show_percentage = false
+	context_bar.custom_minimum_size = Vector2(0, 10)
+	context_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	context_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = color
+	context_bar.add_theme_stylebox_override("fill", fill)
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color("1c150f")
+	context_bar.add_theme_stylebox_override("background", back)
+	row.add_child(context_bar)
+	context_value = _label("", row)
+	context_value.add_theme_font_size_override("font_size", 12)
+
+
+func _section(text: String) -> void:
+	var label := _label(text, context)
+	label.add_theme_font_size_override("font_size", 12)
+	label.add_theme_color_override("font_color", Color("b8a888"))
+
+
+## 방어 위치를 나침반 모양(북·서·동·남)으로 고른다. 지금 위치는 금색.
+func _zone_compass(current: int) -> void:
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 4)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	context.add_child(grid)
+	var cells := {1: MercenaryData.DefenseZone.NORTH, 3: MercenaryData.DefenseZone.WEST, 5: MercenaryData.DefenseZone.EAST, 7: MercenaryData.DefenseZone.SOUTH}
+	var names := {MercenaryData.DefenseZone.NORTH: "북", MercenaryData.DefenseZone.EAST: "동", MercenaryData.DefenseZone.SOUTH: "남", MercenaryData.DefenseZone.WEST: "서"}
+	for i in 9:
+		if cells.has(i):
+			var zone: int = cells[i]
+			var b := _button(names[zone], grid, _defend.bind(zone))
+			b.custom_minimum_size = Vector2(38, 30)
+			if zone == current:
+				b.add_theme_stylebox_override("normal", _frame(Color("5a4320"), DESIGN.GOLD))
+				b.add_theme_color_override("font_color", DESIGN.GOLD)
+		elif i == 4:
+			var center := _label("◆", grid, true)
+			center.custom_minimum_size = Vector2(38, 30)
+			center.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			center.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		else:
+			var spacer := Control.new()
+			spacer.custom_minimum_size = Vector2(38, 30)
+			grid.add_child(spacer)
+
+
+func close_context() -> void:
+	selected_id = ""
+	selected_building = null
+	_refresh_context()
 
 
 func _context_signature() -> String:
 	var actor: Node = roster.get_actor(selected_id) if is_instance_valid(roster) else null
-	return "%s/%s/%s/%s/%s" % [selected_id, selected_building.get_instance_id() if is_instance_valid(selected_building) else 0, GameTime.get_phase(), is_instance_valid(actor), selected_building.is_breached() if selected_building is Gate3D else false]
+	var merc: MercenaryData = roster.get_mercenary(selected_id) if is_instance_valid(roster) and not selected_id.is_empty() else null
+	var gate_state := "%s%s" % [selected_building.is_breached(), selected_building.is_open()] if selected_building is Gate3D else ""
+	return "%s/%s/%s/%s/%s/%s" % [selected_id, selected_building.get_instance_id() if is_instance_valid(selected_building) else 0, GameTime.get_phase(), is_instance_valid(actor), gate_state, merc.defense_zone if merc != null else -1]
 
 
 func _individual_command(retreating: bool) -> void:

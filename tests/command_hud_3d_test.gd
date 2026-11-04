@@ -56,7 +56,14 @@ func _run() -> void:
 	_check(not ui.cards[4].id.is_empty(), "five actual hired mercenaries displayed after inn capacity upgrade")
 	ui._select_slot(0)
 	_check(ui.selected_id == ui.cards[0].id, "card selection updates context")
-	_check(ui.context.get_child(0).text.contains("개별 지휘"), "elite context changes")
+	_check(ui.context_panel.visible and ui.context_title.text == "카엘", "selection opens a separate window titled with the mercenary")
+	ui._defend(MercenaryData.DefenseZone.NORTH)
+	ui._refresh()
+	_check(roster.get_mercenary(ui.selected_id).defense_zone == MercenaryData.DefenseZone.NORTH, "compass changes the actual defense zone")
+	ui._defend(MercenaryData.DefenseZone.WEST)
+	ui.close_context()
+	_check(not ui.context_panel.visible and ui.selected_id.is_empty(), "window close button clears the selection")
+	ui._select_slot(0)
 	var hotkey := InputEventKey.new()
 	hotkey.keycode = KEY_3
 	hotkey.alt_pressed = true
