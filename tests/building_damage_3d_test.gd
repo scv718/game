@@ -1,0 +1,75 @@
+extends SceneTree
+
+var checks := 0
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _check(value: bool, message: String) -> void:
+	checks += 1
+	if not value:
+		failures += 1
+	print(("PASS: " if value else "FAIL: ") + message)
+
+func _frames(count: int) -> void:
+	for i in count:
+		await process_frame
+
+func _run() -> void:
+	root.get_node("GameTime").set_auto_advance(false)
+	var main: Node = load("res://scenes/main_3d.tscn").instantiate()
+	root.add_child(main)
+	current_scene = main
+	await _frames(30)
+	var world := main.get_node("World3D")
+	var portal: Node3D = world.get_node("WorldContent3D/DistantPortal")
+	_check(world.find_children("DistantPortal", "Node3D", true, false).size() == 1, "single portal source; near-town duplicate removed")
+	var spawner := main.get_node("FirstEncounterSpawner3D")
+	var start: Vector3 = spawner.get_spawn_world_point("west", world)
+	print("PORTAL_POSITION=%s SPAWN_POSITION=%s" % [portal.global_position, start])
+	_check(start.x < -500, "west spawn moved into outer defensive approach")
+	_check(absf(portal.global_position.x - start.x + 14) < .01, "portal and actual spawn remain aligned")
+	var map_script = load("res://scripts/minimap_3d.gd")
+	_check(map_script.VIEW.has_point(Vector2(portal.global_position.x, portal.global_position.z)), "minimap includes actual portal")
+	var gates := get_nodes_in_group("gates_3d")
+	var gate: Node = gates[0]
+	gate.set_closed()
+	_check(gate.get_node("DamagePresentation").damage_state == 100, "gate starts in intact Blender state")
+	gate.take_damage(60)
+	_check(gate.current_hp == 140 and gate.get_node("DamagePresentation").damage_state == 70, "gate actual HP drives 70 percent state")
+	gate.take_damage(80)
+	_check(gate.current_hp == 60 and gate.get_node("DamagePresentation").damage_state == 30, "gate actual HP drives 30 percent state")
+	gate.take_damage(60)
+	_check(gate.is_breached() and gate.get_node("DamagePresentation").damage_state == 0, "breached gate retains visible rubble")
+	_check(gate.get_node_or_null("CollisionShape3D") == null, "breach keeps existing passable collision contract")
+	var wall: Node = load("res://scenes/wall_3d.tscn").instantiate()
+	world.add_child(wall)
+	for damage in [0, 60, 80, 60]:
+		wall.take_damage(damage)
+		var expected: int = {200: 100, 140: 70, 60: 30, 0: 0}[wall.current_hp]
+		_check(wall.get_node("DamagePresentation").damage_state == expected, "wall HP drives Blender state %d" % expected)
+	_check(wall.get_node_or_null("CollisionShape3D") == null, "destroyed wall no longer blocks physics or nav bake")
+	var buildings := get_nodes_in_group("core_buildings_3d")
+	for role in ["lumberyard", "quarry", "farm"]:
+		var building: Node = load("res://scenes/%s_3d.tscn" % role).instantiate()
+		world.add_child(building)
+		buildings.append(building)
+	await _frames(3)
+	for building in buildings:
+		var presentation := building.get_node_or_null("DamagePresentation")
+		_check(presentation != null, "%s has damage presentation" % building.name)
+		if presentation == null:
+			continue
+		for state in [100, 70, 30, 0]:
+			building.set_visual_integrity(float(state) / 100)
+			_check(presentation.damage_state == state, "%s visual integrity state %d" % [presentation.role, state])
+			_check(building.get_node("Visual").visible == (state == 100), "original and damaged visuals never overlap")
+		building.set_visual_integrity(1.0)
+	var catalog: Array = main.get_node("BuildingPlacement3D").get_building_catalog()
+	_check(catalog.size() == 5, "only five functional build facilities exposed")
+	_check(catalog.all(func(entry): return not entry.cost.is_empty() and entry.complete), "catalog costs come from actual placement rules")
+	_check(catalog.all(func(entry): return entry.asset_name not in ["Characters", "Castle_Roof_1"]), "test character and roof props absent")
+	print("BUILDING_DAMAGE_ASSERTIONS=%d/%d" % [checks - failures, checks])
+	print("BUILDING_DAMAGE_RESULT=" + ("PASS" if failures == 0 else "FAIL"))
+	quit(0 if failures == 0 else 1)

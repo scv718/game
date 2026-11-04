@@ -24,6 +24,17 @@ class_name Building3D
 
 func _ready() -> void:
 	add_to_group("buildings_3d")
+	_setup_damage_visual.call_deferred()
+
+func _setup_damage_visual() -> void:
+	var role: String = call("get_core_type") if has_method("get_core_type") else get_script().resource_path.get_file().trim_suffix("_3d.gd")
+	if ResourceLoader.exists("res://assets/production/damage_states/%s_70.glb" % role):
+		preload("res://scripts/building_damage_visual_3d.gd").attach(self, role)
+
+func set_visual_integrity(ratio: float) -> void:
+	var presentation := get_node_or_null("DamagePresentation")
+	if presentation != null:
+		presentation.set_integrity(ratio)
 
 
 ## logical 2D 좌표를 이 건물의 지면 배치 좌표로 변환하는 편의 함수.

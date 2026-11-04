@@ -29,14 +29,33 @@ const PLACEHOLDER_COLOR := Color(0.5, 0.5, 0.54)
 
 @onready var _body_mesh: MeshInstance3D = $Visual/BodyMesh
 
+@export var max_hp := 200
+var current_hp := 200
+signal health_changed(current: int, maximum: int)
+
 
 func _ready() -> void:
 	add_to_group("walls_3d")
+	current_hp = max_hp
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = PLACEHOLDER_COLOR
 	mat.roughness = 1.0
 	_body_mesh.material_override = mat
 	refresh_visual()
+	preload("res://scripts/building_damage_visual_3d.gd").attach(self, "wall", true)
+
+func take_damage(amount: int) -> void:
+	if amount <= 0 or current_hp <= 0:
+		return
+	current_hp = maxi(0, current_hp - amount)
+	get_node("DamagePresentation").set_integrity(float(current_hp) / maxf(max_hp, 1))
+	health_changed.emit(current_hp, max_hp)
+	if current_hp == 0:
+		for child in get_children():
+			if child is CollisionShape3D:
+				remove_child(child)
+				child.queue_free()
+		NavigationPolicy3D.request_rebuild_debounced(get_tree())
 
 
 func get_footprint_size() -> Vector2:

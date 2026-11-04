@@ -231,6 +231,8 @@ func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bo
 	node.scale = Vector3.ONE * FortressLayout3D.BUILDING_SCALE
 	add_child(node)
 	BuildingDressing3D._toon_no_shadow(node)
+	if spec[2]:
+		BuildingDressing3D.attach_solid_collision(node)
 	if kind in ["windmill", "cliffrock", "watchtower", "longhouse", "hero_townhouse", "hero_hall"] or kind.begins_with("svc_"):
 		for mi in node.find_children("*", "MeshInstance3D", true, false):
 			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON

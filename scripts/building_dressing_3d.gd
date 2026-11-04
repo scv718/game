@@ -32,6 +32,7 @@ const WINDOW_LIGHT := Color(1.0, 0.72, 0.42)
 const TORCH_LIGHT := Color(1.0, 0.66, 0.36)
 
 var _night_lights: Array = []
+static var _solid_shapes: Dictionary = {}
 
 
 ## 작업장·시설 low-poly 모델을 Visual 아래에 붙이고 기존 placeholder(상자·작물 줄)는 숨긴다.
@@ -46,7 +47,30 @@ static func attach_model(visual: Node3D, path: String) -> Node3D:
 	model.name = "ArtModel"
 	visual.add_child(model)
 	_toon_no_shadow(model)
+	attach_solid_collision(model)
 	return model
+
+static func attach_solid_collision(node: Node3D) -> void:
+	if node is MeshInstance3D and node.mesh != null and not node.has_node("SolidCollision"):
+		var shape := _solid_shapes.get(node.mesh) as ConcavePolygonShape3D
+		if shape == null:
+			shape = node.mesh.create_trimesh_shape()
+			if shape != null:
+				shape.backface_collision = true
+				_solid_shapes[node.mesh] = shape
+		if shape != null:
+			var body := StaticBody3D.new()
+			body.name = "SolidCollision"
+			body.collision_layer = CollisionLayers3D.BUILDING
+			body.collision_mask = 0
+			body.add_to_group("building_model_colliders_3d")
+			var collision := CollisionShape3D.new()
+			collision.shape = shape
+			body.add_child(collision)
+			node.add_child(body)
+	for child in node.get_children():
+		if child is Node3D:
+			attach_solid_collision(child)
 
 
 static func attach(building: Node3D, core_type: String) -> BuildingDressing3D:

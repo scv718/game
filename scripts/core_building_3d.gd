@@ -184,6 +184,7 @@ func _replace_with_lowpoly() -> bool:
 	_fit_collision_to_body()
 	return true
 
+	BuildingDressing3D.attach_solid_collision(_lowpoly_art)
 
 ## 커진 가게 모델에 맞춰 충돌 상자를 몸체 범위로 맞춘다(공유 shape는 복제해서 바꾼다).
 func _fit_collision_to_body() -> void:

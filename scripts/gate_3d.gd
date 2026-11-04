@@ -68,6 +68,16 @@ func _ready() -> void:
 	_apply_footprint()
 	_apply_state_visual()
 	_apply_passage_collision()
+	_setup_damage_visual.call_deferred()
+
+func _setup_damage_visual() -> void:
+	preload("res://scripts/building_damage_visual_3d.gd").attach(self, "gate", true)
+	_sync_damage_visual()
+
+func _sync_damage_visual() -> void:
+	var presentation := get_node_or_null("DamagePresentation")
+	if presentation != null:
+		presentation.set_integrity(float(current_hp) / maxf(max_hp, 1))
 
 
 ## 배치 시 방향에 맞는 orientation/footprint를 적용한다(기존 gate.gd.setup 동일 계약).
@@ -136,6 +146,7 @@ func take_damage(amount: int) -> void:
 	current_hp = maxi(0, current_hp - amount)
 	if current_hp <= 0:
 		_breach()
+	_sync_damage_visual()
 
 
 func _breach() -> void:
@@ -151,6 +162,7 @@ func _breach() -> void:
 func _apply_state() -> void:
 	_apply_passage_collision()
 	_apply_state_visual()
+	_sync_damage_visual()
 	_request_nav_rebuild()
 
 
