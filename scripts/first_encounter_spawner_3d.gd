@@ -113,12 +113,18 @@ func spawn_encounter() -> int:
 	for i in maxi(0, count - ghost_count):
 		var enemy := scene.instantiate() as EnemyActor3D
 		if enemy == null:
+	var sprite_pool := MonsterSprite3D.pool("common")
 			continue
 		# DeathLedger는 source_uid로 중복 사망을 막으므로 NIGHT마다 다른 id를 써야
 		# 다음 NIGHT의 처치도 새 죽음으로 기록된다(NIGHT당 spawn은 1회로 가드됨).
 		enemy.setup("enemy_d%d_%s_%d" % [GameTime.get_day_number(), direction, i], "Raider", direction)
-		# 외형만 AI 몬스터로 돌아가며 입힌다(stat·이름·DeathRecord는 그대로 Raider).
-		enemy.model_id = ActorModel3D.AI_COMMON[(GameTime.get_day_number() * 3 + i) % ActorModel3D.AI_COMMON.size()]
+		# 외형만 몬스터로 돌아가며 입힌다(stat·이름·DeathRecord는 그대로 Raider). 도트 몬스터 시트가
+		# 있으면 그것을, 없으면 AI 3D 몬스터를 쓴다.
+		var look_index := GameTime.get_day_number() * 3 + i
+		if not sprite_pool.is_empty():
+			enemy.sprite_look = sprite_pool[look_index % sprite_pool.size()]
+		else:
+			enemy.model_id = ActorModel3D.AI_COMMON[look_index % ActorModel3D.AI_COMMON.size()]
 		enemy.position = spawn_world_point + _spawn_offset(i)
 		world.add_child(enemy)
 		enemy.set_route(waypoints, core)

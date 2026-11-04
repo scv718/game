@@ -73,6 +73,9 @@ var _hit_flash_left := 0.0
 ## 외형 전용(전투 stat 무관): AI 몬스터 id. add_child 전에 Spawner가 설정한다.
 var model_id: String = ""
 var _walk_player: AnimationPlayer = null
+## 외형 전용: PixelLab 도트 몬스터 id(MonsterSprite3D.LOOKS). 비우거나 시트가 없으면 model_id의 AI 3D 몬스터를 쓴다.
+var sprite_look: String = ""
+var _sprite: AnimatedSprite3D = null
 var _model_height := 1.8
 
 @onready var _nav_agent: NavigationAgent3D = $NavigationAgent3D
@@ -92,9 +95,13 @@ func _ready() -> void:
 		0, _body_mesh.mesh.surface_get_material(0).duplicate())
 	# 밤 전투 가독성: 어둠에서도 보이는 발밑 팀 색 원판(NIGHT에만 표시).
 	TeamMarker3D.attach(self, TeamMarker3D.ENEMY_COLOR)
-	# 캡슐 placeholder 대신 캐릭터 모델(캡슐은 숨김, 계약 유지). Spawner가 model_id를 주면
-	# AI 몬스터 외형 + 걷기 동작, 아니면(또는 로드 실패 시) 기존 low-poly raider.
-	if model_id != "" and ResourceLoader.exists(ActorModel3D.ai_monster_path(model_id)):
+	# 캡슐 placeholder 대신 캐릭터 모델(캡슐은 숨김, 계약 유지). Spawner가 sprite_look을 주면 도트 몬스터,
+	# model_id를 주면 AI 3D 몬스터 외형 + 걷기 동작, 아니면(또는 로드 실패 시) 기존 low-poly raider.
+	if sprite_look != "":
+		_sprite = MonsterSprite3D.attach(_visual, _body_mesh, sprite_look)
+	if _sprite != null:
+		attack_performed.connect(_on_attack_visual)
+	elif model_id != "" and ResourceLoader.exists(ActorModel3D.ai_monster_path(model_id)):
 		_walk_player = ActorModel3D.attach_ai_monster(_visual, _body_mesh, model_id)
 		_model_height = ActorModel3D.AI_HEIGHT.get(model_id, 1.8)
 	else:
@@ -103,6 +110,11 @@ func _ready() -> void:
 
 
 ## Spawner가 식별 정보/방향을 설정한다.
+func _on_attack_visual(target: Node) -> void:
+	if is_instance_valid(target) and target is Node3D:
+		MonsterSprite3D.play_attack(_sprite, target.global_position - global_position, attack_interval)
+
+
 func setup(p_id: String, p_name: String, p_direction: String) -> void:
 	enemy_id = p_id
 	display_name = p_name
@@ -211,6 +223,8 @@ func _tick_move(delta: float) -> void:
 		_target = merc
 		state = EnemyState.ATTACK
 		return
+	MonsterSprite3D.update(_sprite, MercSprite3D.facing_from_yaw(_visual.rotation.y),
+		Vector2(velocity.x, velocity.z).length())
 	# 가까운 CLOSED 성문이 있으면 정지해 공격한다(OPEN/BREACHED 성문은 통과).
 	var gate := _find_closed_gate()
 	if gate != null:
@@ -452,3 +466,5 @@ func _apply_death_visual() -> void:
 ## 테스트/디버그용 현재 공격 중인 성문 조회.
 func get_gate_target() -> Node:
 	return _gate_target
+	MonsterSprite3D.set_flash(_sprite, true)
+		MonsterSprite3D.set_flash(_sprite, false)

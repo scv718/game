@@ -1,0 +1,245 @@
+{
+  "goblin_warrior": {
+    "south": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "3f02ad3aafcaca32b210f1b508fb6dfd909311ef92b8e38e3c15db6221579825"
+    },
+    "south-east": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "7b92af5a594bebe79c149c7c9d3d96c93e9426d9e0a3ff70e670531b0e329258"
+    },
+    "east": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "877921132b320cb0b2453c7594d86d364d2df5959d16becd3862eeb6d4b830ef"
+    },
+    "north-east": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "a2ff333fc519249fcf6ae0886a4ac4677ceeaca8dc36173bf4ff16069fc6b7c8"
+    },
+    "north": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "ee673101aa48cc592fb52625ea98c99c8fd4edbfff424701d78f9a6a4fd8b24a"
+    }
+  },
+  "goblin_archer": {
+    "south": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "4b8168c56728a22437d93e3b2d702afda9355f9536b9220c23d2929eda752772"
+    },
+    "south-east": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "5dc6c87f3bea7b83f27f3b2d357ff8175864f837081b90cb448db215a41c3d59"
+    },
+    "east": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "3535b446046c50112d9c1f0f3fd6505d5874fea73f092802507f32973f5d59dd"
+    },
+    "north-east": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "96471d140e0915d0edb4c17107244c2b2e5bf98b402145186812cbe40027ba69"
+    },
+    "north": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "6506a6148cf9785ff68497cf0a8830a8d7ab57bf622b5d8f3c8925310cce08e2"
+    }
+  },
+  "wolf": {
+    "south": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "7a31ab458300cb7a6cd3f7077bfb362456b65ce829c2bd80109657b86c73d222"
+    },
+    "south-east": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "9e0a8b06ca091d8180105ff3e762d51be5775b6f22d744266462cbb07e26d8fe"
+    },
+    "east": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "5932b7e29b8ab6b6afa01d82631a373050c9338f6d268f2297f48e54b210636b"
+    },
+    "north-east": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "01c221941ca4dd4d42b7bf77cc7fd6888da8681b3c98c70c89702c494cc8b145"
+    },
+    "north": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "8ec428ca3c0deef0b227c10d15cb32fd33255d7aaef991a7809a4251ce5f37bf"
+    }
+  },
+  "giant_spider": {
+    "south": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "f732aaffbb5dd504375e592b9be1ae579131dcfe6ddc0b8ca733a826a97d627a"
+    },
+    "south-east": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "4225947d730c7b1bda92abba01e6051933997917b9771baec7c4fdc02413495d"
+    },
+    "east": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "876abe2dd0473838e1aee194347b26bce347c781cecaff45f38ae5e33f2c4ad2"
+    },
+    "north-east": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "14c5ca227a12e9434da80442ac970a6f09c7709484b3e2a1cf6808201ef18009"
+    },
+    "north": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "7b0ff19da6c3ba77fd7539bca72bd9491627d99e04f6d539cf2c2f3ac000cba3"
+    }
+  },
+  "corrupted_slime": {
+    "south": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "830022ad9ded973ba0c03d6b6e71fff92ea1b6f9ecc07b0a225d88eb6f8f60ee"
+    },
+    "south-east": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "f174db341958fdb774a4c2aa45988ea6143684cb55264cd7c4d0d4b842b4040d"
+    },
+    "east": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "fd197a627418378143b74365311f30ed1511cdea37c706d80c85274c30437966"
+    },
+    "north-east": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "5a900a9bca8c59de1d765ae8a246b6b77777d1a076e4d11e9a001ecbd67eec37"
+    },
+    "north": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "d3cd9c3772ccf379d14df1ccf07b70895f68ae18ee2840f73627d2026efa36e1"
+    }
+  },
+  "skeleton_warrior": {
+    "south": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "16dfe6eddd504b78f3cdcc4b96e6b230ecb772ac4833a52b15444bb19b07422f"
+    },
+    "south-east": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "bc355f5ae187c3ff5079355729e8e95be08cef7161a71412286d5b8c80271407"
+    },
+    "east": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "fcd9a203108a9da12e0ce72f3d16f169d4bfee476ecc670ab2a5c3e0b4d4a360"
+    },
+    "north-east": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "f9f040100236db8d79009b4c4f9909a59c651179797bdb928732a310e944b618"
+    },
+    "north": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "5ca8e4edbf3176bd7c9d11a9b010d13c568d386b36e77e6f6e75cdea35a57200"
+    }
+  },
+  "orc_shieldbearer": {
+    "south": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "f2483abcd8136de0c80b7914f1623eb0a788d854c68c1235fae64413fe7424bd"
+    },
+    "south-east": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "1ae9477effc6ec4d724fb7dc29b2023e8bdacc075a55cb0fd9f968d109e98f0a"
+    },
+    "east": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "1196d6cc7cb60c2c66bf7a275dbbecf56b842aefe52163d05e6f79723b149297"
+    },
+    "north-east": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "af908be466a835022989546819be8f71144fb3520115f57ef6d25700183168dc"
+    },
+    "north": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "8ce21167f60f3df315ec9b59f3eb304d7bde0e210c3ed54d82e7cc28f09d7fb1"
+    }
+  },
+  "ghoul": {
+    "south": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "1e5326d026f5720e48561ddc836e3d3d64b1b82e9472582317f2823e3bd942e6"
+    },
+    "south-east": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "d8f6610b5f22c53d2c42080a333f4c7f6de78e1d09825b0c1651c56d139ae449"
+    },
+    "east": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "93966eaf0b19dc96603611a40abefe026913b87834d1e39b72f800651b6a54af"
+    },
+    "north-east": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "c55a9bc2cfa2f97d36b5f292d2fe68b783fdd937186b5d63b9828e73e822bd52"
+    },
+    "north": {
+      "cell": 64,
+      "frames": 7,
+      "sha256": "3e996788ec95c7c0cb59cec81f834fefbfe27f42e03653a31b50617912c3d632"
+    }
+  },
+  "giant_troll": {
+    "south": {
+      "cell": 96,
+      "frames": 7,
+      "sha256": "579661acc326f27db2f80f633301488c408ff83684e541cbd9d46c5b2fad76b4"
+    },
+    "south-east": {
+      "cell": 96,
+      "frames": 7,
+      "sha256": "e0a5161d2e02c15c327c87c2369e06e88485dc641b63ee54f736391f78055a0e"
+    },
+    "east": {
+      "cell": 96,
+      "frames": 7,
+      "sha256": "1d027780893140f087d9cc7955fc31adb4b021326e3e6f9994b9e992cda533f1"
+    },
+    "north-east": {
+      "cell": 96,
+      "frames": 7,
+      "sha256": "6e062aa549c87e8eef03e1094765b8668ed975558589c7f54281064a9e8572e4"
+    },
+    "north": {
+      "cell": 96,
+      "frames": 7,
+      "sha256": "2f050d84889ccf38e2bf20ce8e6d1e3a5416616ca539662d8a605aa5f8e68def"
+    }
+  }
+}
