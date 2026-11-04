@@ -31,6 +31,29 @@ func _ready() -> void:
 			and not _source.mercenaries_changed.is_connected(_sync):
 		_source.mercenaries_changed.connect(_sync)
 	GameTime.phase_changed.connect(_on_phase_changed)
+	# 실제 게임 실행(테스트 SceneTree 스크립트가 아닌 경우)의 새 게임에만 기본 병사를 준다.
+	if get_tree().get_script() == null:
+		grant_starting_soldiers.call_deferred()
+
+
+## 새 게임 기본 병사: [id, 이름]. 여관 1레벨 용병 한도(4) 안에서 2명을 주고 2자리는 고용용으로 남긴다.
+const STARTERS := [["starter_1", "창병 한스"], ["starter_2", "창병 오드"]]
+
+## 1일차이고 고용된 용병이 하나도 없을 때만 기본 병사를 고용 경로(autoload roster)에 넣는다.
+## 서쪽(기본 습격 방향) 방어 구역에 배치한다. 반복 호출은 멱등.
+func grant_starting_soldiers() -> int:
+	if _source == null or not is_instance_valid(_source) or not _source.get_mercenaries().is_empty():
+		return 0
+	if GameTime.get_day_number() > 1:
+		return 0
+	var added := 0
+	for entry in STARTERS:
+		var soldier := MercenaryData.new(entry[0], entry[1], MercenaryData.MercClass.SWORDSMAN)
+		soldier.set_defense_zone(MercenaryData.DefenseZone.WEST)
+		if _source.add_mercenary(soldier):
+			added += 1
+	_sync()
+	return added
 
 
 func _target_ready() -> void:

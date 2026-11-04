@@ -24,7 +24,12 @@ const MOVE_THRESHOLD := 0.05
 
 ## 용병 id로 외형을 고른다(같은 용병은 항상 같은 외형).
 static func look_for(merc_id: String) -> String:
+	# 새 게임 기본 병사는 일반 창병 외형으로 통일한다(MercenaryHireSync3D.STARTERS).
+	if merc_id.begins_with("starter_"):
+		return STARTER_LOOK
 	return LOOKS[absi(hash(merc_id)) % LOOKS.size()]
+
+const STARTER_LOOK := "polearm_lancer"
 
 
 static func sheet_path(look: String) -> String:
