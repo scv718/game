@@ -41,7 +41,11 @@ func _run() -> void:
 	_check(gate.current_hp < gate.max_hp, "actual enemy attacks before pause")
 	_check(walker.position.x > 20, "physics actor moves before pause")
 	var command_ui := get_first_node_in_group("command_hud_3d")
-	command_ui.speed_buttons[0].pressed.emit()
+	# 게임 속도 버튼은 ESC 설정 창으로 옮겼다.
+	var options: Node = load("res://ui/options_menu.tscn").instantiate()
+	world.add_child(options)
+	await process_frame
+	options.speed_buttons[0].pressed.emit()
 	var hp: int = gate.current_hp
 	var position := walker.position
 	var elapsed: float = time.get_phase_elapsed()
@@ -55,7 +59,7 @@ func _run() -> void:
 	var camera_before: Vector3 = camera.position
 	camera.pan_camera(Vector3(5, 0, 0))
 	_check(not camera.position.is_equal_approx(camera_before), "paused camera can pan")
-	command_ui.speed_buttons[2].pressed.emit()
+	options.speed_buttons[2].pressed.emit()
 	_check(not paused and Engine.time_scale == 2, "HUD resumes simulation at 2x")
 	elapsed = time.get_phase_elapsed()
 	var started := Time.get_ticks_usec()
@@ -65,11 +69,9 @@ func _run() -> void:
 	_check(clock_elapsed > real_elapsed * 1.6 and clock_elapsed < real_elapsed * 2.5, "2x clock is doubled once, not quadrupled")
 	_check(walker.position.x > position.x + 2.5, "2x affects actual physics movement")
 	_check(gate.current_hp < hp, "enemy attacks resume")
-	command_ui.speed_buttons[1].pressed.emit()
+	options.speed_buttons[1].pressed.emit()
 	_check(Engine.time_scale == 1, "1x restores engine timing")
 	time.set_time_scale(0)
-	var options: Node = load("res://ui/options_menu.tscn").instantiate()
-	world.add_child(options)
 	options.open()
 	options.close()
 	_check(paused, "closing options preserves tactical pause")

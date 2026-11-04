@@ -80,12 +80,33 @@ func _run() -> void:
 		if capture:
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png(OUTPUT + "/day_%dx%d.png" % [resolution.x, resolution.y])
-	ui.speed_buttons[0].pressed.emit()
+	_check(not ui.elite_panel.visible, "day hides the mercenary portrait column")
+	ui.toggle_elites()
+	ui._layout()
+	_check(ui.elite_panel.visible, "mercenary button opens the portrait column by day")
+	ui.toggle_elites()
+	ui._layout()
+	_check(not ui.elite_panel.visible and not ui.night_banner.visible and not ui.map.visible, "day screen keeps only clock, resources and dock")
+	_check(ui.cycle_progress() < 0.5, "clock hand stays in the day half")
+	var options := main.get_node("OptionsMenu")
+	options.speed_buttons[0].pressed.emit()
 	_check(time.get_time_scale() == 0.0, "pause uses actual GameTime")
-	ui.speed_buttons[2].pressed.emit()
+	options.speed_buttons[2].pressed.emit()
 	_check(time.get_time_scale() == 2.0, "speed uses actual GameTime")
+	var space := InputEventKey.new()
+	space.keycode = KEY_SPACE
+	space.pressed = true
+	Input.parse_input_event(space)
+	await _frames(2)
+	_check(time.get_time_scale() == 0.0, "Space pauses the game")
+	space = space.duplicate()
+	space.pressed = false
+	Input.parse_input_event(space)
+	time.set_time_scale(1.0)
+	options.open()
+	await _frames(3)
 	var pointer := InputEventMouseButton.new()
-	pointer.position = ui.speed_buttons[0].get_global_rect().get_center()
+	pointer.position = options.speed_buttons[0].get_global_rect().get_center()
 	pointer.button_index = MOUSE_BUTTON_LEFT
 	pointer.pressed = true
 	Input.parse_input_event(pointer)
@@ -94,13 +115,16 @@ func _run() -> void:
 	pointer.pressed = false
 	Input.parse_input_event(pointer)
 	await _frames(2)
-	_check(time.get_time_scale() == 0.0, "real pointer click reaches new pause control")
+	_check(time.get_time_scale() == 0.0, "real pointer click reaches pause control in the ESC menu")
+	options.close()
+	_check(paused, "closing the menu keeps the chosen pause")
 	time.set_time_scale(1.0)
 	time.advance(time.get_phase_duration() + 0.1)
 	await _frames(15)
 	ui._refresh()
 	_check(time.get_phase() == time.Phase.NIGHT, "actual day to night transition")
-	_check(ui.clock_label.text.begins_with("밤"), "night HUD state")
+	_check(ui.cycle_progress() >= 0.5 and ui.night_banner.visible, "night HUD state: clock in night half, raid banner shown")
+	_check(ui.elite_panel.visible and ui.map.visible, "night shows mercenary portraits and minimap")
 	_check(ui.management_buttons[0].disabled, "day facility commands disabled at night")
 	var actor: Node = roster.get_actor(ui.selected_id)
 	_check(is_instance_valid(actor), "selected roster mercenary has actual night actor")
@@ -138,7 +162,7 @@ func _run() -> void:
 	ui._refresh()
 	_check(time.get_phase() == time.Phase.DAY, "return to actual day")
 	_check(not ui.management_buttons[0].disabled, "day management restored")
-	_check(not ui.troop_body.visible, "day troop list uses reduced density")
+	_check(not ui.elite_panel.visible and not ui.night_banner.visible, "day hides night-only panels again")
 	ui._open_management("inn_roster_ui")
 	await _frames(4)
 	var inn := get_first_node_in_group("inn_roster_ui")
@@ -178,10 +202,9 @@ func _run() -> void:
 		root.get_texture().get_image().save_png(OUTPUT + "/production_1280x720.png")
 	supply.close()
 	var placement := main.get_node("BuildingPlacement3D")
-	var tabs := main.get_node("HUD/BottomBar/Tabs")
-	tabs.get_child(0).pressed.emit()
+	ui.dock.get_child(0).get_child(0).pressed.emit()
 	await _frames(3)
-	_check(placement.is_catalog_open(), "original build action opens actual construction catalog")
+	_check(placement.is_catalog_open(), "dock build button opens actual construction catalog")
 	placement._toggle_catalog()
 	placement._set_building_type("lumberyard")
 	var found := false
@@ -210,10 +233,13 @@ func _run() -> void:
 
 func _check_layout(resolution: Vector2i) -> void:
 	var bounds := Rect2(Vector2.ZERO, Vector2(resolution))
-	for panel in [ui.top, ui.elite_panel, ui.troops, ui.context_panel, ui.event_panel, ui.map]:
+	var shown := [ui.top, ui.resource_panel, ui.dock, ui.elite_panel, ui.context_panel, ui.night_banner, ui.map].filter(func(panel): return panel.visible)
+	for panel in shown:
 		_check(bounds.encloses(panel.get_global_rect()), "panel inside %s: %s" % [resolution, panel.name])
-	_check(not ui.elite_panel.get_global_rect().intersects(ui.context_panel.get_global_rect()), "elite and command panels do not overlap at %s" % resolution)
-	_check(not ui.map.get_global_rect().intersects(ui.event_panel.get_global_rect()), "minimap and events do not overlap at %s" % resolution)
-	_check(not ui.elite_panel.get_global_rect().intersects(main.get_node("HUD/BottomBar").get_global_rect()), "elite cards and navigation do not overlap at %s" % resolution)
-	for card in ui.cards:
-		_check(ui.elite_panel.get_global_rect().encloses(card.panel.get_global_rect()), "elite card contained at %s" % resolution)
+	for a in shown.size():
+		for b in range(a + 1, shown.size()):
+			_check(not shown[a].get_global_rect().intersects(shown[b].get_global_rect()), "%s and %s do not overlap at %s" % [shown[a].name, shown[b].name, resolution])
+	if ui.elite_panel.visible:
+		for card in ui.cards:
+			if card.panel.visible:
+				_check(ui.elite_panel.get_global_rect().encloses(card.panel.get_global_rect()), "portrait contained at %s" % resolution)
