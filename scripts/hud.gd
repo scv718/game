@@ -53,6 +53,7 @@ const THREAT_NORMAL_COLOR := Color(0.78, 0.82, 0.85, 1.0)
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	# TASK-CTRL-001-4: Player proximity prompt 대신 마우스 선택(WorldSelection) 기반
 	# interaction prompt로 전환. 선택된 건물/시설의 prompt를 표시한다.
 	var selection := get_tree().get_first_node_in_group("world_selection")
@@ -87,6 +88,10 @@ func _ready() -> void:
 		_on_placement_mode_changed(placement._active)
 		_on_building_type_changed(placement._building_type)
 	_on_language_changed(GameSettings.locale)
+	if has_node("MiniMap3D"):
+		var command_hud := Control.new()
+		command_hud.set_script(preload("res://scripts/command_hud_3d.gd"))
+		add_child.call_deferred(command_hud)
 
 
 ## 아래쪽 탭 바 버튼을 (다시) 만든다. 2D HUD에는 BottomBar가 없으므로 있을 때만.
@@ -105,6 +110,8 @@ func _build_bottom_tabs() -> void:
 		b.add_theme_font_size_override("font_size", 13)
 		b.pressed.connect(_send_action.bind(String(tab[0])))
 		tabs.add_child(b)
+	if has_node("CommandHUD"):
+		$CommandHUD._build_navigation()
 
 
 func _send_action(action: String) -> void:

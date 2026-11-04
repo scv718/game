@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://scripts/tavern_recruitment_ui.gd" id="1_script"]
 
 [node name="TavernRecruitmentUI" type="Control"]
+layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -11,37 +12,61 @@ grow_vertical = 2
 visible = false
 script = ExtResource("1_script")
 
-[node name="Panel" type="Panel" parent="."]
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -200.0
-offset_top = -180.0
-offset_right = 200.0
-offset_bottom = 180.0
-grow_horizontal = 2
-grow_vertical = 2
+[node name="Shade" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.025, 0.02, 0.035, 0.78)
 
-[node name="Title" type="Label" parent="Panel"]
-offset_left = 16.0
-offset_top = 12.0
-offset_right = 384.0
-offset_bottom = 40.0
-text = "주점 - 고용"
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_constants/margin_left = 40
+theme_override_constants/margin_right = 40
+theme_override_constants/margin_top = 96
+theme_override_constants/margin_bottom = 64
 
-[node name="CandidateList" type="VBoxContainer" parent="Panel"]
+[node name="Panel" type="PanelContainer" parent="Margin"]
+layout_mode = 2
+
+[node name="Content" type="VBoxContainer" parent="Margin/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Heading" type="HBoxContainer" parent="Margin/Panel/Content"]
+layout_mode = 2
+
+[node name="Title" type="Label" parent="Margin/Panel/Content/Heading"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 22
+text = "주점 · 고용 게시판"
+
+[node name="CloseButton" type="Button" parent="Margin/Panel/Content/Heading"]
 unique_name_in_owner = true
-offset_left = 16.0
-offset_top = 48.0
-offset_right = 384.0
-offset_bottom = 300.0
+layout_mode = 2
+text = "닫기  Esc"
 
-[node name="CloseButton" type="Button" parent="Panel"]
+[node name="Capacity" type="Label" parent="Margin/Panel/Content"]
 unique_name_in_owner = true
-offset_left = 16.0
-offset_top = 312.0
-offset_right = 384.0
-offset_bottom = 344.0
-text = "닫기"
+layout_mode = 2
+text = ""
+
+[node name="Scroll" type="ScrollContainer" parent="Margin/Panel/Content"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="CandidateList" type="VBoxContainer" parent="Margin/Panel/Content/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="Hint" type="Label" parent="Margin/Panel/Content"]
+layout_mode = 2
+text = "고용 후 여관에서 배치합니다. 부대장은 별도 고용 예정이며 현재 지원되지 않습니다."
+autowrap_mode = 2

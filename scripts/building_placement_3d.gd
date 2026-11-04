@@ -164,6 +164,7 @@ var _wall_dragging := false
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group("building_placement")
 	add_to_group("building_placement_3d")
 	var sample: Node3D = LUMBERYARD_SCENE.instantiate()
@@ -848,38 +849,9 @@ func _cache_asset_extents(source_root: Node, asset_name: String, source_path: St
 
 func _discover_additional_catalog_assets() -> void:
 	_catalog_groups = {
-		"Pixel Buildings": ["Blacksmith", "Inn", "Tavern", "Keep"],
-		"Buildings": CUTESKULL_BUILDINGS.duplicate(),
-		"Defense": CUTESKULL_DEFENSE.duplicate(),
-		"Castle Parts": ["Castle_Roof_1", "Castle_Roof_2"],
-		"Market / Props": [],
-		"Environment": [],
-		"Characters": [],
+		"Production": ["lumberyard", "quarry", "farm"],
+		"Defense": ["wall", "gate"],
 	}
-	var source_root := CUTESKULL_CITY.instantiate()
-	for asset_name in CUTESKULL_BUILDINGS + CUTESKULL_DEFENSE:
-		_catalog_source_paths[asset_name] = "88edabdafae14a9ca65722f3a709ce8a_fbx/RootNode2/" + asset_name
-	for asset_name in _catalog_groups["Castle Parts"]:
-		_catalog_source_paths[asset_name] = "88edabdafae14a9ca65722f3a709ce8a_fbx/RootNode2/" + asset_name
-		_cache_asset_extents(source_root, asset_name, _catalog_source_paths[asset_name])
-	var categories := {
-		"Market / Props": "Market",
-		"Environment": "Environment_001",
-		"Characters": "People_empty",
-	}
-	for category in categories:
-		var parent := source_root.get_node_or_null(
-			"88edabdafae14a9ca65722f3a709ce8a_fbx/RootNode2/" + categories[category])
-		if parent == null:
-			continue
-		for child in parent.get_children():
-			if not child is Node3D or not _contains_mesh(child):
-				continue
-			var asset_name := str(child.name)
-			_catalog_groups[category].append(asset_name)
-			_catalog_source_paths[asset_name] = "88edabdafae14a9ca65722f3a709ce8a_fbx/RootNode2/%s/%s" % [categories[category], asset_name]
-			_cache_asset_extents(source_root, asset_name, _catalog_source_paths[asset_name])
-	source_root.free()
 
 
 func _contains_mesh(node: Node) -> bool:
@@ -1025,10 +997,12 @@ func _build_catalog_ui() -> void:
 		return
 	_catalog_panel = PanelContainer.new()
 	_catalog_panel.name = "BuildingCatalog"
-	_catalog_panel.position = Vector2(700, 86)
-	_catalog_panel.custom_minimum_size = Vector2(470, 540)
+	_catalog_panel.position = Vector2(700, 88)
+	_catalog_panel.custom_minimum_size = Vector2(460, 0)
 	_catalog_panel.visible = false
 	hud.add_child(_catalog_panel)
+	get_viewport().size_changed.connect(_layout_catalog)
+	_layout_catalog()
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 18)
 	margin.add_theme_constant_override("margin_top", 14)
@@ -1100,6 +1074,23 @@ func _add_catalog_section(grid: GridContainer, title_text: String) -> void:
 
 
 func _add_catalog_button(grid: GridContainer, asset_name: String, category: String) -> void:
+	if asset_name in BUILD_COSTS:
+		var card := PanelContainer.new()
+		card.custom_minimum_size = Vector2(190, 100)
+		grid.add_child(card)
+		var column := VBoxContainer.new()
+		card.add_child(column)
+		var button := Button.new()
+		button.text = _gameplay_catalog_caption(asset_name)
+		button.custom_minimum_size.y = 64
+		button.set_meta("catalog_asset", asset_name)
+		button.pressed.connect(_on_catalog_item_pressed.bind(asset_name))
+		column.add_child(button)
+		var hint := Label.new()
+		hint.text = "광맥 위에 배치" if asset_name == "quarry" else ("연속 배치" if asset_name == "wall" else "위치 선택 후 배치")
+		hint.add_theme_font_size_override("font_size", 12)
+		column.add_child(hint)
+		return
 	var item := PanelContainer.new()
 	item.custom_minimum_size = Vector2(205, 150)
 	grid.add_child(item)
@@ -1132,6 +1123,8 @@ func _add_catalog_button(grid: GridContainer, asset_name: String, category: Stri
 
 
 func _category_display_name(category: String) -> String:
+	if category == "Production":
+		return "생산시설" if GameSettings.locale == "ko" else "Production"
 	var keys := {
 		"Buildings": "buildings", "Defense": "defense", "Castle Parts": "castle_parts",
 		"Market / Props": "market_props", "Environment": "environment", "Characters": "characters",
@@ -1156,13 +1149,15 @@ func _on_catalog_language_changed(_locale: String) -> void:
 				node.text = "%s  (%d)" % [_category_display_name(category), _catalog_groups[category].size()]
 		for node in box.find_children("*", "Button", true, false):
 			if node.has_meta("catalog_asset"):
+				if str(node.get_meta("catalog_asset")) in BUILD_COSTS:
+					node.text = _gameplay_catalog_caption(str(node.get_meta("catalog_asset")))
+					continue
 				node.text = "%s\n%s • %s" % [str(node.get_meta("catalog_asset")),
 					_category_display_name(category), GameSettings.text("free")]
 
 
 func _on_catalog_item_pressed(asset_name: String) -> void:
-	_set_building_type("pixel/%s" % asset_name if asset_name in PIXEL_BUILDING_TEXTURES \
-		else "cuteskull/%s" % asset_name)
+	_set_building_type(asset_name if asset_name in BUILD_COSTS else ("pixel/%s" % asset_name if asset_name in PIXEL_BUILDING_TEXTURES else "cuteskull/%s" % asset_name))
 	_catalog_open = false
 	if _catalog_panel != null:
 		_catalog_panel.visible = false
@@ -1174,9 +1169,19 @@ func get_building_catalog() -> Array:
 	var result: Array = []
 	for category in _catalog_groups:
 		for asset_name in _catalog_groups[category]:
-			result.append({"asset_name": asset_name, "category": category, "cost": {"wood": 10},
-				"complete": category == "Buildings" or category == "Pixel Buildings"})
+			result.append({"asset_name": asset_name, "category": category, "cost": BUILD_COSTS.get(asset_name, {}).duplicate(), "complete": asset_name in BUILD_COSTS})
 	return result
+
+func _layout_catalog() -> void:
+	if _catalog_panel == null:
+		return
+	var viewport_size := get_viewport().get_visible_rect().size
+	_catalog_panel.position = Vector2(viewport_size.x - 472, 88)
+	_catalog_panel.size = Vector2(460, minf(520, viewport_size.y - 220))
+
+func _gameplay_catalog_caption(asset_name: String) -> String:
+	var names := {"lumberyard": "벌목장", "quarry": "채석장", "farm": "농장", "wall": "성벽", "gate": "성문"}
+	return "%s\n목재 %d" % [names.get(asset_name, asset_name) if GameSettings.locale == "ko" else asset_name.capitalize(), int(BUILD_COSTS[asset_name].get("wood", 0))]
 
 
 func get_selected_catalog_asset() -> String:
@@ -1303,6 +1308,8 @@ func _try_remove_wall_at(pos: Vector3) -> void:
 		return
 	var cost: int = int(BUILD_COSTS["gate"].get("wood", 0)) if target_is_gate \
 			else int(BUILD_COSTS["wall"].get("wood", 0))
+	if target.get("current_hp") != null and int(target.get("current_hp")) <= 0:
+		cost = 0
 	VillageResources.add("wood", cost)
 	# queue_free 전에 그룹에서 먼저 제거해, 이후 neighbor 비주얼 갱신 시
 	# 제거된 Wall/Gate가 인접으로 잡히지 않게 한다(stale visual 방지).

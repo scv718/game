@@ -51,6 +51,7 @@ func configure(source: Node, prices: Dictionary = {}) -> bool:
 
 
 func _ready() -> void:
+	theme = preload("res://scripts/command_theme.gd").create()
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -91,9 +92,9 @@ func _build_ui() -> void:
 	add_child(margin)
 	var panel := PanelContainer.new()
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.12, 0.095, 0.075)
-	style.border_color = Color(0.56, 0.42, 0.24)
-	style.set_border_width_all(2)
+	style.bg_color = Color("17151f")
+	style.border_color = Color("b89b65")
+	style.set_border_width_all(1)
 	style.set_content_margin_all(16)
 	panel.add_theme_stylebox_override("panel", style)
 	margin.add_child(panel)
@@ -121,7 +122,7 @@ func _build_ui() -> void:
 	var production := _tab_list(tabs, "제작")
 	for recipe_id in CookingRecipes.get_all_recipe_ids():
 		var recipe := CookingRecipes.get_recipe(recipe_id)
-		var row := _action_row(production, recipe.display_name, "요리", _on_cook.bind(recipe_id))
+		var row := _action_row(production, _recipe_name(recipe_id, recipe.display_name), "요리", _on_cook.bind(recipe_id))
 		_recipe_rows[recipe_id] = row
 	for potion_id in PotionData.get_all_ids():
 		var potion := PotionData.get_definition(potion_id)
@@ -147,14 +148,19 @@ func _tab_list(tabs: TabContainer, title: String) -> VBoxContainer:
 
 
 func _action_row(parent: VBoxContainer, title: String, action: String, handler: Callable) -> Dictionary:
-	var row := VBoxContainer.new()
-	parent.add_child(row)
+	var card := PanelContainer.new()
+	parent.add_child(card)
+	var row := HBoxContainer.new()
+	card.add_child(row)
 	var label := Label.new()
 	label.text = title
+	label.custom_minimum_size.x = 360
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row.add_child(label)
 	var button := Button.new()
 	button.text = action
+	button.custom_minimum_size = Vector2(100, 42)
 	button.pressed.connect(handler)
 	row.add_child(button)
 	return {"label": label, "button": button, "row": row}
@@ -203,7 +209,7 @@ func _refresh() -> void:
 	_stock_label.text = " · ".join(stocks)
 	for recipe_id in _recipe_rows:
 		var recipe := CookingRecipes.get_recipe(recipe_id)
-		_recipe_rows[recipe_id].label.text = "%s ×%d — %s" % [recipe.display_name, recipe.output_amount, _requirements(recipe.inputs)]
+		_recipe_rows[recipe_id].label.text = "%s ×%d — %s" % [_recipe_name(recipe_id, recipe.display_name), recipe.output_amount, _requirements(recipe.inputs)]
 		_recipe_rows[recipe_id].button.disabled = _action_busy or not _can_exchange(recipe.inputs, {recipe.output: recipe.output_amount})
 	for potion_id in _potion_rows:
 		var potion := PotionData.get_definition(potion_id)
@@ -230,6 +236,11 @@ func _requirements(inputs: Dictionary) -> String:
 	for resource_id in inputs:
 		result.append("%s %d/%d" % [RESOURCE_NAMES.get(resource_id, resource_id), _resources.get_amount(resource_id) if is_instance_valid(_resources) else 0, inputs[resource_id]])
 	return " · ".join(result)
+
+func _recipe_name(recipe_id: String, fallback: String) -> String:
+	if GameSettings.locale == "ko":
+		return {"cooked_meat": "구운 고기", "hearty_stew": "든든한 스튜"}.get(recipe_id, fallback)
+	return fallback
 
 
 func _can_exchange(debits: Dictionary, credits: Dictionary) -> bool:
