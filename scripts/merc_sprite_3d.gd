@@ -6,16 +6,18 @@ class_name MercSprite3D
 
 const SHEET_DIR := "res://assets/production/ai_mercs/sheets/"
 const LOOKS := ["dusk_cartographer", "rustcloak_swordsman", "mothbound_scholar", "rose_sash_duelist", "night_courier",
-	"beastkin_archer", "mountain_warder", "field_alchemist", "rune_artificer", "crimson_berserker"]
+	"beastkin_archer", "mountain_warder", "field_alchemist", "rune_artificer", "crimson_berserker",
+	"temple_healer", "battle_medic", "grove_herbalist", "fortress_guardian", "iron_vanguard",
+	"greatstaff_mage", "shortwand_elven_mage", "crossbow_ranger", "dagger_shadow_scout", "polearm_lancer"]
 ## 시트 행 순서. 월드 +X = 동쪽(화면 오른쪽), +Z = 남쪽(화면 아래).
 const DIRS := ["south", "south-east", "east", "north-east", "north", "north-west", "west", "south-west"]
-const CELL := 80
+const CELL := 88
 const ATTACK_FRAMES := 6
 const ATTACK_FPS := 14.0
 const WALK_FRAMES := 6
 const WALK_FPS := 10.0
 ## 칸 아래쪽 여백(px): 그림을 칸 가운데에 놓았을 때 발이 원점에 오도록 내린다.
-const FEET_OFFSET := 16.0
+const FEET_OFFSET := 20.0
 const PIXEL_SIZE := 0.125
 const MOVE_THRESHOLD := 0.05
 
