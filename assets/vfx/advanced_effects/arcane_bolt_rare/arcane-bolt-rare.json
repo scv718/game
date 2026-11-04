@@ -1,0 +1,339 @@
+{
+ "frames": [
+  {
+   "filename": "arcane-bolt-rare 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 90,
+    "h": 34
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 90,
+    "h": 34
+   },
+   "sourceSize": {
+    "w": 90,
+    "h": 34
+   },
+   "pivot": {
+    "x": 0.8666666666666667,
+    "y": 0.5588235294117647
+   },
+   "duration": 83
+  },
+  {
+   "filename": "arcane-bolt-rare 1.png",
+   "frame": {
+    "x": 90,
+    "y": 0,
+    "w": 90,
+    "h": 34
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 90,
+    "h": 34
+   },
+   "sourceSize": {
+    "w": 90,
+    "h": 34
+   },
+   "pivot": {
+    "x": 0.8666666666666667,
+    "y": 0.5588235294117647
+   },
+   "duration": 83
+  },
+  {
+   "filename": "arcane-bolt-rare 2.png",
+   "frame": {
+    "x": 180,
+    "y": 0,
+    "w": 90,
+    "h": 34
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 90,
+    "h": 34
+   },
+   "sourceSize": {
+    "w": 90,
+    "h": 34
+   },
+   "pivot": {
+    "x": 0.8666666666666667,
+    "y": 0.5588235294117647
+   },
+   "duration": 83
+  },
+  {
+   "filename": "arcane-bolt-rare 3.png",
+   "frame": {
+    "x": 270,
+    "y": 0,
+    "w": 90,
+    "h": 34
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 90,
+    "h": 34
+   },
+   "sourceSize": {
+    "w": 90,
+    "h": 34
+   },
+   "pivot": {
+    "x": 0.8666666666666667,
+    "y": 0.5588235294117647
+   },
+   "duration": 83
+  },
+  {
+   "filename": "arcane-bolt-rare 4.png",
+   "frame": {
+    "x": 0,
+    "y": 34,
+    "w": 90,
+    "h": 34
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 90,
+    "h": 34
+   },
+   "sourceSize": {
+    "w": 90,
+    "h": 34
+   },
+   "pivot": {
+    "x": 0.8666666666666667,
+    "y": 0.5588235294117647
+   },
+   "duration": 83
+  },
+  {
+   "filename": "arcane-bolt-rare 5.png",
+   "frame": {
+    "x": 90,
+    "y": 34,
+    "w": 90,
+    "h": 34
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 90,
+    "h": 34
+   },
+   "sourceSize": {
+    "w": 90,
+    "h": 34
+   },
+   "pivot": {
+    "x": 0.8666666666666667,
+    "y": 0.5588235294117647
+   },
+   "duration": 83
+  },
+  {
+   "filename": "arcane-bolt-rare 6.png",
+   "frame": {
+    "x": 180,
+    "y": 34,
+    "w": 90,
+    "h": 34
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 90,
+    "h": 34
+   },
+   "sourceSize": {
+    "w": 90,
+    "h": 34
+   },
+   "pivot": {
+    "x": 0.8666666666666667,
+    "y": 0.5588235294117647
+   },
+   "duration": 83
+  },
+  {
+   "filename": "arcane-bolt-rare 7.png",
+   "frame": {
+    "x": 270,
+    "y": 34,
+    "w": 90,
+    "h": 34
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 90,
+    "h": 34
+   },
+   "sourceSize": {
+    "w": 90,
+    "h": 34
+   },
+   "pivot": {
+    "x": 0.8666666666666667,
+    "y": 0.5588235294117647
+   },
+   "duration": 83
+  },
+  {
+   "filename": "arcane-bolt-rare 8.png",
+   "frame": {
+    "x": 0,
+    "y": 68,
+    "w": 90,
+    "h": 34
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 90,
+    "h": 34
+   },
+   "sourceSize": {
+    "w": 90,
+    "h": 34
+   },
+   "pivot": {
+    "x": 0.8666666666666667,
+    "y": 0.5588235294117647
+   },
+   "duration": 83
+  },
+  {
+   "filename": "arcane-bolt-rare 9.png",
+   "frame": {
+    "x": 90,
+    "y": 68,
+    "w": 90,
+    "h": 34
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 90,
+    "h": 34
+   },
+   "sourceSize": {
+    "w": 90,
+    "h": 34
+   },
+   "pivot": {
+    "x": 0.8666666666666667,
+    "y": 0.5588235294117647
+   },
+   "duration": 83
+  },
+  {
+   "filename": "arcane-bolt-rare 10.png",
+   "frame": {
+    "x": 180,
+    "y": 68,
+    "w": 90,
+    "h": 34
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 90,
+    "h": 34
+   },
+   "sourceSize": {
+    "w": 90,
+    "h": 34
+   },
+   "pivot": {
+    "x": 0.8666666666666667,
+    "y": 0.5588235294117647
+   },
+   "duration": 83
+  },
+  {
+   "filename": "arcane-bolt-rare 11.png",
+   "frame": {
+    "x": 270,
+    "y": 68,
+    "w": 90,
+    "h": 34
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 90,
+    "h": 34
+   },
+   "sourceSize": {
+    "w": 90,
+    "h": 34
+   },
+   "pivot": {
+    "x": 0.8666666666666667,
+    "y": 0.5588235294117647
+   },
+   "duration": 83
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "arcane-bolt-rare.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 360,
+   "h": 102
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 78,
+   "y": 19
+  },
+  "frameTags": [
+   {
+    "name": "arcane-bolt-rare",
+    "from": 0,
+    "to": 11,
+    "direction": "forward"
+   }
+  ]
+ }
+}

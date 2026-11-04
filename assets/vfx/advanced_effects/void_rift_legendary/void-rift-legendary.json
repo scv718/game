@@ -1,0 +1,443 @@
+{
+ "frames": [
+  {
+   "filename": "void-rift-legendary 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 110
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 110
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 110
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 100
+  },
+  {
+   "filename": "void-rift-legendary 1.png",
+   "frame": {
+    "x": 110,
+    "y": 0,
+    "w": 110,
+    "h": 110
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 110
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 110
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 100
+  },
+  {
+   "filename": "void-rift-legendary 2.png",
+   "frame": {
+    "x": 220,
+    "y": 0,
+    "w": 110,
+    "h": 110
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 110
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 110
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 100
+  },
+  {
+   "filename": "void-rift-legendary 3.png",
+   "frame": {
+    "x": 330,
+    "y": 0,
+    "w": 110,
+    "h": 110
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 110
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 110
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 100
+  },
+  {
+   "filename": "void-rift-legendary 4.png",
+   "frame": {
+    "x": 0,
+    "y": 110,
+    "w": 110,
+    "h": 110
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 110
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 110
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 100
+  },
+  {
+   "filename": "void-rift-legendary 5.png",
+   "frame": {
+    "x": 110,
+    "y": 110,
+    "w": 110,
+    "h": 110
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 110
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 110
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 100
+  },
+  {
+   "filename": "void-rift-legendary 6.png",
+   "frame": {
+    "x": 220,
+    "y": 110,
+    "w": 110,
+    "h": 110
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 110
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 110
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 100
+  },
+  {
+   "filename": "void-rift-legendary 7.png",
+   "frame": {
+    "x": 330,
+    "y": 110,
+    "w": 110,
+    "h": 110
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 110
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 110
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 100
+  },
+  {
+   "filename": "void-rift-legendary 8.png",
+   "frame": {
+    "x": 0,
+    "y": 220,
+    "w": 110,
+    "h": 110
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 110
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 110
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 100
+  },
+  {
+   "filename": "void-rift-legendary 9.png",
+   "frame": {
+    "x": 110,
+    "y": 220,
+    "w": 110,
+    "h": 110
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 110
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 110
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 100
+  },
+  {
+   "filename": "void-rift-legendary 10.png",
+   "frame": {
+    "x": 220,
+    "y": 220,
+    "w": 110,
+    "h": 110
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 110
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 110
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 100
+  },
+  {
+   "filename": "void-rift-legendary 11.png",
+   "frame": {
+    "x": 330,
+    "y": 220,
+    "w": 110,
+    "h": 110
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 110
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 110
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 100
+  },
+  {
+   "filename": "void-rift-legendary 12.png",
+   "frame": {
+    "x": 0,
+    "y": 330,
+    "w": 110,
+    "h": 110
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 110
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 110
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 100
+  },
+  {
+   "filename": "void-rift-legendary 13.png",
+   "frame": {
+    "x": 110,
+    "y": 330,
+    "w": 110,
+    "h": 110
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 110
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 110
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 100
+  },
+  {
+   "filename": "void-rift-legendary 14.png",
+   "frame": {
+    "x": 220,
+    "y": 330,
+    "w": 110,
+    "h": 110
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 110
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 110
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 100
+  },
+  {
+   "filename": "void-rift-legendary 15.png",
+   "frame": {
+    "x": 330,
+    "y": 330,
+    "w": 110,
+    "h": 110
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 110,
+    "h": 110
+   },
+   "sourceSize": {
+    "w": 110,
+    "h": 110
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 100
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "void-rift-legendary.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 440,
+   "h": 440
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 55,
+   "y": 55
+  },
+  "frameTags": [
+   {
+    "name": "void-rift-legendary",
+    "from": 0,
+    "to": 15,
+    "direction": "forward"
+   }
+  ]
+ }
+}

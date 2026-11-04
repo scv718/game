@@ -1,0 +1,339 @@
+{
+ "frames": [
+  {
+   "filename": "astral-collapse-legendary 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 92,
+    "h": 92
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 92,
+    "h": 92
+   },
+   "sourceSize": {
+    "w": 92,
+    "h": 92
+   },
+   "pivot": {
+    "x": 0.4891304347826087,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "astral-collapse-legendary 1.png",
+   "frame": {
+    "x": 92,
+    "y": 0,
+    "w": 92,
+    "h": 92
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 92,
+    "h": 92
+   },
+   "sourceSize": {
+    "w": 92,
+    "h": 92
+   },
+   "pivot": {
+    "x": 0.4891304347826087,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "astral-collapse-legendary 2.png",
+   "frame": {
+    "x": 184,
+    "y": 0,
+    "w": 92,
+    "h": 92
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 92,
+    "h": 92
+   },
+   "sourceSize": {
+    "w": 92,
+    "h": 92
+   },
+   "pivot": {
+    "x": 0.4891304347826087,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "astral-collapse-legendary 3.png",
+   "frame": {
+    "x": 276,
+    "y": 0,
+    "w": 92,
+    "h": 92
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 92,
+    "h": 92
+   },
+   "sourceSize": {
+    "w": 92,
+    "h": 92
+   },
+   "pivot": {
+    "x": 0.4891304347826087,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "astral-collapse-legendary 4.png",
+   "frame": {
+    "x": 0,
+    "y": 92,
+    "w": 92,
+    "h": 92
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 92,
+    "h": 92
+   },
+   "sourceSize": {
+    "w": 92,
+    "h": 92
+   },
+   "pivot": {
+    "x": 0.4891304347826087,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "astral-collapse-legendary 5.png",
+   "frame": {
+    "x": 92,
+    "y": 92,
+    "w": 92,
+    "h": 92
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 92,
+    "h": 92
+   },
+   "sourceSize": {
+    "w": 92,
+    "h": 92
+   },
+   "pivot": {
+    "x": 0.4891304347826087,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "astral-collapse-legendary 6.png",
+   "frame": {
+    "x": 184,
+    "y": 92,
+    "w": 92,
+    "h": 92
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 92,
+    "h": 92
+   },
+   "sourceSize": {
+    "w": 92,
+    "h": 92
+   },
+   "pivot": {
+    "x": 0.4891304347826087,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "astral-collapse-legendary 7.png",
+   "frame": {
+    "x": 276,
+    "y": 92,
+    "w": 92,
+    "h": 92
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 92,
+    "h": 92
+   },
+   "sourceSize": {
+    "w": 92,
+    "h": 92
+   },
+   "pivot": {
+    "x": 0.4891304347826087,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "astral-collapse-legendary 8.png",
+   "frame": {
+    "x": 0,
+    "y": 184,
+    "w": 92,
+    "h": 92
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 92,
+    "h": 92
+   },
+   "sourceSize": {
+    "w": 92,
+    "h": 92
+   },
+   "pivot": {
+    "x": 0.4891304347826087,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "astral-collapse-legendary 9.png",
+   "frame": {
+    "x": 92,
+    "y": 184,
+    "w": 92,
+    "h": 92
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 92,
+    "h": 92
+   },
+   "sourceSize": {
+    "w": 92,
+    "h": 92
+   },
+   "pivot": {
+    "x": 0.4891304347826087,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "astral-collapse-legendary 10.png",
+   "frame": {
+    "x": 184,
+    "y": 184,
+    "w": 92,
+    "h": 92
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 92,
+    "h": 92
+   },
+   "sourceSize": {
+    "w": 92,
+    "h": 92
+   },
+   "pivot": {
+    "x": 0.4891304347826087,
+    "y": 0.5
+   },
+   "duration": 83
+  },
+  {
+   "filename": "astral-collapse-legendary 11.png",
+   "frame": {
+    "x": 276,
+    "y": 184,
+    "w": 92,
+    "h": 92
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 92,
+    "h": 92
+   },
+   "sourceSize": {
+    "w": 92,
+    "h": 92
+   },
+   "pivot": {
+    "x": 0.4891304347826087,
+    "y": 0.5
+   },
+   "duration": 83
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "astral-collapse-legendary.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 368,
+   "h": 276
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 45,
+   "y": 46
+  },
+  "frameTags": [
+   {
+    "name": "astral-collapse-legendary",
+    "from": 0,
+    "to": 11,
+    "direction": "forward"
+   }
+  ]
+ }
+}

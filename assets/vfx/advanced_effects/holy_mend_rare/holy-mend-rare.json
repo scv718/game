@@ -1,0 +1,339 @@
+{
+ "frames": [
+  {
+   "filename": "holy-mend-rare 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 77
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 77
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 77
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8181818181818182
+   },
+   "duration": 83
+  },
+  {
+   "filename": "holy-mend-rare 1.png",
+   "frame": {
+    "x": 62,
+    "y": 0,
+    "w": 62,
+    "h": 77
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 77
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 77
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8181818181818182
+   },
+   "duration": 83
+  },
+  {
+   "filename": "holy-mend-rare 2.png",
+   "frame": {
+    "x": 124,
+    "y": 0,
+    "w": 62,
+    "h": 77
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 77
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 77
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8181818181818182
+   },
+   "duration": 83
+  },
+  {
+   "filename": "holy-mend-rare 3.png",
+   "frame": {
+    "x": 186,
+    "y": 0,
+    "w": 62,
+    "h": 77
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 77
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 77
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8181818181818182
+   },
+   "duration": 83
+  },
+  {
+   "filename": "holy-mend-rare 4.png",
+   "frame": {
+    "x": 0,
+    "y": 77,
+    "w": 62,
+    "h": 77
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 77
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 77
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8181818181818182
+   },
+   "duration": 83
+  },
+  {
+   "filename": "holy-mend-rare 5.png",
+   "frame": {
+    "x": 62,
+    "y": 77,
+    "w": 62,
+    "h": 77
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 77
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 77
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8181818181818182
+   },
+   "duration": 83
+  },
+  {
+   "filename": "holy-mend-rare 6.png",
+   "frame": {
+    "x": 124,
+    "y": 77,
+    "w": 62,
+    "h": 77
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 77
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 77
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8181818181818182
+   },
+   "duration": 83
+  },
+  {
+   "filename": "holy-mend-rare 7.png",
+   "frame": {
+    "x": 186,
+    "y": 77,
+    "w": 62,
+    "h": 77
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 77
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 77
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8181818181818182
+   },
+   "duration": 83
+  },
+  {
+   "filename": "holy-mend-rare 8.png",
+   "frame": {
+    "x": 0,
+    "y": 154,
+    "w": 62,
+    "h": 77
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 77
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 77
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8181818181818182
+   },
+   "duration": 83
+  },
+  {
+   "filename": "holy-mend-rare 9.png",
+   "frame": {
+    "x": 62,
+    "y": 154,
+    "w": 62,
+    "h": 77
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 77
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 77
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8181818181818182
+   },
+   "duration": 83
+  },
+  {
+   "filename": "holy-mend-rare 10.png",
+   "frame": {
+    "x": 124,
+    "y": 154,
+    "w": 62,
+    "h": 77
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 77
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 77
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8181818181818182
+   },
+   "duration": 83
+  },
+  {
+   "filename": "holy-mend-rare 11.png",
+   "frame": {
+    "x": 186,
+    "y": 154,
+    "w": 62,
+    "h": 77
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 62,
+    "h": 77
+   },
+   "sourceSize": {
+    "w": 62,
+    "h": 77
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8181818181818182
+   },
+   "duration": 83
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "holy-mend-rare.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 248,
+   "h": 231
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 31,
+   "y": 63
+  },
+  "frameTags": [
+   {
+    "name": "holy-mend-rare",
+    "from": 0,
+    "to": 11,
+    "direction": "forward"
+   }
+  ]
+ }
+}

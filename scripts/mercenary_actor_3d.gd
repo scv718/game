@@ -2,6 +2,7 @@ extends CharacterBody3D
 class_name MercenaryActor3D
 
 const VFX = preload("res://scripts/vfx_player_3d.gd")
+const VFX_PROFILES = preload("res://scripts/mercenary_vfx_profiles_3d.gd")
 
 ## TASK-3D-CMB-001-1 Mercenary Actor3D.
 ## 기존 mercenary_actor.gd(CharacterBody2D)의 자동전투 FSM을 3D Runtime으로 이전한
@@ -102,6 +103,7 @@ signal died(mercenary: Node)
 var _potion_consumed := false
 ## PixelLab 8방향 스프라이트(시트가 없으면 null). model_look을 비우면 용병 id로 외형을 고른다.
 var model_look := ""
+var _vfx_look := ""
 var _sprite: AnimatedSprite3D = null
 var _potion_service = null
 
@@ -125,6 +127,7 @@ func _ready() -> void:
 	TeamMarker3D.attach(self, TeamMarker3D.ALLY_COLOR)
 	# 캡슐 placeholder 대신 도트 스프라이트(캡슐은 숨김, 계약 유지). 시트가 없으면 기존 low-poly 용병.
 	var look: String = model_look if model_look != "" else MercSprite3D.look_for(merc_data.id if merc_data != null else String(name))
+	_vfx_look = look
 	_sprite = MercSprite3D.attach(_visual, _body_mesh, look)
 	if _sprite == null:
 		ActorModel3D.attach(_visual, _body_mesh, ActorModel3D.MERC)
@@ -238,11 +241,13 @@ func _tick_attack(delta: float) -> void:
 	velocity = Vector3.ZERO
 	_face_towards(_target.global_position, delta)
 	if _attack_cd <= 0.0:
-		var impact_position: Vector3 = _target.global_position + Vector3.UP * 2.5
+		var attack_effect := VFX_PROFILES.attack_for(_vfx_look)
+		var impact_position: Vector3 = _target.global_position + Vector3.UP * VFX_PROFILES.impact_height(attack_effect)
+		var attack_direction: Vector3 = _target.global_position - global_position
 		if _target.has_method("take_damage"):
 			_target.take_damage(_get_attack_damage())
 		attack_performed.emit(_target)
-		VFX.play("crescent_slash", impact_position, get_parent())
+		VFX.play(attack_effect, impact_position, get_parent(), 1, attack_direction)
 		_attack_cd = _get_attack_interval()
 
 
@@ -410,7 +415,7 @@ func _tick_auto_potion() -> void:
 	if result.get("ok") == true:
 		current_hp = int(result.get("new_hp", current_hp))
 		_potion_consumed = true
-		VFX.play("heal", global_position, get_parent())
+		VFX.play(VFX_PROFILES.heal_for(_vfx_look), global_position, get_parent())
 
 
 func _target_invalid() -> bool:
@@ -506,8 +511,13 @@ func _tick_hit_flash(delta: float) -> void:
 		MercSprite3D.set_flash(_sprite, false)
 
 
-func _on_attack_visual(_attack_target: Node) -> void:
-	MercSprite3D.play_attack(_sprite, MercSprite3D.facing_from_yaw(_visual.rotation.y))
+func _on_attack_visual(attack_target: Node) -> void:
+	var facing := MercSprite3D.facing_from_yaw(_visual.rotation.y)
+	if is_instance_valid(attack_target) and attack_target is Node3D:
+		var offset: Vector3 = attack_target.global_position - global_position
+		if Vector2(offset.x, offset.z).length_squared() > 0.0001:
+			facing = offset
+	MercSprite3D.play_attack(_sprite, facing)
 
 
 ## death visual placeholder(월드 제거 직전 1회). VIS 교체 지점.

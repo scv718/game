@@ -60,6 +60,7 @@ func _run() -> void:
 	var data := MercenaryData.new("vfx_merc", "VFX Merc", MercenaryData.MercClass.SWORDSMAN)
 	var merc: MercenaryActor3D = load("res://scenes/mercenary_3d.tscn").instantiate()
 	merc.merc_data = data
+	merc.model_look = "rustcloak_swordsman"
 	_world.add_child(merc)
 	merc.set_physics_process(false)
 	var enemy: EnemyActor3D = load("res://scenes/enemy_3d.tscn").instantiate()

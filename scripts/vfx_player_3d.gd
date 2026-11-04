@@ -1,10 +1,11 @@
 class_name VfxPlayer3D
 extends Sprite3D
 
+const ADVANCED_EFFECTS := preload("res://scripts/advanced_vfx_catalog.gd").EFFECTS
 const EFFECTS := {
 	"hit_spark": {"dir": "hit_spark", "file": "shared-hit-spark"},
 	"heal": {"dir": "heal", "file": "shared-heal-pillar"},
-	"crescent_slash": {"dir": "crescent_slash", "file": "shared-crescent-slash"},
+	"crescent_slash": {"dir": "crescent_slash", "file": "shared-crescent-slash", "directional": true, "source_angle": 45.0},
 	"fireball_explosion": {"dir": "fireball_explosion", "file": "shared-fireball-explosion"},
 	"critical_burst": {"dir": "critical_burst", "file": "shared-critical-burst"},
 	"buff_aura": {"dir": "buff_aura", "file": "shared-buff-aura"},
@@ -12,7 +13,7 @@ const EFFECTS := {
 	"frost_nova": {"dir": "frost_nova", "file": "shared-frost-nova"},
 	"barrier": {"dir": "barrier", "file": "shared-barrier"},
 	"ground_slam": {"dir": "ground_slam", "file": "shared-ground-slam"},
-	"piercing_thrust": {"dir": "piercing_thrust", "file": "shared-piercing-thrust"},
+	"piercing_thrust": {"dir": "piercing_thrust", "file": "shared-piercing-thrust", "directional": true},
 	"arrow_rain": {"dir": "arrow_rain", "file": "shared-arrow-rain"},
 }
 const PIXEL_SIZE := 0.125
@@ -23,24 +24,33 @@ var _durations: Array[float] = []
 var _frame_index := 0
 var _timer := 0.0
 var _loops_left := 1
+var _facing := Vector3.ZERO
+var _source_angle := 0.0
 
 
-static func play(id: String, world_pos: Vector3, parent: Node, loops: int = 1) -> VfxPlayer3D:
-	if not EFFECTS.has(id) or not is_instance_valid(parent) or not parent.is_inside_tree():
+static func play(id: String, world_pos: Vector3, parent: Node, loops: int = 1, facing: Vector3 = Vector3.ZERO) -> VfxPlayer3D:
+	var info: Dictionary = EFFECTS.get(id, ADVANCED_EFFECTS.get(id, {}))
+	if info.is_empty() or not is_instance_valid(parent) or not parent.is_inside_tree():
 		return null
 	var player := new()
 	player.effect_name = id
-	if not player._setup(EFFECTS[id], loops):
+	if not player._setup(info, loops):
 		player.free()
 		return null
 	parent.add_child(player)
 	player.global_position = world_pos
+	if info.get("directional", false):
+		player._facing = facing
+		player._source_angle = deg_to_rad(float(info.get("source_angle", 0.0)))
+		player._align_direction()
 	player.add_to_group("vfx_players_3d")
 	return player
 
 
 func _setup(info: Dictionary, loops: int) -> bool:
-	var base := "res://assets/vfx/common_effects/%s/%s" % [info["dir"], info["file"]]
+	var base: String = info.get("base", "")
+	if base.is_empty():
+		base = "res://assets/vfx/common_effects/%s/%s" % [info["dir"], info["file"]]
 	if not FileAccess.file_exists(base + ".json"):
 		return false
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(base + ".json"))
@@ -74,12 +84,28 @@ func _setup(info: Dictionary, loops: int) -> bool:
 	region_enabled = true
 	region_rect = _frames[0]
 	_loops_left = maxi(1, loops)
+	process_priority = 1005
 	return true
+
+
+func _align_direction() -> void:
+	if _facing.is_zero_approx():
+		return
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	var camera_basis := camera.global_basis.orthonormalized()
+	var projected := Vector2(_facing.dot(camera_basis.x), _facing.dot(camera_basis.y))
+	if projected.is_zero_approx():
+		return
+	billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	global_basis = camera_basis * Basis(Vector3.BACK, projected.angle() - _source_angle)
 
 
 func _process(delta: float) -> void:
 	if is_queued_for_deletion():
 		return
+	_align_direction()
 	_timer += delta
 	while _timer >= _durations[_frame_index]:
 		_timer -= _durations[_frame_index]

@@ -1,0 +1,443 @@
+{
+ "frames": [
+  {
+   "filename": "aegis-barrier-unique 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 112
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 112
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 112
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8571428571428571
+   },
+   "duration": 83
+  },
+  {
+   "filename": "aegis-barrier-unique 1.png",
+   "frame": {
+    "x": 136,
+    "y": 0,
+    "w": 136,
+    "h": 112
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 112
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 112
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8571428571428571
+   },
+   "duration": 83
+  },
+  {
+   "filename": "aegis-barrier-unique 2.png",
+   "frame": {
+    "x": 272,
+    "y": 0,
+    "w": 136,
+    "h": 112
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 112
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 112
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8571428571428571
+   },
+   "duration": 83
+  },
+  {
+   "filename": "aegis-barrier-unique 3.png",
+   "frame": {
+    "x": 408,
+    "y": 0,
+    "w": 136,
+    "h": 112
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 112
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 112
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8571428571428571
+   },
+   "duration": 83
+  },
+  {
+   "filename": "aegis-barrier-unique 4.png",
+   "frame": {
+    "x": 0,
+    "y": 112,
+    "w": 136,
+    "h": 112
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 112
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 112
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8571428571428571
+   },
+   "duration": 83
+  },
+  {
+   "filename": "aegis-barrier-unique 5.png",
+   "frame": {
+    "x": 136,
+    "y": 112,
+    "w": 136,
+    "h": 112
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 112
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 112
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8571428571428571
+   },
+   "duration": 83
+  },
+  {
+   "filename": "aegis-barrier-unique 6.png",
+   "frame": {
+    "x": 272,
+    "y": 112,
+    "w": 136,
+    "h": 112
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 112
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 112
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8571428571428571
+   },
+   "duration": 83
+  },
+  {
+   "filename": "aegis-barrier-unique 7.png",
+   "frame": {
+    "x": 408,
+    "y": 112,
+    "w": 136,
+    "h": 112
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 112
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 112
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8571428571428571
+   },
+   "duration": 83
+  },
+  {
+   "filename": "aegis-barrier-unique 8.png",
+   "frame": {
+    "x": 0,
+    "y": 224,
+    "w": 136,
+    "h": 112
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 112
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 112
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8571428571428571
+   },
+   "duration": 83
+  },
+  {
+   "filename": "aegis-barrier-unique 9.png",
+   "frame": {
+    "x": 136,
+    "y": 224,
+    "w": 136,
+    "h": 112
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 112
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 112
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8571428571428571
+   },
+   "duration": 83
+  },
+  {
+   "filename": "aegis-barrier-unique 10.png",
+   "frame": {
+    "x": 272,
+    "y": 224,
+    "w": 136,
+    "h": 112
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 112
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 112
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8571428571428571
+   },
+   "duration": 83
+  },
+  {
+   "filename": "aegis-barrier-unique 11.png",
+   "frame": {
+    "x": 408,
+    "y": 224,
+    "w": 136,
+    "h": 112
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 112
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 112
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8571428571428571
+   },
+   "duration": 83
+  },
+  {
+   "filename": "aegis-barrier-unique 12.png",
+   "frame": {
+    "x": 0,
+    "y": 336,
+    "w": 136,
+    "h": 112
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 112
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 112
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8571428571428571
+   },
+   "duration": 83
+  },
+  {
+   "filename": "aegis-barrier-unique 13.png",
+   "frame": {
+    "x": 136,
+    "y": 336,
+    "w": 136,
+    "h": 112
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 112
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 112
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8571428571428571
+   },
+   "duration": 83
+  },
+  {
+   "filename": "aegis-barrier-unique 14.png",
+   "frame": {
+    "x": 272,
+    "y": 336,
+    "w": 136,
+    "h": 112
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 112
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 112
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8571428571428571
+   },
+   "duration": 83
+  },
+  {
+   "filename": "aegis-barrier-unique 15.png",
+   "frame": {
+    "x": 408,
+    "y": 336,
+    "w": 136,
+    "h": 112
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 136,
+    "h": 112
+   },
+   "sourceSize": {
+    "w": 136,
+    "h": 112
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8571428571428571
+   },
+   "duration": 83
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "aegis-barrier-unique.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 544,
+   "h": 448
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 68,
+   "y": 96
+  },
+  "frameTags": [
+   {
+    "name": "aegis-barrier-unique",
+    "from": 0,
+    "to": 15,
+    "direction": "forward"
+   }
+  ]
+ }
+}

@@ -1,0 +1,339 @@
+{
+ "frames": [
+  {
+   "filename": "chain-lightning-rare 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 43,
+    "h": 49
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 43,
+    "h": 49
+   },
+   "sourceSize": {
+    "w": 43,
+    "h": 49
+   },
+   "pivot": {
+    "x": 0.4883720930232558,
+    "y": 0.5306122448979592
+   },
+   "duration": 83
+  },
+  {
+   "filename": "chain-lightning-rare 1.png",
+   "frame": {
+    "x": 43,
+    "y": 0,
+    "w": 43,
+    "h": 49
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 43,
+    "h": 49
+   },
+   "sourceSize": {
+    "w": 43,
+    "h": 49
+   },
+   "pivot": {
+    "x": 0.4883720930232558,
+    "y": 0.5306122448979592
+   },
+   "duration": 83
+  },
+  {
+   "filename": "chain-lightning-rare 2.png",
+   "frame": {
+    "x": 86,
+    "y": 0,
+    "w": 43,
+    "h": 49
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 43,
+    "h": 49
+   },
+   "sourceSize": {
+    "w": 43,
+    "h": 49
+   },
+   "pivot": {
+    "x": 0.4883720930232558,
+    "y": 0.5306122448979592
+   },
+   "duration": 83
+  },
+  {
+   "filename": "chain-lightning-rare 3.png",
+   "frame": {
+    "x": 129,
+    "y": 0,
+    "w": 43,
+    "h": 49
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 43,
+    "h": 49
+   },
+   "sourceSize": {
+    "w": 43,
+    "h": 49
+   },
+   "pivot": {
+    "x": 0.4883720930232558,
+    "y": 0.5306122448979592
+   },
+   "duration": 83
+  },
+  {
+   "filename": "chain-lightning-rare 4.png",
+   "frame": {
+    "x": 0,
+    "y": 49,
+    "w": 43,
+    "h": 49
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 43,
+    "h": 49
+   },
+   "sourceSize": {
+    "w": 43,
+    "h": 49
+   },
+   "pivot": {
+    "x": 0.4883720930232558,
+    "y": 0.5306122448979592
+   },
+   "duration": 83
+  },
+  {
+   "filename": "chain-lightning-rare 5.png",
+   "frame": {
+    "x": 43,
+    "y": 49,
+    "w": 43,
+    "h": 49
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 43,
+    "h": 49
+   },
+   "sourceSize": {
+    "w": 43,
+    "h": 49
+   },
+   "pivot": {
+    "x": 0.4883720930232558,
+    "y": 0.5306122448979592
+   },
+   "duration": 83
+  },
+  {
+   "filename": "chain-lightning-rare 6.png",
+   "frame": {
+    "x": 86,
+    "y": 49,
+    "w": 43,
+    "h": 49
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 43,
+    "h": 49
+   },
+   "sourceSize": {
+    "w": 43,
+    "h": 49
+   },
+   "pivot": {
+    "x": 0.4883720930232558,
+    "y": 0.5306122448979592
+   },
+   "duration": 83
+  },
+  {
+   "filename": "chain-lightning-rare 7.png",
+   "frame": {
+    "x": 129,
+    "y": 49,
+    "w": 43,
+    "h": 49
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 43,
+    "h": 49
+   },
+   "sourceSize": {
+    "w": 43,
+    "h": 49
+   },
+   "pivot": {
+    "x": 0.4883720930232558,
+    "y": 0.5306122448979592
+   },
+   "duration": 83
+  },
+  {
+   "filename": "chain-lightning-rare 8.png",
+   "frame": {
+    "x": 0,
+    "y": 98,
+    "w": 43,
+    "h": 49
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 43,
+    "h": 49
+   },
+   "sourceSize": {
+    "w": 43,
+    "h": 49
+   },
+   "pivot": {
+    "x": 0.4883720930232558,
+    "y": 0.5306122448979592
+   },
+   "duration": 83
+  },
+  {
+   "filename": "chain-lightning-rare 9.png",
+   "frame": {
+    "x": 43,
+    "y": 98,
+    "w": 43,
+    "h": 49
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 43,
+    "h": 49
+   },
+   "sourceSize": {
+    "w": 43,
+    "h": 49
+   },
+   "pivot": {
+    "x": 0.4883720930232558,
+    "y": 0.5306122448979592
+   },
+   "duration": 83
+  },
+  {
+   "filename": "chain-lightning-rare 10.png",
+   "frame": {
+    "x": 86,
+    "y": 98,
+    "w": 43,
+    "h": 49
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 43,
+    "h": 49
+   },
+   "sourceSize": {
+    "w": 43,
+    "h": 49
+   },
+   "pivot": {
+    "x": 0.4883720930232558,
+    "y": 0.5306122448979592
+   },
+   "duration": 83
+  },
+  {
+   "filename": "chain-lightning-rare 11.png",
+   "frame": {
+    "x": 129,
+    "y": 98,
+    "w": 43,
+    "h": 49
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 43,
+    "h": 49
+   },
+   "sourceSize": {
+    "w": 43,
+    "h": 49
+   },
+   "pivot": {
+    "x": 0.4883720930232558,
+    "y": 0.5306122448979592
+   },
+   "duration": 83
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "chain-lightning-rare.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 172,
+   "h": 147
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 21,
+   "y": 26
+  },
+  "frameTags": [
+   {
+    "name": "chain-lightning-rare",
+    "from": 0,
+    "to": 11,
+    "direction": "forward"
+   }
+  ]
+ }
+}

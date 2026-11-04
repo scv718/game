@@ -1,0 +1,339 @@
+{
+ "frames": [
+  {
+   "filename": "fire-lance-rare 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 30
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 30
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 30
+   },
+   "pivot": {
+    "x": 0.8674698795180723,
+    "y": 0.5333333333333333
+   },
+   "duration": 83
+  },
+  {
+   "filename": "fire-lance-rare 1.png",
+   "frame": {
+    "x": 83,
+    "y": 0,
+    "w": 83,
+    "h": 30
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 30
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 30
+   },
+   "pivot": {
+    "x": 0.8674698795180723,
+    "y": 0.5333333333333333
+   },
+   "duration": 83
+  },
+  {
+   "filename": "fire-lance-rare 2.png",
+   "frame": {
+    "x": 166,
+    "y": 0,
+    "w": 83,
+    "h": 30
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 30
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 30
+   },
+   "pivot": {
+    "x": 0.8674698795180723,
+    "y": 0.5333333333333333
+   },
+   "duration": 83
+  },
+  {
+   "filename": "fire-lance-rare 3.png",
+   "frame": {
+    "x": 249,
+    "y": 0,
+    "w": 83,
+    "h": 30
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 30
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 30
+   },
+   "pivot": {
+    "x": 0.8674698795180723,
+    "y": 0.5333333333333333
+   },
+   "duration": 83
+  },
+  {
+   "filename": "fire-lance-rare 4.png",
+   "frame": {
+    "x": 0,
+    "y": 30,
+    "w": 83,
+    "h": 30
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 30
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 30
+   },
+   "pivot": {
+    "x": 0.8674698795180723,
+    "y": 0.5333333333333333
+   },
+   "duration": 83
+  },
+  {
+   "filename": "fire-lance-rare 5.png",
+   "frame": {
+    "x": 83,
+    "y": 30,
+    "w": 83,
+    "h": 30
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 30
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 30
+   },
+   "pivot": {
+    "x": 0.8674698795180723,
+    "y": 0.5333333333333333
+   },
+   "duration": 83
+  },
+  {
+   "filename": "fire-lance-rare 6.png",
+   "frame": {
+    "x": 166,
+    "y": 30,
+    "w": 83,
+    "h": 30
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 30
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 30
+   },
+   "pivot": {
+    "x": 0.8674698795180723,
+    "y": 0.5333333333333333
+   },
+   "duration": 83
+  },
+  {
+   "filename": "fire-lance-rare 7.png",
+   "frame": {
+    "x": 249,
+    "y": 30,
+    "w": 83,
+    "h": 30
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 30
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 30
+   },
+   "pivot": {
+    "x": 0.8674698795180723,
+    "y": 0.5333333333333333
+   },
+   "duration": 83
+  },
+  {
+   "filename": "fire-lance-rare 8.png",
+   "frame": {
+    "x": 0,
+    "y": 60,
+    "w": 83,
+    "h": 30
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 30
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 30
+   },
+   "pivot": {
+    "x": 0.8674698795180723,
+    "y": 0.5333333333333333
+   },
+   "duration": 83
+  },
+  {
+   "filename": "fire-lance-rare 9.png",
+   "frame": {
+    "x": 83,
+    "y": 60,
+    "w": 83,
+    "h": 30
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 30
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 30
+   },
+   "pivot": {
+    "x": 0.8674698795180723,
+    "y": 0.5333333333333333
+   },
+   "duration": 83
+  },
+  {
+   "filename": "fire-lance-rare 10.png",
+   "frame": {
+    "x": 166,
+    "y": 60,
+    "w": 83,
+    "h": 30
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 30
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 30
+   },
+   "pivot": {
+    "x": 0.8674698795180723,
+    "y": 0.5333333333333333
+   },
+   "duration": 83
+  },
+  {
+   "filename": "fire-lance-rare 11.png",
+   "frame": {
+    "x": 249,
+    "y": 60,
+    "w": 83,
+    "h": 30
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 83,
+    "h": 30
+   },
+   "sourceSize": {
+    "w": 83,
+    "h": 30
+   },
+   "pivot": {
+    "x": 0.8674698795180723,
+    "y": 0.5333333333333333
+   },
+   "duration": 83
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "fire-lance-rare.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 332,
+   "h": 90
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 72,
+   "y": 16
+  },
+  "frameTags": [
+   {
+    "name": "fire-lance-rare",
+    "from": 0,
+    "to": 11,
+    "direction": "forward"
+   }
+  ]
+ }
+}
