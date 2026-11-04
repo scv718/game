@@ -145,6 +145,9 @@ func _try_spawn(record: DeathRecord, world: Node, spawn_point: Vector3, waypoint
 	ghost.position = spawn_point + _spawn_offset(index)
 	world.add_child(ghost)
 	ghost.set_route(waypoints, core)
+	var defense_core := world.get_node_or_null("Keep")
+	if defense_core is Node3D and defense_core.has_method("is_defense_target"):
+		ghost.set_core_target(defense_core)
 	return ghost
 
 

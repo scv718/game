@@ -79,6 +79,7 @@ var _pre_focus_position := Vector3.ZERO
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group("camera_controller_3d")
 	_camera = $Camera3D
 	_camera.make_current()
@@ -108,6 +109,7 @@ func _ortho_size_for_zoom(zoom_value: float) -> float:
 
 ## zoom target(phase 또는 mouse wheel로 결정)에 부드럽게 수렴한다.
 func _process(delta: float) -> void:
+	delta /= maxf(Engine.time_scale, 0.0001)
 	if _camera == null:
 		return
 	if absf(pitch_degrees - _pitch_target) > 0.01:
@@ -118,12 +120,13 @@ func _process(delta: float) -> void:
 	var target_size := _ortho_size_for_zoom(_zoom_target)
 	_camera.size = lerpf(_camera.size, target_size,
 		clampf(zoom_transition_speed * delta, 0.0, 1.0))
-
-
 	_apply_fixed_orientation()
+
+
 ## WASD로 XZ camera pan. DAY/NIGHT는 속도만 다르고 방향 축 의미는 동일하다
 ## (screen up = north(-Z) 등 WorldCoords3D.DIRECTION_XZ 해석 보존).
 func _physics_process(delta: float) -> void:
+	delta /= maxf(Engine.time_scale, 0.0001)
 	if _is_map_overlay_open():
 		return
 	var pan_speed := night_pan_speed if _night_mode else day_pan_speed

@@ -21,8 +21,8 @@ const TIME_SCALE_2X := 2.0
 
 signal phase_changed(phase: Phase, day_number: int)
 
-@export var day_duration := 60.0
-@export var night_duration := 30.0
+@export var day_duration := 180.0
+@export var night_duration := 180.0
 
 var _day_number := 1
 var _phase: Phase = Phase.DAY
@@ -32,11 +32,16 @@ var _transitioning := false
 ## TASK-015-6: 전술 시간 배율. Pause=0 / 1x / 2x. advance()에 곱해 적용되며
 ## DAY phase에 진입하면 항상 1x로 복원된다.
 var _time_scale := TIME_SCALE_1X
+var _paused_before_tactical := false
+signal time_scale_changed(scale: float)
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 
 
 func _process(delta: float) -> void:
-	if _auto_advance:
-		advance(delta)
+	if _auto_advance and not get_tree().paused:
+		advance(delta / maxf(Engine.time_scale, 0.0001))
 
 
 func get_day_number() -> int:
@@ -89,17 +94,28 @@ func advance(seconds: float) -> void:
 		else:
 			_phase = Phase.DAY
 			_day_number += 1
-			_time_scale = TIME_SCALE_1X
+			set_time_scale(TIME_SCALE_1X)
 		phase_changed.emit(_phase, _day_number)
 		duration = get_phase_duration()
 	_transitioning = false
 
 
 ## TASK-015-6: 전술 시간 배율을 설정한다. Pause=0 / 1x=1.0 / 2x=2.0.
-## SceneTree.paused를 사용하지 않으므로 Pause 중에도 UI 입력(명령 버튼)이
-## 그대로 동작한다. DAY 진입 시 1x 복원은 advance()가 처리한다.
+## 전술 정지는 시뮬레이션을 멈추고 Always 모드의 UI/카메라/명령 입력은 유지한다.
+## 1x/2x는 실제 엔진 시간에 적용하며 DAY 진입 시 1x를 복원한다.
 func set_time_scale(scale: float) -> void:
+	var previous := _time_scale
 	_time_scale = clampf(scale, TIME_SCALE_PAUSE, TIME_SCALE_2X)
+	if is_inside_tree():
+		if _time_scale == TIME_SCALE_PAUSE:
+			if previous != TIME_SCALE_PAUSE:
+				_paused_before_tactical = get_tree().paused
+			get_tree().paused = true
+		elif previous == TIME_SCALE_PAUSE:
+			get_tree().paused = _paused_before_tactical
+		Engine.time_scale = _time_scale if _time_scale > 0 else TIME_SCALE_1X
+	if not is_equal_approx(previous, _time_scale):
+		time_scale_changed.emit(_time_scale)
 
 
 func get_time_scale() -> float:

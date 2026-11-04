@@ -1,6 +1,6 @@
 extends SceneTree
 
-const EXPECTED_CHECKS := 24
+const EXPECTED_CHECKS := 25
 
 var _checks := 0
 var _failures := 0
@@ -139,6 +139,7 @@ func _run() -> void:
 	spawner.set_count(1)
 	time.advance(time.get_phase_duration() - time.get_phase_elapsed() + 0.5)
 	spawner.spawn_encounter()
+	time.set_auto_advance(true)
 	await process_frame
 	await process_frame
 	_check(tactical.get_node("%GateList").get_child_count() == 4, "night command panel lists all four town gates")
@@ -151,13 +152,15 @@ func _run() -> void:
 		_raid_enemy = enemy
 		_west_gate = west
 		var initial_waypoints := enemy._waypoints.size()
-		for frame in range(3600):
+		var approach_frames := int(ceil(enemy.global_position.distance_to(west.global_position) / enemy.move_speed + 30)) * Engine.physics_ticks_per_second
+		for frame in range(approach_frames):
 			if west.current_hp < west.max_hp:
 				break
 			await physics_frame
 		_check(enemy._waypoints.size() < initial_waypoints, "raider advances beyond its first road waypoint")
 		print("TOWN_DEFENSE_GATE_APPROACH=", enemy.global_position, " state=", enemy.state, " next=", enemy._current_dest(), " gate=", west.global_position, " hp=", west.current_hp)
 		_check(west.current_hp < west.max_hp, "raider reaches and naturally damages the closed west gate")
+		_check(time.get_phase() == time.Phase.NIGHT, "automatic night lasts through the full outer approach")
 		for frame in range(3600):
 			if west.is_breached():
 				break

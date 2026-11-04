@@ -35,6 +35,7 @@ var _selected: Interactable3D = null
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group("world_selection_3d")
 
 

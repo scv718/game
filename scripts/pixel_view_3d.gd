@@ -24,6 +24,7 @@ var _screen := Vector2i.ZERO
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group("pixel_view_3d")
 	process_priority = 1000          # 카메라 컨트롤러가 위치·크기를 갱신한 뒤 따라간다
 	if enabled:

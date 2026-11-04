@@ -49,7 +49,7 @@ func open() -> void:
 
 func close() -> void:
 	visible = false
-	get_tree().paused = _was_paused
+	get_tree().paused = _was_paused or GameTime.get_time_scale() == GameTime.TIME_SCALE_PAUSE
 
 
 func is_open() -> bool:

@@ -96,6 +96,9 @@ func spawn_encounter() -> int:
 	var world := get_tree().get_first_node_in_group("world3d")
 	if world == null or not is_instance_valid(world):
 		return 0
+	var defense_core := world.get_node_or_null("Keep")
+	if defense_core != null and defense_core.has_method("is_defense_target") and not defense_core.is_defense_target():
+		return 0
 	var scene: PackedScene = load(ENEMY_SCENE)
 	if scene == null:
 		return 0
@@ -110,10 +113,10 @@ func spawn_encounter() -> int:
 		ghost_count = mix.spawn_ghost_mix(
 			world, spawn_world_point, waypoints, core, direction)
 	var spawned := 0
+	var sprite_pool := MonsterSprite3D.pool("common")
 	for i in maxi(0, count - ghost_count):
 		var enemy := scene.instantiate() as EnemyActor3D
 		if enemy == null:
-	var sprite_pool := MonsterSprite3D.pool("common")
 			continue
 		# DeathLedger는 source_uid로 중복 사망을 막으므로 NIGHT마다 다른 id를 써야
 		# 다음 NIGHT의 처치도 새 죽음으로 기록된다(NIGHT당 spawn은 1회로 가드됨).
@@ -128,6 +131,8 @@ func spawn_encounter() -> int:
 		enemy.position = spawn_world_point + _spawn_offset(i)
 		world.add_child(enemy)
 		enemy.set_route(waypoints, core)
+		if defense_core is Node3D and defense_core.has_method("is_defense_target"):
+			enemy.set_core_target(defense_core)
 		# 전투로 사망한 Enemy를 _enemies에서 즉시 제거해 이전 Enemy reference 누수가
 		# 반복 NIGHT cycle에 남지 않게 한다(2D 계약 동일).
 		enemy.died.connect(_on_enemy_died)

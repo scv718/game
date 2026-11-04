@@ -54,6 +54,7 @@ signal focus_target_changed
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group("mercenary_roster_3d")
 	GameTime.phase_changed.connect(_on_phase_changed)
 	_connect_tactical_ui()

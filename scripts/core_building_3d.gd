@@ -17,6 +17,11 @@ class_name CoreBuilding3D
 ## - group은 2D("core_buildings")와 분리된 "core_buildings_3d"를 사용한다.
 
 @export var core_type: String = "tavern"
+@export var max_hp := 400
+var current_hp := 0
+var alive := true
+signal health_changed(current: int, maximum: int)
+signal defense_failed(core: Node)
 
 ## 기존 CoreBuilding.CONFIGS의 label 데이터와 동일 값(identity 보존).
 const LABELS := {
@@ -136,6 +141,7 @@ var _props_root: Node3D = null
 
 func _ready() -> void:
 	super._ready()
+	current_hp = max_hp
 	add_to_group("core_buildings_3d")
 	if core_type == "inn" and InnCapacity != null:
 		InnCapacity.level_changed.connect(_on_inn_level_changed)
@@ -178,13 +184,13 @@ func _replace_with_lowpoly() -> bool:
 	_lowpoly_art.scale = Vector3.ONE * float(ART_SCALE.get(core_type, 1.0)) * FortressLayout3D.BUILDING_SCALE
 	_visual.add_child(_lowpoly_art)
 	_apply_toon(_lowpoly_art)
+	BuildingDressing3D.attach_solid_collision(_lowpoly_art)
 	_name_label.visible = false
 	# 바닥 패드 + 밤 조명(입구 횃불·창문 빛)
 	BuildingDressing3D.attach(_visual, core_type)
 	_fit_collision_to_body()
 	return true
 
-	BuildingDressing3D.attach_solid_collision(_lowpoly_art)
 
 ## 커진 가게 모델에 맞춰 충돌 상자를 몸체 범위로 맞춘다(공유 shape는 복제해서 바꾼다).
 func _fit_collision_to_body() -> void:
@@ -433,6 +439,45 @@ func _apply_tone_to_children(node: Node, material: StandardMaterial3D) -> void:
 
 func get_core_type() -> String:
 	return core_type
+
+func is_defense_target() -> bool:
+	return core_type == "keep" and alive and current_hp > 0
+
+func get_defense_bounds() -> AABB:
+	var shape := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	var bounds := AABB(global_position, Vector3.ZERO)
+	if shape != null and shape.shape is BoxShape3D:
+		bounds = shape.global_transform * AABB(-(shape.shape as BoxShape3D).size / 2, (shape.shape as BoxShape3D).size)
+	if is_instance_valid(_lowpoly_art):
+		for mesh in _lowpoly_art.find_children("*", "MeshInstance3D", true, false):
+			if mesh.mesh != null:
+				bounds = bounds.merge(mesh.global_transform * mesh.mesh.get_aabb())
+	return bounds
+
+func get_defense_distance(point: Vector3) -> float:
+	var bounds := get_defense_bounds()
+	var nearest := Vector3(clampf(point.x, bounds.position.x, bounds.end.x), point.y, clampf(point.z, bounds.position.z, bounds.end.z))
+	return WorldCoords3D.distance_xz(point, nearest)
+
+func get_defense_attack_point(point: Vector3) -> Vector3:
+	var bounds := get_defense_bounds().grow(NavigationPolicy3D.NAV_BAKE_RADIUS_UNITS + 0.25)
+	return Vector3(clampf(point.x, bounds.position.x, bounds.end.x), WorldCoords3D.GROUND_Y, clampf(point.z, bounds.position.z, bounds.end.z))
+
+func take_damage(amount: int) -> void:
+	if not is_defense_target() or amount <= 0:
+		return
+	current_hp = maxi(0, current_hp - amount)
+	set_visual_integrity(float(current_hp) / maxf(max_hp, 1))
+	health_changed.emit(current_hp, max_hp)
+	if current_hp == 0:
+		alive = false
+		for shape in find_children("*", "CollisionShape3D", true, false):
+			if shape.get_parent() is StaticBody3D:
+				shape.get_parent().remove_child(shape)
+				shape.queue_free()
+		NavigationPolicy3D.request_rebuild_debounced(get_tree())
+		GameTime.set_time_scale(GameTime.TIME_SCALE_PAUSE)
+		defense_failed.emit(self)
 
 
 ## TASK-022-2: 여관은 InnCapacity(데이터 기반 업그레이드 레벨)를 레벨 소스로 사용한다.

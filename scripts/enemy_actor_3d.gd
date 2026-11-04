@@ -29,7 +29,7 @@ const VFX = preload("res://scripts/vfx_player_3d.gd")
 ## Gate 계약: BLD 도메인의 3D 성문은 "gates_3d" 그룹 + is_closed()/take_damage()
 ## duck-typing 계약으로 연결된다(2D gate.gd 계약과 동일, INTEGRATION_NOTE_CMB 참고).
 
-enum EnemyState { MOVE, HOLD, ATTACK, GATE_ATTACK }
+enum EnemyState { MOVE, HOLD, ATTACK, GATE_ATTACK, CORE_ATTACK }
 
 const REACH_DISTANCE := 12.0 * WorldCoords3D.PX_TO_UNIT
 const STUCK_TIMEOUT := 2.0
@@ -59,6 +59,7 @@ signal death_started(enemy: Node)
 
 var _waypoints: Array[Vector3] = []
 var _final_target := Vector3.ZERO
+var _core_target: Node3D
 var _has_final := false
 var _stuck_timer := 0.0
 var _last_move_pos := Vector3.ZERO
@@ -72,10 +73,10 @@ var _has_nav_dest := false
 var _hit_flash_left := 0.0
 ## 외형 전용(전투 stat 무관): AI 몬스터 id. add_child 전에 Spawner가 설정한다.
 var model_id: String = ""
-var _walk_player: AnimationPlayer = null
 ## 외형 전용: PixelLab 도트 몬스터 id(MonsterSprite3D.LOOKS). 비우거나 시트가 없으면 model_id의 AI 3D 몬스터를 쓴다.
 var sprite_look: String = ""
 var _sprite: AnimatedSprite3D = null
+var _walk_player: AnimationPlayer = null
 var _model_height := 1.8
 
 @onready var _nav_agent: NavigationAgent3D = $NavigationAgent3D
@@ -109,12 +110,12 @@ func _ready() -> void:
 	NavigationServer3D.map_changed.connect(_on_navigation_map_changed)
 
 
-## Spawner가 식별 정보/방향을 설정한다.
 func _on_attack_visual(target: Node) -> void:
 	if is_instance_valid(target) and target is Node3D:
 		MonsterSprite3D.play_attack(_sprite, target.global_position - global_position, attack_interval)
 
 
+## Spawner가 식별 정보/방향을 설정한다.
 func setup(p_id: String, p_name: String, p_direction: String) -> void:
 	enemy_id = p_id
 	display_name = p_name
@@ -133,6 +134,12 @@ func set_route(waypoints: Array, final_target: Vector3) -> void:
 	_final_target = final_target
 	_has_final = true
 	state = EnemyState.MOVE
+
+func set_core_target(core: Node3D) -> void:
+	_core_target = core
+	if alive and is_instance_valid(core) and state == EnemyState.HOLD:
+		_has_nav_dest = false
+		state = EnemyState.MOVE
 
 
 ## HP 감소 처리. 0 이하가 되면 사망한다.
@@ -213,7 +220,11 @@ func _physics_process(delta: float) -> void:
 			_tick_attack(delta)
 		EnemyState.GATE_ATTACK:
 			_tick_gate_attack(delta)
+		EnemyState.CORE_ATTACK:
+			_tick_core_attack(delta)
 	ActorModel3D.update_walk(_walk_player, Vector2(velocity.x, velocity.z).length(), _model_height)
+	MonsterSprite3D.update(_sprite, MercSprite3D.facing_from_yaw(_visual.rotation.y),
+		Vector2(velocity.x, velocity.z).length())
 
 
 func _tick_move(delta: float) -> void:
@@ -223,8 +234,6 @@ func _tick_move(delta: float) -> void:
 		_target = merc
 		state = EnemyState.ATTACK
 		return
-	MonsterSprite3D.update(_sprite, MercSprite3D.facing_from_yaw(_visual.rotation.y),
-		Vector2(velocity.x, velocity.z).length())
 	# 가까운 CLOSED 성문이 있으면 정지해 공격한다(OPEN/BREACHED 성문은 통과).
 	var gate := _find_closed_gate()
 	if gate != null:
@@ -235,6 +244,15 @@ func _tick_move(delta: float) -> void:
 		_waypoints.pop_front()
 		_has_nav_dest = false
 	var dest := _current_dest()
+	if _waypoints.is_empty() and is_instance_valid(_core_target):
+		if not _core_target.is_defense_target():
+			velocity = Vector3.ZERO
+			state = EnemyState.HOLD
+			return
+		if _core_target.get_defense_distance(global_position) <= ATTACK_RANGE:
+			state = EnemyState.CORE_ATTACK
+			return
+		dest = _core_target.get_defense_attack_point(global_position)
 	var route_gate := _find_route_gate(dest)
 	if route_gate != null:
 		dest = route_gate.global_position
@@ -370,6 +388,26 @@ func _target_invalid() -> bool:
 		return true
 	return false
 
+func _tick_core_attack(delta: float) -> void:
+	if not is_instance_valid(_core_target) or not _core_target.is_defense_target():
+		velocity = Vector3.ZERO
+		state = EnemyState.HOLD
+		return
+	var merc := _find_nearby_mercenary()
+	if merc != null:
+		_target = merc
+		state = EnemyState.ATTACK
+		return
+	if _core_target.get_defense_distance(global_position) > ATTACK_RANGE * 1.5:
+		state = EnemyState.MOVE
+		return
+	velocity = Vector3.ZERO
+	_face_towards(_core_target.global_position, delta)
+	if _attack_cd <= 0:
+		_core_target.take_damage(attack_damage)
+		attack_performed.emit(_core_target)
+		_attack_cd = attack_interval
+
 
 ## GATE_ATTACK_RANGE 안에 있는 살아 있는 CLOSED 성문 중 가장 가까운 것을 반환한다.
 ## OPEN/BREACHED 성문은 통과하므로 제외하고, Wall은 직접 공격하지 않는다.
@@ -444,6 +482,7 @@ func _apply_hit_visual() -> void:
 		(mat as StandardMaterial3D).emission_enabled = true
 		(mat as StandardMaterial3D).emission = Color(0.9, 0.15, 0.1)
 	ActorModel3D.set_flash(_visual, true)
+	MonsterSprite3D.set_flash(_sprite, true)
 	_hit_flash_left = 0.15
 
 
@@ -456,6 +495,7 @@ func _tick_hit_flash(delta: float) -> void:
 		if mat is StandardMaterial3D:
 			(mat as StandardMaterial3D).emission_enabled = false
 		ActorModel3D.set_flash(_visual, false)
+		MonsterSprite3D.set_flash(_sprite, false)
 
 
 ## death visual placeholder(월드 제거 직전 1회). VIS 교체 지점.
@@ -466,5 +506,3 @@ func _apply_death_visual() -> void:
 ## 테스트/디버그용 현재 공격 중인 성문 조회.
 func get_gate_target() -> Node:
 	return _gate_target
-	MonsterSprite3D.set_flash(_sprite, true)
-		MonsterSprite3D.set_flash(_sprite, false)
