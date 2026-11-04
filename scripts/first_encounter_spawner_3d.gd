@@ -32,6 +32,8 @@ const DIRECTION_AXIS_XZ := {
 	"west": Vector3(1.0, 0.0, 0.0),
 }
 
+const TOWN_GATE_SCRIPT := preload("res://scripts/town_gate_3d.gd")
+
 var direction := DEFAULT_DIRECTION
 var count := DEFAULT_COUNT
 
@@ -51,9 +53,30 @@ func _ready() -> void:
 func _on_phase_changed(phase: int, _day_number: int) -> void:
 	if phase == GameTime.Phase.NIGHT:
 		if _is_wave_night():
-			spawn_encounter()
+			if spawn_encounter() > 0:
+				_close_town_gates()
 	else:
 		despawn_encounter()
+		_reopen_town_gates()
+
+
+## 습격 밤에는 열린 마을 성문을 닫아 적이 성문부터 부수고 들어오게 한다.
+## 플레이어는 지휘로 다시 열 수 있다. 낮이 오면 이 스크립트가 닫은 성문만 다시 연다.
+var _closed_gates: Array[Node] = []
+
+func _close_town_gates() -> void:
+	for gate in get_tree().get_nodes_in_group("gates_3d"):
+		if gate.get_script() != TOWN_GATE_SCRIPT or not gate.is_open():
+			continue
+		gate.set_open(false)
+		_closed_gates.append(gate)
+
+
+func _reopen_town_gates() -> void:
+	for gate in _closed_gates:
+		if is_instance_valid(gate) and gate.is_closed():
+			gate.set_open(true)
+	_closed_gates.clear()
 
 
 ## TASK-024-2: WaveManager.is_wave_night() 조회. WaveManager가 없으면 기존처럼 매 NIGHT

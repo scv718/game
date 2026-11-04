@@ -29,7 +29,12 @@ const VFX = preload("res://scripts/vfx_player_3d.gd")
 ## Gate 계약: BLD 도메인의 3D 성문은 "gates_3d" 그룹 + is_closed()/take_damage()
 ## duck-typing 계약으로 연결된다(2D gate.gd 계약과 동일, INTEGRATION_NOTE_CMB 참고).
 
-enum EnemyState { MOVE, HOLD, ATTACK, GATE_ATTACK, CORE_ATTACK }
+enum EnemyState { MOVE, HOLD, ATTACK, GATE_ATTACK, CORE_ATTACK, STRUCTURE_ATTACK }
+
+## 진격로 옆 건물·성벽을 공성 대상으로 잡는 감지 거리(건물 외곽까지, world unit).
+## 거점에 닿기 전에 지나가는 시설부터 부수게 한다(SiegeTarget3D).
+const SIEGE_SCAN_RANGE := 6.0
+const SIEGE_SCAN_INTERVAL := 0.3
 
 const REACH_DISTANCE := 12.0 * WorldCoords3D.PX_TO_UNIT
 const STUCK_TIMEOUT := 2.0
@@ -65,6 +70,12 @@ var _stuck_timer := 0.0
 var _last_move_pos := Vector3.ZERO
 var _target: Node = null
 var _gate_target: Node = null
+var _structure_target: Node3D = null
+var _siege_scan_cd := 0.0
+## 접근에 실패한 공성 대상(다시 고르지 않는다).
+var _siege_skip := {}
+## false면 일반 건물을 공격하지 않는다(기존 fixture·던전 적 호환).
+var siege_enabled := true
 var _attack_cd := 0.0
 var _nav_dest := Vector3.ZERO
 ## _nav_dest가 실제로 설정된 적이 있는지. 세계 원점도 유효한 목적지일 수 있으므로
@@ -222,6 +233,8 @@ func _physics_process(delta: float) -> void:
 			_tick_gate_attack(delta)
 		EnemyState.CORE_ATTACK:
 			_tick_core_attack(delta)
+		EnemyState.STRUCTURE_ATTACK:
+			_tick_structure_attack(delta)
 	ActorModel3D.update_walk(_walk_player, Vector2(velocity.x, velocity.z).length(), _model_height)
 	MonsterSprite3D.update(_sprite, MercSprite3D.facing_from_yaw(_visual.rotation.y),
 		Vector2(velocity.x, velocity.z).length())
@@ -239,6 +252,12 @@ func _tick_move(delta: float) -> void:
 	if gate != null:
 		_gate_target = gate
 		state = EnemyState.GATE_ATTACK
+		return
+	# 진격로 옆 시설·성벽이 있으면 거점보다 먼저 부순다.
+	var structure := _find_siege_target(delta)
+	if structure != null:
+		_structure_target = structure
+		state = EnemyState.STRUCTURE_ATTACK
 		return
 	while not _waypoints.is_empty() and WorldCoords3D.distance_xz(global_position, _waypoints[0]) <= REACH_DISTANCE:
 		_waypoints.pop_front()
@@ -407,6 +426,70 @@ func _tick_core_attack(delta: float) -> void:
 		_core_target.take_damage(attack_damage)
 		attack_performed.emit(_core_target)
 		_attack_cd = attack_interval
+
+
+## SIEGE_SCAN_RANGE 안의 가장 가까운 공성 대상(성벽·시설). 마을 침공 적(거점 목표가 있는 적)만 고른다.
+func _find_siege_target(delta: float) -> Node3D:
+	if not siege_enabled or not is_instance_valid(_core_target):
+		return null
+	_siege_scan_cd -= delta
+	if _siege_scan_cd > 0.0:
+		return null
+	_siege_scan_cd = SIEGE_SCAN_INTERVAL
+	var best: Node3D = null
+	var best_dist := SIEGE_SCAN_RANGE
+	for node in SiegeTarget3D.candidates(get_tree()):
+		if _siege_skip.has(node.get_instance_id()):
+			continue
+		var d := SiegeTarget3D.distance(node, global_position)
+		if d <= best_dist:
+			best_dist = d
+			best = node
+	return best
+
+
+## 공성 대상에 붙어 interval 단위로 공격한다. 용병이 오면 교전을 우선하고,
+## 대상이 무너지거나 접근에 실패하면 진격(route)으로 돌아간다.
+func _tick_structure_attack(delta: float) -> void:
+	if _structure_target == null or not SiegeTarget3D.is_target(_structure_target):
+		_structure_target = null
+		state = EnemyState.MOVE
+		return
+	var merc := _find_nearby_mercenary()
+	if merc != null:
+		_target = merc
+		state = EnemyState.ATTACK
+		return
+	var reach := SiegeTarget3D.distance(_structure_target, global_position)
+	if reach > ATTACK_RANGE:
+		var moving := _move_towards(SiegeTarget3D.attack_point(_structure_target, global_position), delta)
+		# 길찾기가 도착(정지)했는데 외곽이 공격 거리 밖이면: 조금 멀면 그 자리에서 공격하고,
+		# 더 멀면 이 건물을 건너뛴다(도착 상태로 영구 대기 금지).
+		var arrived := moving and velocity.length_squared() < 0.0001
+		if arrived and reach <= ATTACK_RANGE * 2.0:
+			pass
+		elif not moving or arrived or reach > SIEGE_SCAN_RANGE * 2.0:
+			_siege_skip[_structure_target.get_instance_id()] = true
+			_structure_target = null
+			_has_nav_dest = false
+			state = EnemyState.MOVE
+			return
+		else:
+			return
+	velocity = Vector3.ZERO
+	_face_towards(_structure_target.global_position, delta)
+	if _attack_cd <= 0.0:
+		var target := _structure_target
+		attack_performed.emit(target)
+		_attack_cd = attack_interval
+		if SiegeTarget3D.damage(target, attack_damage):
+			_structure_target = null
+			_has_nav_dest = false
+			state = EnemyState.MOVE
+
+
+func get_structure_target() -> Node3D:
+	return _structure_target
 
 
 ## GATE_ATTACK_RANGE 안에 있는 살아 있는 CLOSED 성문 중 가장 가까운 것을 반환한다.
