@@ -107,13 +107,11 @@ const ACTOR_HEIGHT_UNITS := 2.0
 ##   등급 병목이었다(parse 4.6ms vs bake 4203ms). 측정 기록:
 ##   tests/task3dint0022_test.gd 헤더와 test_results/task3dint0022_perf_report.txt.
 ##   bake/map-sync 비용은 cell 수에 비례하므로 수평
-##   해상도만 4px(=기존 PARSE_AGENT_RADIUS 8px의 절반 그리드)로 완화해 약 16배
-##   절감한다. 장애물 carve 경계의 양자화 오차는 cell/2(0.25 unit) 이내이며,
-##   agent_radius(1.0) erosion이 이를 흡수한다. 회귀 전수(0015/wrk/bld/cmb/res/
-##   int)로 우회/pen/gate/placement 동작 등가를 검증했다.
-const NAV_CELL_SIZE_UNITS := WorldCoords3D.PX_TO_UNIT * 4.0
+##   2304u 월드에서는 수평 해상도6px(0.75u)로 이전1536u의 voxel 수를 유지한다.
+##   carve 경계 오차cell/2(0.375u)는 물리 radius1.0과 bake radius1.5 사이 여유로 흡수한다.
+const NAV_CELL_SIZE_UNITS := WorldCoords3D.PX_TO_UNIT * 6.0
 const NAV_CELL_HEIGHT_UNITS := WorldCoords3D.PX_TO_UNIT
-const NAV_BAKE_RADIUS_UNITS := ACTOR_RADIUS_UNITS + NAV_CELL_SIZE_UNITS
+const NAV_BAKE_RADIUS_UNITS := ACTOR_RADIUS_UNITS + WorldCoords3D.PX_TO_UNIT * 4.0
 
 ## 기존 lumberjack.tscn/miner.tscn NavigationAgent2D 튜닝(4px)의 unit 환산값.
 const PATH_DESIRED_DISTANCE_UNITS := 4.0 * WorldCoords3D.PX_TO_UNIT

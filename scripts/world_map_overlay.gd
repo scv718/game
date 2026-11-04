@@ -379,22 +379,23 @@ func _draw() -> void:
 
 func _draw_natural_world_map() -> void:
 	var corrupt_a := world_to_map(Vector2(-WorldCoords3D.WORLD_HALF_UNITS, -430.0))
-	var corrupt_b := world_to_map(Vector2(-340.0, 430.0))
+	var corrupt_b := world_to_map(Vector2(-850.0, 550.0))
 	draw_rect(Rect2(corrupt_a, corrupt_b - corrupt_a), Color(0.18, 0.065, 0.2, 0.92))
 	var north_ridge := PackedVector2Array()
 	var south_ridge := PackedVector2Array()
-	for z in range(-700, -64, 24):
-		north_ridge.append(world_to_map(Vector2(-325.0 + sin(z * .007) * 27.0, z)))
-	for z in range(65, 701, 24):
-		south_ridge.append(world_to_map(Vector2(-325.0 + sin(z * .007) * 27.0, z)))
+	for z in range(-1000, -99, 24):
+		north_ridge.append(world_to_map(Vector2(-850.0 + sin(z * .007) * 27.0, z)))
+	for z in range(100, 1001, 24):
+		south_ridge.append(world_to_map(Vector2(-850.0 + sin(z * .007) * 27.0, z)))
 	draw_polyline(north_ridge, Color(0.5, 0.48, 0.43, 1.0), 7.0, true)
 	draw_polyline(south_ridge, Color(0.5, 0.48, 0.43, 1.0), 7.0, true)
 	var river := PackedVector2Array()
-	for z in range(-768, 769, 12):
+	for z in range(-int(WorldCoords3D.WORLD_HALF_UNITS), int(WorldCoords3D.WORLD_HALF_UNITS) + 1, 12):
 		var x := 336.0 + sin(z * 0.016 / 3.0) * 81.0 + sin(z * 0.033 / 3.0 + 0.7) * 27.0
 		river.append(world_to_map(Vector2(x, z)))
 	draw_polyline(river, Color(0.1, 0.48, 0.65, 1.0), 8.0, true)
-	var portal := world_to_map(Vector2(-570.0, -210.0))
+	var portal_world := WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["west"])
+	var portal := world_to_map(Vector2(portal_world.x - 14, portal_world.z))
 	draw_circle(portal, 13.0, Color(0.48, 0.02, 0.75, 0.5))
 	draw_circle(portal, 7.0, Color(0.88, 0.18, 1.0, 1.0))
 

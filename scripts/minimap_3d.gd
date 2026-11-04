@@ -6,7 +6,7 @@ extends Control
 
 const MAP_MARGIN := 6.0
 ## 미니맵이 보여 주는 월드 범위(마을과 분지 안쪽). 범위 밖 출현 지점·적은 가장자리에 붙여 방향만 보인다.
-const VIEW := Rect2(-268.5, -256.5, 516.0, 495.0)
+const VIEW := Rect2(-WorldCoords3D.WORLD_HALF_UNITS, -WorldCoords3D.WORLD_HALF_UNITS, WorldCoords3D.WORLD_HALF_UNITS * 2, WorldCoords3D.WORLD_HALF_UNITS * 2)
 const BG := Color(0.07, 0.075, 0.08, 0.92)
 const GROUND := Color(0.24, 0.30, 0.18, 1.0)
 const TOWN := Color(0.33, 0.33, 0.26, 1.0)
@@ -87,9 +87,9 @@ func _draw() -> void:
 	var b := _xz_to_map(VIEW.end)
 	draw_rect(Rect2(a, b - a), GROUND)
 	# 오염 지대(서쪽 고개 너머, 북쪽 고개 너머)
-	draw_rect(Rect2(a, _xz_to_map(Vector2(FortressLayout3D.CORRUPT_WEST_X, VIEW.end.y)) - a), CORRUPT_WEST.darkened(0.7))
+	draw_rect(Rect2(a, _xz_to_map(Vector2(MapLayout3D.CORRUPTION_EDGE_X, VIEW.end.y)) - a), CORRUPT_WEST.darkened(0.7))
 	var na := _xz_to_map(Vector2(-90, VIEW.position.y))
-	draw_rect(Rect2(na, _xz_to_map(Vector2(90, FortressLayout3D.CORRUPT_NORTH_Z)) - na), CORRUPT_NORTH.darkened(0.7))
+	draw_rect(Rect2(na, _xz_to_map(Vector2(90, MapLayout3D.CORRUPTION_EDGE_Z)) - na), CORRUPT_NORTH.darkened(0.7))
 	# 산맥(몸통 상자)
 	var s := _scale()
 	for m in FortressLayout3D.MOUNTAINS:

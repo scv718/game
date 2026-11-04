@@ -878,7 +878,6 @@ func _build_frontier_dressing() -> void:
 	for pos in [Vector3(-52, 0, 8), Vector3(-66, 0, -7), Vector3(-82, 0, 8),
 			Vector3(-96, 0, -5)]:
 		_spawn_frontier_model("rock/medium_2", pos, 0.0, 0.65)
-	_spawn_portal(Vector3(-175, 0, 0))
 
 
 func _spawn_ground_patch(node_name: String, pos: Vector3, radius: float,

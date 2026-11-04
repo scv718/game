@@ -60,7 +60,7 @@ const FOCUS_MARGIN := 1.2
 @export var wheel_zoom_step: float = 0.1
 
 ## Mouse wheel zoom 허용 범위. 1.0 미만은 픽셀 렌더에서 건물이 4 px/u 아래로 뭉개진다.
-@export var min_zoom: float = 1.0
+@export var min_zoom: float = 0.15
 @export var max_zoom: float = 3.0
 
 ## RTS-style edge scrolling. Values are viewport pixels and share the same
@@ -94,7 +94,8 @@ func _apply_fixed_orientation() -> void:
 	var basis := Basis(Vector3.UP, deg_to_rad(yaw_degrees)) \
 		* Basis(Vector3.RIGHT, deg_to_rad(pitch_degrees))
 	_camera.basis = basis
-	_camera.position = basis * Vector3(0.0, 0.0, CAMERA_DISTANCE)
+	var distance := maxf(CAMERA_DISTANCE, _camera.size / maxf(tan(deg_to_rad(absf(pitch_degrees))), 0.2))
+	_camera.position = basis * Vector3(0.0, 0.0, distance)
 
 
 ## zoom 배율 -> orthographic size(unit). viewport 세로 px를 unit 환산한 값이 기준이라
@@ -119,6 +120,7 @@ func _process(delta: float) -> void:
 		clampf(zoom_transition_speed * delta, 0.0, 1.0))
 
 
+	_apply_fixed_orientation()
 ## WASD로 XZ camera pan. DAY/NIGHT는 속도만 다르고 방향 축 의미는 동일하다
 ## (screen up = north(-Z) 등 WorldCoords3D.DIRECTION_XZ 해석 보존).
 func _physics_process(delta: float) -> void:

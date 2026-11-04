@@ -156,7 +156,7 @@ vec3 far_color(vec2 xz){
 	vec2 p = xz / 3.0;
 	float n = texture(far_noise, p * 0.045 * 0.025).r * 0.65 + texture(far_noise, p * 0.12 * 0.025).r * 0.35;
 	vec3 g = mix(vec3(0.105, 0.16, 0.067), vec3(0.31, 0.34, 0.14), n);
-	float dead = 1.0 - smoothstep(-255.0, -120.0, p.x + (n - 0.5) * 24.0);
+	float dead = 1.0 - smoothstep(-940.0, -800.0, xz.x + (n - 0.5) * 48.0);
 	vec3 ash = mix(vec3(0.055, 0.045, 0.062), vec3(0.17, 0.145, 0.155), n);
 	return mix(g, ash, dead);
 }
@@ -388,7 +388,7 @@ func _build_ground() -> void:
 		"c_cob": COBBLE, "c_cob_dark": COBBLE_DARK, "c_cob_light": COBBLE_LIGHT, "c_cob_gap": COBBLE_GAP,
 		"plaza": FortressLayout3D.PLAZA, "village": FortressLayout3D.VILLAGE,
 		"military": Vector4(FortressLayout3D.MILITARY.get_center().x, FortressLayout3D.MILITARY.get_center().y, FortressLayout3D.MILITARY.size.x / 2.0, FortressLayout3D.MILITARY.size.y / 2.0),
-		"west_wall_x": FortressLayout3D.WEST_WALL[0].x, "corrupt_west_x": FortressLayout3D.CORRUPT_WEST_X, "corrupt_north_z": FortressLayout3D.CORRUPT_NORTH_Z,
+		"west_wall_x": MapLayout3D.WESTERN_RIDGE_X, "corrupt_west_x": MapLayout3D.CORRUPTION_EDGE_X, "corrupt_north_z": MapLayout3D.CORRUPTION_EDGE_Z,
 		"stream": FortressLayout3D.STREAM, "stream_half": FortressLayout3D.STREAM_HALF,
 	}
 	for k in params:

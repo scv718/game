@@ -51,7 +51,7 @@ const ENCOUNTER_RALLY := ENEMY_START + Vector3(0, 0, 14)
 ## arena를 마을과 겹치지 않는 별도 공간에 둔다. world 지면(1536u, ±768)과 경계 밖이라
 ## 마을 지면·건물·밤 방어 전투와 겹치지 않는다. 위 spawn/rally 상수는 arena local 좌표이며
 ## 외부에는 _arena_point()로 변환한 world 좌표만 노출한다.
-const ARENA_ORIGIN := Vector3(0, 0, 1100)
+const ARENA_ORIGIN := Vector3(0, 0, WorldCoords3D.WORLD_HALF_UNITS + 400)
 
 var _dungeon_id := ""
 var _active := false

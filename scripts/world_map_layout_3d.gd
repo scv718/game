@@ -33,8 +33,12 @@ class_name MapLayout3D
 const OUTER_RING_SCALE := 3.78
 ## 2026-10-28 영지 1.4배 확장: 성문 안쪽 방어 집결지도 같은 배율로 옮긴다(WorldMap 2D 값은 LOCK 유지).
 const RALLY_SCALE := 2.1
+const DEFENSE_PLAINS := Rect2(-800, -550, 1080, 1100)
+const WESTERN_RIDGE_X := -850.0
+const CORRUPTION_EDGE_X := -850.0
+const CORRUPTION_EDGE_Z := -850.0
 ## 논리 px(1 unit = 8 px). 서쪽 = 서쪽 고개 너머 오염 지대, 북쪽 = 북쪽 고개 너머 균열.
-const VALLEY_SPAWNS := {"west": Vector2(-2580.0, 144.0), "north": Vector2(-144.0, -2544.0)}
+const VALLEY_SPAWNS := {"west": Vector2(-7520.0, 144.0), "north": Vector2(-144.0, -7360.0)}
 const FOREST_CENTERS := {"starter": Vector2(-705.0, -975.0), "large": Vector2(-840.0, 1209.0), "sparse": Vector2(1311.0, -975.0)}
 ## 마을 성벽 동문 밖(성벽과 개울 사이)
 const VALLEY_STARTER_TREES := [Vector2(975.0, 471.0), Vector2(1041.0, 336.0), Vector2(907.5, 672.0)]

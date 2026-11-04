@@ -2,7 +2,10 @@ extends Node3D
 ## Fixed environment dressing. All blockers use the existing resource collision
 ## layer, so placement and the canonical navigation baker see the same geometry.
 
-const CLEARING := Rect2(-180, -180, 360, 360)
+const CLEARING := MapLayout3D.DEFENSE_PLAINS
+const RIDGE_X := MapLayout3D.WESTERN_RIDGE_X
+const CORRUPTION_EDGE := MapLayout3D.CORRUPTION_EDGE_X
+const RIVER_END := WorldCoords3D.WORLD_HALF_UNITS + 5
 const SEED := 731904
 var rng := RandomNumberGenerator.new()
 var models: Dictionary = {}
@@ -26,7 +29,7 @@ func _ready() -> void:
 func _abyss() -> void:
 	var portal := get_parent().get_node("DistantPortal") as Node3D
 	for child in portal.get_children(): child.free()
-	portal.position=Vector3(-570,0,-210)
+	portal.position = WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["west"]) + Vector3(-14, 0, 0)
 	var shader:=Shader.new()
 	shader.code="""
 	shader_type spatial;
@@ -60,8 +63,8 @@ func _abyss() -> void:
 	portal.add_child(core)
 	# Low overlapping rock shoulders conceal the cut at ground level.
 	for i in range(29):
-		var x:float=-668.0+i*7.0
-		_model("rock/medium_%d"%(1+i%3),Vector3(x,0,-209+sin(i*.7)*4),rng.randf_range(9,14))
+		var x: float = portal.position.x - 100 + i * 7.0
+		_model("rock/medium_%d"%(1+i%3),Vector3(x,0,portal.position.z - 18 + sin(i*.7)*4),rng.randf_range(9,14))
 
 static func river_x(z: float) -> float:
 	return 336.0 + sin(z * 0.016 / 3.0) * 81.0 + sin(z * 0.033 / 3.0 + 0.7) * 27.0
@@ -91,7 +94,7 @@ func _ground() -> void:
 	float rw=26.0+8.0*sin(p.y*.021+1.0);
 	float bank=1.0-smoothstep(rw*.5+2.0,rw*.5+11.0,abs(world.x-rx)+noise(p*.2)*2.0);
 	grass=mix(grass,vec3(.29,.255,.17)*(.8+n*.4),bank*.9);
-	float dead=1.0-smoothstep(-170.0,-80.0,p.x+(n-.5)*24.0);
+	float dead=1.0-smoothstep(-940.0,-800.0,world.x+(n-.5)*48.0);
 	vec3 ash=mix(vec3(.055,.045,.062),vec3(.17,.145,.155),n);
 	ALBEDO=mix(grass,ash,dead);ROUGHNESS=.95;
 	}
@@ -146,7 +149,7 @@ func _river() -> void:
 		var d := Vector3(river_x(z+5)+river_width(z+5)*.5, .035, z+5)
 		_triangle(st,a,c,b,Vector2(0,0),Vector2(0,1),Vector2(1,0))
 		_triangle(st,b,c,d,Vector2(1,0),Vector2(0,1),Vector2(1,1))
-		if absf(z) < 770.0 and not is_ford(z+2.5):
+		if absf(z) < RIVER_END and not is_ford(z+2.5):
 			_river_block(a,b,c,d)
 	st.generate_normals()
 	_mesh("MeanderingRiver",st.commit(),mat)
@@ -158,7 +161,7 @@ func _river() -> void:
 	shape.shape=river_collision.commit().create_trimesh_shape()
 	body.add_child(shape)
 	add_child(body)
-	for interval in [Vector2(-770,-15),Vector2(15,335),Vector2(365,770)]:
+	for interval in [Vector2(-RIVER_END,-15),Vector2(15,335),Vector2(365,RIVER_END)]:
 		var obstacle:=NavigationObstacle3D.new()
 		obstacle.name="RiverNavigationCut"
 		obstacle.avoidance_enabled=false
@@ -178,7 +181,7 @@ func _river() -> void:
 		add_child(obstacle)
 	# Fords are submerged gravel: water remains visible above the crossing.
 	for i in range(330):
-		var z := rng.randf_range(-820,820)
+		var z := rng.randf_range(-RIVER_END, RIVER_END)
 		if is_ford(z): continue
 		var side := -1.0 if i%2==0 else 1.0
 		var pos := Vector3(river_x(z)+side*(river_width(z)*.5+rng.randf_range(1.5,5)),0,z)
@@ -200,7 +203,7 @@ func _forests() -> void:
 			var key := "tree/common_%d" % (1+i%5) if i%3!=0 else "tree/pine_%d" % (1+i%2)
 			_model(key,pos,rng.randf_range(12.0,20.0))
 			forest_count += 1
-			if absf(pos.x)<760 and absf(pos.z)<760:
+			if WorldCoords3D.is_in_bounds_xz(pos):
 				_block(pos,Vector3(1.4,10,1.4),"ForestTrunk")
 			if i%5==0:
 				_model("veg/bush_common",pos+Vector3(3,0,1),rng.randf_range(1.5,2.5))
@@ -210,9 +213,11 @@ func _rocklands() -> void:
 		Vector3(-90,0,245),Vector3(-248,0,-90),Vector3(-255,0,105)]:
 		for i in range(20):
 			var pos: Vector3 = center*3.0+Vector3(rng.randf_range(-25,25),0,rng.randf_range(-20,20))
+			if CLEARING.has_point(Vector2(pos.x, pos.z)):
+				continue
 			var height := rng.randf_range(3.0,11.0)
 			_model("rock/medium_%d" % (1+i%3),pos,height)
-			if absf(pos.x)<760 and absf(pos.z)<760:
+			if WorldCoords3D.is_in_bounds_xz(pos):
 				_block(pos,Vector3(height*.85,height, height*.85),"RockMass")
 	# Distant low ridgelines break up the silhouette without changing playable Y=0.
 	for i in range(17):
@@ -224,11 +229,11 @@ func _western_ridge() -> void:
 	# Mountain shoulders separate the buildable basin from the western abyss.
 	# A broad pass at z=0 stays open for the existing movement/arrival owners.
 	for i in range(41):
-		var z := -700.0 + i * 35.0
-		if absf(z) < 65.0:
+		var z := -1000.0 + i * 50.0
+		if absf(z) < 100.0:
 			continue
 		for side in range(2):
-			var pos := Vector3(-325.0 + sin(z * .007) * 27.0 - side * 30.0,
+			var pos := Vector3(RIDGE_X + sin(z * .007) * 27.0 - side * 30.0,
 				0, z + rng.randf_range(-14.0,14.0))
 			var key := "rock/medium_%d" % (1 + i % 3)
 			var node := _model(key,pos,rng.randf_range(26.0,48.0))
@@ -267,17 +272,18 @@ func _river_block(a:Vector3,b:Vector3,c:Vector3,d:Vector3)->void:
 		var q:Vector3=edge[1]
 		_triangle(river_collision,p,q,Vector3(p.x,-1,p.z))
 		_triangle(river_collision,q,Vector3(q.x,-1,q.z),Vector3(p.x,-1,p.z))
-	if is_ford(a.z-2.5) or a.z<=-765:
+	if is_ford(a.z-2.5) or a.z <= -RIVER_END + 5:
 		_triangle(river_collision,bb,aa,Vector3(aa.x,-1,aa.z))
 		_triangle(river_collision,bb,Vector3(aa.x,-1,aa.z),Vector3(bb.x,-1,bb.z))
-	if is_ford(c.z+2.5) or c.z>=770:
+	if is_ford(c.z+2.5) or c.z >= RIVER_END:
 		_triangle(river_collision,cc,dd,Vector3(cc.x,-1,cc.z))
 		_triangle(river_collision,dd,Vector3(dd.x,-1,dd.z),Vector3(cc.x,-1,cc.z))
 
 func _corruption() -> void:
 	for i in range(160):
-		var pos := Vector3(rng.randf_range(-725,-340),0,rng.randf_range(-430,430))
-		if pos.distance_to(Vector3(-570,0,-210))<80: continue
+		var pos := Vector3(rng.randf_range(-WorldCoords3D.WORLD_HALF_UNITS + 30, CORRUPTION_EDGE - 30),0,rng.randf_range(-550,550))
+		var portal_point := WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["west"]) + Vector3(-14, 0, 0)
+		if pos.distance_to(portal_point) < 80: continue
 		_model("tree/dead_%d" % (1+i%2),pos,rng.randf_range(5,10))
 		if i%3==0: _model("rock/medium_2",pos+Vector3(3,0,2),rng.randf_range(2,5))
 	var mat := StandardMaterial3D.new()
@@ -288,7 +294,7 @@ func _corruption() -> void:
 	mat.emission = Color(.28,.012,.52)
 	mat.emission_energy_multiplier = 1.7
 	for i in range(70):
-		var pos := Vector3(rng.randf_range(-720,-360),.09,rng.randf_range(-330,330))
+		var pos := Vector3(rng.randf_range(-WorldCoords3D.WORLD_HALF_UNITS + 30, CORRUPTION_EDGE - 80),.09,rng.randf_range(-500,500))
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for j in range(6):
@@ -311,7 +317,7 @@ func _corruption() -> void:
 	for i in range(16):
 		var quad := QuadMesh.new()
 		quad.size=Vector2(rng.randf_range(20,42),rng.randf_range(8,15))
-		var m := _mesh("CorruptionMist",quad,smoke,Vector3(rng.randf_range(-710,-400),3,rng.randf_range(-380,280)))
+		var m := _mesh("CorruptionMist",quad,smoke,Vector3(rng.randf_range(-WorldCoords3D.WORLD_HALF_UNITS + 30,CORRUPTION_EDGE - 30),3,rng.randf_range(-500,500)))
 		m.rotation_degrees.x=-35
 
 func _model(key: String, pos: Vector3, height: float) -> Node3D:

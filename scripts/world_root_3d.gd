@@ -22,6 +22,21 @@ const GROUND_Y := WorldCoords3D.GROUND_Y
 
 func _ready() -> void:
 	add_to_group("world3d")
+	var half := WorldCoords3D.WORLD_HALF_UNITS
+	var ground_shape := $Ground/GroundShape as CollisionShape3D
+	var base := (ground_shape.shape as BoxShape3D).duplicate() as BoxShape3D
+	base.size = Vector3(half * 2, 1, half * 2)
+	ground_shape.shape = base
+	var mesh := ($GroundVisual.mesh as PlaneMesh).duplicate() as PlaneMesh
+	mesh.size = Vector2.ONE * half * 2
+	$GroundVisual.mesh = mesh
+	for direction in ["North", "South", "West", "East"]:
+		var boundary := get_node("Ground/Boundary" + direction) as CollisionShape3D
+		var shape := (boundary.shape as BoxShape3D).duplicate() as BoxShape3D
+		var along_x: bool = direction in ["North", "South"]
+		shape.size = Vector3(half * 2 + 2, 4, 2) if along_x else Vector3(2, 4, half * 2 + 2)
+		boundary.shape = shape
+		boundary.position = Vector3(0, 2, -half if direction == "North" else half) if along_x else Vector3(-half if direction == "West" else half, 2, 0)
 
 
 ## 기존 BOUNDS_RECT(-1536,-1536,3072,3072 px)와 동일 범위의 XZ AABB.
