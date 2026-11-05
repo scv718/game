@@ -233,6 +233,8 @@ func _tick_return() -> void:
 
 
 func _tick_deposit() -> void:
+	if workplace_down():
+		return
 	if carried_amount > 0:
 		VillageResources.add(carried_resource_id if carried_resource_id != "" else crop_resource_id, carried_amount)
 		carried_amount = 0

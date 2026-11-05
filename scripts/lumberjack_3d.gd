@@ -235,6 +235,8 @@ func _tick_return() -> void:
 
 
 func _tick_deposit() -> void:
+	if workplace_down():
+		return
 	if carried_amount > 0 and carried_resource_id != "":
 		VillageResources.add(carried_resource_id, carried_amount)
 		carried_amount = 0
@@ -465,3 +467,12 @@ func get_workplace() -> Node:
 
 func is_assigned() -> bool:
 	return is_instance_valid(workplace)
+
+
+## 도트 일꾼 외형(WorkerSprite3D)과 작업 모션 재생 조건.
+func get_sprite_look() -> String:
+	return "lumberjack"
+
+
+func is_working() -> bool:
+	return state == State.GATHER

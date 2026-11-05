@@ -114,7 +114,31 @@ func _ready() -> void:
 	_replace_with_quaternius()
 
 
+## 도트 일꾼 스프라이트(WorkerSprite3D). 하위 클래스가 외형 이름과 작업 중 여부를 알려 준다.
+var _worker_sprite: AnimatedSprite3D = null
+
+
+## 공성으로 무너진 일터에서는 생산을 멈춘다(낮에 수리하면 다시 돈다).
+func workplace_down() -> bool:
+	var wp: Variant = get("workplace")
+	return wp != null and is_instance_valid(wp) and SiegeTarget3D.is_destroyed(wp)
+
+
+func get_sprite_look() -> String:
+	return ""
+
+
+func is_working() -> bool:
+	return false
+
+
 func _replace_with_quaternius() -> void:
+	if WorkerSprite3D.has_look(get_sprite_look()):
+		_worker_sprite = WorkerSprite3D.attach(_visual, get_sprite_look())
+		var capsule := _visual.get_node_or_null("BodyMesh")
+		if capsule != null:
+			capsule.visible = false
+		return
 	var model := VisualAssetCatalog3D.instantiate_model("human/male_base")
 	if model == null:
 		return
@@ -129,6 +153,8 @@ func _replace_with_quaternius() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	WorkerSprite3D.update(_worker_sprite, MercSprite3D.facing_from_yaw(_visual.rotation.y),
+		Vector2(velocity.x, velocity.z).length() if _moving else 0.0, is_working())
 	if not _moving:
 		return
 	if not is_instance_valid(_nav_agent):

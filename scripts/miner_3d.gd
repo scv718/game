@@ -127,6 +127,8 @@ func _tick_mine(delta: float) -> void:
 	if _produce_timer > 0.0:
 		return
 	_produce_timer = production_interval
+	if workplace_down():
+		return
 	VillageResources.add("stone", stone_per_cycle)
 
 
@@ -239,3 +241,14 @@ func get_workplace() -> Node:
 
 func is_assigned() -> bool:
 	return is_instance_valid(workplace)
+
+
+## 도트 일꾼 외형(WorkerSprite3D)과 작업 모션 재생 조건.
+func get_sprite_look() -> String:
+	return "miner"
+
+
+
+
+func is_working() -> bool:
+	return state == State.MINE and not workplace_down()
