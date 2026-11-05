@@ -63,7 +63,7 @@ func _run() -> void:
 	_check(shape_count == 0, "collapsed keep releases mesh colliders too")
 	var ui := get_first_node_in_group("command_hud_3d")
 	ui._refresh()
-	_check(ui.core_alert.visible, "HUD shows actual defense failure")
+	_check(ui.core_alert.visible and ui.restart_button != null and ui.restart_button.text == "새 게임", "HUD shows actual defense failure with a new game button")
 	_check(ui.battle_label.text.contains("거점 0/16"), "HUD uses actual keep durability")
 	_check(ui.event_items.any(func(entry): return entry.text.contains("거점 붕괴")), "failure is a critical combat event")
 	core.take_damage(8)

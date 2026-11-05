@@ -37,6 +37,7 @@ func _ready() -> void:
 
 
 ## 새 게임 기본 병사: [id, 이름]. 여관 1레벨 용병 한도(4) 안에서 2명을 주고 2자리는 고용용으로 남긴다.
+const STARTING_GOLD := 30
 const STARTERS := [["starter_1", "창병 한스"], ["starter_2", "창병 오드"]]
 
 ## 1일차이고 고용된 용병이 하나도 없을 때만 기본 병사를 고용 경로(autoload roster)에 넣는다.
@@ -52,6 +53,9 @@ func grant_starting_soldiers() -> int:
 		soldier.set_defense_zone(MercenaryData.DefenseZone.WEST)
 		if _source.add_mercenary(soldier):
 			added += 1
+	# 새 게임 시작 골드: 첫날 부대장 1명을 고용할 수 있게 한다(2026-11-05 밸런스).
+	if added > 0:
+		get_node("/root/VillageResources").add("gold", STARTING_GOLD)
 	_sync()
 	return added
 

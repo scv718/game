@@ -42,12 +42,19 @@ var dial: Control
 var top: PanelContainer
 var resource_panel: PanelContainer
 var resource_labels := {}
+var squad_label: Label
+var squad_window: PanelContainer
+var squad_list: VBoxContainer
+var squad_summary: Label
+var _squad_key := ""
 var elite_panel: PanelContainer
 var elite_commands: VBoxContainer
 var dock: PanelContainer
 var map: Control
 var marker: Control
 var core_alert: PanelContainer
+var restart_button: Button
+var _alert_dismissed := false
 var management_buttons: Array[Button] = []
 var gate_warnings: Dictionary = {}
 var gate_cursor := 0
@@ -74,16 +81,32 @@ func _ready() -> void:
 	hud.get_node("TacticalCommandUI3D").mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for path in ["TavernRecruitmentUI", "InnRosterUI", "DeathLedgerView"]:
 		(hud.get_node(path) as Control).z_index = 50
+	_ensure_town_builder()
+	_ensure_squad_roster()
+	_adopt_build_catalog.call_deferred()
 	_build_clock()
 	_build_resources()
 	_build_night_banner()
 	_build_elites()
 	_build_context()
+	_build_squad_window()
 	_build_events()
 	_build_navigation()
 	core_alert = _panel(self)
 	core_alert.add_theme_stylebox_override("panel", _frame(Color("2d151e"), Color("c28b69")))
-	_label("거점 붕괴 · 방어 실패\n시간이 멈췄습니다. 전장을 확인하세요.", core_alert, true)
+	var alert_box := _column(core_alert)
+	alert_box.add_theme_constant_override("separation", 8)
+	var alert_title := _label("성 붕괴 · 방어 실패", alert_box, true)
+	alert_title.add_theme_font_size_override("font_size", 18)
+	alert_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var alert_text := _label("시간이 멈췄습니다. 전장을 둘러보거나 새 게임을 시작하세요.", alert_box)
+	alert_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var alert_row := _row(alert_box)
+	alert_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	restart_button = _button("새 게임", alert_row, restart_game)
+	restart_button.custom_minimum_size = Vector2(120, 34)
+	var look_button := _button("전장 보기", alert_row, func(): core_alert.hide(); _alert_dismissed = true)
+	look_button.custom_minimum_size = Vector2(120, 34)
 	core_alert.hide()
 	map = hud.get_node("MiniMap3D")
 	map.reparent(self)
@@ -122,7 +145,10 @@ func _style_windows(node: Node) -> void:
 		return
 	if node is Control:
 		node.theme = theme
-		if node is Panel or node is PanelContainer:
+		# 지도 창의 지도 영역 Panel은 그 아래 그린 지도를 가리지 않게 투명하게 둔다.
+		if node is Panel and node.get_parent() != null and node.get_parent().name == "MapContainer":
+			node.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		elif node is Panel or node is PanelContainer:
 			node.add_theme_stylebox_override("panel", DESIGN.box(Color(0.075, 0.065, 0.095, 0.96), Color("5d503d")))
 	if node is Control or node is CanvasLayer:
 		node.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -176,6 +202,62 @@ func _button(text: String, parent: Node, callback: Callable) -> Button:
 		button.pressed.connect(callback)
 	parent.add_child(button)
 	return button
+
+
+## 마을 건설 도구(민가·성벽 구간·길·건물 옮기기)를 메인 장면에 하나 둔다.
+func _ensure_town_builder() -> void:
+	if get_tree().get_first_node_in_group("town_builder_3d") != null or hud.get_parent() == null:
+		return
+	var builder := TownBuilder3D.new()
+	builder.feedback.connect(func(text: String): _event(text, false))
+	hud.get_parent().add_child.call_deferred(builder)
+
+
+func _ensure_squad_roster() -> void:
+	if get_tree().get_first_node_in_group("squad_roster_3d") != null or hud.get_parent() == null:
+		return
+	hud.get_parent().add_child.call_deferred(SquadRoster3D.new())
+
+
+## 예전 건설 안내(화면 아래 세 줄)는 숨기고 알림 토스트로 대신한다. 건설 목록 창도 나무 틀로 맞춘다.
+const BUILD_FEEDBACK_KO := {"Invalid position": "놓을 수 없는 자리입니다", "Not enough Wood": "목재가 부족합니다",
+	"Remove mode off": "철거 모드 끔", "Remove mode: click Wall to demolish": "철거 모드: 성벽을 클릭"}
+
+func _adopt_build_catalog() -> void:
+	var placement := get_tree().get_first_node_in_group("building_placement")
+	if placement == null:
+		return
+	if placement.has_signal("feedback") and not placement.feedback.is_connected(_on_build_feedback):
+		placement.feedback.connect(_on_build_feedback)
+	var panel: Control = placement.get("_catalog_panel")
+	if panel != null:
+		var box := _frame(Color(0.09, 0.07, 0.05, 0.97), Color("a07a44"))
+		box.set_border_width_all(3)
+		panel.add_theme_stylebox_override("panel", box)
+
+
+func _on_build_feedback(text: String) -> void:
+	if text == GameSettings.text("catalog_select_prompt"):
+		return
+	if text.ends_with(" built"):
+		text = "건설 완료"
+	elif text.ends_with(" selected"):
+		return
+	_event(String(BUILD_FEEDBACK_KO.get(text, text)), false)
+
+
+func _squads() -> Node:
+	return get_tree().get_first_node_in_group("squad_roster_3d")
+
+
+func _town_builder() -> Node:
+	return get_tree().get_first_node_in_group("town_builder_3d")
+
+
+func begin_move() -> void:
+	var builder := _town_builder()
+	if builder != null:
+		builder.begin("move")
 
 
 # ── 낮·밤 시계 ─────────────────────────────────────────────
@@ -242,6 +324,19 @@ func _build_resources() -> void:
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell.add_child(icon)
 		resource_labels[entry[0]] = _label("0", cell)
+	# 민가 수 → 일반병 상한(SquadCapacity). 부대 기능은 아직 없어 상한만 보여 준다.
+	var squad := _row(row)
+	squad.add_theme_constant_override("separation", 4)
+	var house_icon := TextureRect.new()
+	house_icon.texture = load("res://ui/icons/dock_house.png")
+	house_icon.custom_minimum_size = Vector2(18, 18)
+	house_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	house_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	house_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	house_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	squad.add_child(house_icon)
+	squad_label = _label("0", squad)
+	squad.mouse_filter = Control.MOUSE_FILTER_PASS
 
 
 func _resource_amount(id: String) -> int:
@@ -304,6 +399,82 @@ func _build_elites() -> void:
 
 # ── 선택 정보 ────────────────────────────────────────────
 
+## 부대 창: 일반병 현황, 부대마다 병력·방어 구역·명령, 부대장 고용.
+func _build_squad_window() -> void:
+	squad_window = _panel(self)
+	squad_window.name = "SquadWindow"
+	var box := _frame(Color(0.09, 0.07, 0.05, 0.97), Color("a07a44"))
+	box.set_border_width_all(3)
+	box.set_content_margin_all(10)
+	squad_window.add_theme_stylebox_override("panel", box)
+	var column := _column(squad_window)
+	column.add_theme_constant_override("separation", 6)
+	var head := _row(column)
+	var title := _label("부대", head, true)
+	title.add_theme_font_size_override("font_size", 16)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var close := _button("X", head, toggle_squad_window)
+	close.custom_minimum_size = Vector2(24, 24)
+	squad_summary = _label("", column)
+	squad_summary.add_theme_font_size_override("font_size", 12)
+	squad_summary.add_theme_color_override("font_color", Color("b8a888"))
+	squad_list = _column(column)
+	squad_list.add_theme_constant_override("separation", 8)
+	squad_window.hide()
+
+
+func toggle_squad_window() -> void:
+	squad_window.visible = not squad_window.visible
+	_squad_key = ""
+	_refresh_squads()
+	_layout()
+
+
+func _refresh_squads() -> void:
+	var roster := _squads()
+	if roster == null or squad_window == null:
+		return
+	squad_summary.text = "일반병 %d명 / 상한 %d명 (민가 %d채)  ·  부대장 %d / %d" % [roster.total_soldiers(), SquadCapacity.soldier_cap(get_tree()), SquadCapacity.house_count(get_tree()), roster.squads.size(), roster.max_leaders()]
+	var night := GameTime.get_phase() == GameTime.Phase.NIGHT
+	var key := "%s/%s/%s" % [night, roster.hire_block_reason(), JSON.stringify(roster.squads.map(func(s): return [s.id, s.soldiers, s.zone, roster.get_actors(s.id).size()]))]
+	if key == _squad_key or not squad_window.visible:
+		return
+	_squad_key = key
+	for child in squad_list.get_children():
+		squad_list.remove_child(child)
+		child.queue_free()
+	for s in roster.squads:
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", _frame(Color("2a2119"), Color("4a3a2a")))
+		squad_list.add_child(card)
+		var col := _column(card)
+		var line := _row(col)
+		var name_label := _label(s.name, line, true)
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var alive: int = roster.get_actors(s.id).size() if night else int(s.soldiers) + 1
+		_label("병사 %d / %d" % [s.soldiers, SquadRoster3D.SQUAD_SIZE] if not night else "출전 %d명" % alive, line)
+		var zones := _row(col)
+		_label("방어", zones)
+		for zone in [MercenaryData.DefenseZone.NORTH, MercenaryData.DefenseZone.EAST, MercenaryData.DefenseZone.SOUTH, MercenaryData.DefenseZone.WEST]:
+			var b := _button({1: "북", 2: "동", 3: "남", 4: "서"}[zone], zones, roster.set_zone.bind(s.id, zone))
+			if zone == s.zone:
+				b.add_theme_stylebox_override("normal", _frame(Color("5a4320"), DESIGN.GOLD))
+				b.add_theme_color_override("font_color", DESIGN.GOLD)
+		if night:
+			var orders := _row(col)
+			_button("집결", orders, roster.command_squad.bind(s.id, false))
+			_button("퇴각", orders, roster.command_squad.bind(s.id, true))
+	if roster.squads.is_empty():
+		_label("부대가 없습니다. 부대장을 고용하세요.", squad_list)
+	var reason: String = roster.hire_block_reason()
+	var hire := _button("부대장 고용  ·  골드 %d" % int(SquadRoster3D.LEADER_COST["gold"]), squad_list, func():
+		roster.hire_leader()
+		_squad_key = ""
+		_refresh_squads())
+	hire.disabled = reason != ""
+	hire.tooltip_text = reason
+
+
 func _build_context() -> void:
 	context_panel = _panel(self)
 	context_panel.name = "SelectionWindow"
@@ -337,6 +508,7 @@ func _build_navigation() -> void:
 	# [이름, 단축키, 아이콘(ui/icons/dock_*.png), 동작]. 글자 대신 픽셀 아이콘, 이름은 툴팁.
 	var entries := [
 		["건설", "B", "build", _send_action.bind("build")],
+		["옮기기", "G", "move", begin_move],
 		["고용", "", "recruit", _open_management.bind("recruitment_ui")],
 		["여관", "", "inn", _open_management.bind("inn_roster_ui")],
 		["생산", "", "production", _open_management.bind("village_supply_ui")],
@@ -344,6 +516,7 @@ func _build_navigation() -> void:
 		["지도", "M", "map", _send_action.bind("world_map")],
 		["기록", "L", "ledger", _send_action.bind("death_ledger")],
 		["용병", "Tab", "mercenary", toggle_elites],
+		["부대", "U", "squad", toggle_squad_window],
 		["메뉴", "Esc", "menu", _send_action.bind("ui_cancel")],
 	]
 	for entry in entries:
@@ -400,14 +573,14 @@ func _layout() -> void:
 	top.size = Vector2.ZERO
 	resource_panel.size = Vector2.ZERO
 	resource_panel.position = Vector2(size.x - resource_panel.get_combined_minimum_size().x - 12, 10)
-	night_banner.visible = night
+	night_banner.visible = true
 	night_banner.size = Vector2(320, 0)
 	night_banner.position = Vector2((size.x - 320) / 2.0, 10)
 	map.visible = night
 	map.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	map.position = Vector2(size.x - 182, 56)
 	map.size = Vector2(170, 136)
-	events.position = Vector2((size.x - 360) / 2.0, 10 + (night_banner.get_combined_minimum_size().y + 8 if night else 0))
+	events.position = Vector2((size.x - 360) / 2.0, 10 + night_banner.get_combined_minimum_size().y + 8)
 	events.size = Vector2(360, 0)
 	dock.size = Vector2.ZERO
 	var dock_size := dock.get_combined_minimum_size()
@@ -421,6 +594,8 @@ func _layout() -> void:
 		context_panel.position = Vector2(elite_panel.position.x + elite_panel.get_combined_minimum_size().x + 8, elite_panel.position.y)
 	else:
 		context_panel.position = Vector2(12, dock.position.y - context_panel.get_combined_minimum_size().y - 10)
+	squad_window.size = Vector2(320, 0)
+	squad_window.position = Vector2(size.x - 332, 210 if night else 56)
 	core_alert.position = Vector2((size.x - 600) / 2, 120)
 	core_alert.size = Vector2(600, 0)
 	for hint in ["InteractLabel", "BuildLabel", "FeedbackLabel"]:
@@ -449,6 +624,10 @@ func _refresh() -> void:
 	dial.queue_redraw()
 	for id in resource_labels:
 		resource_labels[id].text = str(_resource_amount(id))
+	var houses := SquadCapacity.house_count(get_tree())
+	squad_label.text = str(SquadCapacity.soldier_cap(get_tree()))
+	squad_label.get_parent().tooltip_text = "민가 %d채 · 일반병 상한 %d명
+민가 1채당 %d명 · 부대 편성은 준비 중" % [houses, houses * SquadCapacity.SOLDIERS_PER_HOUSE, SquadCapacity.SOLDIERS_PER_HOUSE]
 	_refresh_battle(night)
 	_refresh_cards()
 	var key := _context_signature()
@@ -473,7 +652,10 @@ func _refresh() -> void:
 	for button in management_buttons:
 		button.disabled = night
 		button.tooltip_text = String(button.get_meta("label", "")) + (" · 낮에만" if night else "")
+	for path in ["BuildLabel", "FeedbackLabel"]:
+		(hud.get_node(path) as Control).visible = false
 	_refresh_toasts()
+	_refresh_squads()
 	_layout()
 
 
@@ -498,8 +680,35 @@ func _refresh_battle(night: bool) -> void:
 		parts.append("거점 %d/%d" % [core.current_hp, core.max_hp])
 		keep_bar.max_value = core.max_hp
 		keep_bar.value = core.current_hp
-		core_alert.visible = not core.alive
+		core_alert.visible = not core.alive and not _alert_dismissed
+	if not night:
+		parts = _tonight_preview()
 	battle_label.text = "  ·  ".join(parts)
+
+
+## 낮: 오늘 밤 습격 예고(Thronefall처럼 방향과 수를 미리 보여 준다).
+func _tonight_preview() -> Array[String]:
+	var out: Array[String] = []
+	var wave_mgr := get_tree().root.get_node_or_null("WaveManager")
+	var spawner := hud.get_parent().get_node_or_null("FirstEncounterSpawner3D") if hud.get_parent() != null else null
+	if wave_mgr == null or spawner == null or not spawner.has_method("wave_plan"):
+		return ["낮 · 마을 운영"]
+	if wave_mgr.get_nights_until_wave() > 1:
+		out.append("오늘 밤 습격 없음")
+		return out
+	var next: int = wave_mgr.get_wave_index() + 1
+	var counts := {}
+	var strong := 0
+	for entry in spawner.wave_plan(next):
+		counts[entry.dir] = int(counts.get(entry.dir, 0)) + 1
+		if entry.tier != "common":
+			strong += 1
+	out.append("오늘 밤 %d웨이브" % next)
+	for dir in counts:
+		out.append("%s %d" % [{"west": "서쪽", "north": "북쪽", "east": "동쪽", "south": "남쪽"}.get(dir, dir), counts[dir]])
+	if strong > 0:
+		out.append("강적 %d" % strong)
+	return out
 
 
 func _refresh_cards() -> void:
@@ -570,7 +779,7 @@ func _refresh_context() -> void:
 		var portrait := AtlasTexture.new()
 		portrait.atlas = load(MercSprite3D.sheet_path(look))
 		portrait.region = Rect2(20, 18, 48, 48)
-		_window_header(merc.display_name, "Lv.%d · %s" % [merc.level, "검사" if merc.merc_class == MercenaryData.MercClass.SWORDSMAN else merc.get_class_name()], portrait)
+		_window_header(merc.display_name, "Lv.%d · %s" % [merc.level, MercCandidates.GRADE_NAMES.get(merc.get_meta("grade", ""), "검사" if merc.merc_class == MercenaryData.MercClass.SWORDSMAN else merc.get_class_name())], portrait)
 		_window_bar(Color("5fae4f"))
 		context_info.text = "HP"
 		if is_instance_valid(actor):
@@ -582,7 +791,7 @@ func _refresh_context() -> void:
 				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_section("방어 위치")
 		_zone_compass(merc.defense_zone)
-	elif is_instance_valid(selected_building) and (selected_building is Gate3D or (selected_building.has_method("get_core_type") and selected_building.get_core_type() == "keep")):
+	elif is_instance_valid(selected_building) and (selected_building is Gate3D or selected_building.has_method("get_core_type")):
 		context_panel.visible = true
 		if selected_building is Gate3D:
 			_window_header(_gate_name(selected_building.get_direction()), "파괴됨" if selected_building.is_breached() else ("열림" if selected_building.is_open() else "닫힘"), null)
@@ -591,8 +800,28 @@ func _refresh_context() -> void:
 				var toggle := _button("열기 / 닫기", context, _toggle_gate)
 				toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		else:
-			_window_header(selected_building.get_building_label(), "거점", null)
-			_window_bar(Color("c9483d"))
+			var level := CoreUpgrades.level_of(selected_building) if CoreUpgrades.supports(selected_building) else 1
+			_window_header(selected_building.get_building_label(), "Lv.%d" % level, null)
+			if selected_building.get_core_type() == "keep":
+				_window_bar(Color("c9483d"))
+			if CoreUpgrades.supports(selected_building):
+				_section("업그레이드")
+				var effect := _label(CoreUpgrades.EFFECTS.get(selected_building.get_core_type(), ""), context)
+				effect.add_theme_font_size_override("font_size", 12)
+				var cost := CoreUpgrades.next_cost(selected_building)
+				var reason := CoreUpgrades.block_reason(selected_building)
+				var up := _button("최고 레벨" if cost.is_empty() else "Lv.%d로  ·  %s" % [level + 1, TownBuilder3D.cost_text(cost)], context, _upgrade_selected)
+				up.disabled = reason != ""
+				up.tooltip_text = reason
+				up.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_repair_section()
+	elif is_instance_valid(selected_building) and (SiegeTarget3D.is_target(selected_building) or SiegeTarget3D.is_destroyed(selected_building)):
+		# 생산 건물 등: 상태와 수리
+		context_panel.visible = true
+		var kind := String(selected_building.get_script().resource_path.get_file().trim_suffix("_3d.gd")) if selected_building.get_script() != null else ""
+		var names := {"lumberyard": "벌목장", "quarry": "광산", "farm": "농장"}
+		_window_header(names.get(kind, String(selected_building.name)), "무너짐 · 생산 멈춤" if SiegeTarget3D.is_destroyed(selected_building) else "가동 중", null)
+		_repair_section()
 
 
 ## 창 제목 줄: [초상] 이름 / 부제 ............ [X]
@@ -685,6 +914,34 @@ func _zone_compass(current: int) -> void:
 			grid.add_child(spacer)
 
 
+## 손상된 건물이면 수리 버튼(낮에만, 목재 15).
+func _repair_section() -> void:
+	if not SiegeTarget3D.is_damaged(selected_building):
+		return
+	_section("수리")
+	var reason := ""
+	if GameTime.get_phase() != GameTime.Phase.DAY:
+		reason = "낮에만 수리"
+	elif VillageResources.get_amount("wood") < int(SiegeTarget3D.REPAIR_COST["wood"]):
+		reason = "목재 부족"
+	var fix := _button("수리  ·  목재 %d" % int(SiegeTarget3D.REPAIR_COST["wood"]), context, _repair_selected)
+	fix.disabled = reason != ""
+	fix.tooltip_text = reason
+	fix.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+func _repair_selected() -> void:
+	if is_instance_valid(selected_building) and GameTime.get_phase() == GameTime.Phase.DAY and SiegeTarget3D.repair(selected_building):
+		_event("수리 완료", false)
+	_refresh_context()
+
+
+func _upgrade_selected() -> void:
+	if is_instance_valid(selected_building) and CoreUpgrades.upgrade(selected_building):
+		_event("%s Lv.%d" % [selected_building.get_building_label(), CoreUpgrades.level_of(selected_building)], false)
+	_refresh_context()
+
+
 func close_context() -> void:
 	selected_id = ""
 	selected_building = null
@@ -695,6 +952,10 @@ func _context_signature() -> String:
 	var actor: Node = roster.get_actor(selected_id) if is_instance_valid(roster) else null
 	var merc: MercenaryData = roster.get_mercenary(selected_id) if is_instance_valid(roster) and not selected_id.is_empty() else null
 	var gate_state := "%s%s" % [selected_building.is_breached(), selected_building.is_open()] if selected_building is Gate3D else ""
+	if is_instance_valid(selected_building) and SiegeTarget3D.is_damaged(selected_building):
+		gate_state += "/dmg%d" % SiegeTarget3D.current_hp(selected_building)
+	if is_instance_valid(selected_building) and CoreUpgrades.supports(selected_building):
+		gate_state += "lv%d/%s" % [CoreUpgrades.level_of(selected_building), CoreUpgrades.block_reason(selected_building)]
 	return "%s/%s/%s/%s/%s/%s" % [selected_id, selected_building.get_instance_id() if is_instance_valid(selected_building) else 0, GameTime.get_phase(), is_instance_valid(actor), gate_state, merc.defense_zone if merc != null else -1]
 
 
@@ -750,6 +1011,13 @@ func _defense_core() -> Node:
 		if building.get_core_type() == "keep":
 			return building
 	return null
+
+
+## 새 게임: 게임 프로세스를 같은 인자로 다시 띄운다(모든 전역 상태가 처음으로 돌아간다).
+func restart_game() -> void:
+	GameTime.set_time_scale(GameTime.TIME_SCALE_1X)
+	OS.set_restart_on_exit(true, OS.get_cmdline_args())
+	get_tree().quit()
 
 
 func _core_failed(_core: Node) -> void:
@@ -828,6 +1096,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if _modal_open():
 			return
 		_select_slot(event.keycode - KEY_1)
+		get_viewport().set_input_as_handled()
+	elif event.keycode == KEY_G and not _modal_open() and GameTime.get_phase() == GameTime.Phase.DAY:
+		begin_move()
+		get_viewport().set_input_as_handled()
+	elif event.keycode == KEY_U and not _modal_open():
+		toggle_squad_window()
 		get_viewport().set_input_as_handled()
 	elif event.keycode == KEY_TAB and not _modal_open():
 		toggle_elites()
