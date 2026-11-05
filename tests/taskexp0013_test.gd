@@ -319,7 +319,7 @@ func _process(_delta: float) -> bool:
 			_check(_overlay_ctrl.is_open(), "map still open during completion (live refresh path)")
 			_check(_overlay_ctrl.get_selected_region_id() == REGION_ID, "selection preserved")
 			var status_text := String(_overlay_ctrl.get_node("%RegionStatusLabel").text)
-			_check(_overlay_ctrl.get_node("%RegionTitleLabel").text == "NE Dungeon" \
+			_check(_overlay_ctrl.get_node("%RegionTitleLabel").text == "북동쪽 던전" \
 				and "DISCOVERED" in status_text and "dungeon_entrance" in status_text, \
 				"9. map panel refreshed to DISCOVERED with features (%s)" % status_text)
 			_check(_explore_button.disabled and String(_explore_button.text) == "Discovered", \

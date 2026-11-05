@@ -49,7 +49,30 @@ const WORKPLACE_LABELS := {
 }
 
 
+## 2026-11-05 UI 정리: 방어 위치 한국어, 용병 목록은 스크롤(창 밖으로 넘치지 않게).
+const ZONE_KO := {MercenaryData.DefenseZone.NONE: "없음", MercenaryData.DefenseZone.NORTH: "북",
+	MercenaryData.DefenseZone.EAST: "동", MercenaryData.DefenseZone.SOUTH: "남", MercenaryData.DefenseZone.WEST: "서"}
+
+
+func _wrap_mercenary_list_in_scroll() -> void:
+	if _mercenary_list.get_parent() is ScrollContainer:
+		return
+	var scroll := ScrollContainer.new()
+	scroll.name = "MercenaryScroll"
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.offset_left = _mercenary_list.offset_left
+	scroll.offset_top = _mercenary_list.offset_top
+	scroll.offset_right = _mercenary_list.offset_right
+	scroll.offset_bottom = _mercenary_list.offset_bottom
+	var panel := _mercenary_list.get_parent()
+	panel.add_child(scroll)
+	_mercenary_list.reparent(scroll, false)
+	_mercenary_list.position = Vector2.ZERO
+	_mercenary_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
 func _ready() -> void:
+	_wrap_mercenary_list_in_scroll.call_deferred()
 	add_to_group("inn_roster_ui")
 	WorkerRoster.workers_changed.connect(_refresh)
 	MercenaryRoster.mercenaries_changed.connect(_refresh_mercenaries)
@@ -159,7 +182,7 @@ func _refresh_mercenaries() -> void:
 	for m in MercenaryRoster.get_mercenaries():
 		var block := VBoxContainer.new()
 		var info := Label.new()
-		info.text = "%s (%s) Lv.%d - %s" % [m.display_name, m.get_class_name(), m.level, _mercenary_status_text(m)]
+		info.text = "%s · %s Lv.%d · %s" % [m.display_name, MercCandidates.GRADE_NAMES.get(m.get_meta("grade", ""), "검사"), m.level, _mercenary_status_text(m)]
 		block.add_child(info)
 		block.add_child(_build_defense_zone_row(m))
 		_mercenary_list.add_child(block)
@@ -175,7 +198,7 @@ func _build_defense_zone_row(m: MercenaryData) -> Control:
 	row.add_child(hint)
 	for zone in DEFENSE_ZONES:
 		var btn := Button.new()
-		btn.text = MercenaryData.DEFENSE_NAMES.get(zone, "?")
+		btn.text = ZONE_KO.get(zone, "?")
 		btn.disabled = (m.defense_zone == zone)
 		btn.pressed.connect(_on_defense_zone_pressed.bind(m, zone))
 		row.add_child(btn)
@@ -192,12 +215,12 @@ func _on_defense_zone_pressed(m: MercenaryData, zone: int) -> void:
 
 func _mercenary_status_text(m: MercenaryData) -> String:
 	var status := "대기" if m.alive else "사망"
-	return "%s (Defense: %s)" % [status, m.get_defense_name()]
+	return "%s · 방어 %s" % [status, ZONE_KO.get(m.defense_zone, "?")]
 
 
 func _status_text(w: WorkerData) -> String:
 	if not w.is_assigned():
-		return "Unassigned"
+		return "미배치"
 	var f := w.get_workplace()
 	if not is_instance_valid(f):
 		return "Unassigned"

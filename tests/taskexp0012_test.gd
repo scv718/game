@@ -76,7 +76,7 @@ func _run_setup() -> void:
 	_check(region.get_discovery_state() == ExplorationRegion.DiscoveryState.UNKNOWN \
 		and region.get_discovery_state_name() == "UNKNOWN", \
 		"region starts UNKNOWN")
-	_check(region.display_name == "NE Dungeon", "display_name set")
+	_check(region.display_name == "북동쪽 던전", "display_name set")
 	_check(region.source_marker_id == "NeDungeonCandidate", \
 		"linked to existing WorldMap marker id")
 	_check(region.world_position == WorldMap.NE_DUNGEON_CANDIDATE, \
@@ -119,7 +119,7 @@ func _run_ui_and_progress() -> void:
 	_check(_overlay_ctrl.get_selected_region_id() == REGION_ID, \
 		"click on region marker selects region")
 	_check(not _explore_button.disabled and _overlay_ctrl.get_node("%RegionTitleLabel").text \
-		== "NE Dungeon", "selected region shows Explore enabled")
+		== "북동쪽 던전", "selected region shows Explore enabled")
 	_check("UNKNOWN" in String(_overlay_ctrl.get_node("%RegionStatusLabel").text), \
 		"status label shows UNKNOWN")
 	_overlay_ctrl._handle_map_click(_overlay_ctrl.world_to_map(Vector2.ZERO))
@@ -190,7 +190,7 @@ func _run_ui_and_progress() -> void:
 	_overlay_ctrl.open()
 	_overlay_ctrl.select_region(REGION_ID)
 	var status_text := String(_overlay_ctrl.get_node("%RegionStatusLabel").text)
-	_check(_overlay_ctrl.get_node("%RegionTitleLabel").text == "NE Dungeon" \
+	_check(_overlay_ctrl.get_node("%RegionTitleLabel").text == "북동쪽 던전" \
 		and "DISCOVERED" in status_text and "dungeon_entrance" in status_text, \
 		"map panel refreshed after discovery")
 	_check(_explore_button.disabled, "Explore stays disabled after discovery")

@@ -70,7 +70,7 @@ func _run_checks() -> void:
 
 	# --- UI no-dungeon 표시 (instance 없이 열기) ---
 	ui.open()
-	_check(ui.is_open() and ui._dungeon_info_label.text.contains("No dungeon discovered"), \
+	_check(ui.is_open() and ui._dungeon_info_label.text.contains("발견한 던전이 없습니다"), \
 		"UI handles no-dungeon state")
 	ui.close()
 

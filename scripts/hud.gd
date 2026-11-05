@@ -205,12 +205,12 @@ func _update_food_warning(result: Dictionary) -> void:
 		return
 	var state := int(result.get("state", pc.TickState.OK))
 	if state == pc.TickState.SHORTAGE:
-		food_warning_label.text = "Food Shortage: -%d today" \
+		food_warning_label.text = ("식량 부족: 오늘 -%d" if GameSettings.locale == "ko" else "Food Shortage: -%d today") \
 				% int(result.get("shortage", 0))
 		food_warning_label.add_theme_color_override("font_color", SHORTAGE_WARN_COLOR)
 		food_warning_label.visible = true
 	elif state == pc.TickState.RAW_FALLBACK:
-		food_warning_label.text = "Raw ingredients eaten: %d (low efficiency)" \
+		food_warning_label.text = ("날재료로 버팀: %d (효율 낮음)" if GameSettings.locale == "ko" else "Raw ingredients eaten: %d (low efficiency)") \
 				% int(result.get("consumed_raw", 0))
 		food_warning_label.add_theme_color_override("font_color", RAW_WARN_COLOR)
 		food_warning_label.visible = true

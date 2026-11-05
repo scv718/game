@@ -76,8 +76,8 @@ func open() -> void:
 	if _dungeon_id == "":
 		_is_open = true
 		visible = true
-		_dungeon_title_label.text = "Dungeon Preparation"
-		_dungeon_info_label.text = "No dungeon discovered yet."
+		_dungeon_title_label.text = "원정 준비"
+		_dungeon_info_label.text = "아직 발견한 던전이 없습니다. 지도(M)에서 지역을 탐험하세요."
 		_depart_button.disabled = true
 		return
 	_is_open = true
@@ -195,7 +195,7 @@ func _refresh() -> void:
 	var dungeon: DungeonDefinition = DungeonManager.get_dungeon(_dungeon_id)
 	if dungeon == null:
 		return
-	_dungeon_title_label.text = "Dungeon Preparation - %s" % dungeon.display_name
+	_dungeon_title_label.text = "원정 준비 · %s" % dungeon.display_name
 	_dungeon_info_label.text = "Tier %d | State: %s | Encounter: %s" % [
 		dungeon.tier, dungeon.get_state_name(), ", ".join(PackedStringArray(dungeon.get_encounter_ids()))]
 	_risk_label.text = "Risk: %d" % DungeonPreparationManager.get_dungeon_risk(_dungeon_id)

@@ -186,7 +186,7 @@ func _apply_prototype_discovery_result(region: ExplorationRegion) -> void:
 ## 프로토타입 탐사 지역 등록. NE Dungeon Candidate 1개(기존 WorldMap marker 연결).
 func _register_prototype_regions() -> void:
 	var dungeon := ExplorationRegion.new("ne_dungeon")
-	dungeon.display_name = "NE Dungeon"
+	dungeon.display_name = "북동쪽 던전"
 	dungeon.world_position = WorldMap.NE_DUNGEON_CANDIDATE
 	dungeon.region_bounds = Rect2(
 		WorldMap.NE_DUNGEON_CANDIDATE - Vector2(90, 90), Vector2(180, 180))

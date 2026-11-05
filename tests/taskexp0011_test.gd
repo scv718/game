@@ -46,10 +46,10 @@ func _process(_delta: float) -> bool:
 		"features/metadata start empty")
 	_check(region.source_marker_id == "", "source_marker_id starts empty")
 
-	region.display_name = "NE Dungeon"
+	region.display_name = "북동쪽 던전"
 	region.exploration_duration = 45.0
 	region.base_risk = 3
-	_check(region.display_name == "NE Dungeon" and region.base_risk == 3, \
+	_check(region.display_name == "북동쪽 던전" and region.base_risk == 3, \
 		"basic fields assignable")
 
 	# --- 상태 변경 (UNKNOWN / EXPLORING / DISCOVERED) ---
