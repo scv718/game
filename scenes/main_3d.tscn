@@ -71,7 +71,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 53.4, 0, 0)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -53.4, 0, 0)
 
 [node name="Keep" parent="World3D" instance=ExtResource("12_core")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 71.4, 0, 0.0)
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 71.4, 0, 0.0)
 core_type = "keep"
 
 [node name="Tavern" parent="World3D" instance=ExtResource("12_core")]
