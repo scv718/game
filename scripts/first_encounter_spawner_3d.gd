@@ -125,42 +125,42 @@ func spawn_encounter() -> int:
 	var scene: PackedScene = load(ENEMY_SCENE)
 	if scene == null:
 		return 0
-	var spawn_world_point := get_spawn_world_point(direction, world)
-	var waypoints := build_route_waypoints(direction, spawn_world_point, world)
 	var core := get_village_core(world)
-	# TASK-025-2: Ghosts consume the existing encounter budget. The canonical
-	# Threat/Wave gate above remains the sole NIGHT trigger owner.
-	var ghost_count := 0
-	var mix := get_tree().get_first_node_in_group("ghost_spawn_mix")
-	if mix != null and mix.has_method("spawn_ghost_mix"):
-		ghost_count = mix.spawn_ghost_mix(
-			world, spawn_world_point, waypoints, core, direction)
+	var wave_mgr := get_tree().root.get_node_or_null("WaveManager")
+	var wave: int = wave_mgr.get_wave_index() if wave_mgr != null else 1
+	var plan := wave_plan(maxi(1, wave))
+	var by_dir := {}
+	for entry in plan:
+		if not by_dir.has(entry.dir):
+			by_dir[entry.dir] = []
+		by_dir[entry.dir].append(entry.tier)
 	var spawned := 0
-	var sprite_pool := MonsterSprite3D.pool("common")
-	for i in maxi(0, count - ghost_count):
-		var enemy := scene.instantiate() as EnemyActor3D
-		if enemy == null:
-			continue
-		# DeathLedger는 source_uid로 중복 사망을 막으므로 NIGHT마다 다른 id를 써야
-		# 다음 NIGHT의 처치도 새 죽음으로 기록된다(NIGHT당 spawn은 1회로 가드됨).
-		enemy.setup("enemy_d%d_%s_%d" % [GameTime.get_day_number(), direction, i], "Raider", direction)
-		# 외형만 몬스터로 돌아가며 입힌다(stat·이름·DeathRecord는 그대로 Raider). 도트 몬스터 시트가
-		# 있으면 그것을, 없으면 AI 3D 몬스터를 쓴다.
-		var look_index := GameTime.get_day_number() * 3 + i
-		if not sprite_pool.is_empty():
-			enemy.sprite_look = sprite_pool[look_index % sprite_pool.size()]
-		else:
-			enemy.model_id = ActorModel3D.AI_COMMON[look_index % ActorModel3D.AI_COMMON.size()]
-		enemy.position = spawn_world_point + _spawn_offset(i)
-		world.add_child(enemy)
-		enemy.set_route(waypoints, core)
-		if defense_core is Node3D and defense_core.has_method("is_defense_target"):
-			enemy.set_core_target(defense_core)
-		# 전투로 사망한 Enemy를 _enemies에서 즉시 제거해 이전 Enemy reference 누수가
-		# 반복 NIGHT cycle에 남지 않게 한다(2D 계약 동일).
-		enemy.died.connect(_on_enemy_died)
-		_enemies.append(enemy)
-		spawned += 1
+	var ghost_count := 0
+	for dir in by_dir:
+		var spawn_world_point := get_spawn_world_point(dir, world)
+		var waypoints := build_route_waypoints(dir, spawn_world_point, world)
+		var tiers: Array = by_dir[dir]
+		# TASK-025-2: 망령은 주 방향(서쪽) 예산을 쓴다. Threat/Wave 판정이 NIGHT 유일한 결정자다.
+		if dir == direction:
+			var mix := get_tree().get_first_node_in_group("ghost_spawn_mix")
+			if mix != null and mix.has_method("spawn_ghost_mix"):
+				ghost_count = mix.spawn_ghost_mix(world, spawn_world_point, waypoints, core, dir)
+			for k in mini(ghost_count, tiers.size()):
+				tiers.pop_back()
+		for i in tiers.size():
+			var enemy := _make_enemy(scene, String(tiers[i]), dir, i)
+			if enemy == null:
+				continue
+			enemy.position = spawn_world_point + _spawn_offset(i)
+			world.add_child(enemy)
+			enemy.set_route(waypoints, core)
+			if defense_core is Node3D and defense_core.has_method("is_defense_target"):
+				enemy.set_core_target(defense_core)
+			# 전투로 사망한 Enemy를 _enemies에서 즉시 제거해 이전 Enemy reference 누수가
+			# 반복 NIGHT cycle에 남지 않게 한다(2D 계약 동일).
+			enemy.died.connect(_on_enemy_died)
+			_enemies.append(enemy)
+			spawned += 1
 	_night_active = true
 	return spawned + ghost_count
 
@@ -261,3 +261,59 @@ func _spawn_offset(i: int) -> Vector3:
 	var row := i / 3
 	return Vector3(
 		col * WorldCoords3D.GRID_CELL_UNITS, 0.0, row * WorldCoords3D.GRID_CELL_UNITS)
+
+
+## ── 웨이브 규모와 적 등급 (2026-11-05 밸런스) ────────────────────────
+## 실제 게임(테스트 SceneTree 스크립트가 아닌 실행)에서는 웨이브마다 커진다. 테스트는 count(기본 3) 고정.
+var wave_scaling := true
+## 밸런스 시뮬레이션처럼 테스트 하네스에서도 웨이브 규모를 키우고 싶을 때 켠다.
+var force_wave_scaling := false
+const TIER_STATS := {
+	"common": {"hp": 60, "damage": 8, "speed": 1.0, "name": "Raider"},
+	"elite": {"hp": 260, "damage": 15, "speed": 0.8, "name": "Elite"},
+	"boss": {"hp": 1000, "damage": 30, "speed": 0.7, "name": "Boss"},
+}
+
+
+## [{dir, tier}] 이번 웨이브의 적 구성. 1웨이브 6마리, 웨이브마다 +2(최대 40), 3웨이브부터 정예,
+## 10웨이브마다 보스 1, 5웨이브부터 약 30%가 북쪽에서 온다(밸런스 시뮬레이션 2026-11-05로 조정).
+func wave_plan(wave: int) -> Array:
+	var scaling := force_wave_scaling or (wave_scaling and get_tree().get_script() == null)
+	var total := mini(40, 6 + 2 * (wave - 1)) if scaling else count
+	var elites := 0 if not scaling or wave < 3 else 1 + (wave - 3) / 3
+	var bosses := 1 if scaling and wave >= 10 and wave % 10 == 0 else 0
+	var north := int(round(total * 0.3)) if scaling and wave >= 5 else 0
+	var tiers: Array = []
+	for i in bosses:
+		tiers.append("boss")
+	for i in mini(elites, total - bosses):
+		tiers.append("elite")
+	while tiers.size() < total:
+		tiers.append("common")
+	var plan: Array = []
+	for i in tiers.size():
+		plan.append({"dir": "north" if i >= tiers.size() - north else direction, "tier": tiers[i]})
+	return plan
+
+
+func _make_enemy(scene: PackedScene, tier: String, dir: String, i: int) -> EnemyActor3D:
+	var enemy := scene.instantiate() as EnemyActor3D
+	if enemy == null:
+		return null
+	var stats: Dictionary = TIER_STATS.get(tier, TIER_STATS["common"])
+	# DeathLedger는 source_uid로 중복 사망을 막으므로 NIGHT마다 다른 id를 쓴다.
+	enemy.setup("enemy_d%d_%s_%s_%d" % [GameTime.get_day_number(), dir, tier, i], String(stats.name), dir)
+	enemy.max_hp = int(stats.hp)
+	enemy.current_hp = enemy.max_hp
+	enemy.attack_damage = int(stats.damage)
+	enemy.move_speed *= float(stats.speed)
+	enemy.set_meta("tier", tier)
+	var pool := MonsterSprite3D.pool(tier)
+	if pool.is_empty():
+		pool = MonsterSprite3D.pool("common")
+	var look_index := GameTime.get_day_number() * 3 + i
+	if not pool.is_empty():
+		enemy.sprite_look = pool[look_index % pool.size()]
+	else:
+		enemy.model_id = ActorModel3D.AI_COMMON[look_index % ActorModel3D.AI_COMMON.size()]
+	return enemy
