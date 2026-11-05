@@ -73,9 +73,82 @@ const STATIC_UI_PAIRS := {
 }
 
 
+## 화면: 전체화면(테두리 없는 전체화면) 여부와, 창모드에서 마우스를 창 안에 가둘지.
+## 마우스는 게임 창이 포커스를 가진 동안만 가둔다. Alt+Tab 등으로 포커스를 잃으면 풀린다.
+signal display_changed
+var fullscreen := false
+var confine_mouse := true
+
+
 func _ready() -> void:
 	_load_settings()
 	TranslationServer.set_locale(locale)
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	call_deferred("apply_display")
+
+
+func _has_window() -> bool:
+	return DisplayServer.get_name() != "headless"
+
+
+func set_fullscreen(value: bool) -> void:
+	if value == fullscreen:
+		return
+	fullscreen = value
+	_save_settings()
+	apply_display()
+
+
+func toggle_fullscreen() -> void:
+	set_fullscreen(not fullscreen)
+
+
+func set_confine_mouse(value: bool) -> void:
+	if value == confine_mouse:
+		return
+	confine_mouse = value
+	_save_settings()
+	apply_display()
+
+
+## 지금 마우스를 가둬야 하는가: 설정이 켜져 있고 게임 창이 포커스를 가진 동안.
+## 전체화면에서도 가둬 두면 여러 모니터에서 커서가 옆 화면으로 넘어가지 않는다.
+func wants_mouse_confined() -> bool:
+	return confine_mouse and get_window() != null and get_window().has_focus()
+
+
+func apply_display() -> void:
+	if _has_window():
+		var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
+		if DisplayServer.window_get_mode() != mode:
+			DisplayServer.window_set_mode(mode)
+	_apply_mouse()
+	display_changed.emit()
+
+
+func _apply_mouse() -> void:
+	if not _has_window():
+		return
+	Input.mouse_mode = Input.MOUSE_MODE_CONFINED if wants_mouse_confined() else Input.MOUSE_MODE_VISIBLE
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_WM_WINDOW_FOCUS_IN:
+			_apply_mouse()
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+			if _has_window():
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+## F11 또는 Alt+Enter로 전체화면 전환.
+func _input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.echo:
+		return
+	if key.keycode == KEY_F11 or (key.keycode == KEY_ENTER and key.alt_pressed):
+		toggle_fullscreen()
+		get_viewport().set_input_as_handled()
 
 
 func text(key: String, args: Array = []) -> String:
@@ -112,12 +185,16 @@ func _load_settings() -> void:
 		locale = saved_locale
 	camera_speed_multiplier = clampf(float(config.get_value(
 		"controls", "camera_speed", camera_speed_multiplier)), 0.5, 3.0)
+	fullscreen = bool(config.get_value("display", "fullscreen", fullscreen))
+	confine_mouse = bool(config.get_value("display", "confine_mouse", confine_mouse))
 
 
 func _save_settings() -> void:
 	var config := ConfigFile.new()
 	config.set_value("accessibility", "language", locale)
 	config.set_value("controls", "camera_speed", camera_speed_multiplier)
+	config.set_value("display", "fullscreen", fullscreen)
+	config.set_value("display", "confine_mouse", confine_mouse)
 	config.save(SETTINGS_PATH)
 
 

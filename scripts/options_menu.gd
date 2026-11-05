@@ -89,6 +89,54 @@ func _build_game_speed() -> void:
 	column.add_child(row)
 	column.move_child(row, speed_slider.get_parent().get_index())
 	_refresh_game_speed()
+	_build_display(column, row.get_index() + 1)
+
+
+## 화면 모드(창 / 전체화면)와 마우스 가두기. F11 · Alt+Enter로도 전환된다.
+var display_buttons: Array[Button] = []
+var confine_check: CheckBox
+
+
+func _build_display(column: Node, index: int) -> void:
+	var row := HBoxContainer.new()
+	row.name = "DisplayRow"
+	row.add_theme_constant_override("separation", 8)
+	var label := Label.new()
+	label.text = "화면"
+	label.custom_minimum_size.x = 120
+	row.add_child(label)
+	for full in [false, true]:
+		var button := Button.new()
+		button.text = "전체화면 (F11)" if full else "창모드"
+		button.toggle_mode = true
+		button.focus_mode = Control.FOCUS_NONE
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(_set_fullscreen.bind(full))
+		row.add_child(button)
+		display_buttons.append(button)
+	column.add_child(row)
+	column.move_child(row, index)
+	confine_check = CheckBox.new()
+	confine_check.name = "ConfineMouse"
+	confine_check.text = "마우스가 게임 창 밖으로 나가지 않게 (Alt+Tab으로 벗어나기)"
+	confine_check.focus_mode = Control.FOCUS_NONE
+	confine_check.toggled.connect(func(on: bool): GameSettings.set_confine_mouse(on))
+	column.add_child(confine_check)
+	column.move_child(confine_check, index + 1)
+	GameSettings.display_changed.connect(_refresh_display)
+	_refresh_display()
+
+
+func _set_fullscreen(full: bool) -> void:
+	GameSettings.set_fullscreen(full)
+	_refresh_display()
+
+
+func _refresh_display() -> void:
+	for i in display_buttons.size():
+		display_buttons[i].set_pressed_no_signal(GameSettings.fullscreen == (i == 1))
+	if confine_check != null:
+		confine_check.set_pressed_no_signal(GameSettings.confine_mouse)
 
 
 func _set_game_speed(value: float) -> void:
