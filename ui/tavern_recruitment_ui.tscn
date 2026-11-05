@@ -68,5 +68,5 @@ theme_override_constants/separation = 12
 
 [node name="Hint" type="Label" parent="Margin/Panel/Content"]
 layout_mode = 2
-text = "고용 후 여관에서 배치합니다. 부대장은 별도 고용 예정이며 현재 지원되지 않습니다."
+text = "고용한 용병은 여관에서 방어 위치를 정합니다. 부대장은 부대 창(U)에서 고용합니다. 후보는 매일 아침 바뀝니다."
 autowrap_mode = 2

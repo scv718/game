@@ -1,0 +1,58 @@
+extends SceneTree
+
+## 주점 정예 용병 후보: 매일 여러 명(2 + 주점 레벨), 등급·외형·골드 비용, 고용 시 서쪽 방어로 바로 출전.
+
+var checks := 0
+var failures := 0
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _check(condition: bool, message: String) -> void:
+	checks += 1
+	if not condition:
+		failures += 1
+	print(("PASS: " if condition else "FAIL: ") + message)
+
+
+func _run() -> void:
+	var time := root.get_node("GameTime")
+	time.set_auto_advance(false)
+	var res := root.get_node("VillageResources")
+	var main: Node = load("res://scenes/main_3d.tscn").instantiate()
+	root.add_child(main)
+	current_scene = main
+	for i in 40:
+		await process_frame
+	var today := MercCandidates.today(self)
+	_check(today.size() == 3, "tavern Lv.1 offers three candidates")
+	_check(today.all(func(c): return c.look in MercSprite3D.LOOKS and c.grade in MercCandidates.GRADES and int(c.cost) > 0), "candidates have looks, grades and gold cost")
+	_check(MercCandidates.today(self).map(func(c): return c.id) == today.map(func(c): return c.id), "candidates stay the same within a day")
+	var ui := get_first_node_in_group("recruitment_ui")
+	ui.open()
+	for i in 3:
+		await process_frame
+	_check(ui._merc_box.get_child_count() == 3, "recruitment board lists today's candidates")
+	res.spend("gold", res.get_amount("gold"))
+	_check(not ui.hire_candidate(today[0].id), "hiring needs gold")
+	res.add("gold", 500)
+	var gold: int = res.get_amount("gold")
+	_check(ui.hire_candidate(today[0].id), "candidate hired")
+	var merc: MercenaryData = root.get_node("MercenaryRoster").get_mercenary(today[0].id)
+	_check(merc != null and res.get_amount("gold") == gold - int(today[0].cost), "hire costs the candidate's gold")
+	_check(merc.max_hp == int(today[0].max_hp) and MercSprite3D.look_for(merc.id) == today[0].look, "hired mercenary keeps grade stats and look")
+	_check(merc.defense_zone == MercenaryData.DefenseZone.WEST, "hired mercenary defends the west by default")
+	_check(not ui.hire_candidate(today[0].id), "same candidate cannot be hired twice")
+	ui.close()
+	time.advance(time.get_phase_duration() + 0.1)
+	for i in 3:
+		await process_frame
+	time.advance(time.get_phase_duration() + 0.1)
+	for i in 3:
+		await process_frame
+	_check(MercCandidates.today(self)[0].id != today[0].id, "candidates change the next morning")
+	print("TAVERN_CANDIDATES_ASSERTIONS=%d/%d" % [checks - failures, checks])
+	print("TAVERN_CANDIDATES_RESULT=" + ("PASS" if failures == 0 else "FAIL"))
+	quit(0 if failures == 0 else 1)

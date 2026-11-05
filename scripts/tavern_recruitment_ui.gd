@@ -29,6 +29,8 @@ const MERCENARY_CANDIDATES := [
 
 var _hire_buttons := {}
 var _mercenary_hire_buttons := {}
+var _merc_box: VBoxContainer
+var _merc_key := ""
 
 
 func _ready() -> void:
@@ -65,50 +67,28 @@ func _build_candidate_list() -> void:
 		card.add_child(row)
 		var name_label := Label.new()
 		var roles := {WorkerData.Job.LUMBERJACK: "벌목꾼", WorkerData.Job.MINER: "광부", WorkerData.Job.FARMER: "농부"}
-		name_label.text = "%s %s\n생산시설 배치 · 고용 비용 0" % [roles[c.job], String(c.id).right(1)]
+		name_label.text = "%s %s\n생산시설 배치 · 무료" % [roles[c.job], String(c.id).right(1)]
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var hire_button := Button.new()
-		hire_button.text = "고용 (0)"
+		hire_button.text = "고용"
 		hire_button.pressed.connect(_on_hire_pressed.bind(c.id))
 		_hire_buttons[c.id] = hire_button
 		row.add_child(name_label)
 		row.add_child(hire_button)
-	# TASK-014-1: 용병 고용 후보 섹션 (Worker와 구분해 별도 표시).
+	# 2026-11-05: 정예 용병 후보는 매일 바뀌는 여러 명(MercCandidates). 등급·외형·골드 비용이 있다.
 	var separator := Label.new()
-	separator.text = "용병"
+	separator.text = "정예 용병 · 오늘의 후보"
 	separator.add_theme_color_override("font_color", Color("b89b65"))
 	_candidate_list.add_child(separator)
-	for c in MERCENARY_CANDIDATES:
-		var card := PanelContainer.new()
-		_candidate_list.add_child(card)
-		var row := HBoxContainer.new()
-		card.add_child(row)
-		var portrait := TextureRect.new()
-		portrait.custom_minimum_size = Vector2(56, 56)
-		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		var atlas := AtlasTexture.new()
-		atlas.atlas = load(MercSprite3D.sheet_path(MercSprite3D.look_for(c.id)))
-		atlas.region = Rect2(20, 18, 48, 48)
-		portrait.texture = atlas
-		row.add_child(portrait)
-		var name_label := Label.new()
-		name_label.text = "%s · 검사\n자동전투 / 방어 배치 · 고용 비용 0" % c.name
-		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var hire_button := Button.new()
-		hire_button.text = "고용 (0)"
-		hire_button.pressed.connect(_on_mercenary_hire_pressed.bind(c.id))
-		_mercenary_hire_buttons[c.id] = hire_button
-		row.add_child(name_label)
-		row.add_child(hire_button)
+	_merc_box = VBoxContainer.new()
+	_candidate_list.add_child(_merc_box)
 	_refresh_candidate_states()
 
 
 func _refresh_candidate_states() -> void:
 	var caption := get_node_or_null("%Capacity") as Label
 	if caption != null:
-		caption.text = "주민 %d / %d   ·   용병 %d / %d   |   비용은 현재 게임 규칙에 따라 표시됩니다." % [WorkerRoster.get_count(), InnCapacity.get_worker_capacity(), MercenaryRoster.get_count(), InnCapacity.get_mercenary_capacity()]
+		caption.text = "주민 %d / %d   ·   용병 %d / %d   ·   골드 %d" % [WorkerRoster.get_count(), InnCapacity.get_worker_capacity(), MercenaryRoster.get_count(), InnCapacity.get_mercenary_capacity(), VillageResources.get_amount("gold")]
 	for c in CANDIDATES:
 		var btn: Button = _hire_buttons.get(c.id)
 		if btn == null:
@@ -118,7 +98,8 @@ func _refresh_candidate_states() -> void:
 			btn.text = "고용됨"
 		else:
 			btn.disabled = WorkerRoster.get_count() >= InnCapacity.get_worker_capacity()
-			btn.text = "정원 부족" if btn.disabled else "고용 (0)"
+			btn.text = "정원 부족" if btn.disabled else "고용"
+	_rebuild_merc_candidates()
 	for c in MERCENARY_CANDIDATES:
 		var btn: Button = _mercenary_hire_buttons.get(c.id)
 		if btn == null:
@@ -168,3 +149,65 @@ func close() -> void:
 
 func _close() -> void:
 	close()
+
+
+## 오늘의 정예 용병 후보 카드(초상·이름·등급·능력치·골드 비용).
+func _rebuild_merc_candidates() -> void:
+	if _merc_box == null or not is_inside_tree():
+		return
+	var candidates := MercCandidates.today(get_tree())
+	var key := "%s/%d/%d/%d" % [JSON.stringify(candidates.map(func(c): return c.id)), MercenaryRoster.get_count(), InnCapacity.get_mercenary_capacity(), VillageResources.get_amount("gold")]
+	if key == _merc_key:
+		return
+	_merc_key = key
+	for child in _merc_box.get_children():
+		_merc_box.remove_child(child)
+		child.queue_free()
+	for c in candidates:
+		var card := PanelContainer.new()
+		_merc_box.add_child(card)
+		var row := HBoxContainer.new()
+		card.add_child(row)
+		var portrait := TextureRect.new()
+		portrait.custom_minimum_size = Vector2(56, 56)
+		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		var atlas := AtlasTexture.new()
+		atlas.atlas = load(MercSprite3D.sheet_path(String(c.look)))
+		atlas.region = Rect2(20, 18, 48, 48)
+		portrait.texture = atlas
+		row.add_child(portrait)
+		var info := Label.new()
+		info.text = "%s  ·  %s\n체력 %d · 공격 %d · 골드 %d" % [c.name, MercCandidates.GRADE_NAMES[c.grade], c.max_hp, c.attack_damage, c.cost]
+		info.add_theme_color_override("font_color", Color(MercCandidates.GRADE_COLORS[c.grade]))
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(info)
+		var btn := Button.new()
+		var hired := MercenaryRoster.get_mercenary(String(c.id)) != null
+		var full := MercenaryRoster.get_count() >= InnCapacity.get_mercenary_capacity()
+		var poor := VillageResources.get_amount("gold") < int(c.cost)
+		btn.text = "고용됨" if hired else ("정원 부족" if full else ("골드 부족" if poor else "고용 · 골드 %d" % int(c.cost)))
+		btn.disabled = hired or full or poor
+		btn.pressed.connect(hire_candidate.bind(String(c.id)))
+		_mercenary_hire_buttons[String(c.id)] = btn
+		row.add_child(btn)
+
+
+func hire_candidate(candidate_id: String) -> bool:
+	if MercenaryRoster.get_mercenary(candidate_id) != null:
+		return false
+	for c in MercCandidates.today(get_tree()):
+		if c.id != candidate_id:
+			continue
+		if MercenaryRoster.get_count() >= InnCapacity.get_mercenary_capacity() or not VillageResources.spend("gold", int(c.cost)):
+			return false
+		var m := MercCandidates.to_mercenary(c)
+		m.set_meta("grade", c.grade)
+		# 바로 밤 방어에 나가도록 기본 방어 위치를 서쪽(습격 방향)으로 둔다. 여관에서 바꿀 수 있다.
+		m.set_defense_zone(MercenaryData.DefenseZone.WEST)
+		MercenaryRoster.add_mercenary(m)
+		_merc_key = ""
+		_refresh_candidate_states()
+		return true
+	return false
