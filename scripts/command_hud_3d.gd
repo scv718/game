@@ -148,7 +148,7 @@ func _style_windows(node: Node) -> void:
 		# 지도 창의 지도 영역 Panel은 그 아래 그린 지도를 가리지 않게 투명하게 둔다.
 		if node is Panel and node.get_parent() != null and node.get_parent().name == "MapContainer":
 			node.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-		elif node is Panel or node is PanelContainer:
+		elif (node is Panel or node is PanelContainer) and not node.has_meta("keep_style"):
 			node.add_theme_stylebox_override("panel", DESIGN.box(Color(0.075, 0.065, 0.095, 0.96), Color("5d503d")))
 	if node is Control or node is CanvasLayer:
 		node.process_mode = Node.PROCESS_MODE_ALWAYS

@@ -277,20 +277,20 @@ func _run_checks() -> void:
 	_check(ui._reward_label.text.contains("arcane_dust"), \
 		"expected reward displayed (public values)")
 	_check(ui._depart_button.disabled, "depart disabled for invalid (too small) party")
-	_check(ui._status_label.text.contains("at least 2"), \
+	_check(ui._status_label.text.contains("최소 2명"), \
 		"invalid party reason clearly displayed in UI")
-	_check(ui._food_line.text == "", "food slot starts empty (optional)")
-	ui._on_food_submitted("cooked_stew")
+	_check(manager.get_preparation(DUNGEON_ID).get_food_slot() == "", "food slot starts empty (optional)")
+	ui.select_food("cooked_stew")
 	_check(manager.get_preparation(DUNGEON_ID).get_food_slot() == "cooked_stew", \
 		"food slot set via UI hook")
 	manager.add_member(DUNGEON_ID, "merc_B")
 	ui._refresh()
 	_check(not ui._depart_button.disabled, "depart enabled once party valid")
-	_check(ui._status_label.text.begins_with("VALID"), "UI status shows VALID")
+	_check(ui._status_label.text.begins_with("준비 완료"), "UI status shows ready")
 	ui._on_depart_pressed()
 	_check(dungeon_manager.get_dungeon_state(DUNGEON_ID) == DungeonDefinition.DungeonState.IN_PROGRESS, \
 		"UI depart transitions dungeon to IN_PROGRESS")
-	_check(ui._depart_button.text == "DEPARTED", "UI shows DEPARTED after departure")
+	_check(ui._depart_button.text == "출발함", "UI shows departed after departure")
 
 	# --- 회귀 ---
 	var reward_table: DungeonRewardTable = dungeon_manager.get_reward_table("ne_ruins_clear")
