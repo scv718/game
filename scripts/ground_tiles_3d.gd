@@ -55,7 +55,8 @@ const MAX_APRONS := 160
 ## 꽃 무리 수와 색(흰·노랑·붉은·보라)
 const FLOWER_PATCHES := 110
 const FLOWER_COLORS := [Color(0.92, 0.90, 0.84), Color(0.95, 0.80, 0.30), Color(0.80, 0.28, 0.24), Color(0.62, 0.48, 0.80)]
-const MAX_ROADS := 40
+## 길 칸 수. 고정 길(FortressLayout3D.ROADS) + 플레이어가 깐 길(add_road).
+const MAX_ROADS := 128
 const MAX_FIELDS := 8
 ## 마을 중심에서 이 거리(타원 보정) 사이에서 원경 지면 색으로 넘어간다.
 const FAR_BLEND := Vector2(315.0, 430.5)
@@ -89,9 +90,9 @@ uniform vec3 c_cob : source_color;
 uniform vec3 c_cob_dark : source_color;
 uniform vec3 c_cob_light : source_color;
 uniform vec3 c_cob_gap : source_color;
-uniform vec4 roads[40];
-uniform float road_w[40];
-uniform float road_paved[40];
+uniform vec4 roads[128];
+uniform float road_w[128];
+uniform float road_paved[128];
 uniform int road_count;
 uniform vec3 plaza;
 uniform vec3 village;
@@ -393,21 +394,7 @@ func _build_ground() -> void:
 	}
 	for k in params:
 		mat.set_shader_parameter(k, params[k])
-	var segs := PackedVector4Array()
-	var widths := PackedFloat32Array()
-	var paved := PackedFloat32Array()
-	for r in FortressLayout3D.ROADS:
-		segs.append(Vector4(r[0].x, r[0].y, r[1].x, r[1].y))
-		widths.append(r[2])
-		paved.append(1.0 if r[3] else 0.0)
-	var road_count := mini(segs.size(), MAX_ROADS)
-	segs.resize(MAX_ROADS)
-	widths.resize(MAX_ROADS)
-	paved.resize(MAX_ROADS)
-	mat.set_shader_parameter("roads", segs)
-	mat.set_shader_parameter("road_w", widths)
-	mat.set_shader_parameter("road_paved", paved)
-	mat.set_shader_parameter("road_count", road_count)
+	_upload_roads(mat)
 	var fields := PackedVector4Array()
 	var kinds := PackedFloat32Array()
 	for f in FortressLayout3D.FIELDS:
@@ -645,3 +632,39 @@ static func _tuft_mesh(color: Color) -> Mesh:
 	mat.roughness = 1.0
 	st.set_material(mat)
 	return st.commit()
+
+
+## ── 플레이어가 까는 길 (2026-11-04) ─────────────────────────────
+## [시작 xz, 끝 xz, 반폭, 자갈 여부]. 지면 셰이더의 길 칸에 고정 길 뒤로 이어 올린다.
+var player_roads: Array = []
+
+
+func add_road(a: Vector2, b: Vector2, half_width: float, paved: bool) -> bool:
+	if FortressLayout3D.ROADS.size() + player_roads.size() >= MAX_ROADS:
+		return false
+	player_roads.append([a, b, half_width, paved])
+	if _material != null:
+		_upload_roads(_material)
+	return true
+
+
+func get_road_count() -> int:
+	return mini(FortressLayout3D.ROADS.size() + player_roads.size(), MAX_ROADS)
+
+
+func _upload_roads(mat: ShaderMaterial) -> void:
+	var segs := PackedVector4Array()
+	var widths := PackedFloat32Array()
+	var paved := PackedFloat32Array()
+	for r in FortressLayout3D.ROADS + player_roads:
+		segs.append(Vector4(r[0].x, r[0].y, r[1].x, r[1].y))
+		widths.append(r[2])
+		paved.append(1.0 if r[3] else 0.0)
+	var road_count := mini(segs.size(), MAX_ROADS)
+	segs.resize(MAX_ROADS)
+	widths.resize(MAX_ROADS)
+	paved.resize(MAX_ROADS)
+	mat.set_shader_parameter("roads", segs)
+	mat.set_shader_parameter("road_w", widths)
+	mat.set_shader_parameter("road_paved", paved)
+	mat.set_shader_parameter("road_count", road_count)

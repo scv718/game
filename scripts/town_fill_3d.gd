@@ -164,6 +164,7 @@ var _grove_centers: Array[Vector2] = []
 var _homes: Array = []
 var _street_houses := 0
 var _clutter_count := 0
+var _night_on := false
 
 
 func _ready() -> void:
@@ -185,13 +186,12 @@ func _ready() -> void:
 			push_warning("TownFill3D: %s at (%s, %s) overlaps road/wall/core, skipped" % [entry[0], entry[1], entry[2]])
 		i += 1
 	_line_streets(cores)
+	_convert_street_houses_to_plots()
 	_place_repairs()
 	_place_yards(cores)
 	_plant_forests(cores)
 	_scatter_clutter(cores)
-	var ground := get_parent().get_node_or_null("GroundTiles3D")
-	if ground != null:
-		ground.set_aprons(_aprons)
+	refresh_aprons()
 	var game_time := get_node_or_null("/root/GameTime")
 	if game_time != null:
 		game_time.phase_changed.connect(_on_phase_changed)
@@ -214,23 +214,42 @@ func get_district_house_count() -> int:
 	return _forest_trees
 
 
-func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bool, hand: bool) -> bool:
+func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bool, hand: bool, force := false) -> bool:
 	var spec: Array = KINDS[kind]
 	var rect := _footprint(kind, pos, yaw)
-	if not kind in FREE_KINDS and _blocked(rect, cores, spec[2]):
-		return false
-	for t in _taken:
-		if t.intersects(rect):
-			if hand:
-				push_warning("TownFill3D: %s overlaps another placed object" % kind)
+	if not force:
+		if not kind in FREE_KINDS and _blocked(rect, cores, spec[2]):
 			return false
-	_taken.append(rect.grow(0.6 if spec[2] else 0.2))
+		for t in _taken:
+			if t.intersects(rect):
+				if hand:
+					push_warning("TownFill3D: %s overlaps another placed object" % kind)
+				return false
+		_taken.append(rect.grow(0.6 if spec[2] else 0.2))
+	# 옮길 수 있는 건물(민가·시설)은 자기 충돌체를 가진 StaticBody 뿌리 아래에 둔다(건설 모드 이동).
+	var movable := is_movable_kind(kind)
+	var holder: Node3D = self
+	if movable:
+		var body := StaticBody3D.new()
+		body.name = "%s_%d" % [kind, _placed]
+		body.collision_layer = CollisionLayers3D.BUILDING
+		body.collision_mask = 0
+		body.position = pos
+		body.rotation.y = yaw
+		body.add_to_group("movable_3d")
+		body.add_to_group("town_buildings_3d")
+		body.set_meta("town_kind", kind)
+		add_child(body)
+		holder = body
+		if kind in HOUSE_KINDS and not hand:
+			body.add_to_group("houses_3d")
+			body.set_meta("street_house", true)
 	var scene := load(String(spec[0])) as PackedScene
 	var node := scene.instantiate() as Node3D
-	node.position = pos
-	node.rotation.y = yaw
+	node.position = Vector3.ZERO if movable else pos
+	node.rotation.y = 0.0 if movable else yaw
 	node.scale = Vector3.ONE * FortressLayout3D.BUILDING_SCALE
-	add_child(node)
+	holder.add_child(node)
 	BuildingDressing3D._toon_no_shadow(node)
 	if spec[2]:
 		BuildingDressing3D.attach_solid_collision(node)
@@ -239,25 +258,48 @@ func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bo
 			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if spec[2]:
 		var shape := BoxShape3D.new()
-		shape.size = Vector3(rect.size.x - 0.4, 2.4, rect.size.y - 0.4)
+		var foot: Vector2 = spec[1]
 		var cs := CollisionShape3D.new()
-		cs.shape = shape
-		cs.position = pos + Vector3(0, 1.2, 0)
-		_body.add_child(cs)
+		if movable:
+			shape.size = Vector3(foot.x - 0.4, 2.4, foot.y - 0.4)
+			cs.position = Vector3(0, 1.2, 0)
+			cs.shape = shape
+			holder.add_child(cs)
+		else:
+			shape.size = Vector3(rect.size.x - 0.4, 2.4, rect.size.y - 0.4)
+			cs.position = pos + Vector3(0, 1.2, 0)
+			cs.shape = shape
+			_body.add_child(cs)
 	if kind in ["house", "stonehouse", "shack", "barracks", "longhouse", "hero_townhouse", "hero_hall"] or kind.begins_with("svc_"):
-		_aprons.append(rect.grow(0.8))
+		if movable:
+			holder.set_meta("apron_grow", 0.8)
+		else:
+			_aprons.append(rect.grow(0.8))
 	if kind.begins_with("svc_"):
 		_register_service(node, kind, rect)
 	var light_kind: int = spec[3]
+	var light_root: Node3D = holder
+	var base := Vector3.ZERO if movable else pos
+	var light_yaw := 0.0 if movable else yaw
 	if light_kind == 1 and lit:
-		var front := Vector3(sin(yaw), 0.0, cos(yaw))
-		_add_light(pos + front * (spec[1].y / 2.0 + 0.6) + Vector3(0, 1.3, 0), WINDOW_LIGHT, 0.9, 4.5)
+		var front := Vector3(sin(light_yaw), 0.0, cos(light_yaw))
+		_add_light(base + front * (spec[1].y / 2.0 + 0.6) + Vector3(0, 1.3, 0), WINDOW_LIGHT, 0.9, 4.5, light_root)
 	elif light_kind == 2:
-		_add_light(pos + Vector3(0, 1.6 if kind != "watchtower" else 5.6, 0), FIRE_LIGHT, 1.6, 7.0)
+		_add_light(base + Vector3(0, 1.6 if kind != "watchtower" else 5.6, 0), FIRE_LIGHT, 1.6, 7.0, light_root)
 	elif light_kind == 3:
-		_add_light(pos + Vector3(0, 2.3, 0), WINDOW_LIGHT, 1.0, 4.5)
+		_add_light(base + Vector3(0, 2.3, 0), WINDOW_LIGHT, 1.0, 4.5, light_root)
 	_placed += 1
 	return true
+
+
+## 민가 종류(길가 자동 배치). 길가 민가만 부대 인원(houses_3d)에 센다.
+const HOUSE_KINDS := ["house", "stonehouse", "shack", "longhouse"]
+## 새 게임 시작 민가 수(광장에서 가까운 순). 나머지 길가 자리는 풀밭으로 비워 플레이어가 자유롭게 짓는다.
+const STARTING_HOUSES := 6
+
+
+static func is_movable_kind(kind: String) -> bool:
+	return kind in HOUSE_KINDS or kind in ["hero_townhouse", "hero_hall"] or kind.begins_with("svc_")
 
 
 ## 무너진 방벽 안쪽에 보수 비계 + 석재 더미.
@@ -383,11 +425,17 @@ func _place_yards(cores: Array[Rect2]) -> void:
 		var spots := [right * (foot.x / 2.0 + 1.3), -right * (foot.x / 2.0 + 1.3),
 			back * (foot.y / 2.0 + 1.2) + right * rng.randf_range(-1.5, 1.5)]
 		var n := rng.randi_range(1, 3)
+		# 마당 소품은 그 집에 붙여 둔다(집을 옮기면 함께 움직이고, 집이 없으면 남지 않는다).
+		var holder: Node3D = null
+		for h in get_children():
+			if h.is_in_group("town_buildings_3d") and is_equal_approx(h.position.x, pos.x) and is_equal_approx(h.position.z, pos.z):
+				holder = h
 		for i in n:
 			var kind: String = ["crates", "barrels", "barrels", "bed", "cart"][rng.randi() % 5]
 			var off: Vector3 = spots[(i + rng.randi()) % spots.size()]
-			_place(kind, pos + off + right * rng.randf_range(-0.6, 0.6), yaw + (PI / 2.0 if kind == "cart" else 0.0),
-				cores, false, false)
+			if _place(kind, pos + off + right * rng.randf_range(-0.6, 0.6), yaw + (PI / 2.0 if kind == "cart" else 0.0),
+					cores, false, false) and holder != null:
+				get_child(get_child_count() - 1).reparent(holder)
 
 
 ## 덤불(숲 가장자리·마당 둘레)과 작은 돌(길가·절벽 밑·풀밭)을 MultiMesh로 흩는다.
@@ -577,7 +625,7 @@ func _core_rects() -> Array[Rect2]:
 	return out
 
 
-func _add_light(pos: Vector3, color: Color, energy: float, light_range: float) -> void:
+func _add_light(pos: Vector3, color: Color, energy: float, light_range: float, parent: Node = null) -> void:
 	var l := OmniLight3D.new()
 	l.position = pos
 	l.light_color = color
@@ -585,8 +633,9 @@ func _add_light(pos: Vector3, color: Color, energy: float, light_range: float) -
 	l.omni_range = light_range
 	l.omni_attenuation = 1.3
 	l.shadow_enabled = false
-	add_child(l)
+	(parent if parent != null else self).add_child(l)
 	_night_lights.append(l)
+	l.visible = _night_on
 
 
 func _on_phase_changed(phase: int, _day_number: int) -> void:
@@ -595,5 +644,56 @@ func _on_phase_changed(phase: int, _day_number: int) -> void:
 
 
 func _set_night(on: bool) -> void:
+	_night_on = on
+	_night_lights = _night_lights.filter(func(l): return is_instance_valid(l))
 	for l in _night_lights:
 		(l as OmniLight3D).visible = on
+
+
+## ── 민가 (2026-11-04) ──────────────────────────────────────────
+## 새 게임에는 광장에서 가까운 길가 민가 STARTING_HOUSES채만 서 있고, 나머지 길가 자리는 풀밭으로 비운다.
+## 플레이어는 건설 모드에서 원하는 곳에 민가를 짓는다(TownBuilder3D). 민가 1채 = 일반병 상한 +2(SquadCapacity).
+func _convert_street_houses_to_plots() -> void:
+	var houses: Array = get_children().filter(func(c): return c.is_in_group("houses_3d"))
+	var plaza := Vector2(FortressLayout3D.PLAZA.x, FortressLayout3D.PLAZA.z)
+	houses.sort_custom(func(a, b): return Vector2(a.position.x, a.position.z).distance_to(plaza) < Vector2(b.position.x, b.position.z).distance_to(plaza))
+	var kept: Array = []
+	for i in houses.size():
+		var house: Node3D = houses[i]
+		if i < STARTING_HOUSES:
+			kept.append(house)
+			continue
+		remove_child(house)
+		house.queue_free()
+	_homes = _homes.filter(func(entry): return kept.any(func(h): return is_equal_approx(h.position.x, float(entry[1])) and is_equal_approx(h.position.z, float(entry[2]))))
+
+
+## 민가 한 채를 짓는다(위치·겹침 검사와 비용은 호출자). 만든 민가 뿌리(StaticBody3D)를 돌려준다.
+func build_house_at(kind: String, pos: Vector3, yaw: float) -> Node3D:
+	if not kind in HOUSE_KINDS:
+		return null
+	var before := get_child_count()
+	_place(kind, Vector3(pos.x, 0.0, pos.z), yaw, [], true, false, true)
+	var house: Node3D = null
+	for i in range(before, get_child_count()):
+		var child := get_child(i)
+		if child.is_in_group("houses_3d"):
+			house = child
+	refresh_aprons()
+	NavigationPolicy3D.request_rebuild_debounced(get_tree())
+	return house
+
+
+static func house_footprint(kind: String) -> Vector2:
+	return KINDS[kind][1]
+
+
+## 마당 흙빛(apron)을 지금 건물 위치로 다시 계산한다(건물을 옮긴 뒤 호출).
+func refresh_aprons() -> void:
+	var aprons: Array[Rect2] = _aprons.duplicate()
+	for node in get_tree().get_nodes_in_group("town_buildings_3d"):
+		if node.has_meta("apron_grow"):
+			aprons.append(_footprint(String(node.get_meta("town_kind")), node.global_position, node.global_rotation.y).grow(float(node.get_meta("apron_grow"))))
+	var ground := get_parent().get_node_or_null("GroundTiles3D")
+	if ground != null:
+		ground.set_aprons(aprons)

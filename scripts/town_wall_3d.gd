@@ -114,10 +114,10 @@ func _build_ring(ring: Dictionary) -> void:
 				var c2 := a + dir * t
 				var center := Vector3(c2.x, 0, c2.y)
 				var broken := _is_broken(ring["name"], edge_index, k)
-				_add_visual(st["broken"] if broken else st["straight"],
-					Transform3D(basis.scaled_local(Vector3(seg / seg_len, s, s)), center), st["shadow"])
-				_add_box(Transform3D(basis, center + Vector3(0, float(st["wall_h"]) * s / 2.0, 0)),
-					Vector3(seg, float(st["wall_h"]) * s, float(st["thick"]) * s))
+				# 구간마다 자기 충돌체를 가진 물체로 둔다(건설 모드에서 구간 단위로 옮기기·새로 짓기).
+				var piece := make_segment(String(ring["style"]), s, seg, broken)
+				piece.transform = Transform3D(basis, center)
+				add_child(piece)
 				if broken:
 					_broken_xforms.append(Transform3D(basis, center))
 				k += 1
@@ -221,3 +221,32 @@ func _on_phase_changed(phase: int, _day_number: int) -> void:
 func _set_night(on: bool) -> void:
 	for l in _night_lights:
 		(l as OmniLight3D).visible = on
+
+
+## 성벽 한 구간(직선 또는 무너진 모양). 뿌리는 BUILDING layer StaticBody3D이고 바깥 = -Z, 길이 = +X.
+## 링 생성과 플레이어 건설(TownBuilder3D)이 같은 함수를 쓴다.
+static func make_segment(style_name: String, s: float, length: float, broken := false) -> StaticBody3D:
+	var st: Dictionary = STYLES[style_name]
+	var seg_len: float = st["seg_len"]
+	var piece := StaticBody3D.new()
+	piece.name = "WallSegment"
+	piece.collision_layer = CollisionLayers3D.BUILDING
+	piece.collision_mask = 0
+	piece.add_to_group("town_wall_segments_3d")
+	piece.add_to_group("movable_3d")
+	piece.set_meta("wall_style", style_name)
+	piece.set_meta("wall_length", length)
+	var visual := (load(st["broken"] if broken else st["straight"]) as PackedScene).instantiate() as Node3D
+	visual.scale = Vector3(length / seg_len, s, s)
+	piece.add_child(visual)
+	BuildingDressing3D._toon_no_shadow(visual)
+	if st["shadow"]:
+		for mi in visual.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(length, float(st["wall_h"]) * s, float(st["thick"]) * s)
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	cs.position.y = float(st["wall_h"]) * s / 2.0
+	piece.add_child(cs)
+	return piece

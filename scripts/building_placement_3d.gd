@@ -848,9 +848,11 @@ func _cache_asset_extents(source_root: Node, asset_name: String, source_path: St
 
 
 func _discover_additional_catalog_assets() -> void:
+	# 2026-11-04: 마을(민가·흙길·돌길·건물 옮기기)과 둘레 성벽 구간은 TownBuilder3D가 처리한다.
 	_catalog_groups = {
+		"Village": ["house", "road_dirt", "road_stone", "move"],
 		"Production": ["lumberyard", "quarry", "farm"],
-		"Defense": ["wall", "gate"],
+		"Defense": ["town_wall", "wall", "gate"],
 	}
 
 
@@ -1074,7 +1076,7 @@ func _add_catalog_section(grid: GridContainer, title_text: String) -> void:
 
 
 func _add_catalog_button(grid: GridContainer, asset_name: String, category: String) -> void:
-	if asset_name in BUILD_COSTS:
+	if asset_name in BUILD_COSTS or asset_name in TownBuilder3D.MODES:
 		var card := PanelContainer.new()
 		card.custom_minimum_size = Vector2(190, 100)
 		grid.add_child(card)
@@ -1087,7 +1089,9 @@ func _add_catalog_button(grid: GridContainer, asset_name: String, category: Stri
 		button.pressed.connect(_on_catalog_item_pressed.bind(asset_name))
 		column.add_child(button)
 		var hint := Label.new()
-		hint.text = "광맥 위에 배치" if asset_name == "quarry" else ("연속 배치" if asset_name == "wall" else "위치 선택 후 배치")
+		hint.text = {"quarry": "광맥 위에 짓기 · 광부 2명", "wall": "연속 배치", "house": "원하는 곳에 짓기 · 일반병 +2 · R 회전",
+			"road_dirt": "두 번 클릭해 깔기", "road_stone": "두 번 클릭해 깔기", "town_wall": "R로 회전",
+			"move": "성 포함 모든 건물"}.get(asset_name, "위치 선택 후 배치")
 		hint.add_theme_font_size_override("font_size", 12)
 		column.add_child(hint)
 		return
@@ -1125,6 +1129,8 @@ func _add_catalog_button(grid: GridContainer, asset_name: String, category: Stri
 func _category_display_name(category: String) -> String:
 	if category == "Production":
 		return "생산시설" if GameSettings.locale == "ko" else "Production"
+	if category == "Village":
+		return "마을" if GameSettings.locale == "ko" else "Village"
 	var keys := {
 		"Buildings": "buildings", "Defense": "defense", "Castle Parts": "castle_parts",
 		"Market / Props": "market_props", "Environment": "environment", "Characters": "characters",
@@ -1149,7 +1155,7 @@ func _on_catalog_language_changed(_locale: String) -> void:
 				node.text = "%s  (%d)" % [_category_display_name(category), _catalog_groups[category].size()]
 		for node in box.find_children("*", "Button", true, false):
 			if node.has_meta("catalog_asset"):
-				if str(node.get_meta("catalog_asset")) in BUILD_COSTS:
+				if str(node.get_meta("catalog_asset")) in BUILD_COSTS or str(node.get_meta("catalog_asset")) in TownBuilder3D.MODES:
 					node.text = _gameplay_catalog_caption(str(node.get_meta("catalog_asset")))
 					continue
 				node.text = "%s\n%s • %s" % [str(node.get_meta("catalog_asset")),
@@ -1157,6 +1163,14 @@ func _on_catalog_language_changed(_locale: String) -> void:
 
 
 func _on_catalog_item_pressed(asset_name: String) -> void:
+	if asset_name in TownBuilder3D.MODES:
+		_catalog_open = false
+		if _catalog_panel != null:
+			_catalog_panel.visible = false
+		var builder := get_tree().get_first_node_in_group("town_builder_3d")
+		if builder != null:
+			builder.begin(asset_name)
+		return
 	_set_building_type(asset_name if asset_name in BUILD_COSTS else ("pixel/%s" % asset_name if asset_name in PIXEL_BUILDING_TEXTURES else "cuteskull/%s" % asset_name))
 	_catalog_open = false
 	if _catalog_panel != null:
@@ -1169,7 +1183,7 @@ func get_building_catalog() -> Array:
 	var result: Array = []
 	for category in _catalog_groups:
 		for asset_name in _catalog_groups[category]:
-			result.append({"asset_name": asset_name, "category": category, "cost": BUILD_COSTS.get(asset_name, {}).duplicate(), "complete": asset_name in BUILD_COSTS})
+			result.append({"asset_name": asset_name, "category": category, "cost": BUILD_COSTS.get(asset_name, {}).duplicate(), "complete": asset_name in BUILD_COSTS or asset_name in TownBuilder3D.MODES})
 	return result
 
 func _layout_catalog() -> void:
@@ -1180,7 +1194,11 @@ func _layout_catalog() -> void:
 	_catalog_panel.size = Vector2(460, minf(520, viewport_size.y - 220))
 
 func _gameplay_catalog_caption(asset_name: String) -> String:
-	var names := {"lumberyard": "벌목장", "quarry": "채석장", "farm": "농장", "wall": "성벽", "gate": "성문"}
+	if asset_name in TownBuilder3D.MODES:
+		var cost_line := "석재 1 / 4칸" if asset_name == "road_stone" else ("" if asset_name == "move" else TownBuilder3D.cost_text(TownBuilder3D.COSTS.get(asset_name, {})))
+		return "%s
+%s" % [TownBuilder3D.LABELS[asset_name], cost_line]
+	var names := {"lumberyard": "벌목장", "quarry": "광산", "farm": "농장", "wall": "성벽", "gate": "성문"}
 	return "%s\n목재 %d" % [names.get(asset_name, asset_name) if GameSettings.locale == "ko" else asset_name.capitalize(), int(BUILD_COSTS[asset_name].get("wood", 0))]
 
 

@@ -132,7 +132,11 @@ func _set_selected(interactable: Interactable3D) -> void:
 
 func _is_build_mode_active() -> bool:
 	var placement := get_tree().get_first_node_in_group("building_placement")
-	return placement != null and placement.has_method("is_active") and placement.is_active()
+	if placement != null and placement.has_method("is_active") and placement.is_active():
+		return true
+	# 마을 건설 도구(민가·성벽 구간·길·건물 옮기기)도 월드 클릭을 소유한다.
+	var builder := get_tree().get_first_node_in_group("town_builder_3d")
+	return builder != null and builder.is_active()
 
 
 func _has_open_modal_ui() -> bool:

@@ -67,8 +67,10 @@ func _run() -> void:
 			_check(building.get_node("Visual").visible == (state == 100), "original and damaged visuals never overlap")
 		building.set_visual_integrity(1.0)
 	var catalog: Array = main.get_node("BuildingPlacement3D").get_building_catalog()
-	_check(catalog.size() == 5, "only five functional build facilities exposed")
-	_check(catalog.all(func(entry): return not entry.cost.is_empty() and entry.complete), "catalog costs come from actual placement rules")
+	# 2026-11-04: 생산·방어 5종 + 마을 건설(민가·흙길·돌길·옮기기)과 둘레 성벽 구간(TownBuilder3D).
+	_check(catalog.size() == 10, "ten functional build entries exposed")
+	_check(catalog.all(func(entry): return entry.complete), "every catalog entry has a working placement rule")
+	_check(catalog.filter(func(entry): return entry.asset_name in ["lumberyard", "quarry", "farm", "wall", "gate"]).all(func(entry): return not entry.cost.is_empty()), "production and defense costs come from actual placement rules")
 	_check(catalog.all(func(entry): return entry.asset_name not in ["Characters", "Castle_Roof_1"]), "test character and roof props absent")
 	print("BUILDING_DAMAGE_ASSERTIONS=%d/%d" % [checks - failures, checks])
 	print("BUILDING_DAMAGE_RESULT=" + ("PASS" if failures == 0 else "FAIL"))

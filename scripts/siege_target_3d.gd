@@ -9,7 +9,8 @@ class_name SiegeTarget3D
 ## 한계: 일반 건물이 무너져도 생산 중단·수리 규칙은 없다(마을 도메인 미구현). 무너진
 ## 건물은 파손 외형(있으면) 또는 주저앉은 외형으로만 표시하고, 충돌은 그대로 둔다.
 
-const GROUPS := ["buildings_3d", "service_buildings_3d", "walls_3d"]
+## houses_3d: 민가도 부순다(무너진 민가는 부대 인원 상한에서 빠진다, SquadCapacity).
+const GROUPS := ["buildings_3d", "service_buildings_3d", "walls_3d", "houses_3d"]
 const DEFAULT_HP := 150
 const CORE_HP := 300
 const META_HP := "siege_hp"
@@ -113,7 +114,8 @@ static func damage(node: Node3D, amount: int) -> bool:
 		return false
 	node.set_meta(META_DOWN, true)
 	if not has_states:
-		# 파손 모델이 없는 시설: 주저앉은 외형으로 남긴다.
+		# 파손 모델이 없는 시설: 주저앉은 외형으로 남긴다(수리하면 되돌린다).
+		node.set_meta("siege_scale_y", node.scale.y)
 		node.scale.y *= 0.35
 	VFX.play("critical_burst", node.global_position + Vector3.UP * 2.0, node.get_parent())
 	return true
@@ -124,3 +126,41 @@ static func reset(node: Node) -> void:
 	for key in [META_HP, META_MAX, META_BOUNDS, META_DOWN]:
 		if node.has_meta(key):
 			node.remove_meta(key)
+
+
+## 건물을 옮긴 뒤 캐시된 외곽(bounds)을 지운다(뿌리와 그 아래 공성 대상 모두).
+static func forget_bounds(root: Node) -> void:
+	for node in [root] + root.find_children("*", "Node3D", true, false):
+		if node.has_meta(META_BOUNDS):
+			node.remove_meta(META_BOUNDS)
+
+
+## ── 수리 (2026-11-05) ─────────────────────────────────────
+const REPAIR_COST := {"wood": 15}
+
+
+static func is_damaged(node: Node) -> bool:
+	return node != null and is_instance_valid(node) and (is_destroyed(node) or current_hp(node) < max_hp(node))
+
+
+## 낮에 목재 15로 다 고친다. 무너진 건물은 다시 서고 생산이 돌아간다.
+static func repair(node: Node3D) -> bool:
+	if not is_damaged(node):
+		return false
+	var res := node.get_node("/root/VillageResources")
+	if res.get_amount("wood") < int(REPAIR_COST["wood"]):
+		return false
+	res.spend("wood", int(REPAIR_COST["wood"]))
+	if node is Wall3D:
+		var wall := node as Wall3D
+		wall.current_hp = wall.max_hp
+		wall.get_node("DamagePresentation").set_integrity(1.0)
+		return true
+	if node.has_meta("siege_scale_y"):
+		node.scale.y = float(node.get_meta("siege_scale_y"))
+		node.remove_meta("siege_scale_y")
+	node.set_meta(META_HP, max_hp(node))
+	node.set_meta(META_DOWN, false)
+	if node.has_method("set_visual_integrity"):
+		node.set_visual_integrity(1.0)
+	return true
