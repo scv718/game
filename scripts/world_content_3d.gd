@@ -97,17 +97,13 @@ func _spawn_stone_deposit() -> void:
 	var logical: Vector2 = MapLayout3D.outer_stone_deposit()
 	deposit.position = WorldCoords3D.to_world_xz(logical)
 	add_child(deposit)
-	# 2026-11-05: 마을 남쪽 밭 사이에 가까운 광맥 하나(광산을 지을 수 있는 자리). 주변에 돌무더기 장식.
-	var near := STONE_DEPOSIT_SCENE.instantiate() as StoneDeposit3D
-	near.name = "TownOreDeposit"
-	near.position = TOWN_ORE_DEPOSIT
-	near.set_meta("town_ore", true)
-	add_child(near)
-	for offset in [Vector3(-4.5, 0, -2.0), Vector3(4.0, 0, 2.5), Vector3(1.0, 0, -5.0)]:
-		var pile := (load("res://assets/production/lowpoly_fort/fort_stonepile.glb") as PackedScene).instantiate() as Node3D
-		pile.position = TOWN_ORE_DEPOSIT + offset
-		pile.scale = Vector3.ONE * FortressLayout3D.BUILDING_SCALE
-		add_child(pile)
+	var site := preload("res://scripts/medieval_quarry_site_3d.gd").new()
+	site.name = "MedievalQuarrySite"
+	site.position = deposit.position
+	add_child(site)
+	# 2026-11-13: 광산 건물을 짓는 대신 채석장을 누르면 창이 뜬다. 작업장은 처음부터 붙어 있다.
+	# (마을 남쪽의 두 번째 광맥은 사용자 결정으로 없앴다.)
+	site.get_script().make_workplace(self, deposit)
 
 
 func _spawn_tree(logical: Vector2) -> void:

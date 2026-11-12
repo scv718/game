@@ -8,12 +8,15 @@ extends SceneTree
 
 var nights := 6
 var wood_per_day := 40
+var focus_commander := false
 
 
 func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--nights="):
 			nights = int(arg.get_slice("=", 1))
+		elif arg == "--focus-commander":
+			focus_commander = true
 		elif arg.begins_with("--wood-per-day="):
 			wood_per_day = int(arg.get_slice("=", 1))
 	call_deferred("_run")
@@ -32,6 +35,8 @@ func _run() -> void:
 	sync.grant_starting_soldiers()
 	var spawner := main.get_node("FirstEncounterSpawner3D")
 	spawner.force_wave_scaling = true
+	if "--no-roles" in OS.get_cmdline_user_args():
+		spawner.roles_enabled = false
 	var squads: SquadRoster3D = get_first_node_in_group("squad_roster_3d")
 	var builder: TownBuilder3D = get_first_node_in_group("town_builder_3d")
 	var keep: Node3D = main.get_node("World3D/Keep")
@@ -83,9 +88,29 @@ func _run() -> void:
 		while time.get_phase() == time.Phase.NIGHT and keep.alive and frames < 12000:
 			await physics_frame
 			frames += 1
+			# --focus-commander: 플레이어가 적 지휘관에게 '집중'을 거는 대응(30프레임마다 확인).
+			if focus_commander and frames % 30 == 0:
+				var roster3d: Node = get_first_node_in_group("mercenary_roster_3d")
+				if roster3d.focus_target == null or not is_instance_valid(roster3d.focus_target):
+					for e in spawner.get_enemies():
+						if is_instance_valid(e) and e.alive and e.role == MonsterRoles3D.Role.COMMANDER and e.global_position.x > -200.0:
+							roster3d.set_focus_target(e)
+							break
+			if frames == 8400:
+				for e in spawner.get_enemies():
+					if is_instance_valid(e) and e.alive:
+						print("BALANCE_LATE night=%d look=%s role=%s state=%d pos=%s hp=%d/%d target=%s struct=%s" % [night, e.sprite_look, e.role, e.state, e.global_position.round(), e.current_hp, e.max_hp, e._target, e.get_structure_target()])
 			if spawner.get_enemy_count() == 0 and frames > 600:
 				break
 		var allies_end := get_nodes_in_group("mercenaries_3d").size()
+		var recs: Array = root.get_node("DeathLedger").get_all_records().slice(deaths_before)
+		print("BALANCE_DEATHS night=%d ally=%d enemy=%d frames=%d phase=%d" % [night, recs.filter(func(r): return r.source_kind != DeathRecord.SourceKind.ENEMY).size(), recs.filter(func(r): return r.source_kind == DeathRecord.SourceKind.ENEMY).size(), frames, time.get_phase()])
+		var alive_roles := {}
+		for e in spawner.get_enemies():
+			if is_instance_valid(e) and e.alive:
+				var rn := MonsterRoles3D.name_ko(e.role) if e.role >= 0 else "없음"
+				alive_roles[rn] = alive_roles.get(rn, 0) + 1
+		print("BALANCE_ALIVE night=%d roles=%s state=%s" % [night, alive_roles, spawner.get_enemies().filter(func(e): return is_instance_valid(e) and e.alive).map(func(e): return [e.state, int(e.global_position.x), int(e.global_position.z)])])
 		var down := []
 		for group in SiegeTarget3D.GROUPS:
 			for n in get_nodes_in_group(group):

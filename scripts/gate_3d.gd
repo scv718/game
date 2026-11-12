@@ -68,6 +68,7 @@ func _ready() -> void:
 	_apply_footprint()
 	_apply_state_visual()
 	_apply_passage_collision()
+	_update_nav_link()
 	_setup_damage_visual.call_deferred()
 
 func _setup_damage_visual() -> void:
@@ -161,6 +162,7 @@ func _breach() -> void:
 
 func _apply_state() -> void:
 	_apply_passage_collision()
+	_update_nav_link()
 	_apply_state_visual()
 	_sync_damage_visual()
 	_request_nav_rebuild()
@@ -209,6 +211,35 @@ func _apply_state_visual() -> void:
 	mat.albedo_color = color
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA \
 		if color.a < 1.0 else BaseMaterial3D.TRANSPARENCY_DISABLED
+
+
+## 성문 통로 길찾기 연결(2026-11-08 끊김 수정). 닫힌 채 구운 navmesh는 성문 자리가 막혀 있고,
+## 열림·붕괴 뒤 전체 재굽기(비동기)는 수 초 늦게 도착한다. 그동안 성 안 목적지가 '닿을 수 없음'이라
+## 수십 명이 매 프레임 길을 다시 찾으며 게임이 멈췄다. 통로 양쪽을 잇는 NavigationLink3D를 두고
+## 통로가 열려 있을 때만 켜서, 열리는 즉시(다음 물리 동기화) 지나갈 수 있게 한다.
+## 재굽기는 그대로 요청한다(링크는 그 사이를 메우는 다리).
+const NAV_LINK_REACH := 5.0
+var _nav_link: NavigationLink3D = null
+
+
+func _update_nav_link() -> void:
+	if not is_inside_tree():
+		return
+	if _nav_link == null:
+		_nav_link = NavigationLink3D.new()
+		_nav_link.name = "PassageLink"
+		_nav_link.bidirectional = true
+		add_child(_nav_link)
+	var size := get_footprint_size()
+	# 성문이 길게 뻗은 축의 직각 방향이 통행 방향이다(로컬 좌표, 성문 회전을 따른다).
+	var across := Vector3(0, 0, 1) if size.x >= size.y else Vector3(1, 0, 0)
+	_nav_link.start_position = -across * NAV_LINK_REACH
+	_nav_link.end_position = across * NAV_LINK_REACH
+	_nav_link.enabled = _is_passage_open()
+
+
+func is_nav_link_enabled() -> bool:
+	return _nav_link != null and _nav_link.enabled
 
 
 ## 상태 전환 후 Foundation debounce nav rebuild 유입구 하나만 사용해

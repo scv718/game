@@ -51,6 +51,16 @@ var focus_target: Node = null
 
 signal mercenaries_changed
 signal focus_target_changed
+## 지점 집결(2026-11-05): 고른 정예를 다음 좌클릭 지점으로 보낸다. 비어 있으면 모드 꺼짐.
+signal move_order_changed
+var move_order_ids: Array = []
+## 여럿을 보낼 때 클릭 지점 둘레로 벌려 세우는 간격(유닛).
+const MOVE_SPREAD := 1.8
+## 퇴각 지점(2026-11-06 사용자 요청): 플레이어가 미리 찍어 둔 곳. INF면 기본(거점 광장)으로 퇴각한다.
+## 지정 모드가 켜지면 다음 좌클릭 지점이 퇴각 지점이 된다(낮·밤 모두). 깃발이 땅에 남는다.
+signal retreat_point_changed
+var retreat_point := Vector3.INF
+var retreat_pick_active := false
 
 
 func _ready() -> void:
@@ -73,6 +83,12 @@ func _connect_tactical_ui() -> void:
 ## NIGHT 전투 중에만 동작하고, focus mode가 아니면 무시한다. 빈 공간을 클릭하면
 ## 선택 mode만 유지하고, 우클릭/Esc로 mode를 해제할 수 있다(2D 계약 동일).
 func _unhandled_input(event: InputEvent) -> void:
+	if retreat_pick_active:
+		_retreat_pick_input(event)
+		return
+	if not move_order_ids.is_empty():
+		_move_order_input(event)
+		return
 	if not focus_mode:
 		return
 	if GameTime.get_phase() != GameTime.Phase.NIGHT:
@@ -108,8 +124,12 @@ func spawn_night_actors() -> int:
 	var spawned := 0
 	var world := get_tree().get_first_node_in_group("world3d")
 	var on_run := _members_on_dungeon_run()
+	var on_tower := WatchTower3D.garrisoned_ids(get_tree())
 	for m in get_alive():
 		if m.defense_zone == MercenaryData.DefenseZone.NONE:
+			continue
+		# 감시탑에 오른 정예는 탑 위에서 싸운다(WatchTower3D).
+		if on_tower.has(m.id):
 			continue
 		# 던전 원정 중인 용병은 arena에 Actor가 있으므로 마을에 중복 spawn하지 않는다.
 		if on_run.has(m.id):
@@ -185,11 +205,7 @@ func _on_tactical_command(command: int, arg: Variant) -> void:
 				if actor is MercenaryActor3D:
 					(actor as MercenaryActor3D).regroup()
 		TacticalCommandUI.Command.RETREAT:
-			var safe := get_safe_rally()
-			for m in get_alive():
-				var actor: Node = get_actor(m.id)
-				if actor is MercenaryActor3D:
-					(actor as MercenaryActor3D).retreat(safe)
+			retreat_actors(get_alive().map(func(m): return get_actor(m.id)))
 		TacticalCommandUI.Command.FOCUS_TARGET:
 			toggle_focus_mode()
 		TacticalCommandUI.Command.GATE_OPEN:
@@ -310,6 +326,8 @@ func get_focus_target() -> Node:
 ## 2D와 동일하게 MapLayout clearing 중심을 우선하고 Keep 위치로 대체하며,
 ## 3D 독립 runtime(INT wiring 전)에서는 WorldMap 상수의 clearing 중심을 쓴다.
 func get_safe_rally(world: Node = null) -> Vector3:
+	if retreat_point != Vector3.INF:
+		return retreat_point
 	if world == null or not is_instance_valid(world):
 		world = get_tree().get_first_node_in_group("world3d")
 	if world == null:
@@ -469,3 +487,229 @@ func _enemy_at(world_pos: Vector3, radius: float) -> Node:
 			best_dist = d
 			best = e
 	return best
+
+
+# ── 지점 집결 ─────────────────────────────────────────────
+
+## 지점 집결 모드를 켠다: 밤에 땅에 나와 있는 정예 ids를 다음 좌클릭 지점으로 보낸다.
+## 보낼 정예가 없으면 false.
+func begin_move_order(ids: Array) -> bool:
+	if GameTime.get_phase() != GameTime.Phase.NIGHT:
+		return false
+	var ready := ids.filter(func(id): return get_actor(id) is MercenaryActor3D and get_actor(id).alive)
+	if ready.is_empty():
+		return false
+	if focus_mode:
+		toggle_focus_mode()
+	cancel_retreat_pick()
+	move_order_ids = ready
+	_set_move_cursor(true)
+	move_order_changed.emit()
+	return true
+
+
+func cancel_move_order() -> void:
+	if move_order_ids.is_empty():
+		return
+	move_order_ids = []
+	_set_move_cursor(false)
+	move_order_changed.emit()
+
+
+func is_move_order_active() -> bool:
+	return not move_order_ids.is_empty()
+
+
+## ids를 point로 보낸다. 여럿이면 point 둘레 원 위에 나눠 세운다. 보낸 수를 돌려준다.
+func order_move(ids: Array, point: Vector3) -> int:
+	var actors := ids.map(func(id): return get_actor(id)).filter(func(a): return a is MercenaryActor3D and a.alive)
+	for i in actors.size():
+		var spot := point
+		if actors.size() > 1:
+			var angle := TAU * float(i) / float(actors.size())
+			spot += Vector3(cos(angle), 0.0, sin(angle)) * MOVE_SPREAD
+		(actors[i] as MercenaryActor3D).move_to_point(spot)
+	if not actors.is_empty():
+		_move_marker(point)
+	return actors.size()
+
+
+func _move_order_input(event: InputEvent) -> void:
+	if GameTime.get_phase() != GameTime.Phase.NIGHT:
+		cancel_move_order()
+		return
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			var point := _ground_point_from_screen((event as InputEventMouse).position)
+			if point != Vector3.INF:
+				var ids := move_order_ids.duplicate()
+				cancel_move_order()
+				order_move(ids, point)
+			get_viewport().set_input_as_handled()
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			cancel_move_order()
+			get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		cancel_move_order()
+		get_viewport().set_input_as_handled()
+
+
+func _set_move_cursor(on: bool) -> void:
+	if DisplayServer.get_name() != "headless":
+		Input.set_default_cursor_shape(Input.CURSOR_CROSS if on else Input.CURSOR_ARROW)
+
+
+# ── 퇴각 지점 ─────────────────────────────────────────────
+
+var _retreat_slot := 0
+var _retreat_slot_frame := -1
+
+
+## actors를 퇴각 지점(없으면 거점 광장)으로 보낸다. 한곳에 겹치지 않게 해바라기 나선으로 벌려 세운다.
+## 같은 프레임 안의 여러 호출(정예 + 부대)은 자리 번호를 이어서 쓴다.
+func retreat_actors(actors: Array) -> int:
+	var frame := Engine.get_process_frames()
+	if frame != _retreat_slot_frame:
+		_retreat_slot_frame = frame
+		_retreat_slot = 0
+	var base := get_safe_rally()
+	var n := 0
+	for a in actors:
+		if not (is_instance_valid(a) and a is MercenaryActor3D and a.alive):
+			continue
+		(a as MercenaryActor3D).retreat(base + retreat_offset(_retreat_slot))
+		_retreat_slot += 1
+		n += 1
+	return n
+
+
+static func retreat_offset(i: int) -> Vector3:
+	if i == 0:
+		return Vector3.ZERO
+	var r := 1.5 * sqrt(float(i))
+	var angle := float(i) * 2.39996
+	return Vector3(cos(angle) * r, 0.0, sin(angle) * r)
+
+
+func has_retreat_point() -> bool:
+	return retreat_point != Vector3.INF
+
+
+func set_retreat_point(point: Vector3) -> void:
+	retreat_point = Vector3(point.x, 0.0, point.z)
+	_update_retreat_flag()
+	retreat_point_changed.emit()
+
+
+func clear_retreat_point() -> void:
+	retreat_point = Vector3.INF
+	_update_retreat_flag()
+	retreat_point_changed.emit()
+
+
+## 퇴각 지점 지정 모드: 다음 좌클릭 땅이 퇴각 지점. 우클릭·Esc 취소. 낮에도 미리 찍어 둘 수 있다.
+func begin_retreat_pick() -> void:
+	cancel_move_order()
+	if focus_mode:
+		toggle_focus_mode()
+	retreat_pick_active = true
+	_set_move_cursor(true)
+	retreat_point_changed.emit()
+
+
+func cancel_retreat_pick() -> void:
+	if not retreat_pick_active:
+		return
+	retreat_pick_active = false
+	_set_move_cursor(false)
+	retreat_point_changed.emit()
+
+
+func _retreat_pick_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			var point := _ground_point_from_screen((event as InputEventMouse).position)
+			if point != Vector3.INF:
+				cancel_retreat_pick()
+				set_retreat_point(point)
+			get_viewport().set_input_as_handled()
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			cancel_retreat_pick()
+			get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		cancel_retreat_pick()
+		get_viewport().set_input_as_handled()
+
+
+## 땅에 남는 퇴각 깃발(장대 + 푸른 깃발 + 바닥 고리). 지점이 없으면 지운다.
+func _update_retreat_flag() -> void:
+	var world := get_tree().get_first_node_in_group("world3d")
+	if world == null:
+		return
+	var flag := world.get_node_or_null("RetreatFlag") as Node3D
+	if retreat_point == Vector3.INF:
+		if flag != null:
+			flag.queue_free()
+		return
+	if flag == null:
+		flag = Node3D.new()
+		flag.name = "RetreatFlag"
+		var blue := StandardMaterial3D.new()
+		blue.albedo_color = Color(0.3, 0.55, 1.0)
+		blue.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var wood := StandardMaterial3D.new()
+		wood.albedo_color = Color(0.42, 0.29, 0.16)
+		var pole := MeshInstance3D.new()
+		var pole_mesh := CylinderMesh.new()
+		pole_mesh.top_radius = 0.08
+		pole_mesh.bottom_radius = 0.1
+		pole_mesh.height = 3.2
+		pole.mesh = pole_mesh
+		pole.material_override = wood
+		pole.position = Vector3(0, 1.6, 0)
+		flag.add_child(pole)
+		var cloth := MeshInstance3D.new()
+		var cloth_mesh := BoxMesh.new()
+		cloth_mesh.size = Vector3(1.3, 0.05, 0.8)
+		cloth.mesh = cloth_mesh
+		cloth.material_override = blue
+		# 카메라가 거의 내려다보므로 천은 땅과 나란히, 장대 꼭대기에서 화면 위(-Z)로 펄럭이게 둔다.
+		cloth.position = Vector3(0.65, 3.05, -0.4)
+		flag.add_child(cloth)
+		var ring := MeshInstance3D.new()
+		var ring_mesh := TorusMesh.new()
+		ring_mesh.inner_radius = 1.6
+		ring_mesh.outer_radius = 1.85
+		ring_mesh.rings = 32
+		ring.mesh = ring_mesh
+		ring.material_override = blue
+		ring.position = Vector3(0, 0.08, 0)
+		ring.scale = Vector3(1.0, 0.12, 1.0)
+		flag.add_child(ring)
+		world.add_child(flag)
+	flag.global_position = retreat_point
+
+
+## 클릭한 곳에 금빛 고리를 잠깐 띄운다.
+func _move_marker(point: Vector3) -> void:
+	var world := get_tree().get_first_node_in_group("world3d")
+	if world == null:
+		return
+	var ring := MeshInstance3D.new()
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = 0.9
+	mesh.outer_radius = 1.2
+	ring.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.82, 0.3, 0.9)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring.material_override = mat
+	ring.name = "MoveMarker"
+	world.add_child(ring)
+	ring.global_position = point + Vector3(0, 0.15, 0)
+	ring.scale = Vector3(1.0, 0.2, 1.0)
+	var tween := ring.create_tween()
+	tween.tween_property(ring, "scale", Vector3(0.4, 0.2, 0.4), 0.9)
+	tween.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.9)
+	tween.tween_callback(ring.queue_free)

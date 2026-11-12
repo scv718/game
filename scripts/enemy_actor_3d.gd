@@ -90,6 +90,45 @@ var _sprite: AnimatedSprite3D = null
 var _walk_player: AnimationPlayer = null
 var _model_height := 1.8
 
+## ── 역할 AI (MonsterRoles3D, 2026-11-05) ──
+## -1이면 역할 없음(기존 근접 행동 그대로: 테스트 fixture·던전 적).
+var role := -1
+## 받는 피해 배율(호위병 0.7).
+var armor := 1.0
+## 성벽·건물·성문에 주는 피해 배율(공성병 2.5).
+var siege_multiplier := 1.0
+## 용병·거점 공격 거리(원거리는 멀리서 쏜다).
+var attack_range := ATTACK_RANGE
+var _base_speed := -1.0
+var _base_damage := 0
+var _base_interval := 0.0
+var _enraged := false
+var _intent: Label3D = null
+var _intent_left := 0.0
+## 원거리 대치: 표적이 다가오지 않은 채 쏘기만 한 시간. STANDOFF_LIMIT를 넘으면 그 표적을 잠시 무시하고 진격한다
+## (성문 안쪽처럼 서로 닿을 수 없는 자리에서 밤새 대치하지 않게).
+const STANDOFF_LIMIT := 6.0
+const STANDOFF_IGNORE := 10.0
+var _standoff := 0.0
+var _standoff_dist := INF
+var _standoff_target: Node = null
+var _ignored := {}
+
+## ── 집단 전술 (MonsterPack3D, 2단계) ──
+var pack: MonsterPack3D = null
+## 무리 안 순번(-1 = 지휘관).
+var pack_slot := -1
+var _charge_left := 0.0
+var _charge_speed := 1.0
+var _charge_damage := 1.0
+var _panic_left := 0.0
+var _fleeing := false
+var _spawn_point := Vector3.INF
+var _hit_recent := 0.0
+var _follow_dest := Vector3.INF
+var _flee_point := Vector3.ZERO
+const FLEE_DISTANCE := 25.0
+
 @onready var _nav_agent: NavigationAgent3D = $NavigationAgent3D
 @onready var _visual: Node3D = $Visual
 @onready var _body_mesh: MeshInstance3D = $Visual/BodyVisual
@@ -144,6 +183,8 @@ func set_route(waypoints: Array, final_target: Vector3) -> void:
 		_waypoints.append(v)
 	_final_target = final_target
 	_has_final = true
+	if _spawn_point == Vector3.INF:
+		_spawn_point = global_position
 	state = EnemyState.MOVE
 
 func set_core_target(core: Node3D) -> void:
@@ -157,7 +198,10 @@ func set_core_target(core: Node3D) -> void:
 func take_damage(amount: int) -> void:
 	if not alive or amount <= 0:
 		return
+	if armor != 1.0:
+		amount = maxi(1, int(round(amount * armor)))
 	current_hp = maxi(0, current_hp - amount)
+	_hit_recent = 1.5
 	_apply_hit_visual()
 	hit_taken.emit(amount)
 	VFX.play("hit_spark", global_position + Vector3.UP * 2.5, get_parent())
@@ -222,6 +266,10 @@ func _physics_process(delta: float) -> void:
 		return
 	_attack_cd = maxf(0.0, _attack_cd - delta)
 	_tick_hit_flash(delta)
+	_tick_role(delta)
+	if _tick_pack(delta):
+		_update_visual_motion()
+		return
 	match state:
 		EnemyState.MOVE:
 			_tick_move(delta)
@@ -235,15 +283,29 @@ func _physics_process(delta: float) -> void:
 			_tick_core_attack(delta)
 		EnemyState.STRUCTURE_ATTACK:
 			_tick_structure_attack(delta)
+	_update_visual_motion()
+
+
+func _update_visual_motion() -> void:
 	ActorModel3D.update_walk(_walk_player, Vector2(velocity.x, velocity.z).length(), _model_height)
 	MonsterSprite3D.update(_sprite, MercSprite3D.facing_from_yaw(_visual.rotation.y),
 		Vector2(velocity.x, velocity.z).length())
 
 
 func _tick_move(delta: float) -> void:
-	# 공격 range 안에 살아 있는 Mercenary가 있으면 교전을 우선한다.
-	var merc := _find_nearby_mercenary()
+	# 공성병: 용병보다 건물·성벽을 먼저 노린다(붙어서 때리는 용병만 상대).
+	if role == MonsterRoles3D.Role.SIEGE:
+		var first := _find_siege_target(delta)
+		if first != null:
+			_structure_target = first
+			state = EnemyState.STRUCTURE_ATTACK
+			_show_intent("!", Color(1.0, 0.6, 0.15))
+			return
+	# 공격 range 안에 살아 있는 Mercenary가 있으면 교전을 우선한다(역할별로 고르는 법이 다르다).
+	var merc := _pick_merc_target()
 	if merc != null:
+		if role == MonsterRoles3D.Role.ASSASSIN and merc != _target:
+			_show_intent("!", Color(1.0, 0.2, 0.2))
 		_target = merc
 		state = EnemyState.ATTACK
 		return
@@ -268,7 +330,7 @@ func _tick_move(delta: float) -> void:
 			velocity = Vector3.ZERO
 			state = EnemyState.HOLD
 			return
-		if _core_target.get_defense_distance(global_position) <= ATTACK_RANGE:
+		if _core_target.get_defense_distance(global_position) <= attack_range:
 			state = EnemyState.CORE_ATTACK
 			return
 		dest = _core_target.get_defense_attack_point(global_position)
@@ -286,8 +348,15 @@ func _tick_move(delta: float) -> void:
 
 
 ## 공통 지면 이동 step. 도달 시 true, 경로 소진(BLOCKED)/stuck 포기 시 false.
+const REPATH_DISTANCE := 1.5
+const REPATH_MIN_MS := 300
+var _nav_query_ms := 0
+
+
 func _move_towards(dest: Vector3, delta: float) -> bool:
-	if not _has_nav_dest or _nav_dest != dest:
+	# 목적지가 조금씩 움직여도(쫓는 표적·건물 공격 지점) 매 프레임 다시 길찾기하지 않는다(2026-11-08 끊김 수정).
+	if not _has_nav_dest or (_nav_dest != dest and (WorldCoords3D.distance_xz(_nav_dest, dest) > REPATH_DISTANCE 			or (_nav_agent.is_navigation_finished() and Time.get_ticks_msec() - _nav_query_ms >= REPATH_MIN_MS))):
+		_nav_query_ms = Time.get_ticks_msec()
 		_has_nav_dest = true
 		_nav_dest = dest
 		_stuck_timer = 0.0
@@ -366,7 +435,7 @@ func get_direction() -> String:
 ## Player는 절대 target이 되지 않는다(mercenaries_3d 그룹만 탐색).
 func _find_nearby_mercenary() -> Node:
 	var best: Node = null
-	var best_dist := ATTACK_RANGE
+	var best_dist := attack_range
 	for m in get_tree().get_nodes_in_group("mercenaries_3d"):
 		if not is_instance_valid(m):
 			continue
@@ -374,9 +443,22 @@ func _find_nearby_mercenary() -> Node:
 			continue
 		var d := WorldCoords3D.distance_xz(global_position, m.global_position)
 		if d <= best_dist:
+			# 원거리는 성벽·건물·성문 너머로 쏘지 않고, 대치 끝에 놓아준 표적은 잠시 다시 고르지 않는다.
+			if attack_range > ATTACK_RANGE and (_ignored.has(m.get_instance_id()) or not _has_line_of_fire(m)):
+				continue
 			best_dist = d
 			best = m
 	return best
+
+
+## 원거리 사선: 성벽·건물·성문이 가로막지 않는가.
+func _has_line_of_fire(target: Node3D) -> bool:
+	if not is_inside_tree():
+		return true
+	var space := get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.2, target.global_position + Vector3.UP * 1.2,
+		CollisionLayers3D.BUILDING | CollisionLayers3D.WALL | CollisionLayers3D.GATE)
+	return space.intersect_ray(query).is_empty()
 
 
 ## 정지 상태에서 interval 단위로 target(Mercenary)을 공격한다. target이 죽거나
@@ -386,14 +468,25 @@ func _tick_attack(delta: float) -> void:
 		_target = null
 		state = EnemyState.MOVE
 		return
-	if WorldCoords3D.distance_xz(global_position, _target.global_position) \
-			> ATTACK_RANGE * 1.5:
-		_target = null
-		state = EnemyState.MOVE
+	var dist := WorldCoords3D.distance_xz(global_position, _target.global_position)
+	if dist > attack_range:
+		# 암살자·호위병은 표적을 쫓아간다(너무 멀어지면 포기). 나머지는 기존처럼 조금만 버틴다.
+		if _chases() and dist <= MonsterRoles3D.HUNT_GIVE_UP:
+			if not _move_towards(_target.global_position, delta):
+				_target = null
+				state = EnemyState.MOVE
+			return
+		if dist > attack_range * 1.5:
+			_target = null
+			state = EnemyState.MOVE
+			return
+	if role == MonsterRoles3D.Role.RANGED and _ranged_standoff(dist, delta):
 		return
 	velocity = Vector3.ZERO
 	_face_towards(_target.global_position, delta)
 	if _attack_cd <= 0.0:
+		if role == MonsterRoles3D.Role.RANGED:
+			RangedSkills3D.shot(global_position + Vector3.UP * 1.2, _target.global_position + Vector3.UP, get_parent(), Color(0.85, 0.75, 0.45))
 		if _target.has_method("take_damage"):
 			_target.take_damage(attack_damage)
 		attack_performed.emit(_target)
@@ -412,12 +505,12 @@ func _tick_core_attack(delta: float) -> void:
 		velocity = Vector3.ZERO
 		state = EnemyState.HOLD
 		return
-	var merc := _find_nearby_mercenary()
+	var merc := _pick_merc_target()
 	if merc != null:
 		_target = merc
 		state = EnemyState.ATTACK
 		return
-	if _core_target.get_defense_distance(global_position) > ATTACK_RANGE * 1.5:
+	if _core_target.get_defense_distance(global_position) > attack_range * 1.5:
 		state = EnemyState.MOVE
 		return
 	velocity = Vector3.ZERO
@@ -437,7 +530,7 @@ func _find_siege_target(delta: float) -> Node3D:
 		return null
 	_siege_scan_cd = SIEGE_SCAN_INTERVAL
 	var best: Node3D = null
-	var best_dist := SIEGE_SCAN_RANGE
+	var best_dist := MonsterRoles3D.SIEGE_SCAN if role == MonsterRoles3D.Role.SIEGE else SIEGE_SCAN_RANGE
 	for node in SiegeTarget3D.candidates(get_tree()):
 		if _siege_skip.has(node.get_instance_id()):
 			continue
@@ -455,7 +548,7 @@ func _tick_structure_attack(delta: float) -> void:
 		_structure_target = null
 		state = EnemyState.MOVE
 		return
-	var merc := _find_nearby_mercenary()
+	var merc := _find_nearby_mercenary() if role != MonsterRoles3D.Role.SIEGE else null
 	if merc != null:
 		_target = merc
 		state = EnemyState.ATTACK
@@ -468,7 +561,7 @@ func _tick_structure_attack(delta: float) -> void:
 		var arrived := moving and velocity.length_squared() < 0.0001
 		if arrived and reach <= ATTACK_RANGE * 2.0:
 			pass
-		elif not moving or arrived or reach > SIEGE_SCAN_RANGE * 2.0:
+		elif not moving or arrived or reach > (MonsterRoles3D.SIEGE_SCAN if role == MonsterRoles3D.Role.SIEGE else SIEGE_SCAN_RANGE) * 2.0:
 			_siege_skip[_structure_target.get_instance_id()] = true
 			_structure_target = null
 			_has_nav_dest = false
@@ -482,7 +575,7 @@ func _tick_structure_attack(delta: float) -> void:
 		var target := _structure_target
 		attack_performed.emit(target)
 		_attack_cd = attack_interval
-		if SiegeTarget3D.damage(target, attack_damage):
+		if SiegeTarget3D.damage(target, int(round(attack_damage * siege_multiplier))):
 			_structure_target = null
 			_has_nav_dest = false
 			state = EnemyState.MOVE
@@ -526,7 +619,7 @@ func _tick_gate_attack(delta: float) -> void:
 	_face_towards(_gate_target.global_position, delta)
 	if _attack_cd <= 0.0:
 		if _gate_target.has_method("take_damage"):
-			_gate_target.take_damage(attack_damage)
+			_gate_target.take_damage(int(round(attack_damage * siege_multiplier)))
 		attack_performed.emit(_gate_target)
 		_attack_cd = attack_interval
 
@@ -589,3 +682,324 @@ func _apply_death_visual() -> void:
 ## 테스트/디버그용 현재 공격 중인 성문 조회.
 func get_gate_target() -> Node:
 	return _gate_target
+
+
+# ── 역할 AI ──────────────────────────────────────────────
+
+## 역할별 용병 표적 고르기. 역할이 없으면 기존(공격 거리 안의 가장 가까운 용병).
+func _pick_merc_target() -> Node:
+	match role:
+		MonsterRoles3D.Role.ASSASSIN:
+			# 넓게 살펴 원거리 정예·다친 용병을 고른다. 지금 쫓는 표적이 살아 있으면 계속 쫓는다.
+			if not _target_invalid() and WorldCoords3D.distance_xz(global_position, _target.global_position) <= MonsterRoles3D.HUNT_GIVE_UP:
+				return _target
+			var best: Node = null
+			var best_score := -INF
+			for m in get_tree().get_nodes_in_group("mercenaries_3d"):
+				if not is_instance_valid(m) or m.get("alive") == false:
+					continue
+				if WorldCoords3D.distance_xz(global_position, m.global_position) > MonsterRoles3D.HUNT_RANGE:
+					continue
+				var score := MonsterRoles3D.hunt_score(m, global_position)
+				if score > best_score:
+					best_score = score
+					best = m
+			return best
+		MonsterRoles3D.Role.GUARD:
+			# 곁의 공성병·원거리 동료에게 다가오는 용병을 먼저 막는다.
+			var ward := _guard_ward()
+			if ward != null:
+				var threat: Node = null
+				var threat_dist := MonsterRoles3D.GUARD_INTERCEPT
+				for m in get_tree().get_nodes_in_group("mercenaries_3d"):
+					if not is_instance_valid(m) or m.get("alive") == false:
+						continue
+					var d := WorldCoords3D.distance_xz(ward.global_position, m.global_position)
+					if d <= threat_dist:
+						threat_dist = d
+						threat = m
+				if threat != null:
+					return threat
+	return _find_nearby_mercenary()
+
+
+## 호위병이 지킬 동료: GUARD_WARD_RANGE 안의 가장 가까운 공성병·원거리.
+func _guard_ward() -> Node3D:
+	var best: Node3D = null
+	var best_dist := MonsterRoles3D.GUARD_WARD_RANGE
+	for e in get_tree().get_nodes_in_group("enemies_3d"):
+		if e == self or not is_instance_valid(e) or not e.alive:
+			continue
+		if e.role != MonsterRoles3D.Role.SIEGE and e.role != MonsterRoles3D.Role.RANGED:
+			continue
+		var d := WorldCoords3D.distance_xz(global_position, e.global_position)
+		if d <= best_dist:
+			best_dist = d
+			best = e
+	return best
+
+
+## 원거리 대치 판정. 표적이 가려졌거나 STANDOFF_LIMIT 동안 다가오지 않으면 놓아주고 진격한다(true).
+func _ranged_standoff(dist: float, delta: float) -> bool:
+	if _standoff_target != _target:
+		_standoff_target = _target
+		_standoff = 0.0
+		_standoff_dist = dist
+	# 표적이 다가오거나, 다른 적과 싸우느라 바쁘면 대치가 아니다.
+	var busy: bool = _target.has_method("get_target") and is_instance_valid(_target.get_target()) and _target.get_target() != self
+	if dist < _standoff_dist - 1.0 or busy:
+		_standoff_dist = minf(_standoff_dist, dist)
+		_standoff = 0.0
+	else:
+		_standoff += delta
+	if _standoff < STANDOFF_LIMIT and _has_line_of_fire(_target):
+		return false
+	_ignored[_target.get_instance_id()] = STANDOFF_IGNORE
+	_target = null
+	_standoff_target = null
+	state = EnemyState.MOVE
+	return true
+
+
+func _chases() -> bool:
+	return role == MonsterRoles3D.Role.ASSASSIN or role == MonsterRoles3D.Role.GUARD
+
+
+## 광전사 분노와 의도 표시 수명, 원거리 무시 목록.
+func _tick_role(delta: float) -> void:
+	for id in _ignored.keys():
+		_ignored[id] -= delta
+		if _ignored[id] <= 0.0:
+			_ignored.erase(id)
+	if _intent != null and _intent_left > 0.0:
+		_intent_left -= delta
+		if _intent_left <= 0.0:
+			_intent.visible = false
+	_hit_recent = maxf(0.0, _hit_recent - delta)
+	# 역할·무리가 없는 적(기존 fixture·던전)은 능력치를 건드리지 않는다.
+	if role < 0 and pack == null:
+		return
+	if _base_speed < 0.0:
+		_base_speed = move_speed
+		_base_damage = attack_damage
+		_base_interval = attack_interval
+	var ms := 1.0
+	var md := 1.0
+	var mi := 1.0
+	var r := 0.0
+	if role == MonsterRoles3D.Role.BERSERKER:
+		r = MonsterRoles3D.rage(float(current_hp) / maxf(1.0, float(max_hp)))
+		ms *= lerpf(1.0, MonsterRoles3D.RAGE_MAX.speed, r)
+		md *= lerpf(1.0, MonsterRoles3D.RAGE_MAX.damage, r)
+		mi *= lerpf(1.0, MonsterRoles3D.RAGE_MAX.interval, r)
+		if r > 0.0 and not _enraged:
+			_enraged = true
+			_show_intent("!!", Color(1.0, 0.25, 0.1), 2.0)
+	if _charge_left > 0.0:
+		_charge_left -= delta
+		ms *= _charge_speed
+		md *= _charge_damage
+	if _panic_left > 0.0:
+		_panic_left -= delta
+		ms *= MonsterPack3D.PANIC_SPEED
+		mi *= MonsterPack3D.PANIC_INTERVAL
+		if _panic_left <= 0.0:
+			_fleeing = false
+			_has_nav_dest = false
+			if state == EnemyState.HOLD:
+				state = EnemyState.MOVE
+	# 마법사 서리 감옥 둔화(RangedSkills3D._slow)도 함께 곱한다.
+	if has_meta("base_move_speed"):
+		ms *= float(get_meta("slow_factor", 0.5))
+	move_speed = _base_speed * ms
+	attack_damage = maxi(1, int(round(_base_damage * md)))
+	attack_interval = _base_interval * mi
+	if _sprite != null and _hit_flash_left <= 0.0:
+		if _panic_left > 0.0:
+			_sprite.modulate = Color(0.7, 0.7, 0.85)
+		elif _charge_left > 0.0:
+			_sprite.modulate = Color(1.0, 0.92, 0.7)
+		else:
+			_sprite.modulate = Color(1.0, 1.0 - r * 0.55, 1.0 - r * 0.55)
+
+
+func is_enraged() -> bool:
+	return _enraged
+
+
+## 머리 위에 잠깐 뜨는 의도 표시(암살자 표적 포착·공성 개시·광전사 분노).
+func _show_intent(text: String, color: Color, seconds := 1.2) -> void:
+	if _intent == null:
+		_intent = Label3D.new()
+		_intent.name = "Intent"
+		_intent.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		# 픽셀 렌더 후처리(PixelView3D 외곽선 패스)는 불투명 패스만 읽으므로 반투명 대신 알파 컷으로 그린다.
+		_intent.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+
+		_intent.fixed_size = false
+		_intent.pixel_size = 0.06
+		_intent.font_size = 48
+		_intent.outline_size = 10
+		_intent.outline_modulate = Color(0.05, 0.03, 0.02)
+		# 카메라가 거의 내려다보므로 높이보다 화면 위쪽(북쪽, -Z)으로 띄워야 머리 위에 보인다.
+		_intent.position = Vector3(0, 3.0, -_sprite_height() - 0.6)
+		add_child(_intent)
+	_intent.text = text
+	_intent.modulate = color
+	_intent.visible = true
+	_intent_left = seconds
+
+
+func get_intent_text() -> String:
+	return _intent.text if _intent != null and _intent.visible else ""
+
+
+# ── 집단 전술 ────────────────────────────────────────────
+
+## 무리 행동. 이번 프레임을 무리 쪽에서 처리했으면 true(평소 상태 처리를 건너뛴다).
+func _tick_pack(delta: float) -> bool:
+	# 혼란 중 달아나는 몬스터: 들어온 방향 반대로 FLEE_DISTANCE만큼 물러난다.
+	if _panic_left > 0.0 and _fleeing:
+		_target = null
+		if not _move_towards(_flee_point, delta):
+			velocity = Vector3.ZERO
+		return true
+	if pack == null or not pack.is_marching():
+		return false
+	if pack_slot < 0:
+		return _tick_pack_leader(delta)
+	return _tick_pack_member(delta)
+
+
+## 지휘관: 평소처럼 길을 따라가다가 집결 지점에서 멈춰 무리를 기다린다.
+func _tick_pack_leader(delta: float) -> bool:
+	var engaged := state == EnemyState.ATTACK or _hit_recent > 0.0
+	pack.tick_leader(delta, _near_rally_point(), engaged)
+	if pack.stage == MonsterPack3D.Stage.RALLY and state == EnemyState.MOVE:
+		var merc := _find_nearby_mercenary()
+		if merc != null:
+			_target = merc
+			state = EnemyState.ATTACK
+			return false
+		velocity = Vector3.ZERO
+		return true
+	return false
+
+
+## 무리: 지휘관 뒤 대형 자리로 따라간다. 공격 거리 안에 들어온 용병만 상대한다.
+func _tick_pack_member(delta: float) -> bool:
+	if state == EnemyState.ATTACK:
+		return false
+	var merc := _find_nearby_mercenary()
+	if merc != null:
+		_target = merc
+		state = EnemyState.ATTACK
+		return false
+	var spot := pack.formation_point(pack_slot)
+	if spot == Vector3.INF:
+		return false
+	# 지휘관이 지난 길목은 나도 지난 것으로 친다(무리가 깨진 뒤 출현 지점까지 되돌아가지 않게).
+	while _waypoints.size() > pack.leader._waypoints.size():
+		_waypoints.pop_front()
+		_has_nav_dest = false
+	state = EnemyState.MOVE
+	if WorldCoords3D.distance_xz(global_position, spot) <= 1.0:
+		velocity = Vector3.ZERO
+		_face_towards(global_position + pack.leader.get_march_forward(), delta)
+		return true
+	# 대형 자리는 매 프레임 조금씩 움직이므로, 길찾기 목적지는 2.5유닛 넘게 벗어났을 때만 바꾼다
+	# (매 프레임 바꾸면 경로 계산이 끝나기 전에 막힘 판정이 나서 제자리에 선다).
+	if _follow_dest == Vector3.INF or WorldCoords3D.distance_xz(spot, _follow_dest) > 2.5:
+		_follow_dest = spot
+	if not _move_towards(_follow_dest, delta):
+		# 길찾기가 실패하면 그 자리로 곧장 걸어간다(행군로는 트인 길이다).
+		_has_nav_dest = false
+		var to := spot - global_position
+		to.y = 0.0
+		velocity = to.normalized() * move_speed
+		_face_velocity(delta)
+		move_and_slide()
+	return true
+
+
+## 집결 지점: 같은 방향의 닫힌 성문 RALLY_DIST 앞, 성문이 없으면 거점 RALLY_DIST + 10 앞.
+func _near_rally_point() -> bool:
+	for g in get_tree().get_nodes_in_group("gates_3d"):
+		if not is_instance_valid(g) or not g.has_method("is_closed") or not g.is_closed():
+			continue
+		if g.has_method("get_direction") and g.get_direction() != direction:
+			continue
+		if WorldCoords3D.distance_xz(global_position, g.global_position) <= MonsterPack3D.RALLY_DIST:
+			return true
+	if is_instance_valid(_core_target) and _core_target.has_method("get_defense_distance"):
+		return _core_target.get_defense_distance(global_position) <= MonsterPack3D.RALLY_DIST + 10.0
+	return false
+
+
+## 행군 방향(XZ 단위 벡터): 움직이는 중이면 속도 방향, 아니면 다음 목적지 쪽, 그것도 없으면 진입 방향.
+func get_march_forward() -> Vector3:
+	var v := Vector3(velocity.x, 0.0, velocity.z)
+	if v.length_squared() > 0.01:
+		return v.normalized()
+	var to := _current_dest() - global_position
+	to.y = 0.0
+	if _has_final and to.length_squared() > 0.01:
+		return to.normalized()
+	return ENTRY_AXES.get(direction, Vector3.FORWARD)
+
+
+func start_charge(seconds: float, speed_mult: float, damage_mult: float) -> void:
+	if not alive:
+		return
+	_charge_left = seconds
+	_charge_speed = speed_mult
+	_charge_damage = damage_mult
+	_has_nav_dest = false
+	if state == EnemyState.HOLD:
+		state = EnemyState.MOVE
+
+
+func start_panic(seconds: float, flee: bool) -> void:
+	if not alive:
+		return
+	_panic_left = seconds
+	_fleeing = flee
+	_flee_point = global_position - ENTRY_AXES.get(direction, Vector3.ZERO) * FLEE_DISTANCE
+	_charge_left = 0.0
+	_has_nav_dest = false
+	if flee:
+		_target = null
+		state = EnemyState.MOVE
+	_show_intent("?", Color(0.75, 0.78, 0.9), seconds)
+
+
+func is_charging() -> bool:
+	return _charge_left > 0.0
+
+
+func is_panicked() -> bool:
+	return _panic_left > 0.0
+
+
+func is_fleeing() -> bool:
+	return _panic_left > 0.0 and _fleeing
+
+
+func show_pack_intent(text: String, color: Color, seconds: float) -> void:
+	_show_intent(text, color, seconds)
+
+
+## 돌격 함성: 지휘관 발밑 충격파(무리는 몸빛이 따뜻해지는 것으로 표시).
+func play_war_cry() -> void:
+	if not is_inside_tree():
+		return
+	VFX.play("ground_slam", global_position + Vector3.UP * 0.3, get_parent())
+
+
+## 화면에 보이는 몸 높이(유닛). 카메라가 거의 내려다봐서 스프라이트 키가 화면 위쪽(-Z)으로 뻗는다.
+func _sprite_height() -> float:
+	if _sprite != null and _sprite.sprite_frames != null:
+		var tex := _sprite.sprite_frames.get_frame_texture(_sprite.animation, 0)
+		if tex != null:
+			return tex.get_height() * _sprite.pixel_size * _visual.scale.y * 0.85
+	return _model_height

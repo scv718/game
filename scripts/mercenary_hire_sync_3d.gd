@@ -32,7 +32,8 @@ func _ready() -> void:
 		_source.mercenaries_changed.connect(_sync)
 	GameTime.phase_changed.connect(_on_phase_changed)
 	# 실제 게임 실행(테스트 SceneTree 스크립트가 아닌 경우)의 새 게임에만 기본 병사를 준다.
-	if get_tree().get_script() == null:
+	# 저장 불러오기로 다시 띄운 경우에는 저장된 용병·골드를 쓰므로 주지 않는다.
+	if get_tree().get_script() == null and not SaveGame3D.has_pending_load():
 		grant_starting_soldiers.call_deferred()
 
 

@@ -1,5 +1,9 @@
 extends CanvasLayer
 
+signal closed
+
+@export var from_title := false
+
 @onready var panel: Control = $Backdrop/Panel
 @onready var title_label: Label = %TitleLabel
 @onready var speed_label: Label = %SpeedLabel
@@ -19,11 +23,15 @@ const GAME_SPEEDS := [0.0, 1.0, 2.0]
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group("blocks_world_input")
+	add_to_group("options_menu")
 	visible = false
 	speed_slider.value_changed.connect(_on_speed_changed)
 	language_select.item_selected.connect(_on_language_selected)
 	resume_button.pressed.connect(close)
-	_build_game_speed()
+	if from_title:
+		_build_display(resume_button.get_parent(), speed_slider.get_parent().get_index() + 1)
+	else:
+		_build_game_speed()
 	GameTime.time_scale_changed.connect(func(_scale: float): _refresh_game_speed())
 	GameSettings.language_changed.connect(_refresh_text)
 	_refresh_controls()
@@ -38,7 +46,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		close()
 		get_viewport().set_input_as_handled()
 		return
-	if _another_modal_is_open():
+	if from_title:
+		return
+	if _close_other_window():
+		get_viewport().set_input_as_handled()
 		return
 	open()
 	get_viewport().set_input_as_handled()
@@ -49,23 +60,50 @@ func open() -> void:
 	visible = true
 	get_tree().paused = true
 	_refresh_controls()
+	_refresh_save()
 	resume_button.grab_focus()
 
 
 func close() -> void:
 	visible = false
 	get_tree().paused = _was_paused or GameTime.get_time_scale() == GameTime.TIME_SCALE_PAUSE
+	closed.emit()
 
 
 func is_open() -> bool:
 	return visible
 
 
-func _another_modal_is_open() -> bool:
-	for node in get_tree().get_nodes_in_group("world_map_overlay"):
-		if node != self and node.has_method("is_open") and node.is_open():
-			return true
-	return false
+func _other_window() -> Node:
+	for group_name in ["world_map_overlay", "dungeon_preparation_ui", "death_ledger_view", "recruitment_ui", "inn_roster_ui", "village_supply_ui"]:
+		for node in get_tree().get_nodes_in_group(group_name):
+			if node is Control and node.is_visible_in_tree():
+				return node
+	var hud := get_tree().get_first_node_in_group("command_hud_3d")
+	if hud != null and is_instance_valid(hud.squad_window) and hud.squad_window.is_visible_in_tree():
+		return hud.squad_window
+	var placement := get_tree().get_first_node_in_group("building_placement_3d")
+	if placement != null and placement.is_catalog_open():
+		return placement
+	if hud != null and is_instance_valid(hud.context_panel) and hud.context_panel.is_visible_in_tree():
+		return hud.context_panel
+	return null
+
+
+func _close_other_window() -> bool:
+	var window := _other_window()
+	if window == null:
+		return false
+	var hud := get_tree().get_first_node_in_group("command_hud_3d")
+	if hud != null and window == hud.squad_window:
+		hud.toggle_squad_window()
+	elif hud != null and window == hud.context_panel:
+		hud.close_context()
+	elif window.is_in_group("building_placement_3d"):
+		window._toggle_catalog()
+	else:
+		window.close()
+	return true
 
 
 func _build_game_speed() -> void:
@@ -125,6 +163,88 @@ func _build_display(column: Node, index: int) -> void:
 	column.move_child(confine_check, index + 1)
 	GameSettings.display_changed.connect(_refresh_display)
 	_refresh_display()
+	if not from_title:
+		_build_save(column, index + 2)
+
+
+## 저장/불러오기. 저장은 낮에만, 불러오기는 게임을 다시 띄워 저장 시점으로 돌아간다.
+var save_button: Button
+var load_buttons := {}
+var save_status: Label
+
+
+func _build_save(column: Node, index: int) -> void:
+	var row := HBoxContainer.new()
+	row.name = "SaveRow"
+	row.add_theme_constant_override("separation", 8)
+	var label := Label.new()
+	label.text = "저장"
+	label.custom_minimum_size.x = 120
+	row.add_child(label)
+	save_button = Button.new()
+	save_button.text = "지금 저장"
+	save_button.focus_mode = Control.FOCUS_NONE
+	save_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	save_button.pressed.connect(_on_save_pressed)
+	row.add_child(save_button)
+	for slot in ["manual", "auto"]:
+		var button := Button.new()
+		button.focus_mode = Control.FOCUS_NONE
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(_on_load_pressed.bind(slot))
+		row.add_child(button)
+		load_buttons[slot] = button
+	column.add_child(row)
+	column.move_child(row, index)
+	save_status = Label.new()
+	save_status.name = "SaveStatus"
+	save_status.modulate = Color(0.75, 0.72, 0.65)
+	column.add_child(save_status)
+	column.move_child(save_status, index + 1)
+	_refresh_save()
+
+
+func _save_service() -> Node:
+	return get_tree().get_first_node_in_group("save_game_3d")
+
+
+func _on_save_pressed() -> void:
+	var service := _save_service()
+	if service == null:
+		return
+	if service.save_slot("manual"):
+		save_status.text = "저장했습니다 · %d일차" % GameTime.get_day_number()
+	else:
+		save_status.text = service.last_error
+	_refresh_save(false)
+
+
+func _on_load_pressed(slot: String) -> void:
+	var service := _save_service()
+	if service == null or not SaveGame3D.has_slot(slot):
+		return
+	save_status.text = "불러오는 중… 게임을 다시 시작합니다"
+	if not service.request_load(slot):
+		save_status.text = "저장 파일을 불러올 수 없습니다"
+		_refresh_save(false)
+
+
+func _refresh_save(update_status := true) -> void:
+	if save_button == null:
+		return
+	var service := _save_service()
+	var reason: String = service.save_block_reason() if service != null else "저장 기능을 찾을 수 없습니다"
+	save_button.disabled = reason != ""
+	save_button.tooltip_text = reason
+	for slot in load_buttons:
+		var info := SaveGame3D.slot_info(slot)
+		var slot_name := "수동 저장" if slot == "manual" else "아침 자동 저장"
+		var button: Button = load_buttons[slot]
+		button.disabled = info.is_empty() or service == null
+		button.text = "%s 불러오기 · %d일차" % [slot_name, int(info.day)] if not info.is_empty() else "%s 없음" % slot_name
+		button.tooltip_text = "저장 시각 %s · 지금 진행은 사라집니다" % info.saved_at if not info.is_empty() else ""
+	if update_status:
+		save_status.text = "낮에 저장할 수 있습니다. 매일 아침 자동으로 저장합니다." if reason == "" else reason
 
 
 func _set_fullscreen(full: bool) -> void:
@@ -166,6 +286,8 @@ func _refresh_text(_locale: String = "") -> void:
 	language_label.text = GameSettings.text("language")
 	controls_label.text = GameSettings.text("controls")
 	resume_button.text = GameSettings.text("resume")
+	if from_title:
+		resume_button.text = "뒤로" if GameSettings.locale == "ko" else "Back"
 	language_select.set_item_text(0, GameSettings.text("korean"))
 	language_select.set_item_text(1, GameSettings.text("english"))
 	_refresh_speed_value(GameSettings.camera_speed_multiplier)

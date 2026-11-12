@@ -38,7 +38,8 @@ const WESTERN_RIDGE_X := -850.0
 const CORRUPTION_EDGE_X := -850.0
 const CORRUPTION_EDGE_Z := -850.0
 ## 논리 px(1 unit = 8 px). 서쪽 = 서쪽 고개 너머 오염 지대, 북쪽 = 북쪽 고개 너머 균열.
-const VALLEY_SPAWNS := {"west": Vector2(-7520.0, 144.0), "north": Vector2(-144.0, -7360.0)}
+## 2026-11-08 사용자: 서쪽 포탈(= 적 출현)을 바깥 성벽에서 더 멀리, 맵 서쪽 끝 가까이로.
+const VALLEY_SPAWNS := {"west": Vector2(-8480.0, 144.0), "north": Vector2(-144.0, -7360.0)}
 const FOREST_CENTERS := {"starter": Vector2(-705.0, -975.0), "large": Vector2(-840.0, 1209.0), "sparse": Vector2(1311.0, -975.0)}
 ## 마을 성벽 동문 밖(성벽과 개울 사이)
 const VALLEY_STARTER_TREES := [Vector2(975.0, 471.0), Vector2(1041.0, 336.0), Vector2(907.5, 672.0)]

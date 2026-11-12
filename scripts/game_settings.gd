@@ -78,6 +78,8 @@ const STATIC_UI_PAIRS := {
 signal display_changed
 var fullscreen := false
 var confine_mouse := true
+## 창모드: 포커스를 얻은 뒤 창 안을 클릭했는가(그때부터 가둔다).
+var _clicked_inside := false
 
 
 func _ready() -> void:
@@ -129,7 +131,11 @@ func apply_display() -> void:
 func _apply_mouse() -> void:
 	if not _has_window():
 		return
-	Input.mouse_mode = Input.MOUSE_MODE_CONFINED if wants_mouse_confined() else Input.MOUSE_MODE_VISIBLE
+	# 창모드에서는 포커스를 얻는 순간 가두지 않는다. Alt+Tab 뒤 제목줄을 잡고 창을 옮기는 중에
+	# 가두면 커서가 창 안쪽 끝으로 끌려가 창이 계속 아래로 밀린다(2026-11-05 버그).
+	# 창 안을 한 번 클릭했을 때(_input) 가둔다. 전체화면은 제목줄이 없으니 바로 가둔다.
+	var confine := wants_mouse_confined() and (fullscreen or _clicked_inside)
+	Input.mouse_mode = Input.MOUSE_MODE_CONFINED if confine else Input.MOUSE_MODE_VISIBLE
 
 
 func _notification(what: int) -> void:
@@ -137,12 +143,16 @@ func _notification(what: int) -> void:
 		NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_WM_WINDOW_FOCUS_IN:
 			_apply_mouse()
 		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+			_clicked_inside = false
 			if _has_window():
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 ## F11 또는 Alt+Enter로 전체화면 전환.
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and not _clicked_inside:
+		_clicked_inside = true
+		_apply_mouse()
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.echo:
 		return

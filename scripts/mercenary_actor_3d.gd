@@ -46,10 +46,14 @@ enum MercState {
 	REGROUP,
 	RETREAT,
 	DEAD,
+	## 2026-11-06 림월드식 징집: 플레이어 명령을 따르는 상태(DEAD 뒤에 둬 기존 상태 번호를 지킨다).
+	DRAFTED,
 }
 
 const ATTACK_RANGE := 26.0 * WorldCoords3D.PX_TO_UNIT
 const CHASE_RETURN_DISTANCE := 180.0 * WorldCoords3D.PX_TO_UNIT
+## 나를 노리는 적에게는 방어 구역 한계를 이만큼 더 늘려 반격한다(원거리 적이 한계 밖에서 일방적으로 쏘지 않게).
+const RETALIATE_EXTRA := 10.0
 const REACH_DISTANCE := 12.0 * WorldCoords3D.PX_TO_UNIT
 const STUCK_TIMEOUT := 2.0
 ## focus 추격 중 목표에 도달하지 못하면(stuck) 영구 chase를 방지하기 위해
@@ -93,6 +97,19 @@ var _hit_flash_left := 0.0
 ## 정지한다(001-2 리뷰 버그).
 var _nav_dest := Vector3.ZERO
 var _has_nav_dest := false
+
+## ── 징집 지휘 (UnitCommand3D, 2026-11-06 사용자 요청: 스타크래프트식 선택 + 림월드 수준 전투) ──
+## 징집되면 스스로 쫓아다니지 않고 명령받은 자리를 지킨다.
+## - 원거리(궁수·마법사): 자유 사격이 켜져 있으면 사거리 안의 적을 쏜다(서서 쏜다, 움직이며 쏘지 않는다).
+## - 근접: 바로 붙은(공격 거리 안) 적만 친다.
+## - 우클릭 적 = 그 적을 쫓아가 공격. 우클릭 땅 = 그 자리로 이동해 지킨다.
+## 징집을 풀면 원래 방어 구역 자동 전투로 돌아간다.
+var drafted := false
+## 징집 이동의 도착 정밀도(유닛).
+const DRAFT_PRECISION := 0.4
+var fire_at_will := true
+var _order_target: Node = null
+var _zone_point := Vector3.ZERO
 
 ## TASK-014-6 사망 처리에서 재사용(2D 계약 동일).
 signal died(mercenary: Node)
@@ -146,6 +163,9 @@ func _physics_process(delta: float) -> void:
 	_attack_cd = maxf(0.0, _attack_cd - delta)
 	_unreachable_cooldown = maxf(0.0, _unreachable_cooldown - delta)
 	_tick_hit_flash(delta)
+	if drafted:
+		_tick_drafted(delta)
+		return
 	match state:
 		MercState.IDLE:
 			velocity = Vector3.ZERO
@@ -199,7 +219,9 @@ func _resolve_priority_target() -> Node:
 		if e == _unreachable_target and _unreachable_cooldown > 0.0:
 			continue
 		var dist_from_zone: float = WorldCoords3D.distance_xz(e.global_position, defense_point)
-		if dist_from_zone > CHASE_RETURN_DISTANCE:
+		# 나를 공격하는 적(원거리 몬스터 등)은 방어 구역 한계보다 조금 멀어도 상대한다(2026-11-05).
+		var leash := CHASE_RETURN_DISTANCE + (RETALIATE_EXTRA if e.get("_target") == self else 0.0)
+		if dist_from_zone > leash:
 			continue
 		if dist_from_zone < best_score:
 			best_score = dist_from_zone
@@ -223,7 +245,7 @@ func _tick_chase(delta: float) -> void:
 			_focus_stuck_timer = 0.0
 			_acquire_target()
 			return
-	elif WorldCoords3D.distance_xz(global_position, defense_point) > CHASE_RETURN_DISTANCE:
+	elif WorldCoords3D.distance_xz(global_position, defense_point) > CHASE_RETURN_DISTANCE 			+ (RETALIATE_EXTRA if _target.get("_target") == self else 0.0):
 		_state_to(MercState.RETURN_TO_DEFENSE_ZONE)
 		return
 	if not _move_towards(_target.global_position, delta):
@@ -240,10 +262,18 @@ func _tick_attack(delta: float) -> void:
 		return
 	velocity = Vector3.ZERO
 	_face_towards(_target.global_position, delta)
+	_attack_step()
+
+
+## 공격 대기시간이 끝났으면 _target을 한 번 친다(원거리는 화살·마력탄이 날아간다).
+func _attack_step() -> void:
 	if _attack_cd <= 0.0:
 		var attack_effect := VFX_PROFILES.attack_for(_vfx_look)
 		var impact_position: Vector3 = _target.global_position + Vector3.UP * VFX_PROFILES.impact_height(attack_effect)
 		var attack_direction: Vector3 = _target.global_position - global_position
+		if merc_data != null and merc_data.is_ranged():
+			RangedSkills3D.shot(global_position + Vector3.UP * 1.2, impact_position, get_parent(),
+				RangedSkills3D.SHOT_COLORS.get(merc_data.merc_class, Color.WHITE))
 		if _target.has_method("take_damage"):
 			_target.take_damage(_get_attack_damage())
 		attack_performed.emit(_target)
@@ -313,13 +343,30 @@ func _begin_move(dest: Vector3) -> bool:
 	_nav_dest = dest
 	_stuck_timer = 0.0
 	_last_move_pos = global_position
+	_nav_query_ms = Time.get_ticks_msec()
 	_nav_agent.target_position = dest
 	_nav_agent.get_next_path_position()
 	return true
 
 
+## 경로를 다시 계산할지(2026-11-08 끊김 수정). 쫓는 표적처럼 목적지가 매 프레임 조금씩 움직여도
+## 길찾기 질의(큰 맵에서 약 2ms)를 매 물리 프레임 하지 않는다. REPATH_DISTANCE 넘게 옮겨졌거나,
+## 예전 목적지까지 경로를 다 갔는데 실제 목적지가 달라졌을 때만 다시 계산한다.
+## 성문이 무너진 순간 30명 넘게 동시에 쫓으며 물리 한 번에 80ms가 걸려 수 초 멈추던 원인.
+const REPATH_DISTANCE := 1.5
+const REPATH_MIN_MS := 300
+var _nav_query_ms := 0
+
+
 func _nav_dest_is(dest: Vector3) -> bool:
-	return _has_nav_dest and _nav_dest == dest
+	if not _has_nav_dest:
+		return false
+	if _nav_dest == dest:
+		return true
+	if WorldCoords3D.distance_xz(_nav_dest, dest) > REPATH_DISTANCE:
+		return false
+	# 예전 목적지까지 다 갔으면 새로 찾되, 0.3초에 한 번까지만(닿을 수 없는 목적지에서 매 프레임 재질의 방지).
+	return not (_nav_agent.is_navigation_finished() and Time.get_ticks_msec() - _nav_query_ms >= REPATH_MIN_MS)
 
 
 ## Enemy 공격 등으로부터 HP를 감소시킨다. 0 이하가 되면 사망 처리한다.
@@ -394,7 +441,14 @@ func _in_attack_range() -> bool:
 	if _target == null or not is_instance_valid(_target):
 		return false
 	return WorldCoords3D.distance_xz(global_position, _target.global_position) \
-		<= ATTACK_RANGE
+		<= _attack_range()
+
+
+## 궁수·마법사는 멀리서 쏜다(RangedSkills3D.RANGE). 그 외는 근접 사거리.
+func _attack_range() -> float:
+	if merc_data != null and merc_data.is_ranged():
+		return RangedSkills3D.range_for(merc_data.merc_class)
+	return ATTACK_RANGE
 
 
 ## TASK-021-3: 전투 중 살아 있는 상태에서 Potion 자동 소비를 시도한다(2D 계약 동일).
@@ -574,11 +628,23 @@ func regroup() -> void:
 	_state_to(MercState.REGROUP)
 
 
+## 지점 집결(2026-11-05): 플레이어가 클릭한 곳을 새 방어 지점으로 삼아 그리로 간다.
+## 가는 동안은 적을 잡지 않고(REGROUP), 도착하면 그 자리 둘레에서 싸운다. 다음 밤엔 구역 자리로 돌아간다.
+func move_to_point(point: Vector3) -> void:
+	if not alive or state == MercState.DEAD:
+		return
+	set_drafted(false)
+	defense_point = Vector3(point.x, global_position.y, point.z)
+	_target = null
+	_state_to(MercState.REGROUP)
+
+
 ## RETREAT 명령. 중앙 Village/safe rally로 후퇴한다. 공격을 중지하고 target을
 ## 놓으며 도착 후 HOLD한다. 무적이 아니므로 후퇴 중에도 적의 공격으로 사망할 수 있다.
 func retreat(safe_point: Vector3) -> void:
 	if not alive or state == MercState.DEAD:
 		return
+	set_drafted(false)
 	_retreat_point = safe_point
 	_target = null
 	_state_to(MercState.RETREAT)
@@ -665,3 +731,123 @@ func is_focusing() -> bool:
 
 func get_retreat_point() -> Vector3:
 	return _retreat_point
+
+
+# ── 징집 지휘 ────────────────────────────────────────────
+
+func set_drafted(on: bool) -> void:
+	if on == drafted or not alive:
+		return
+	drafted = on
+	_order_target = null
+	_target = null
+	_has_nav_dest = false
+	if on:
+		_zone_point = defense_point
+		defense_point = global_position
+		_state_to(MercState.DRAFTED)
+	else:
+		defense_point = _zone_point
+		_acquire_target()
+	drafted_changed.emit(drafted)
+
+
+signal drafted_changed(on: bool)
+
+
+## 그 자리로 가서 지킨다(징집되지 않았으면 징집한다).
+func order_move(point: Vector3) -> void:
+	if not alive:
+		return
+	set_drafted(true)
+	defense_point = Vector3(point.x, global_position.y, point.z)
+	_order_target = null
+	_target = null
+	_has_nav_dest = false
+
+
+## 그 적을 쫓아가 공격한다(죽거나 놓치면 그 자리에서 지킨다).
+func order_attack(enemy: Node) -> void:
+	if not alive or enemy == null or not is_instance_valid(enemy):
+		return
+	set_drafted(true)
+	_order_target = enemy
+	_has_nav_dest = false
+
+
+## 정지: 지금 자리에서 지킨다.
+func order_hold() -> void:
+	if not alive:
+		return
+	set_drafted(true)
+	defense_point = global_position
+	_order_target = null
+	_target = null
+	_has_nav_dest = false
+
+
+func set_fire_at_will(on: bool) -> void:
+	fire_at_will = on
+
+
+func get_order_target() -> Node:
+	return _order_target if _order_target != null and is_instance_valid(_order_target) else null
+
+
+func _tick_drafted(delta: float) -> void:
+	# 1) 공격 명령: 그 적만 쫓아가 친다.
+	if _order_target != null:
+		if not is_instance_valid(_order_target) or _order_target.get("alive") == false:
+			_order_target = null
+			defense_point = global_position
+		else:
+			_target = _order_target
+			if _in_attack_range():
+				velocity = Vector3.ZERO
+				_face_towards(_target.global_position, delta)
+				_attack_step()
+			elif not _move_towards(_target.global_position, delta):
+				# 닿을 수 없으면 명령을 버리고 그 자리를 지킨다.
+				_order_target = null
+				defense_point = global_position
+			return
+	# 2) 이동 명령: 자리로 간다. 가는 동안은 쏘지 않는다(림월드처럼 서서 쏜다).
+	if not NavigationPolicy3D.reached_xz(global_position, defense_point, REACH_DISTANCE):
+		if _move_towards(defense_point, delta):
+			return
+		defense_point = global_position
+	# 대형 자리는 촘촘하므로 마지막 한 걸음은 곧장 다가가 자리를 정확히 잡는다.
+	var rest := defense_point - global_position
+	rest.y = 0.0
+	if rest.length() > DRAFT_PRECISION:
+		velocity = rest.normalized() * minf(_get_move_speed(), rest.length() / maxf(delta, 0.001))
+		_face_velocity(delta)
+		move_and_slide()
+		return
+	velocity = Vector3.ZERO
+	# 3) 자리 지키기: 원거리는 자유 사격, 근접은 붙은 적만. 쫓아가지 않는다.
+	if _target_invalid() or WorldCoords3D.distance_xz(global_position, _target.global_position) > _attack_range() \
+			or (not fire_at_will and merc_data != null and merc_data.is_ranged()):
+		_target = _drafted_auto_target()
+	if _target == null:
+		return
+	_face_towards(_target.global_position, delta)
+	_attack_step()
+
+
+## 징집 상태에서 서서 칠 수 있는 적: 공격 거리 안에서 가장 가까운 적. 원거리는 자유 사격이 꺼져 있으면 쏘지 않는다.
+func _drafted_auto_target() -> Node:
+	var ranged := merc_data != null and merc_data.is_ranged()
+	if ranged and not fire_at_will:
+		return null
+	var reach := _attack_range()
+	var best: Node = null
+	var best_d := reach
+	for e in get_tree().get_nodes_in_group("enemies_3d"):
+		if not is_instance_valid(e) or e.get("alive") == false:
+			continue
+		var d := WorldCoords3D.distance_xz(global_position, e.global_position)
+		if d <= best_d:
+			best_d = d
+			best = e
+	return best

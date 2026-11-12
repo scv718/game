@@ -129,6 +129,7 @@ func spawn_encounter() -> int:
 	var wave_mgr := get_tree().root.get_node_or_null("WaveManager")
 	var wave: int = wave_mgr.get_wave_index() if wave_mgr != null else 1
 	var plan := wave_plan(maxi(1, wave))
+	_role_wave = maxi(1, wave)
 	var by_dir := {}
 	for entry in plan:
 		if not by_dir.has(entry.dir):
@@ -147,6 +148,7 @@ func spawn_encounter() -> int:
 				ghost_count = mix.spawn_ghost_mix(world, spawn_world_point, waypoints, core, dir)
 			for k in mini(ghost_count, tiers.size()):
 				tiers.pop_back()
+		var dir_enemies: Array = []
 		for i in tiers.size():
 			var enemy := _make_enemy(scene, String(tiers[i]), dir, i)
 			if enemy == null:
@@ -160,9 +162,31 @@ func spawn_encounter() -> int:
 			# 반복 NIGHT cycle에 남지 않게 한다(2D 계약 동일).
 			enemy.died.connect(_on_enemy_died)
 			_enemies.append(enemy)
+			dir_enemies.append(enemy)
 			spawned += 1
+		_form_pack(dir_enemies)
 	_night_active = true
 	return spawned + ghost_count
+
+
+## 집단 전술(MonsterPack3D): 이 방향에 지휘관(정예 트롤)이 있으면 같은 방향 몬스터를 무리로 묶는다.
+## 보스는 무리에 넣지 않는다(따로 움직인다). 지휘관이 둘 이상이면 몬스터를 번갈아 나눠 맡는다.
+## 지휘관 하나당 MAX_MEMBERS까지만 묶고 나머지는 각자 움직인다.
+func _form_pack(dir_enemies: Array) -> Array:
+	if not roles_enabled:
+		return []
+	var leaders := dir_enemies.filter(func(e): return e.role == MonsterRoles3D.Role.COMMANDER)
+	if leaders.is_empty():
+		return []
+	var followers := dir_enemies.filter(func(e): return e.role != MonsterRoles3D.Role.COMMANDER and e.role != MonsterRoles3D.Role.BOSS)
+	var packs: Array = []
+	for k in leaders.size():
+		var share: Array = []
+		for i in followers.size():
+			if i % leaders.size() == k and share.size() < MonsterPack3D.MAX_MEMBERS:
+				share.append(followers[i])
+		packs.append(MonsterPack3D.form(leaders[k], share))
+	return packs
 
 
 ## DAY 복귀 시 spawn한 Enemy를 전부 despawn한다. queue_free 직접 호출이므로
@@ -257,8 +281,9 @@ func get_village_core(world: Node) -> Vector3:
 ## 같은 지점에 겹쳐 spawn되지 않도록 결정적 소량 offset. 기존 16px grid 간격을
 ## GRID_CELL_UNITS(=2 unit)로 환산해 적용한다(XZ 평면, Y 고정).
 func _spawn_offset(i: int) -> Vector3:
-	var col := i % 3 - 1
-	var row := i / 3
+	# 20마리 이상이 한 줄로 길게 늘어서지 않게 5열로 모은다(가운데 정렬).
+	var col := i % 5 - 2
+	var row := i / 5
 	return Vector3(
 		col * WorldCoords3D.GRID_CELL_UNITS, 0.0, row * WorldCoords3D.GRID_CELL_UNITS)
 
@@ -266,20 +291,31 @@ func _spawn_offset(i: int) -> Vector3:
 ## ── 웨이브 규모와 적 등급 (2026-11-05 밸런스) ────────────────────────
 ## 실제 게임(테스트 SceneTree 스크립트가 아닌 실행)에서는 웨이브마다 커진다. 테스트는 count(기본 3) 고정.
 var wave_scaling := true
+## 몬스터 역할 AI(MonsterRoles3D). 외형마다 역할을 주고, 역할은 웨이브가 지나며 하나씩 풀린다.
+var roles_enabled := true
+var _role_wave := 1
 ## 밸런스 시뮬레이션처럼 테스트 하네스에서도 웨이브 규모를 키우고 싶을 때 켠다.
 var force_wave_scaling := false
 const TIER_STATS := {
-	"common": {"hp": 60, "damage": 8, "speed": 1.0, "name": "Raider"},
+	# 웨이브가 20마리로 늘면서 일반 몬스터를 떼로 몰려오는 약한 적으로 바꿨다(이전 hp 60 · 공격 8).
+	"common": {"hp": 20, "damage": 3, "speed": 1.0, "name": "Raider"},
 	"elite": {"hp": 260, "damage": 15, "speed": 0.8, "name": "Elite"},
 	"boss": {"hp": 1000, "damage": 30, "speed": 0.7, "name": "Boss"},
 }
 
 
-## [{dir, tier}] 이번 웨이브의 적 구성. 1웨이브 6마리, 웨이브마다 +2(최대 40), 3웨이브부터 정예,
-## 10웨이브마다 보스 1, 5웨이브부터 약 30%가 북쪽에서 온다(밸런스 시뮬레이션 2026-11-05로 조정).
+## 웨이브 규모(2026-11-06 사용자 요청 "1웨이브라도 적어도 20마리"): 1웨이브 WAVE_BASE마리,
+## 웨이브마다 +WAVE_STEP(최대 WAVE_MAX). 수가 늘어난 만큼 일반 몬스터 하나하나는 약하게(TIER_STATS).
+const WAVE_BASE := 20
+const WAVE_STEP := 3
+const WAVE_MAX := 60
+
+
+## [{dir, tier}] 이번 웨이브의 적 구성. 1웨이브 20마리, 웨이브마다 +3(최대 60), 3웨이브부터 정예,
+## 10웨이브마다 보스 1, 5웨이브부터 약 30%가 북쪽에서 온다.
 func wave_plan(wave: int) -> Array:
 	var scaling := force_wave_scaling or (wave_scaling and get_tree().get_script() == null)
-	var total := mini(40, 6 + 2 * (wave - 1)) if scaling else count
+	var total := mini(WAVE_MAX, WAVE_BASE + WAVE_STEP * (wave - 1)) if scaling else count
 	var elites := 0 if not scaling or wave < 3 else 1 + (wave - 3) / 3
 	var bosses := 1 if scaling and wave >= 10 and wave % 10 == 0 else 0
 	var north := int(round(total * 0.3)) if scaling and wave >= 5 else 0
@@ -311,9 +347,18 @@ func _make_enemy(scene: PackedScene, tier: String, dir: String, i: int) -> Enemy
 	var pool := MonsterSprite3D.pool(tier)
 	if pool.is_empty():
 		pool = MonsterSprite3D.pool("common")
+	if roles_enabled:
+		# 아직 안 풀린 역할의 외형은 빼고 고른다(1웨이브는 돌격병·원거리뿐).
+		var open := pool.filter(func(look): return MonsterRoles3D.unlocked(MonsterRoles3D.role_for(look, tier), _role_wave))
+		if not open.is_empty():
+			pool = open
 	var look_index := GameTime.get_day_number() * 3 + i
 	if not pool.is_empty():
 		enemy.sprite_look = pool[look_index % pool.size()]
 	else:
 		enemy.model_id = ActorModel3D.AI_COMMON[look_index % ActorModel3D.AI_COMMON.size()]
+	if roles_enabled:
+		var role := MonsterRoles3D.role_for(enemy.sprite_look, tier)
+		MonsterRoles3D.apply(enemy, role)
+		enemy.display_name = "%s(%s)" % [enemy.display_name, MonsterRoles3D.name_ko(role)]
 	return enemy

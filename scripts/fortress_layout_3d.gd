@@ -76,7 +76,7 @@ const ROADS := [
 	# 옛 저택 자리(북쪽 중앙): 광장에서 북쪽 시설 구역으로 가는 흙길
 	[Vector2(0.0, -10.5), Vector2(0.0, -82.0), 2.4, false],
 	# 채석장 길, 군사 구역 골목(막사·묘지 / 훈련장)
-	[Vector2(176.4, 21.0), Vector2(277.2, 130.2), 1.95, false],
+	[Vector2(176.4, 21.0), Vector2(251.8, 102.7), 1.95, false],
 	[Vector2(-126.0, 0.0), Vector2(-126.0, -75.6), 1.8, false], [Vector2(-126.0, 0.0), Vector2(-126.0, 67.2), 1.8, false],
 ]
 ## 길을 따라 집을 늘어세우는 구간: [시작, 끝, 양쪽(0) / 왼쪽(1) / 오른쪽(-1)]. 집 정면은 길을 본다.
@@ -140,7 +140,9 @@ static func road_distance(p: Vector2) -> float:
 
 
 static func stream_x(z: float) -> float:
-	return STREAM.x + STREAM.y * sin(z * STREAM.z)
+	var local_x := STREAM.x + STREAM.y * sin(z * STREAM.z)
+	var trunk := 336.0 + sin(z * (0.016 / 3.0)) * 81.0 + sin(z * (0.033 / 3.0) + 0.7) * 27.0
+	return lerpf(local_x, trunk, smoothstep(290.0, 565.0, absf(z)))
 
 
 static func in_stream(p: Vector2, margin := 0.0) -> bool:

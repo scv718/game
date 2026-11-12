@@ -48,6 +48,12 @@ func get_deposit() -> Node:
 	return deposit
 
 
+func _setup_damage_visual() -> void:
+	if has_meta("site_quarry"):
+		return
+	super._setup_damage_visual()
+
+
 func get_worker_group() -> String:
 	return "miners_3d"
 
@@ -61,7 +67,7 @@ func get_worker_label() -> String:
 func get_work_point_for(actor: Node) -> Node3D:
 	var points: Array[Node] = []
 	for child in get_children():
-		if child is Marker3D and (child.name == "WorkPoint" or child.name == "WorkPoint2"):
+		if child is Marker3D and String(child.name).begins_with("WorkPoint"):
 			points.append(child)
 	if points.is_empty():
 		return get_node_or_null("WorkPoint") as Node3D
@@ -92,12 +98,17 @@ func spawn_worker_actor(worker: WorkerData) -> Node:
 
 
 func _apply_placeholder() -> void:
+	# 2026-11-13: 맵의 큰 채석장에 처음부터 붙는 작업장은 건물 모양이 없다(채석장 자체가 건물).
+	if has_meta("site_quarry"):
+		$Visual.visible = false
+		return
 	_body_mesh.material_override = _placeholder_material(PLACEHOLDER_BODY_COLOR)
 	_roof_mesh.material_override = _placeholder_material(
 		PLACEHOLDER_BODY_COLOR.darkened(0.35))
 
 	# 통합(2026-10-28): 업종이 읽히는 low-poly 모델(건물·앞마당·문양 간판). 게임 충돌 4 x 4는 그대로.
 	BuildingDressing3D.attach_model($Visual, "res://assets/production/lowpoly_services/quarry.glb")
+
 
 func _placeholder_material(color: Color) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()

@@ -10,10 +10,10 @@ class_name TownBuilder3D
 ##   클릭으로 집고, 다시 클릭으로 내려놓는다. R 90° 회전, 우클릭/Esc 취소(원위치).
 ## 마을 배치 스크립트(TownFill3D/TownWall3D/GroundTiles3D)의 공개 함수만 쓴다.
 
-const MODES := ["house", "town_wall", "road_dirt", "road_stone", "move"]
-const LABELS := {"house": "민가", "town_wall": "성벽 구간", "road_dirt": "흙길", "road_stone": "돌길", "move": "건물 옮기기"}
+const MODES := ["house", "town_wall", "watchtower", "road_dirt", "road_stone", "move"]
+const LABELS := {"house": "민가", "town_wall": "성벽 구간", "watchtower": "감시탑", "road_dirt": "흙길", "road_stone": "돌길", "move": "건물 옮기기"}
 ## 비용(프로토타입). 돌길은 4u마다 석재 1.
-const COSTS := {"house": {"wood": 20}, "town_wall": {"wood": 10}, "road_dirt": {}, "road_stone": {"stone": 1}}
+const COSTS := {"house": {"wood": 20}, "town_wall": {"wood": 10}, "watchtower": {"wood": 30, "stone": 10}, "road_dirt": {}, "road_stone": {"stone": 1}}
 const STONE_ROAD_STEP := 4.0
 const MAX_ROAD_LENGTH := 80.0
 const HOUSE_VARIANTS := ["house", "stonehouse", "shack", "house", "longhouse"]
@@ -114,7 +114,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R:
 		if mode == "town_wall":
 			_rotation = fposmod(_rotation + PI / 4.0, TAU)
-		elif mode == "house":
+		elif mode in ["house", "watchtower"]:
 			_rotation = fposmod(_rotation + PI / 2.0, TAU)
 		elif mode == "move" and _lifted != null:
 			_lifted.rotate_y(PI / 2.0)
@@ -153,6 +153,12 @@ func update_preview(point: Vector3) -> void:
 			var size := Vector3(foot.x, 2.4, foot.y)
 			var xf := Transform3D(Basis(Vector3.UP, _rotation), _snap(point) + Vector3(0, size.y / 2.0, 0))
 			_valid = _affordable(COSTS["house"]) and _area_free(xf, size - Vector3(0.4, 0, 0.4), []) 				and WorldCoords3D.world_bounds_aabb().has_point(Vector3(point.x, WorldCoords3D.GROUND_Y, point.z))
+			_show_ghost(xf, size)
+		"watchtower":
+			var foot: Vector2 = TownFill3D.house_footprint("watchtower")
+			var size := Vector3(foot.x, 6.0, foot.y)
+			var xf := Transform3D(Basis(Vector3.UP, _rotation), _snap(point) + Vector3(0, size.y / 2.0, 0))
+			_valid = _affordable(COSTS["watchtower"]) and _area_free(xf, size - Vector3(0.4, 0, 0.4), []) 				and WorldCoords3D.world_bounds_aabb().has_point(Vector3(point.x, WorldCoords3D.GROUND_Y, point.z))
 			_show_ghost(xf, size)
 		"town_wall":
 			var st: Dictionary = TownWall3D.STYLES[WALL_STYLE]
@@ -211,6 +217,8 @@ func click_at(point: Vector3) -> bool:
 			return _build_house(point)
 		"town_wall":
 			return _build_wall(point)
+		"watchtower":
+			return _build_tower(point)
 		"road_dirt", "road_stone":
 			if not _road_start.is_finite():
 				_road_start = Vector3(point.x, 0, point.z)
@@ -243,6 +251,19 @@ func _build_house(point: Vector3) -> bool:
 	_house_variant += 1
 	feedback.emit("민가 완성 · 일반병 상한 %d명" % SquadCapacity.soldier_cap(get_tree()))
 	return house != null
+
+
+func _build_tower(point: Vector3) -> bool:
+	if not _valid:
+		feedback.emit("감시탑을 놓을 수 없는 자리입니다" if _affordable(COSTS["watchtower"]) else "목재 30 · 석재 10이 필요합니다")
+		return false
+	var fill := _find_town_fill()
+	if fill == null:
+		return false
+	_pay(COSTS["watchtower"])
+	var tower: Node3D = fill.build_tower_at(_snap(point), _rotation)
+	feedback.emit("감시탑 완성 · 클릭해서 병사를 올리세요")
+	return tower != null
 
 
 func _build_wall(point: Vector3) -> bool:

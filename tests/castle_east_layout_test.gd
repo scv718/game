@@ -44,7 +44,13 @@ func _run() -> void:
 		await physics_frame
 	var start := Vector3(-110.0, 0.0, 0.0)
 	var goal: Vector3 = keep.get_defense_attack_point(start)
+	# 내비 맵은 비동기로 갱신된다(첫 반영 전 빈 맵 iteration이 있을 수 있음). 경로가 잡힐 때까지 기다린다.
 	var path := NavigationServer3D.map_get_path(map_rid, start, goal, true)
+	for i in 600:
+		if path.size() > 1:
+			break
+		await physics_frame
+		path = NavigationServer3D.map_get_path(map_rid, start, goal, true)
 	var length := 0.0
 	for i in range(1, path.size()):
 		length += path[i - 1].distance_to(path[i])

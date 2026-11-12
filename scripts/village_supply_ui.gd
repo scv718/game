@@ -6,6 +6,7 @@ signal action_completed(kind: String, result: Dictionary)
 const EconomyScript := preload("res://scripts/village_economy.gd")
 const CookingScript := preload("res://scripts/cooking_production.gd")
 const PotionScript := preload("res://scripts/potion_craft_service.gd")
+const ItemIcons := preload("res://scripts/item_icons.gd")
 ## 시설별 진입 구역: ""(전체, 식료품점) / "cooking"(주방) / "alchemy"(연금술 공방) / "trade"(교역소)
 const SECTION_TITLES := {"": "마을 물자 관리", "cooking": "주방 · 요리", "alchemy": "연금술 공방 · 포션 제조", "trade": "교역소 · 자원 거래"}
 const RESOURCE_NAMES := {"gold": "골드", "wood": "목재", "stone": "석재", "crop": "곡물", "meat": "고기", "herb": "약초"}
@@ -14,7 +15,7 @@ var _resources: Node = null
 var _economy: RefCounted
 var _cooking: Node
 var _potions: RefCounted
-var _stock_label: Label
+var _stock_label: RichTextLabel
 var _feedback_label: Label
 var _trade_list: VBoxContainer
 var _trade_hint: Label
@@ -112,7 +113,11 @@ func _build_ui() -> void:
 	_close_button.text = "닫기"
 	_close_button.pressed.connect(close)
 	heading.add_child(_close_button)
-	_stock_label = Label.new()
+	_stock_label = RichTextLabel.new()
+	_stock_label.bbcode_enabled = true
+	_stock_label.fit_content = true
+	_stock_label.scroll_active = false
+	_stock_label.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_stock_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(_stock_label)
 	var tabs := TabContainer.new()
@@ -122,11 +127,11 @@ func _build_ui() -> void:
 	var production := _tab_list(tabs, "제작")
 	for recipe_id in CookingRecipes.get_all_recipe_ids():
 		var recipe := CookingRecipes.get_recipe(recipe_id)
-		var row := _action_row(production, _recipe_name(recipe_id, recipe.display_name), "요리", _on_cook.bind(recipe_id))
+		var row := _action_row(production, recipe.output, _recipe_name(recipe_id, recipe.display_name), "요리", _on_cook.bind(recipe_id))
 		_recipe_rows[recipe_id] = row
 	for potion_id in PotionData.get_all_ids():
 		var potion := PotionData.get_definition(potion_id)
-		_potion_rows[potion_id] = _action_row(production, potion.display_name, "제조", _on_potion.bind(potion_id))
+		_potion_rows[potion_id] = _action_row(production, potion_id, potion.display_name, "제조", _on_potion.bind(potion_id))
 	_trade_list = _tab_list(tabs, "거래")
 	_build_trade_rows()
 	_feedback_label = Label.new()
@@ -147,14 +152,18 @@ func _tab_list(tabs: TabContainer, title: String) -> VBoxContainer:
 	return list
 
 
-func _action_row(parent: VBoxContainer, title: String, action: String, handler: Callable) -> Dictionary:
+func _action_row(parent: VBoxContainer, item_id: String, title: String, action: String, handler: Callable) -> Dictionary:
 	var card := PanelContainer.new()
 	parent.add_child(card)
 	var row := HBoxContainer.new()
 	card.add_child(row)
-	var label := Label.new()
+	ItemIcons.add_icon(row, item_id, 40)
+	var label := RichTextLabel.new()
+	label.bbcode_enabled = true
+	label.fit_content = true
+	label.scroll_active = false
+	label.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	label.text = title
-	label.custom_minimum_size.x = 360
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row.add_child(label)
@@ -177,8 +186,11 @@ func _build_trade_rows() -> void:
 	for resource_id in _economy.get_trade_prices():
 		var row := VBoxContainer.new()
 		_trade_list.add_child(row)
+		var heading := HBoxContainer.new()
+		row.add_child(heading)
+		ItemIcons.add_icon(heading, resource_id, 28)
 		var label := Label.new()
-		row.add_child(label)
+		heading.add_child(label)
 		var actions := HBoxContainer.new()
 		row.add_child(actions)
 		var quantity := SpinBox.new()
@@ -205,7 +217,7 @@ func _refresh() -> void:
 	var available := is_instance_valid(_resources)
 	var stocks: Array[String] = []
 	for resource_id in RESOURCE_NAMES:
-		stocks.append("%s %d" % [RESOURCE_NAMES[resource_id], _resources.get_amount(resource_id) if available else 0])
+		stocks.append("%s%s %d" % [ItemIcons.inline_icon(resource_id), RESOURCE_NAMES[resource_id], _resources.get_amount(resource_id) if available else 0])
 	_stock_label.text = " · ".join(stocks)
 	for recipe_id in _recipe_rows:
 		var recipe := CookingRecipes.get_recipe(recipe_id)
@@ -234,7 +246,7 @@ func _refresh() -> void:
 func _requirements(inputs: Dictionary) -> String:
 	var result: Array[String] = []
 	for resource_id in inputs:
-		result.append("%s %d/%d" % [RESOURCE_NAMES.get(resource_id, resource_id), _resources.get_amount(resource_id) if is_instance_valid(_resources) else 0, inputs[resource_id]])
+		result.append("%s%s %d/%d" % [ItemIcons.inline_icon(resource_id), RESOURCE_NAMES.get(resource_id, resource_id), _resources.get_amount(resource_id) if is_instance_valid(_resources) else 0, inputs[resource_id]])
 	return " · ".join(result)
 
 func _recipe_name(recipe_id: String, fallback: String) -> String:

@@ -17,6 +17,7 @@ const EFFECTS := {
 	"arrow_rain": {"dir": "arrow_rain", "file": "shared-arrow-rain"},
 }
 const PIXEL_SIZE := 0.125
+static var _effect_cache: Dictionary = {}
 
 var effect_name := ""
 var _frames: Array[Rect2] = []
@@ -51,6 +52,12 @@ func _setup(info: Dictionary, loops: int) -> bool:
 	var base: String = info.get("base", "")
 	if base.is_empty():
 		base = "res://assets/vfx/common_effects/%s/%s" % [info["dir"], info["file"]]
+	if _effect_cache.has(base):
+		var cached: Dictionary = _effect_cache[base]
+		texture = cached.texture
+		_frames.assign(cached.frames)
+		_durations.assign(cached.durations)
+		return _configure_sprite(cached.anchor, loops)
 	if not FileAccess.file_exists(base + ".json"):
 		return false
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(base + ".json"))
@@ -73,6 +80,11 @@ func _setup(info: Dictionary, loops: int) -> bool:
 		_durations.append(duration)
 	var meta: Dictionary = parsed.get("meta", {})
 	var anchor: Dictionary = meta.get("anchor", {"x": _frames[0].size.x * 0.5, "y": _frames[0].size.y * 0.5})
+	_effect_cache[base] = {"texture": texture, "frames": _frames.duplicate(), "durations": _durations.duplicate(), "anchor": anchor.duplicate()}
+	return _configure_sprite(anchor, loops)
+
+
+func _configure_sprite(anchor: Dictionary, loops: int) -> bool:
 	centered = false
 	offset = Vector2(-float(anchor["x"]), float(anchor["y"]) - _frames[0].size.y)
 	pixel_size = PIXEL_SIZE

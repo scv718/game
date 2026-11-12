@@ -21,6 +21,21 @@ var _quaternius_model: Node3D = null
 func _ready() -> void:
 	add_to_group("stone_deposits_3d")
 	_replace_with_quaternius()
+	_pixel_art()
+
+
+## 2026-11-08: 채석 자원 지점은 Blender 채석 바위 무리(잘린 면 + 쐐기)로 보인다(없으면 저폴리 바위 그대로).
+func _pixel_art() -> void:
+	var path := "res://assets/production/quarry/deposit.glb"
+	if not ResourceLoader.exists(path):
+		return
+	var node := (load(path) as PackedScene).instantiate() as Node3D
+	node.name = "DepositModel"
+	node.scale = Vector3.ONE * (0.75 if has_meta("town_ore") else 1.0)
+	add_child(node)
+	BuildingDressing3D._toon_no_shadow(node)
+	if _quaternius_model != null:
+		_quaternius_model.visible = false
 
 
 func _replace_with_quaternius() -> void:

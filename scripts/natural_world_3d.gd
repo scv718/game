@@ -7,6 +7,8 @@ const RIDGE_X := MapLayout3D.WESTERN_RIDGE_X
 const CORRUPTION_EDGE := MapLayout3D.CORRUPTION_EDGE_X
 const RIVER_END := WorldCoords3D.WORLD_HALF_UNITS + 5
 const SEED := 731904
+const PIXEL_TREE := preload("res://scripts/pixel_tree_visual_3d.gd")
+const MAP_ART := preload("res://scripts/map_pixel_art_3d.gd")
 var rng := RandomNumberGenerator.new()
 var models: Dictionary = {}
 var bounds: Dictionary = {}
@@ -21,50 +23,113 @@ func _ready() -> void:
 	_ground()
 	_river()
 	_forests()
+	_plains_groves()
+	_outer_forests()
 	_rocklands()
-	_western_ridge()
 	_corruption()
 	_abyss()
+	var zones := preload("res://scripts/map_zones_3d.gd").new()
+	zones.world = self
+	add_child(zones)
+	var frontier := preload("res://scripts/frontier_3d.gd").new()
+	frontier.world = self
+	add_child(frontier)
+
+## 2026-11-13 v3: 사용자 참고 이미지(공간이 찢어진 균열) — 땅에 박힌 소용돌이 대신 게이트처럼 서 있는 균열.
+## 카메라를 향하는 판(나무와 같은 빌보드)에 도트 격자로 그린다: 들쭉날쭉한 검은 구멍 + 흰 보라 테두리 +
+## 밖으로 뻗는 불꽃 줄기 + 청백색 불티. 투명 재질은 게임에서 안 그려져서 불투명 + discard.
+const VORTEX_SHADER := """
+shader_type spatial;
+render_mode unshaded,cull_disabled;
+uniform float px = 160.0;
+uniform float seed = 0.0;
+float hash(vec2 c){ return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p){
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// 각도 a에서 이어지는(2π 주기) 노이즈
+float ring(float a, float freq, float t){
+	vec2 c = vec2(cos(a), sin(a)) * freq;
+	return vnoise(c + vec2(seed * 3.7 + t, seed * 1.3 - t));
+}
+void vertex(){
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+	MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);
+}
+void fragment(){
+	vec2 cell = floor(UV * vec2(px * 0.9, px));
+	vec2 uv = (cell + 0.5) / vec2(px * 0.9, px);
+	vec2 p = (uv - vec2(0.5, 0.5)) * vec2(1.8, 2.0);   // 세로가 조금 더 긴 판(0.9:1) → 등방 좌표
+	p.y = -p.y;
+	float t = floor(TIME * 8.0) / 8.0;                 // 8fps로 끊어 도트 애니메이션처럼
+	float a = atan(p.y, p.x);
+	// 물방울 모양(아래가 넓고 위가 뾰족) + 들쭉날쭉한 가장자리
+	vec2 q = p * vec2(1.02, 0.80) + vec2(0.0, -0.02);   // 2026-11-13: 땅을 딛고 선 거대한 문(세로로 긴 균열)
+	float r = length(q);
+	float hole = 0.40 + 0.11 * (ring(a, 1.6, t * 0.25) - 0.5) + 0.07 * (ring(a, 4.5, t * 0.5) - 0.5) - 0.07 * sin(a) ;
+	float d = r - hole;
+	// 바닥선: 균열 아래쪽을 땅 높이에서 잘라 '서 있는 문'으로 보이게 한다
+	float floor_y = -0.80 + 0.02 * (ring(p.x * 2.0, 3.0, t) - 0.5);
+	float below = floor_y - p.y;
+	if (below > 0.05) discard;
+	d = max(d, below * 1.4);
+	// 불꽃 줄기: 각도마다 길이가 다르고 흔들린다
+	float spike = 0.10 + 0.34 * pow(ring(a, 7.0, t * 0.9), 2.0) + 0.10 * ring(a, 16.0, t * 1.6);
+	float f = 1.0 - d / spike;                          // 1 = 테두리, 0 = 줄기 끝
+	vec2 sc = floor(vec2(cell.x, cell.y + t * 14.0) / 2.0);
+	float spark = step(0.988, hash(sc + seed * 9.0)) * step(d, 0.55) * step(0.02, d);
+	vec3 col = vec3(0.70, 0.90, 1.0);
+	if (d < 0.0) {
+		// 안쪽: 깊은 어둠 + 느리게 도는 보라 안개 + 가운데로 빨려 드는 띠
+		float sw = vnoise(q * 5.0 + vec2(t * 0.6, -t * 0.4) + seed) * 0.6 + 0.4 * (0.5 + 0.5 * sin(a * 2.0 + log(r + 0.05) * 5.0 - t * 2.5));
+		float depth = smoothstep(-hole, 0.0, d);          // 가장자리 쪽이 조금 밝다
+		float v = sw * (0.35 + depth * 0.9);
+		col = v < 0.30 ? vec3(0.02, 0.00, 0.05) : (v < 0.52 ? vec3(0.08, 0.02, 0.16) : (v < 0.78 ? vec3(0.18, 0.06, 0.34) : vec3(0.34, 0.14, 0.58)));
+		if (hash(cell + seed) > 0.994 && hash(cell + floor(t * 3.0)) > 0.4) col = vec3(0.75, 0.80, 1.0);   // 별
+	} else {
+		if (f <= 0.0 && spark < 0.5) discard;
+		if (f <= 0.0) {}
+		else if (d < 0.028) col = vec3(1.0, 0.96, 1.0);                      // 흰 테두리
+		else if (f > 0.72) col = vec3(0.86, 0.62, 1.0);                  // 밝은 라일락
+		else if (f > 0.46) col = vec3(0.62, 0.30, 0.95);                 // 보라
+		else if (f > 0.22) col = vec3(0.36, 0.14, 0.66);                 // 짙은 보라
+		else { if (hash(cell + floor(t * 4.0)) < 0.45 && spark < 0.5) discard; col = vec3(0.22, 0.08, 0.42); }   // 끝은 성기게
+		// 푸른 기운: 줄기 사이로 청백색이 섞인다
+		if (f > 0.3 && ring(a, 11.0, t * 1.2) > 0.72 && d > 0.03) col = mix(col, vec3(0.55, 0.75, 1.0), 0.7);
+	}
+	if (spark > 0.5 && d >= 0.0) col = vec3(0.70, 0.90, 1.0);
+	ALBEDO = col;
+}
+"""
+
+static func make_vortex(parent: Node3D, label: String, pos: Vector3, height: float) -> MeshInstance3D:
+	var shader := Shader.new()
+	shader.code = VORTEX_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	mat.set_shader_parameter("px", minf(height * 4.0, 720.0))
+	mat.set_shader_parameter("seed", fmod(absf(pos.x) * 0.013 + absf(pos.z) * 0.007, 1.0))
+	var quad := QuadMesh.new()
+	quad.size = Vector2(height * 0.9, height)
+	quad.center_offset = Vector3(0, height * 0.40, 0)
+	var core := MeshInstance3D.new()
+	core.name = label
+	core.mesh = quad
+	core.material_override = mat
+	core.position = pos + Vector3(0, 0.5, 0)
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	core.extra_cull_margin = height
+	parent.add_child(core)
+	return core
 
 func _abyss() -> void:
 	var portal := get_parent().get_node("DistantPortal") as Node3D
 	for child in portal.get_children(): child.free()
-	portal.position = WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["west"]) + Vector3(-14, 0, 0)
-	var shader:=Shader.new()
-	shader.code="""
-	shader_type spatial;
-	render_mode unshaded,cull_disabled,depth_draw_never;
-	void fragment(){
-	vec2 p=(UV*2.0-1.0);p.y=-p.y;
-	float a=atan(p.y,p.x);float r=length(p);
-	float warp=sin(a*11.0+TIME*.7)*.012+sin(a*23.0-TIME*1.2)*.008;
-	float rim=exp(-abs(r-.65+warp)*100.0);
-	float tendril=pow(.5+.5*sin(a*9.0-r*30.0+TIME*1.5),9.0);
-	float aura=exp(-abs(r-.69+warp)*13.0)*(.2+tendril*.8);
-	float curl=pow(.5+.5*sin(a*5.0-r*24.0+TIME),14.0);
-	float inside=(1.0-smoothstep(.3,.64,r))*smoothstep(.26,.58,r)*curl;
-	float black=1.0-smoothstep(.635,.665,r+warp);
-	float opacity=max(black,clamp(rim+aura*.85,0.0,.9));
-	if(opacity<.008)discard;
-	vec3 violet=vec3(.33,.018,.63)*(rim*2.7+aura*.85+inside*.32);
-	ALBEDO=vec3(.001,.0005,.003)+violet;EMISSION=violet*1.5;ALPHA=opacity;
-	}
-	"""
-	var mat:=ShaderMaterial.new()
-	mat.shader=shader
-	var quad:=QuadMesh.new()
-	quad.size=Vector2(280,280)
-	var core:=MeshInstance3D.new()
-	core.name="AbyssCore"
-	core.mesh=quad
-	core.material_override=mat
-	core.position.y=-5
-	core.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	portal.add_child(core)
-	# Low overlapping rock shoulders conceal the cut at ground level.
-	for i in range(29):
-		var x: float = portal.position.x - 100 + i * 7.0
-		_model("rock/medium_%d"%(1+i%3),Vector3(x,0,portal.position.z - 18 + sin(i*.7)*4),rng.randf_range(9,14))
+	portal.position = WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["west"]) + Vector3(-66, 0, 0)
+	make_vortex(portal, "AbyssCore", Vector3.ZERO, 280.0)
+	var north := WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["north"])
+	make_vortex(self, "NorthVortex", north, 170.0)
 
 static func river_x(z: float) -> float:
 	return 336.0 + sin(z * 0.016 / 3.0) * 81.0 + sin(z * 0.033 / 3.0 + 0.7) * 27.0
@@ -82,21 +147,98 @@ func _ground() -> void:
 	render_mode cull_disabled;
 	varying vec3 world;
 	uniform sampler2D terrain_noise : filter_linear_mipmap, repeat_enable;
+	uniform vec3 stream;
+	uniform float stream_half;
+	uniform vec3 stream_water : source_color;
+	uniform vec3 stream_light : source_color;
+	uniform vec3 stream_bank : source_color;
+	#include "res://assets/production/tributary.gdshaderinc"
 	float noise(vec2 p){return texture(terrain_noise,p*.025).r;}
+	// 2026-11-08 컨셉아트 색감: 마을 바닥과 같은 PixelLab 풀·흙 그림을 맵 전체에 깐다.
+	uniform sampler2D tex_grass : source_color, filter_nearest, repeat_enable;
+	uniform sampler2D tex_dirt : source_color, filter_nearest, repeat_enable;
+	uniform float tex_units = 4.0;
+	uniform vec3 grass_tint = vec3(1.0);
+	uniform float wall_x = -850.0;
+	uniform float wall_z = -660.0;
+	uniform float north_end = 340.0;
+	uniform vec2 portal_w;
+	uniform vec2 portal_n;
+	vec3 ground_tex(sampler2D s, vec2 xz){
+		vec2 cell = floor(xz / tex_units);
+		vec2 f = fract(xz / tex_units);
+		float h = fract(sin(dot(cell, vec2(41.3, 289.1))) * 15731.7);
+		if (h > 0.5) f.x = 1.0 - f.x;
+		if (fract(h * 7.0) > 0.5) f.y = 1.0 - f.y;
+		return texture(s, f).rgb;
+	}
 	void vertex(){world=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;}
 	void fragment(){
 	vec2 p=world.xz/3.0;
 	float n=noise(p*.045)*.65+noise(p*.12)*.35;
 	float fine=noise(world.xz*2.8);
-	vec3 grass=mix(vec3(.105,.16,.067),vec3(.31,.34,.14),n);
-	grass*=.86+fine*.27;
+	vec3 grass=ground_tex(tex_grass, world.xz)*mix(.86,1.1,n)*grass_tint;
+	grass=mix(grass, grass*vec3(1.1,1.06,.82), smoothstep(.55,.8,n)*.5);
 	float rx=(112.0+sin(p.y*.016)*27.0+sin(p.y*.033+.7)*9.0)*3.0;
 	float rw=26.0+8.0*sin(p.y*.021+1.0);
-	float bank=1.0-smoothstep(rw*.5+2.0,rw*.5+11.0,abs(world.x-rx)+noise(p*.2)*2.0);
-	grass=mix(grass,vec3(.29,.255,.17)*(.8+n*.4),bank*.9);
-	float dead=1.0-smoothstep(-940.0,-800.0,world.x+(n-.5)*48.0);
-	vec3 ash=mix(vec3(.055,.045,.062),vec3(.17,.145,.155),n);
-	ALBEDO=mix(grass,ash,dead);ROUGHNESS=.95;
+	vec3 dirt=ground_tex(tex_dirt, world.xz)*mix(.85,1.05,n);
+	float bank=1.0-smoothstep(rw*.5+2.0,rw*.5+9.0,abs(world.x-rx)+noise(p*.2)*2.0);
+	grass=mix(grass,dirt,bank*.85);
+	// 전선: 바깥 관문에서 마을까지 이어지는 밟힌 흙 띠(서쪽·북쪽)와 관문 길
+	float wn=(n-.5)*90.0;
+	float front=max(smoothstep(-640.0,-760.0,world.x+wn*.6),smoothstep(-300.0,-440.0,world.x+wn)*(1.0-smoothstep(110.0,230.0,abs(world.z-18.0)+wn)));
+	float nfront=max(smoothstep(-560.0,-640.0,world.z+wn*.6)*(1.0-smoothstep(north_end-40.0,north_end,world.x)),smoothstep(-330.0,-440.0,world.z+wn)*(1.0-smoothstep(80.0,160.0,abs(world.x+18.0)+wn)));
+	grass=mix(grass,dirt,max(front,nfront)*.8);
+	float road_w=(world.x<-300.0)?1.0-smoothstep(4.0,5.5,abs(world.z-18.0)+(fine-.5)*2.0):0.0;
+	float road_n=(world.z<-300.0)?1.0-smoothstep(3.5,5.0,abs(world.x+18.0)+(fine-.5)*2.0):0.0;
+	grass=mix(grass,dirt*.78,max(road_w,road_n));
+	// 남쪽 끝: 마른 풀
+	float dry=smoothstep(600.0,820.0,world.z+wn)*.35;
+	grass=mix(grass,dirt*1.05,dry);
+	// 성벽 너머 = 오염지대(잿빛 땅, 포탈 쪽으로 갈수록 보랏빛, 빛나는 균열)
+	float cw=1.0-smoothstep(wall_x-8.0,wall_x+1.0,world.x+(fine-.5)*5.0);
+	float cnz=(1.0-smoothstep(wall_z-8.0,wall_z+1.0,world.z+(fine-.5)*5.0))*(1.0-smoothstep(north_end-6.0,north_end+6.0,world.x));
+	float dead=max(cw,cnz);
+	dead=max(dead,(1.0-smoothstep(28.0,62.0,length(world.xz-vec2(501.0,-614.0))+wn*.4))*.8);
+	float near_p=1.0-smoothstep(50.0,320.0,length(world.xz-portal_w));
+	float near_n=1.0-smoothstep(35.0,220.0,length(world.xz-portal_n));
+	float near=max(near_p,near_n);
+	// 2026-11-13: 매끈한 그라데이션 + 네온 선이 다른 지형(픽셀 그림)과 따로 놀아서 다시 만듦.
+	// 바탕 = 흙 그림을 잿빛 보라로 물들인 것(풀과 같은 픽셀 결), 균열 = 2px 격자에 맞춘 어두운 틈, 빛은 포탈 근처에서만.
+	vec3 dtex=ground_tex(tex_dirt, world.xz);
+	float dl=dot(dtex,vec3(.299,.587,.114));
+	vec3 ash=vec3(.58,.51,.62)*(dl*1.9)*mix(.76,1.0,n);
+	ash=mix(ash,vec3(.42,.27,.55)*(dl*1.9),near*.55);
+	float patch=smoothstep(.56,.62,noise(world.xz*.21+7.0));
+	ash*=mix(1.0,.80,patch);
+	vec2 q=floor(world.xz*4.0)/4.0;
+	float c1=noise(q*.09)*.8+noise(q*.3)*.2;
+	float cd=abs(c1-.5);
+	float crack=step(cd,.007);
+	float crack_edge=step(cd,.016)-crack;
+	vec2 dpw=q-portal_w; vec2 dpn=q-portal_n;
+	float rw_=length(dpw); float rn_=length(dpn);
+	// 포탈 둘레: 그을린 검은 테두리 + 갈라진 굵은 맥(포탈에서 멀어지면 가늘어지고 꺼진다)
+	float scorch=max(1.0-smoothstep(85.0,125.0,rw_+(fine-.5)*10.0),1.0-smoothstep(52.0,78.0,rn_+(fine-.5)*8.0));
+	float vein=0.0;
+	vec3 terrain = mix(grass, ash, dead);
+	terrain=mix(terrain,terrain*.5,crack_edge*dead);
+	terrain=mix(terrain,vec3(.07,.05,.10),crack*dead);
+	terrain=mix(terrain,vec3(.09,.06,.12),scorch*.8*dead);
+	float lit=max(step(rw_+(fine-.5)*14.0,190.0),step(rn_+(fine-.5)*10.0,120.0));
+	// 서 있는 균열 발밑: 땅에 비친 보랏빛 웅덩이(2단계)
+	float pool=max(1.0-length(dpw*vec2(.26,1.0))/26.0,1.0-length(dpn*vec2(.26,1.0))/17.0)+(fine-.5)*.25;
+	terrain=mix(terrain,vec3(.30,.13,.48),step(.05,pool)*dead*.75);
+	terrain=mix(terrain,vec3(.46,.24,.72),step(.72,pool)*dead*.7);
+	vec3 glow=vec3(.55,.20,.85)*(crack*lit*.8+vein*.9)*dead;
+	terrain=mix(terrain,vec3(.50,.24,.74),clamp(crack*lit+vein,0.0,1.0)*dead*.9);
+	glow*=.35;
+	float tributary = abs(world.x - tributary_x(world.z, stream));
+	if (abs(world.z) < 565.0) {
+		if (tributary < stream_half + 1.0) terrain = stream_bank;
+		if (tributary < stream_half) terrain = (tributary < stream_half * 0.35 && fine > 0.45) ? stream_light : stream_water;
+	}
+	ALBEDO=terrain;EMISSION=glow;ROUGHNESS=.95;
 	}
 	"""
 	var material := ShaderMaterial.new()
@@ -111,6 +253,23 @@ func _ground() -> void:
 	texture.seamless=true
 	texture.noise=noise
 	material.set_shader_parameter("terrain_noise",texture)
+	material.set_shader_parameter("tex_grass", load(GroundTiles3D.GROUND_TEXTURES["tex_grass"]))
+	material.set_shader_parameter("tex_dirt", load(GroundTiles3D.GROUND_TEXTURES["tex_dirt"]))
+	material.set_shader_parameter("tex_units", GroundTiles3D.TEXTURE_UNITS)
+	material.set_shader_parameter("grass_tint", GroundTiles3D.GRASS_TINT)
+	const FRONTIER := preload("res://scripts/frontier_3d.gd")
+	material.set_shader_parameter("wall_x", FRONTIER.WALL_X)
+	material.set_shader_parameter("wall_z", FRONTIER.WALL_Z)
+	material.set_shader_parameter("north_end", river_x(FRONTIER.WALL_Z) - river_width(FRONTIER.WALL_Z) * 0.5 + 2.0)
+	var pw := WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["west"]) + Vector3(-66, 0, 0)
+	var pn := WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["north"])
+	material.set_shader_parameter("portal_w", Vector2(pw.x, pw.z))
+	material.set_shader_parameter("portal_n", Vector2(pn.x, pn.z))
+	material.set_shader_parameter("stream", FortressLayout3D.STREAM)
+	material.set_shader_parameter("stream_half", FortressLayout3D.STREAM_HALF)
+	material.set_shader_parameter("stream_water", GroundTiles3D.WATER)
+	material.set_shader_parameter("stream_light", GroundTiles3D.WATER_LIGHT)
+	material.set_shader_parameter("stream_bank", GroundTiles3D.DIRT_DARK)
 	var ground := get_parent().get_parent().get_node("GroundVisual") as MeshInstance3D
 	ground.visible = false
 	# Extend the backdrop beyond all gameplay bounds, hiding the rectangular edge.
@@ -194,19 +353,177 @@ func _forests() -> void:
 		Vector3(65,0,180),Vector3(-30,0,155),Vector3(-85,0,205),
 		Vector3(-5,0,-245),Vector3(180,0,-255),Vector3(285,0,80),Vector3(30,0,280)]
 	for center in groves:
+		var batches := _tree_batches()
+		var species := PIXEL_TREE.species_at(center.z)
 		for i in range(400):
 			var angle := rng.randf()*TAU
 			var radius := sqrt(rng.randf())*rng.randf_range(80,118)
 			var pos: Vector3 = center*3.0+Vector3(cos(angle)*radius,0,sin(angle)*radius*.78)
 			if CLEARING.grow(12).has_point(Vector2(pos.x,pos.z)): continue
+			if preload("res://scripts/frontier_3d.gd").is_corrupt(Vector2(pos.x,pos.z)) or pos.z < preload("res://scripts/frontier_3d.gd").WALL_Z + 18.0 and pos.x < 330.0: continue
 			if absf(pos.x-river_x(pos.z)) < river_width(pos.z)*.5+8: continue
-			var key := "tree/common_%d" % (1+i%5) if i%3!=0 else "tree/pine_%d" % (1+i%2)
-			_model(key,pos,rng.randf_range(12.0,20.0))
-			forest_count += 1
+			var height := rng.randf_range(12.0,20.0)
+			var pick := rng.randf()
+			var variant := species + mini(2, int(pick * 3.0))
+			_add_tree(batches, variant, pos, height)
 			if WorldCoords3D.is_in_bounds_xz(pos):
 				_block(pos,Vector3(1.4,10,1.4),"ForestTrunk")
 			if i%5==0:
 				_model("veg/bush_common",pos+Vector3(3,0,1),rng.randf_range(1.5,2.5))
+		_draw_trees(batches)
+
+
+func _plains_groves() -> void:
+	var local_rng := RandomNumberGenerator.new()
+	local_rng.seed = SEED + 1
+	var layout := get_parent().get_parent().get_node_or_null("MapLayout") as MapLayout3D
+	var routes: Array = []
+	if layout != null:
+		routes.append_array(layout.APPROACH_ROUTES.values())
+		routes.append_array(layout.MAIN_ROADS.values())
+	var edge_noise := FastNoiseLite.new()
+	edge_noise.seed = SEED + 2
+	edge_noise.frequency = 0.025
+	var northwest := PackedVector2Array([
+		Vector2(-735, -265), Vector2(-585, -315), Vector2(-445, -245),
+		Vector2(-305, -218), Vector2(-175, -245), Vector2(-125, -435),
+	])
+	var southwest := PackedVector2Array([
+		Vector2(-740, 265), Vector2(-590, 315), Vector2(-470, 275),
+		Vector2(-335, 290), Vector2(-220, 335), Vector2(-120, 450),
+	])
+	var northeast := PackedVector2Array([
+		Vector2(100, -455), Vector2(155, -345), Vector2(220, -255),
+	])
+	_plant_forest_belt(northwest, Rect2(-795, -540, 735, 435), 76.0, 15, 0, routes, edge_noise, local_rng)
+	_plant_forest_belt(southwest, Rect2(-795, 120, 735, 420), 87.0, 15, 3, routes, edge_noise, local_rng)
+	_plant_forest_belt(northeast, Rect2(65, -540, 205, 350), 58.0, 25, 0, routes, edge_noise, local_rng)
+
+
+## 2026-11-08 맵 확장 후 비어 있던 바깥 고리(방어 평원 밖, 성벽 안)를 숲으로 채운다.
+## 노이즈로 빽빽한 숲과 빈터를 나누고 길·강·전선·던전·석재 지대·출현 지점은 비운다. 시각 전용(충돌 없음).
+func _outer_forests() -> void:
+	const FRONTIER := preload("res://scripts/frontier_3d.gd")
+	var local_rng := RandomNumberGenerator.new()
+	local_rng.seed = SEED + 21
+	var layout := get_parent().get_parent().get_node_or_null("MapLayout") as MapLayout3D
+	var routes: Array = []
+	if layout != null:
+		routes.append_array(layout.APPROACH_ROUTES.values())
+		routes.append_array(layout.MAIN_ROADS.values())
+	var spawns: Array = []
+	for k in MapLayout3D.outer_spawn_candidates().values():
+		var w := WorldCoords3D.to_world_xz(k)
+		spawns.append(Vector2(w.x, w.z))
+	var noise := FastNoiseLite.new()
+	noise.seed = SEED + 22
+	noise.frequency = 0.0065
+	var north_end := river_x(FRONTIER.WALL_Z) - river_width(FRONTIER.WALL_Z) * 0.5 + 2.0
+	var plains := CLEARING.grow(-20.0)
+	var half := WorldCoords3D.WORLD_HALF_UNITS + 60.0
+	var batches := _tree_batches()
+	for x in range(int(FRONTIER.WALL_X) + 18, int(half), 13):
+		for z in range(int(-half), int(half), 13):
+			var pt := Vector2(x, z) + Vector2(local_rng.randf_range(-5, 5), local_rng.randf_range(-5, 5))
+			if FRONTIER.is_corrupt(pt, north_end) or plains.has_point(pt):
+				continue
+			if pt.y < FRONTIER.WALL_Z + 18.0 and pt.x < north_end:
+				continue
+			if absf(pt.x - FRONTIER.NORTH_GATE_X) < 120.0 and pt.y < -330.0:
+				continue
+			if pt.x < -300.0 and absf(pt.y - FRONTIER.WEST_GATE_Z) < 200.0:
+				continue
+			if absf(pt.x - river_x(pt.y)) < river_width(pt.y) * 0.5 + 12.0:
+				continue
+			if pt.distance_to(Vector2(501, -614)) < 80.0 or pt.distance_to(Vector2(284, 142)) < 80.0:
+				continue
+			if pt.x > 100.0 and pt.x < 460.0 and absf(pt.y - 10.0) < 45.0:
+				continue
+			if FortressLayout3D.in_field(pt, 14.0) or _near_forest_route(pt, routes):
+				continue
+			var near_spawn := false
+			for sp in spawns:
+				if pt.distance_to(sp) < 70.0:
+					near_spawn = true
+			if near_spawn:
+				continue
+			var d := noise.get_noise_2d(pt.x, pt.y)
+			if d < -0.12 or local_rng.randf() > clampf(0.35 + d * 1.6, 0.0, 0.9):
+				continue
+			var species := 0 if pt.y < 120.0 + d * 200.0 else 3
+			var size := clampi(local_rng.randi_range(0, 3) - int(d < 0.05), 0, 2)
+			_add_tree(batches, species + size, Vector3(pt.x, 0.0, pt.y), (9.0 + size * 4.0) * local_rng.randf_range(0.9, 1.12))
+	_draw_trees(batches)
+
+
+func _plant_forest_belt(spine: PackedVector2Array, area: Rect2, width: float, spacing: int,
+		species: int, routes: Array, edge_noise: FastNoiseLite, local_rng: RandomNumberGenerator) -> void:
+	var batches := _tree_batches()
+	for x in range(int(area.position.x), int(area.end.x), spacing):
+		for z in range(int(area.position.y), int(area.end.y), spacing):
+			var point := Vector2(x, z) + Vector2(local_rng.randf_range(-5, 5), local_rng.randf_range(-5, 5))
+			if absf(point.y - 18.0) < 48.0 or absf(point.x + 18.0) < 55.0:
+				continue
+			if FortressLayout3D.in_stream(point, 9.0) or FortressLayout3D.in_field(point, 12.0):
+				continue
+			if absf(point.x - river_x(point.y)) < river_width(point.y) * 0.5 + 10.0:
+				continue
+			if _near_forest_route(point, routes):
+				continue
+			var distance := INF
+			for i in range(1, spine.size()):
+				var closest := Geometry2D.get_closest_point_to_segment(point, spine[i - 1], spine[i])
+				distance = minf(distance, closest.distance_to(point))
+			var edge := distance / width + edge_noise.get_noise_2d(point.x, point.y) * 0.45
+			if edge > 1.0 or local_rng.randf() < (0.12 if edge < 0.7 else 0.34):
+				continue
+			var size := clampi(local_rng.randi_range(0, 3) - int(edge > 0.7), 0, 2)
+			var pos := Vector3(point.x, 0.0, point.y)
+			_add_tree(batches, species + size, pos, (9.0 + size * 4.0) * local_rng.randf_range(0.9, 1.1))
+			_block(pos, Vector3(1.4, 3.0, 1.4), "ForestTrunk")
+	_draw_trees(batches)
+
+
+func _near_forest_route(point: Vector2, routes: Array) -> bool:
+	for route in routes:
+		for i in range(1, route.size()):
+			var a := WorldCoords3D.to_world_xz(route[i - 1])
+			var b := WorldCoords3D.to_world_xz(route[i])
+			var closest := Geometry2D.get_closest_point_to_segment(point, Vector2(a.x, a.z), Vector2(b.x, b.z))
+			if closest.distance_squared_to(point) < 35.0 * 35.0:
+				return true
+	return false
+
+
+func _tree_batches() -> Array:
+	var batches := []
+	for i in PIXEL_TREE.FILES.size():
+		batches.append([])
+	return batches
+
+
+func _add_tree(batches: Array, variant: int, pos: Vector3, height: float) -> void:
+	batches[variant].append(Transform3D(Basis.from_scale(Vector3.ONE * height), pos))
+	forest_count += 1
+
+
+func _draw_trees(batches: Array, ash := false) -> void:
+	for variant in batches.size():
+		PIXEL_TREE.add_batch(self, batches[variant], variant, ash)
+
+
+## 도트 바위 그림 묶음: id → [Transform3D]. frontier_3d가 _ready에서 한꺼번에 그린다(MultiMesh).
+const ROCK_SPRITES := ["rock_boulder_a", "rock_boulder_b", "rock_tall", "rock_boulder_a", "rock_small"]
+var rock_sprites := {}
+
+func add_rock_sprite(index: int, pos: Vector3, size: float) -> bool:
+	var id: String = ROCK_SPRITES[index % ROCK_SPRITES.size()]
+	if not ResourceLoader.exists("res://assets/production/frontier/%s.png" % id):
+		return false
+	if not rock_sprites.has(id):
+		rock_sprites[id] = []
+	rock_sprites[id].append(Transform3D(Basis.from_scale(Vector3.ONE * size), pos))
+	return true
 
 func _rocklands() -> void:
 	for center in [Vector3(-78,0,-95),Vector3(46,0,-218),Vector3(228,0,128),
@@ -216,7 +533,14 @@ func _rocklands() -> void:
 			if CLEARING.has_point(Vector2(pos.x, pos.z)):
 				continue
 			var height := rng.randf_range(3.0,11.0)
-			_model("rock/medium_%d" % (1+i%3),pos,height)
+			# 2026-11-13: 나무와 같은 도트 그림(PixelLab) 바위. 그림이 없으면 Blender 바위로 대신한다.
+			if not add_rock_sprite(i, pos, height * 1.7):
+				var boulder := load("res://assets/production/quarry/boulder_%d.glb" % (1 + i % 5)) as PackedScene
+				if boulder != null:
+					var b := boulder.instantiate() as Node3D
+					b.transform = Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * height / 3.0), pos)
+					add_child(b)
+					BuildingDressing3D._toon_no_shadow(b)
 			if WorldCoords3D.is_in_bounds_xz(pos):
 				_block(pos,Vector3(height*.85,height, height*.85),"RockMass")
 	# Distant low ridgelines break up the silhouette without changing playable Y=0.
@@ -224,23 +548,6 @@ func _rocklands() -> void:
 		var angle := TAU*float(i)/17
 		var pos := Vector3(cos(angle)*rng.randf_range(1280,1390),0,sin(angle)*rng.randf_range(1280,1390))
 		_hill(pos,rng.randf_range(130,170),rng.randf_range(30,50),i)
-
-func _western_ridge() -> void:
-	# Mountain shoulders separate the buildable basin from the western abyss.
-	# A broad pass at z=0 stays open for the existing movement/arrival owners.
-	for i in range(41):
-		var z := -1000.0 + i * 50.0
-		if absf(z) < 100.0:
-			continue
-		for side in range(2):
-			var pos := Vector3(RIDGE_X + sin(z * .007) * 27.0 - side * 30.0,
-				0, z + rng.randf_range(-14.0,14.0))
-			var key := "rock/medium_%d" % (1 + i % 3)
-			var node := _model(key,pos,rng.randf_range(26.0,48.0))
-			if node != null:
-				var box: AABB = node.transform * bounds[key]
-				_block(Vector3(box.get_center().x,0,box.get_center().z),
-					Vector3(box.size.x,box.size.y,box.size.z),"WesternRidgeBlock")
 
 func _hill(pos: Vector3, radius: float, height: float, variant: int) -> void:
 	var st:=SurfaceTool.new()
@@ -280,29 +587,8 @@ func _river_block(a:Vector3,b:Vector3,c:Vector3,d:Vector3)->void:
 		_triangle(river_collision,dd,Vector3(dd.x,-1,dd.z),Vector3(cc.x,-1,cc.z))
 
 func _corruption() -> void:
-	for i in range(160):
-		var pos := Vector3(rng.randf_range(-WorldCoords3D.WORLD_HALF_UNITS + 30, CORRUPTION_EDGE - 30),0,rng.randf_range(-550,550))
-		var portal_point := WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["west"]) + Vector3(-14, 0, 0)
-		if pos.distance_to(portal_point) < 80: continue
-		_model("tree/dead_%d" % (1+i%2),pos,rng.randf_range(5,10))
-		if i%3==0: _model("rock/medium_2",pos+Vector3(3,0,2),rng.randf_range(2,5))
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-	mat.albedo_color = Color(.22,.015,.38)
-	mat.emission_enabled = true
-	mat.emission = Color(.28,.012,.52)
-	mat.emission_energy_multiplier = 1.7
-	for i in range(70):
-		var pos := Vector3(rng.randf_range(-WorldCoords3D.WORLD_HALF_UNITS + 30, CORRUPTION_EDGE - 80),.09,rng.randf_range(-500,500))
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for j in range(6):
-			var next := pos+Vector3(rng.randf_range(5,12),0,rng.randf_range(-6,6))
-			_triangle(st,pos,pos+Vector3(0,0,.45),next)
-			pos=next
-		st.generate_normals()
-		_mesh("AbyssFissure",st.commit(),mat)
+	# 2026-11-08 사용자: 오염지대에 흩뿌린 도트 소품(고사목·수정·균열 등)은 "느낌이 하나도 안 난다"며 전부 지우라 함.
+	# 바닥 색과 연기 띠만 남긴다.
 	# Smoky low ribbons spread out toward the source, leaving the clearing clean.
 	var smoke_shader := Shader.new()
 	smoke_shader.code = """

@@ -10,7 +10,8 @@ extends Control
 ## 지원되지 않는 기능(부대 편성·스킬 등)의 자리 표시 버튼은 화면에 두지 않는다.
 
 const DESIGN := preload("res://scripts/command_theme.gd")
-const STATES := ["대기", "적 탐색", "접근", "교전", "방어선 복귀", "집결", "퇴각", "사망"]
+const ItemIcons := preload("res://scripts/item_icons.gd")
+const STATES := ["대기", "적 탐색", "접근", "교전", "방어선 복귀", "집결", "퇴각", "사망", "징집"]
 const SUN := preload("res://ui/icons/sun.png")
 const MOON := preload("res://ui/icons/moon.png")
 const WOOD_FRAME := Color("7a5a33")
@@ -49,6 +50,9 @@ var squad_summary: Label
 var _squad_key := ""
 var elite_panel: PanelContainer
 var elite_commands: VBoxContainer
+var retreat_flag_button: Button
+var gate_list: HBoxContainer
+var _gate_key := ""
 var dock: PanelContainer
 var map: Control
 var marker: Control
@@ -83,6 +87,8 @@ func _ready() -> void:
 		(hud.get_node(path) as Control).z_index = 50
 	_ensure_town_builder()
 	_ensure_squad_roster()
+	_ensure_save_game()
+	_ensure_unit_command()
 	_adopt_build_catalog.call_deferred()
 	_build_clock()
 	_build_resources()
@@ -219,6 +225,105 @@ func _ensure_squad_roster() -> void:
 	hud.get_parent().add_child.call_deferred(SquadRoster3D.new())
 
 
+## 저장/불러오기 서비스(아침 자동 저장, ESC 메뉴 저장·불러오기).
+func _ensure_save_game() -> void:
+	if get_tree().get_first_node_in_group("save_game_3d") != null or hud.get_parent() == null:
+		return
+	var service := SaveGame3D.new()
+	service.saved.connect(func(slot: String): _event("자동 저장" if slot == "auto" else "저장했습니다", false))
+	service.loaded.connect(func(_slot: String):
+		_event("저장한 게임을 불러왔습니다 · %d일차" % GameTime.get_day_number(), false)
+		_refresh())
+	hud.get_parent().add_child.call_deferred(service)
+
+
+# ── 유닛 지휘(UnitCommand3D) ────────────────────────────────
+
+var unit_command: Node = null
+var unit_panel: PanelContainer = null
+var unit_panel_box: VBoxContainer = null
+var _unit_key := ""
+var _unit_set_id := ""
+
+
+func _ensure_unit_command() -> void:
+	unit_command = get_tree().get_first_node_in_group("unit_command_3d")
+	if unit_command == null and hud.get_parent() != null:
+		unit_command = UnitCommand3D.new()
+		unit_command.name = "UnitCommand3D"
+		hud.get_parent().add_child.call_deferred(unit_command)
+	if unit_command != null:
+		unit_command.selection_changed.connect(_unit_selection_changed)
+	unit_panel = _panel(self)
+	unit_panel.name = "UnitPanel"
+	var box := _frame(Color(0.09, 0.07, 0.05, 0.95), Color("a07a44"))
+	box.set_border_width_all(2)
+	box.set_content_margin_all(8)
+	unit_panel.add_theme_stylebox_override("panel", box)
+	unit_panel_box = _column(unit_panel)
+	unit_panel_box.add_theme_constant_override("separation", 4)
+	unit_panel.hide()
+
+
+func _unit_selection_changed() -> void:
+	_unit_key = ""
+	_refresh_unit_panel()
+	# 정예 하나만 골랐으면 그 정예 창(체력·방어 위치)도 띄운다.
+	var list: Array = unit_command.alive_selected()
+	var id := ""
+	if list.size() == 1 and not list[0].has_meta("squad_id") and list[0].get("merc_data") != null:
+		id = list[0].merc_data.id
+	# 지휘 선택이 비면, 지휘 선택이 띄운 정예 창만 닫는다(초상으로 고른 창은 그대로).
+	if id != "" and id != selected_id:
+		selected_id = id
+		_unit_set_id = id
+		_refresh_context()
+	elif id == "" and _unit_set_id != "" and selected_id == _unit_set_id:
+		selected_id = ""
+		_unit_set_id = ""
+		_refresh_context()
+
+
+func _refresh_unit_panel() -> void:
+	if unit_panel == null or unit_command == null:
+		return
+	var list: Array = unit_command.alive_selected() if GameTime.get_phase() == GameTime.Phase.NIGHT else []
+	var drafted: int = list.filter(func(u): return u.drafted).size()
+	var holding_fire: int = list.filter(func(u): return not u.fire_at_will).size()
+	var key := "%d/%d/%d" % [list.size(), drafted, holding_fire]
+	if key == _unit_key:
+		return
+	_unit_key = key
+	for child in unit_panel_box.get_children():
+		unit_panel_box.remove_child(child)
+		child.queue_free()
+	unit_panel.visible = not list.is_empty()
+	if list.is_empty():
+		_layout()
+		return
+	var elites: int = list.filter(func(u): return not u.has_meta("squad_id")).size()
+	var title := _label("선택 %d명  ·  정예 %d · 부대 %d" % [list.size(), elites, list.size() - elites], unit_panel_box, true)
+	title.add_theme_font_size_override("font_size", 13)
+	var row := _row(unit_panel_box)
+	row.add_theme_constant_override("separation", 6)
+	var all_drafted := drafted == list.size()
+	var draft := _button("징집 해제 (R)" if all_drafted else "징집 (R)", row, unit_command.toggle_draft)
+	draft.tooltip_text = "징집하면 스스로 쫓아다니지 않고 명령한 자리를 지킵니다"
+	var fire := _button("자유 사격 끔 (F)" if holding_fire == 0 else "자유 사격 켬 (F)", row, unit_command.toggle_fire)
+	fire.tooltip_text = "징집한 궁수·마법사가 사거리 안의 적을 알아서 쏠지"
+	_button("정지 (H)", row, unit_command.order_hold)
+	var back := _button("퇴각", row, func():
+		roster.retreat_actors(unit_command.alive_selected())
+		unit_command.selection_changed.emit())
+	back.tooltip_text = "퇴각 지점(푸른 깃발)으로 물러납니다. 지점이 없으면 거점 광장으로"
+	var flag := _button("퇴각 지점 (T)", row, _begin_retreat_pick)
+	flag.tooltip_text = "다음에 클릭한 곳을 퇴각 지점으로 정합니다 · 우클릭 취소"
+	var hint := _label("우클릭 땅: 이동 · 우클릭 드래그: 한 줄 · 우클릭 적: 공격 · Ctrl+숫자: 부대 저장", unit_panel_box)
+	hint.add_theme_font_size_override("font_size", 11)
+	hint.add_theme_color_override("font_color", Color("b8a888"))
+	_layout()
+
+
 ## 예전 건설 안내(화면 아래 세 줄)는 숨기고 알림 토스트로 대신한다. 건설 목록 창도 나무 틀로 맞춘다.
 const BUILD_FEEDBACK_KO := {"Invalid position": "놓을 수 없는 자리입니다", "Not enough Wood": "목재가 부족합니다",
 	"Remove mode off": "철거 모드 끔", "Remove mode: click Wall to demolish": "철거 모드: 성벽을 클릭"}
@@ -268,11 +373,23 @@ func _build_clock() -> void:
 	stack.add_theme_constant_override("separation", 0)
 	dial = Control.new()
 	dial.custom_minimum_size = Vector2(112, 58)
+	if ResourceLoader.exists(DIAL_ART_PATH):
+		_dial_art = load(DIAL_ART_PATH)
+		dial.custom_minimum_size = Vector2(160, 96)
+		dial.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		top.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	dial.mouse_filter = Control.MOUSE_FILTER_PASS
 	dial.draw.connect(_draw_dial)
 	stack.add_child(dial)
 	clock_label = _label("", stack, true)
 	clock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if _dial_art != null:
+		# 판 배경을 없앴으니 날짜 글씨에는 작은 나무 명판을 깐다
+		var plate := _frame()
+		plate.content_margin_left = 10; plate.content_margin_right = 10
+		plate.content_margin_top = 1; plate.content_margin_bottom = 2
+		clock_label.add_theme_stylebox_override("normal", plate)
+		clock_label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 
 ## 한 바퀴(낮+밤)에서 지금 위치. 0 = 아침, 0.5 = 해 질 녘, 1 = 다음 아침.
@@ -281,7 +398,27 @@ func cycle_progress() -> float:
 	return p * 0.5 if GameTime.get_phase() == GameTime.Phase.DAY else 0.5 + p * 0.5
 
 
+## 2026-11-13: PixelLab으로 뽑은 청동·나무 반원 시계 판(160x96, 바늘 없음) 위에 바늘만 직접 그린다.
+const DIAL_ART_PATH := "res://assets/production/ui/clock_dial.png"
+const DIAL_HUB := Vector2(78.5, 77.0)   # 그림 안 바늘 축 위치(px)
+const DIAL_REACH := 44.0                # 축에서 눈금 안쪽 끝까지(px)
+var _dial_art: Texture2D
+
+
 func _draw_dial() -> void:
+	if _dial_art != null:
+		dial.draw_texture(_dial_art, Vector2.ZERO)
+		var hub := DIAL_HUB
+		var ang := PI + PI * lerpf(0.1, 0.9, cycle_progress())   # 바닥 틀에 눕지 않게 양 끝을 조금 세운다
+		var dir := Vector2(cos(ang), sin(ang))
+		var end := hub + dir * DIAL_REACH
+		dial.draw_line(hub, end, Color("1c0f08"), 5.0)
+		dial.draw_line(hub, end, Color("c9973a"), 3.0)
+		dial.draw_line(hub + dir * 6.0, end - dir * 2.0, Color("f6e3a1"), 1.0)
+		dial.draw_rect(Rect2(end - Vector2(2, 2), Vector2(4, 4)), Color("f6e3a1"))
+		# 축 장식을 바늘 위에 다시 덮는다
+		dial.draw_texture_rect_region(_dial_art, Rect2(Vector2(68, 66), Vector2(22, 22)), Rect2(Vector2(68, 66), Vector2(22, 22)))
+		return
 	var r := 44.0
 	var c := Vector2(dial.size.x / 2.0, r + 8.0)
 	_draw_wedge(c, r, PI, PI * 1.5, DAY_FILL)
@@ -316,7 +453,9 @@ func _build_resources() -> void:
 		var cell := _row(row)
 		cell.add_theme_constant_override("separation", 4)
 		var icon := TextureRect.new()
-		icon.texture = load("res://ui/icons/%s.png" % entry[1])
+		icon.texture = ItemIcons.texture_for(entry[0])
+		if icon.texture == null:
+			icon.texture = load("res://ui/icons/%s.png" % entry[1])
 		icon.custom_minimum_size = Vector2(18, 18)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -364,6 +503,10 @@ func _build_night_banner() -> void:
 	back.bg_color = Color("3a1f1c")
 	keep_bar.add_theme_stylebox_override("background", back)
 	stack.add_child(keep_bar)
+	# 성문 목록(2026-11-08 사용자: "성문을 여는 기능"): 밤에 마을 성문마다 열기/닫기 한 줄.
+	gate_list = _row(stack)
+	gate_list.add_theme_constant_override("separation", 4)
+	gate_list.alignment = BoxContainer.ALIGNMENT_CENTER
 
 
 # ── 용병 초상 열 ──────────────────────────────────────────
@@ -392,9 +535,12 @@ func _build_elites() -> void:
 		status.visible = false
 		cards.append({"panel": panel, "button": button, "portrait": button, "hp": hp, "status": status, "id": ""})
 	elite_commands = _column(stack)
-	for entry in [["집결", TacticalCommandUI.Command.REGROUP, "전체 용병 집결"], ["퇴각", TacticalCommandUI.Command.RETREAT, "전체 용병 퇴각"], ["집중", TacticalCommandUI.Command.FOCUS_TARGET, "적 하나를 골라 집중 공격"]]:
+	for entry in [["집결", TacticalCommandUI.Command.REGROUP, "선택한 정예(없으면 전체)를 클릭한 곳으로 집결 · 우클릭 취소"], ["퇴각", TacticalCommandUI.Command.RETREAT, "전체 용병 퇴각"], ["집중", TacticalCommandUI.Command.FOCUS_TARGET, "적 하나를 골라 집중 공격"]]:
 		var command_button := _button(entry[0], elite_commands, _global_command.bind(entry[1]))
 		command_button.tooltip_text = entry[2]
+	# 퇴각 지점은 낮에도 미리 찍어 둘 수 있게 밤 전용 명령 묶음 밖에 둔다.
+	retreat_flag_button = _button("퇴각 지점", stack, _begin_retreat_pick)
+	retreat_flag_button.tooltip_text = "다음에 클릭한 곳을 퇴각 지점(푸른 깃발)으로 정합니다 · 우클릭 취소 (T)"
 
 
 # ── 선택 정보 ────────────────────────────────────────────
@@ -493,6 +639,12 @@ func _build_events() -> void:
 	events.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	events.alignment = BoxContainer.ALIGNMENT_BEGIN
 	add_child(events)
+	for i in 3:
+		var label := _label("", events)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.add_theme_color_override("font_outline_color", Color(0.05, 0.04, 0.03))
+		label.add_theme_constant_override("outline_size", 5)
+		label.hide()
 
 
 # ── 기능 버튼 줄 ──────────────────────────────────────────
@@ -554,6 +706,48 @@ func elites_visible() -> bool:
 	return elites_open or GameTime.get_phase() == GameTime.Phase.NIGHT
 
 
+func _town_gates() -> Array:
+	var out: Array = get_tree().get_nodes_in_group("gates_3d").filter(func(g): return is_instance_valid(g) and g.get("passage_size") != null)
+	var order := {"west": 0, "north": 1, "east": 2, "south": 3}
+	out.sort_custom(func(a, b): return order.get(a.get_direction(), 9) < order.get(b.get_direction(), 9))
+	return out
+
+
+func _refresh_gate_list(night: bool) -> void:
+	if gate_list == null:
+		return
+	var gates := _town_gates() if night else []
+	var key := ",".join(gates.map(func(g): return "%s%d" % [g.get_direction(), g.state]))
+	if key == _gate_key:
+		return
+	_gate_key = key
+	for child in gate_list.get_children():
+		gate_list.remove_child(child)
+		child.queue_free()
+	if gates.is_empty():
+		return
+	for g in gates:
+		var gate: Node = g
+		var name_ko := _gate_name(gate.get_direction())
+		var b: Button
+		if gate.is_breached():
+			b = _button(name_ko + " 파괴", gate_list, select_gate.bind(gate))
+			b.disabled = true
+		else:
+			b = _button(name_ko + (" 닫기" if gate.is_open() else " 열기"), gate_list, func(): gate.set_open(not gate.is_open()))
+			b.tooltip_text = "%s: 지금 %s. 눌러서 %s" % [name_ko, "열림" if gate.is_open() else "닫힘", "닫기" if gate.is_open() else "열기"]
+		b.add_theme_font_size_override("font_size", 11)
+
+
+## 밤에 성문을 골라 창(열기/닫기)을 띄운다. 유닛 지휘가 좌클릭을 쓰므로 밤 성문 선택은 이 경로로 온다.
+func select_gate(gate: Node) -> void:
+	if not is_instance_valid(gate):
+		return
+	selected_id = ""
+	selected_building = gate
+	_refresh_context()
+
+
 func _cycle_gate() -> void:
 	var gates := get_tree().get_nodes_in_group("gates_3d")
 	if gates.is_empty():
@@ -596,6 +790,11 @@ func _layout() -> void:
 		context_panel.position = Vector2(12, dock.position.y - context_panel.get_combined_minimum_size().y - 10)
 	squad_window.size = Vector2(320, 0)
 	squad_window.position = Vector2(size.x - 332, 210 if night else 56)
+	if unit_panel != null:
+		unit_panel.visible = unit_panel.visible and night
+		unit_panel.size = Vector2.ZERO
+		var unit_size := unit_panel.get_combined_minimum_size()
+		unit_panel.position = Vector2((size.x - unit_size.x) / 2.0, dock.position.y - unit_size.y - 8)
 	core_alert.position = Vector2((size.x - 600) / 2, 120)
 	core_alert.size = Vector2(600, 0)
 	for hint in ["InteractLabel", "BuildLabel", "FeedbackLabel"]:
@@ -622,6 +821,8 @@ func _refresh() -> void:
 	clock_label.tooltip_text = "%s · %d초 남음" % ["밤" if night else "낮", int(GameTime.get_phase_duration() - GameTime.get_phase_elapsed())]
 	dial.tooltip_text = clock_label.tooltip_text
 	dial.queue_redraw()
+	_refresh_unit_panel()
+	_refresh_gate_list(night)
 	for id in resource_labels:
 		resource_labels[id].text = str(_resource_amount(id))
 	var houses := SquadCapacity.house_count(get_tree())
@@ -749,6 +950,10 @@ func _select_slot(index: int) -> void:
 	selected_id = cards[index].id
 	selected_building = null
 	_refresh_context()
+	# 밤에는 초상을 눌러도 지휘 선택이 된다(Shift 없이 하나만).
+	var actor: Node = roster.get_actor(selected_id) if is_instance_valid(roster) else null
+	if unit_command != null and is_instance_valid(actor) and GameTime.get_phase() == GameTime.Phase.NIGHT:
+		unit_command.select([actor])
 
 
 func _building_selected(target: Node) -> void:
@@ -779,7 +984,7 @@ func _refresh_context() -> void:
 		var portrait := AtlasTexture.new()
 		portrait.atlas = load(MercSprite3D.sheet_path(look))
 		portrait.region = Rect2(20, 18, 48, 48)
-		_window_header(merc.display_name, "Lv.%d · %s" % [merc.level, MercCandidates.GRADE_NAMES.get(merc.get_meta("grade", ""), "검사" if merc.merc_class == MercenaryData.MercClass.SWORDSMAN else merc.get_class_name())], portrait)
+		_window_header(merc.display_name, "Lv.%d · %s %s" % [merc.level, MercCandidates.GRADE_NAMES.get(merc.get_meta("grade", ""), ""), merc.get_class_name_ko()], portrait)
 		_window_bar(Color("5fae4f"))
 		context_info.text = "HP"
 		if is_instance_valid(actor):
@@ -791,6 +996,9 @@ func _refresh_context() -> void:
 				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_section("방어 위치")
 		_zone_compass(merc.defense_zone)
+	elif is_instance_valid(selected_building) and selected_building is WatchTower3D:
+		context_panel.visible = true
+		_tower_window(selected_building)
 	elif is_instance_valid(selected_building) and (selected_building is Gate3D or selected_building.has_method("get_core_type")):
 		context_panel.visible = true
 		if selected_building is Gate3D:
@@ -815,6 +1023,9 @@ func _refresh_context() -> void:
 				up.tooltip_text = reason
 				up.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			_repair_section()
+	elif is_instance_valid(selected_building) and selected_building.has_meta("site_quarry"):
+		context_panel.visible = true
+		_quarry_window(selected_building)
 	elif is_instance_valid(selected_building) and (SiegeTarget3D.is_target(selected_building) or SiegeTarget3D.is_destroyed(selected_building)):
 		# 생산 건물 등: 상태와 수리
 		context_panel.visible = true
@@ -822,6 +1033,97 @@ func _refresh_context() -> void:
 		var names := {"lumberyard": "벌목장", "quarry": "광산", "farm": "농장"}
 		_window_header(names.get(kind, String(selected_building.name)), "무너짐 · 생산 멈춤" if SiegeTarget3D.is_destroyed(selected_building) else "가동 중", null)
 		_repair_section()
+
+
+## 채석장(2026-11-13): 건물을 짓지 않고 채석장을 눌러 광부 고용·해고와 단계 올리기를 한다.
+const QUARRY_SITE := preload("res://scripts/medieval_quarry_site_3d.gd")
+
+func _quarry_window(q: Quarry3D) -> void:
+	var miners: Array = QUARRY_SITE.miners_of(q)
+	var level: int = QUARRY_SITE.level_of(q)
+	_window_header("채석장", "Lv.%d · 광부 %d/%d" % [level, miners.size(), q.get_slot_capacity()], null)
+	_section("일꾼")
+	var hire_reason: String = QUARRY_SITE.hire_block_reason(q)
+	var hire := _button("광부 고용  ·  %s" % TownBuilder3D.cost_text(QUARRY_SITE.HIRE_COST), context, func():
+		if QUARRY_SITE.hire(q):
+			_event("채석장에 광부를 고용했습니다", false)
+		_refresh_context())
+	hire.disabled = hire_reason != ""
+	hire.tooltip_text = hire_reason
+	hire.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if hire_reason != "":
+		var why := _label(hire_reason, context)
+		why.add_theme_font_size_override("font_size", 12)
+	for w in miners:
+		var row := _row(context)
+		var name_label := _label(w.display_name, row)
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_button("해고", row, func():
+			QUARRY_SITE.dismiss(q, w)
+			_refresh_context())
+	_section("업그레이드")
+	var effect := _label("단계마다 광부 자리 +2 (최대 %d명)" % QUARRY_SITE.LEVEL_WORKERS[-1], context)
+	effect.add_theme_font_size_override("font_size", 12)
+	var cost: Dictionary = QUARRY_SITE.next_cost(q)
+	var up_reason: String = QUARRY_SITE.upgrade_block_reason(q)
+	var up := _button("최고 단계" if cost.is_empty() else "Lv.%d로  ·  %s" % [level + 1, TownBuilder3D.cost_text(cost)], context, func():
+		if QUARRY_SITE.upgrade(q):
+			_event("채석장 Lv.%d" % QUARRY_SITE.level_of(q), false)
+		_refresh_context())
+	up.disabled = up_reason != ""
+	up.tooltip_text = up_reason
+	up.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+## 감시탑: 일반병(민가 상한을 부대와 나눠 씀)과 원거리 정예 1명. 배치는 낮에만.
+func _tower_window(tower: WatchTower3D) -> void:
+	# 감시탑 하나에 한 명: 일반병 1명 또는 원거리 정예 1명(2026-11-05 사용자 결정).
+	var elite := tower.get_elite()
+	var who := elite.display_name if elite != null else ("일반병" if tower.soldiers > 0 else "비어 있음")
+	_window_header("감시탑", "탑 위: %s" % who, null)
+	var night := GameTime.get_phase() != GameTime.Phase.DAY
+	if night:
+		var note := _label("밤에는 배치를 바꿀 수 없습니다", context)
+		note.add_theme_font_size_override("font_size", 12)
+	if elite != null:
+		var skill := RangedSkills3D.skill_for(elite)
+		var grade := str(elite.get_meta("grade", "common"))
+		_label("%s · %s · %s" % [elite.display_name, elite.get_class_name_ko(), MercCandidates.GRADE_NAMES.get(grade, grade)], context, true)
+		var skill_line := _label("스킬 %s · %d초마다 자동" % [skill.name, int(skill.cooldown)] if not skill.is_empty() else "일반 등급은 스킬 없음 (레어 이상)", context)
+		skill_line.add_theme_font_size_override("font_size", 12)
+		var down := _button("탑에서 내리기", context, func():
+			tower.unstation_elite()
+			_refresh_context())
+		down.disabled = night
+		return
+	if tower.soldiers > 0:
+		_label("일반병 1명 · 탑 위에서 활", context, true)
+		var down := _button("일반병 내리기", context, func():
+			tower.remove_soldier()
+			_refresh_context())
+		down.disabled = night
+	else:
+		var up := _button("일반병 올리기", context, func():
+			tower.add_soldier()
+			_refresh_context())
+		var reason := tower.soldier_block_reason()
+		up.disabled = reason != ""
+		up.tooltip_text = reason
+		up.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var spare := _label("민가 여유 %d명%s" % [maxi(0, tower.spare_soldiers()), " · 모자라면 부대에서 데려옴" if tower.spare_soldiers() <= 0 else ""], context)
+		spare.add_theme_font_size_override("font_size", 12)
+	_section("원거리 정예로 바꾸기 (궁수·마법사)" if tower.soldiers > 0 else "원거리 정예 올리기 (궁수·마법사)")
+	var options := tower.eligible_elites()
+	if options.is_empty():
+		var none := _label("올릴 수 있는 궁수·마법사가 없습니다 (주점에서 고용)", context)
+		none.add_theme_font_size_override("font_size", 12)
+	for m in options:
+		var grade := str(m.get_meta("grade", "common"))
+		var pick := _button("올리기 · %s (%s · %s)" % [m.display_name, m.get_class_name_ko(), MercCandidates.GRADE_NAMES.get(grade, grade)], context, func():
+			tower.station_elite(m.id)
+			_refresh_context())
+		pick.disabled = night
+		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
 ## 창 제목 줄: [초상] 이름 / 부제 ............ [X]
@@ -954,6 +1256,10 @@ func _context_signature() -> String:
 	var gate_state := "%s%s" % [selected_building.is_breached(), selected_building.is_open()] if selected_building is Gate3D else ""
 	if is_instance_valid(selected_building) and SiegeTarget3D.is_damaged(selected_building):
 		gate_state += "/dmg%d" % SiegeTarget3D.current_hp(selected_building)
+	if is_instance_valid(selected_building) and selected_building is WatchTower3D:
+		gate_state += "tw%d/%s/%d" % [selected_building.soldiers, selected_building.elite_id, selected_building.spare_soldiers()]
+	if is_instance_valid(selected_building) and selected_building.has_meta("site_quarry"):
+		gate_state += "q%d/%d/%s/%s" % [QUARRY_SITE.level_of(selected_building), QUARRY_SITE.miners_of(selected_building).size(), QUARRY_SITE.hire_block_reason(selected_building), QUARRY_SITE.upgrade_block_reason(selected_building)]
 	if is_instance_valid(selected_building) and CoreUpgrades.supports(selected_building):
 		gate_state += "lv%d/%s" % [CoreUpgrades.level_of(selected_building), CoreUpgrades.block_reason(selected_building)]
 	return "%s/%s/%s/%s/%s/%s" % [selected_id, selected_building.get_instance_id() if is_instance_valid(selected_building) else 0, GameTime.get_phase(), is_instance_valid(actor), gate_state, merc.defense_zone if merc != null else -1]
@@ -964,9 +1270,20 @@ func _individual_command(retreating: bool) -> void:
 	if not is_instance_valid(actor):
 		return
 	if retreating:
-		actor.retreat(roster.get_safe_rally())
+		roster.retreat_actors([actor])
 	else:
-		actor.regroup()
+		_begin_move_order([selected_id])
+
+
+func _begin_retreat_pick() -> void:
+	roster.begin_retreat_pick()
+	_event("퇴각 지점을 클릭하세요 · 우클릭 취소", false)
+
+
+## 지점 집결: 고른 정예를 다음 좌클릭 지점으로 보낸다(2026-11-05 사용자 요청).
+func _begin_move_order(ids: Array) -> void:
+	if roster.begin_move_order(ids):
+		_event("집결할 곳을 클릭하세요 · 우클릭 취소", false)
 
 
 func _toggle_gate() -> void:
@@ -979,6 +1296,11 @@ func _defend(zone: int) -> void:
 
 
 func _global_command(command: int) -> void:
+	if command == TacticalCommandUI.Command.REGROUP:
+		# 선택한 정예가 땅에 있으면 그 정예만, 아니면 나와 있는 정예 전원을 클릭한 곳으로.
+		var ids: Array = [selected_id] if not selected_id.is_empty() and is_instance_valid(roster.get_actor(selected_id)) 			else roster.get_alive().map(func(m): return m.id)
+		_begin_move_order(ids)
+		return
 	hud.get_node("TacticalCommandUI3D").command_issued.emit(command, 0)
 
 
@@ -1041,15 +1363,13 @@ func _refresh_toasts() -> void:
 	if events.get_meta("signature", "") == signature:
 		return
 	events.set_meta("signature", signature)
-	for child in events.get_children():
-		events.remove_child(child)
-		child.queue_free()
-	for entry in showing:
-		var label := _label(entry.text, events)
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.add_theme_color_override("font_color", Color("f0a878") if entry.urgent else Color("f4e6c8"))
-		label.add_theme_color_override("font_outline_color", Color(0.05, 0.04, 0.03))
-		label.add_theme_constant_override("outline_size", 5)
+	for i in events.get_child_count():
+		var label := events.get_child(i) as Label
+		label.visible = i < showing.size()
+		if label.visible:
+			var entry: Dictionary = showing[i]
+			label.text = entry.text
+			label.add_theme_color_override("font_color", Color("f0a878") if entry.urgent else Color("f4e6c8"))
 
 
 func _draw_marker() -> void:
@@ -1099,6 +1419,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event.keycode == KEY_G and not _modal_open() and GameTime.get_phase() == GameTime.Phase.DAY:
 		begin_move()
+		get_viewport().set_input_as_handled()
+	elif event.keycode == KEY_T and not _modal_open():
+		_begin_retreat_pick()
 		get_viewport().set_input_as_handled()
 	elif event.keycode == KEY_U and not _modal_open():
 		toggle_squad_window()

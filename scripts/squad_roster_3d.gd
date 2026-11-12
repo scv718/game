@@ -111,9 +111,9 @@ func total_soldiers() -> int:
 	return n
 
 
-## 아침 소집: 민가 상한까지 일반병을 부대에 나눠 채운다(비용 없음).
+## 아침 소집: 민가 상한까지 일반병을 부대에 나눠 채운다(비용 없음). 감시탑에 오른 일반병은 먼저 뺀다.
 func muster() -> void:
-	var available := SquadCapacity.soldier_cap(get_tree())
+	var available := SquadCapacity.soldier_cap(get_tree()) - WatchTower3D.total_soldiers(get_tree())
 	for s in squads:
 		s.soldiers = mini(SQUAD_SIZE, available)
 		available -= int(s.soldiers)
@@ -221,20 +221,21 @@ func get_actors(squad_id: String) -> Array:
 func _on_command(command: int, _arg: Variant) -> void:
 	var roster := get_tree().get_first_node_in_group("mercenary_roster_3d")
 	for id in _actors:
+		if command == TacticalCommandUI.Command.RETREAT and roster != null:
+			roster.retreat_actors(get_actors(id))
+			continue
 		for actor in get_actors(id):
 			if command == TacticalCommandUI.Command.REGROUP:
 				actor.regroup()
-			elif command == TacticalCommandUI.Command.RETREAT and roster != null:
-				actor.retreat(roster.get_safe_rally())
 
 
 func command_squad(squad_id: String, retreating: bool) -> void:
 	var roster := get_tree().get_first_node_in_group("mercenary_roster_3d")
+	if retreating and roster != null:
+		roster.retreat_actors(get_actors(squad_id))
+		return
 	for actor in get_actors(squad_id):
-		if retreating and roster != null:
-			actor.retreat(roster.get_safe_rally())
-		else:
-			actor.regroup()
+		actor.regroup()
 
 
 func _time() -> Node:

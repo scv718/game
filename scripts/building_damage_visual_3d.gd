@@ -1,6 +1,7 @@
 extends Node3D
 
 const DIRECTORY := "res://assets/production/damage_states/"
+const GATE_RUINS := preload("res://assets/production/damage_states/gate_0.glb")
 var role := ""
 var damage_state := 100
 var integrity := 1.0
@@ -32,7 +33,8 @@ func _update_model() -> void:
 	_model = null
 	var path := "%s%s_%d.glb" % [DIRECTORY, role, damage_state]
 	if (damage_state < 100 or _replace_standing) and ResourceLoader.exists(path):
-		_model = load(path).instantiate() as Node3D
+		var scene: PackedScene = GATE_RUINS if role == "gate" and damage_state == 0 else load(path)
+		_model = scene.instantiate() as Node3D
 		add_child(_model)
 		BuildingDressing3D._toon_no_shadow(_model)
 		if role == "gate":

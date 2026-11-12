@@ -51,6 +51,8 @@ const FOCUS_MARGIN := 1.2
 @export var zoom_transition_speed: float = 3.0
 
 ## DAY 일반 camera pan 속도(logical px/s). PX_TO_UNIT으로 unit 변환해 적용한다.
+## 2026-11-05 사용자: 옆 이동이 너무 느림 → 기본 속도 배율.
+const PAN_SPEED_SCALE := 1.8
 @export var day_pan_speed: float = 480.0
 
 ## NIGHT tactical pan 속도(logical px/s).
@@ -137,8 +139,20 @@ func _physics_process(delta: float) -> void:
 		pan_dir = pan_dir.normalized()
 	if pan_dir == Vector2.ZERO:
 		return
+	# 2026-11-05: 줌에 비례해 빠르게(멀리 볼수록 넓게 이동). 기준 줌(day_zoom)에서 예전보다 1.8배.
+	# Shift를 누르면 2배.
+	var zoom_factor := day_zoom / maxf(_current_zoom(), 0.0001)
+	var boost := 2.0 if Input.is_key_pressed(KEY_SHIFT) else 1.0
 	pan_camera(Vector3(pan_dir.x, 0.0, pan_dir.y) \
-		* pan_speed * WorldCoords3D.PX_TO_UNIT * delta)
+		* pan_speed * PAN_SPEED_SCALE * zoom_factor * boost * WorldCoords3D.PX_TO_UNIT * delta)
+
+
+## 지금 화면 줌(정사영 크기에서 거꾸로 계산). 카메라가 없으면 목표 줌.
+func _current_zoom() -> float:
+	if _camera == null:
+		return _zoom_target
+	var base_height_units := get_viewport().get_visible_rect().size.y * WorldCoords3D.PX_TO_UNIT
+	return base_height_units / maxf(_camera.size, 0.0001)
 
 
 func _edge_scroll_direction() -> Vector2:

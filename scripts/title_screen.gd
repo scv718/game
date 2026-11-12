@@ -1,0 +1,118 @@
+extends Control
+
+const GAME_SCENE := "res://scenes/main_3d.tscn"
+
+@onready var menu: VBoxContainer = %MainMenu
+@onready var slots: VBoxContainer = %LoadMenu
+@onready var options: CanvasLayer = $OptionsMenu
+@onready var status: Label = %Status
+
+var _message := ""
+
+
+func _ready() -> void:
+	get_tree().paused = true
+	%NewGame.pressed.connect(_enter_game)
+	%LoadGame.pressed.connect(_show_slots)
+	%Options.pressed.connect(_show_options)
+	%Quit.pressed.connect(func(): get_tree().quit())
+	%Manual.pressed.connect(_load_slot.bind("manual"))
+	%Auto.pressed.connect(_load_slot.bind("auto"))
+	%Back.pressed.connect(_show_menu)
+	options.closed.connect(_close_options)
+	GameSettings.language_changed.connect(_refresh_text)
+	_refresh_text()
+	%NewGame.grab_focus()
+	if SaveGame3D.has_pending_load():
+		_enter_game.call_deferred()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if slots.visible and event.is_action_pressed("ui_cancel"):
+		_show_menu()
+		get_viewport().set_input_as_handled()
+
+
+func _show_slots() -> void:
+	_message = ""
+	_refresh_text()
+	menu.hide()
+	slots.show()
+	if not %Manual.disabled:
+		%Manual.grab_focus()
+	elif not %Auto.disabled:
+		%Auto.grab_focus()
+	else:
+		%Back.grab_focus()
+
+
+func _show_menu() -> void:
+	_message = ""
+	_refresh_text()
+	slots.hide()
+	menu.show()
+	%LoadGame.grab_focus()
+
+
+func _show_options() -> void:
+	menu.hide()
+	options.open()
+
+
+func _close_options() -> void:
+	menu.show()
+	%Options.grab_focus()
+
+
+func _load_slot(slot: String) -> void:
+	if SaveGame3D.queue_load(slot):
+		_enter_game()
+	else:
+		_message = "save"
+		_refresh_text()
+
+
+func _enter_game() -> void:
+	var tree := get_tree()
+	var result := tree.change_scene_to_file(GAME_SCENE)
+	if result == OK:
+		tree.paused = false
+	else:
+		SaveGame3D.take_pending_load()
+		_message = "scene"
+		_refresh_text()
+
+
+func _refresh_text(_locale: String = "") -> void:
+	%Title.text = _text("황혼의 성채", "Twilight Citadel")
+	%NewGame.text = _text("새 게임", "New Game")
+	%LoadGame.text = _text("불러오기", "Load Game")
+	%Options.text = GameSettings.text("options")
+	%Quit.text = _text("게임 종료", "Quit Game")
+	%Back.text = _text("뒤로", "Back")
+	%SlotHeading.text = %LoadGame.text
+	_update_slot(%Manual, "manual", _text("수동 저장", "Manual Save"))
+	_update_slot(%Auto, "auto", _text("아침 자동 저장", "Morning Autosave"))
+	match _message:
+		"save":
+			status.text = _text("저장 파일을 불러올 수 없습니다.", "Could not open the save.")
+		"scene":
+			status.text = _text("게임을 시작할 수 없습니다.", "Could not start the game.")
+		_:
+			status.text = ""
+	status.visible = not status.text.is_empty()
+
+
+func _update_slot(button: Button, slot: String, label: String) -> void:
+	var info := SaveGame3D.slot_info(slot)
+	button.disabled = info.is_empty()
+	if button.disabled:
+		button.text = "%s  ·  %s" % [label, _text("저장 없음", "Empty")]
+		button.tooltip_text = ""
+	else:
+		button.text = "%s  ·  %s" % [label, _text("%d일차", "Day %d") % int(info.day)]
+		button.tooltip_text = str(info.saved_at)
+
+
+func _text(ko: String, en: String) -> String:
+	return ko if GameSettings.locale == "ko" else en

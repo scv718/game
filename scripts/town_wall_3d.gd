@@ -148,7 +148,9 @@ func _place_tower(pos: Vector3, s: float, st: Dictionary) -> void:
 
 func _place_gate(pos: Vector3, basis: Basis, s: float, st: Dictionary) -> void:
 	_gate_centers.append(pos)
-	_add_visual(st["gate"], Transform3D(basis.scaled_local(Vector3(s, s, s)), pos), st["shadow"])
+	# 요새 성문은 TownGate3D가 자기 모델(탑·아치·문짝, 파손 단계)을 그린다(2026-11-08 v2).
+	if st != STYLES["fortress"]:
+		_add_visual(st["gate"], Transform3D(basis.scaled_local(Vector3(s, s, s)), pos), st["shadow"])
 	var along := basis.x
 	var out := -basis.z
 	var open: float = st["gate_open"]

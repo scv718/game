@@ -179,7 +179,9 @@ func _rebuild_merc_candidates() -> void:
 		portrait.texture = atlas
 		row.add_child(portrait)
 		var info := Label.new()
-		info.text = "%s  ·  %s\n체력 %d · 공격 %d · 골드 %d" % [c.name, MercCandidates.GRADE_NAMES[c.grade], c.max_hp, c.attack_damage, c.cost]
+		var merc_class := int(c.get("merc_class", MercenaryData.MercClass.SWORDSMAN))
+		info.text = "%s  ·  %s %s\n체력 %d · 공격 %d · 골드 %d%s" % [c.name, MercCandidates.GRADE_NAMES[c.grade], MercenaryData.CLASS_NAMES_KO.get(merc_class, "검사"),
+			c.max_hp, c.attack_damage, c.cost, " · 원거리 · 감시탑 가능" if merc_class != MercenaryData.MercClass.SWORDSMAN else ""]
 		info.add_theme_color_override("font_color", Color(MercCandidates.GRADE_COLORS[c.grade]))
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(info)

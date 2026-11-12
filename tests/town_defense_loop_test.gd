@@ -79,9 +79,9 @@ func _run() -> void:
 		"gate interaction closes the real passage")
 	var shape := west.get_node("CollisionShape3D").shape as BoxShape3D
 	_check(is_equal_approx(shape.size.x, west.get("passage_size").x), "gate collision fits the city arch")
-	_check(west.get_node("Visual/BodyMesh").visible, "closed gate shows its door")
+	_check(_doors_closed(west), "closed gate shows its door")
 	west.get_node("Interact").interact(null)
-	_check(west.is_open() and not west.get_node("Visual/BodyMesh").visible,
+	_check(west.is_open() and not _doors_closed(west),
 		"opening the gate withdraws the door")
 
 	var placement := get_first_node_in_group("building_placement_3d")
@@ -137,6 +137,8 @@ func _run() -> void:
 	await _wait_navigation(nav)
 	var spawner := _main.get_node("FirstEncounterSpawner3D")
 	spawner.set_count(1)
+	# 성문 돌파 흐름 검증용: 역할 AI 없이 기본 근접 침입자로 고정(역할 행동은 monster_roles_3d_test).
+	spawner.roles_enabled = false
 	time.advance(time.get_phase_duration() - time.get_phase_elapsed() + 0.5)
 	spawner.spawn_encounter()
 	time.set_auto_advance(true)
@@ -149,6 +151,9 @@ func _run() -> void:
 	_check(enemies.size() == 1, "night starts the real raid spawner")
 	if not enemies.is_empty():
 		var enemy: EnemyActor3D = enemies[0]
+		# 2026-11-06 웨이브 20마리로 늘며 일반 몬스터 공격이 3으로 줄었다. 이 테스트는 한 마리로
+		# 성문 돌파 흐름만 보므로 예전 공격력(8)으로 맞춘다(실전에선 무리가 함께 친다).
+		enemy.attack_damage = 8
 		_raid_enemy = enemy
 		_west_gate = west
 		var initial_waypoints := enemy._waypoints.size()
@@ -183,3 +188,10 @@ func _run() -> void:
 	_main.queue_free()
 	await process_frame
 	quit(0 if passed else 1)
+
+
+## 성문 v2(2026-11-08): 문짝 경첩 각도로 닫힘을 본다(목표 각도. 0.4초 회전 애니메이션과 무관).
+func _doors_closed(gate: Node) -> bool:
+	if not gate.has_method("door_angles"):
+		return gate.get_node("Visual/BodyMesh").visible
+	return gate.is_closed() and not gate.get_door_pivots().is_empty()

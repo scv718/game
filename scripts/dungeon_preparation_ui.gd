@@ -16,6 +16,7 @@ const GOOD := Color("8fd18b")
 const BAD := Color("e8907a")
 const DIM := Color(0.6, 0.57, 0.5)
 const MAX_POTIONS := 3
+const ItemIcons := preload("res://scripts/item_icons.gd")
 
 const FOOD_NAMES := {
 	"berry": "산딸기", "apple": "사과", "stew": "스튜", "crop": "곡물", "meat": "고기",
@@ -30,7 +31,7 @@ const GRADE_COLORS := {"common": "c9c2b0", "rare": "6fa8dc", "unique": "b07ad8",
 var _dungeon_title_label: Label
 var _dungeon_info_label: Label
 var _risk_label: Label
-var _reward_label: Label
+var _reward_label: RichTextLabel
 var _party_header: Label
 var _party_list: GridContainer
 var _food_row: HBoxContainer
@@ -171,7 +172,14 @@ func _build() -> void:
 	var danger := _section("위험도", left)
 	_risk_label = _label("-", danger, 18, BAD)
 	var reward := _section("예상 보상", left)
-	_reward_label = _label("-", reward, 13)
+	_reward_label = RichTextLabel.new()
+	_reward_label.bbcode_enabled = true
+	_reward_label.fit_content = true
+	_reward_label.scroll_active = false
+	_reward_label.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_reward_label.add_theme_font_size_override("normal_font_size", 13)
+	_reward_label.text = "-"
+	reward.add_child(_reward_label)
 	_reward_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var food := _section("식량 (1개 소모)", left)
 	_food_row = HBoxContainer.new()
@@ -181,6 +189,7 @@ func _build() -> void:
 	var potion_row := HBoxContainer.new()
 	potion_row.add_theme_constant_override("separation", 6)
 	potion.add_child(potion_row)
+	ItemIcons.add_icon(potion_row, "healing_potion", 28)
 	_potion_minus = _button(" − ", potion_row)
 	_potion_minus.pressed.connect(_change_potions.bind(-1))
 	_potion_label = _label("0개", potion_row, 15)
@@ -424,7 +433,7 @@ func _reward_text(dungeon: DungeonDefinition) -> String:
 	if table != null:
 		for entry in table.get_entries():
 			var id := str(entry.get("id", "?"))
-			lines.append("%s ×%s" % [REWARD_NAMES.get(id, id), str(entry.get("amount", 0))])
+			lines.append("%s%s ×%s" % [ItemIcons.inline_icon(id), REWARD_NAMES.get(id, id), str(entry.get("amount", 0))])
 	if dungeon.threat_reward > 0:
 		lines.append("위협도 -%d" % dungeon.threat_reward)
 	return "\n".join(lines) if not lines.is_empty() else "알 수 없음"
@@ -494,6 +503,9 @@ func _rebuild_food(prep: DungeonPreparation) -> void:
 		if amount <= 0 and food_id != current:
 			continue
 		var button := _button("%s ×%d" % [FOOD_NAMES[food_id], amount], _food_row)
+		button.icon = ItemIcons.texture_for(food_id)
+		button.add_theme_constant_override("icon_max_width", 20)
+		button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		button.toggle_mode = true
 		button.button_pressed = food_id == current
 		button.add_theme_stylebox_override("pressed", _frame(CARD_ON, DESIGN.GOLD, 6))

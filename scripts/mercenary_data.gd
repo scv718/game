@@ -7,12 +7,28 @@ class_name MercenaryData
 ## 실제 NIGHT Actor spawn / DAY despawn 라이프사이클은 TASK-014-2에서 다룬다.
 ## level / combat stats는 prototype 값이며 영구 Save/Load는 구현하지 않는다.
 
-enum MercClass { SWORDSMAN }
+## 2026-11-05: 궁수·마법사(원거리) 추가. 기존 값(SWORDSMAN=0)은 그대로 둔다.
+enum MercClass { SWORDSMAN, ARCHER, MAGE }
 enum DefenseZone { NONE, NORTH, EAST, SOUTH, WEST }
 
 const CLASS_NAMES := {
 	MercClass.SWORDSMAN: "SWORDSMAN",
+	MercClass.ARCHER: "ARCHER",
+	MercClass.MAGE: "MAGE",
 }
+const CLASS_NAMES_KO := {
+	MercClass.SWORDSMAN: "검사",
+	MercClass.ARCHER: "궁수",
+	MercClass.MAGE: "마법사",
+}
+
+
+func is_ranged() -> bool:
+	return merc_class == MercClass.ARCHER or merc_class == MercClass.MAGE
+
+
+func get_class_name_ko() -> String:
+	return CLASS_NAMES_KO.get(merc_class, "검사")
 
 const DEFENSE_NAMES := {
 	DefenseZone.NONE: "NONE",

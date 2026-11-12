@@ -166,6 +166,20 @@
         "30": "gate_30.glb",
         "0": "gate_0.glb"
       }
+    },
+    "watchtower": {
+      "source": "D:/game-art/pipeline/build_watchtower.py",
+      "size_blender": [
+        5.4,
+        5.4,
+        10.7
+      ],
+      "files": {
+        "100": "watchtower_100.glb",
+        "70": "watchtower_70.glb",
+        "30": "watchtower_30.glb",
+        "0": "watchtower_0.glb"
+      }
     }
   }
 }

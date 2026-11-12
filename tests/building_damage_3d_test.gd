@@ -35,13 +35,14 @@ func _run() -> void:
 	var gates := get_nodes_in_group("gates_3d")
 	var gate: Node = gates[0]
 	gate.set_closed()
-	_check(gate.get_node("DamagePresentation").damage_state == 100, "gate starts in intact Blender state")
+	await process_frame
+	_check(_gate_state(gate) == 100, "gate starts in intact Blender state")
 	gate.take_damage(60)
-	_check(gate.current_hp == 140 and gate.get_node("DamagePresentation").damage_state == 70, "gate actual HP drives 70 percent state")
+	_check(gate.current_hp == 140 and _gate_state(gate) == 70, "gate actual HP drives 70 percent state")
 	gate.take_damage(80)
-	_check(gate.current_hp == 60 and gate.get_node("DamagePresentation").damage_state == 30, "gate actual HP drives 30 percent state")
+	_check(gate.current_hp == 60 and _gate_state(gate) == 30, "gate actual HP drives 30 percent state")
 	gate.take_damage(60)
-	_check(gate.is_breached() and gate.get_node("DamagePresentation").damage_state == 0, "breached gate retains visible rubble")
+	_check(gate.is_breached() and _gate_state(gate) == 0, "breached gate retains visible rubble")
 	_check(gate.get_node_or_null("CollisionShape3D") == null, "breach keeps existing passable collision contract")
 	var wall: Node = load("res://scenes/wall_3d.tscn").instantiate()
 	world.add_child(wall)
@@ -68,10 +69,18 @@ func _run() -> void:
 		building.set_visual_integrity(1.0)
 	var catalog: Array = main.get_node("BuildingPlacement3D").get_building_catalog()
 	# 2026-11-04: 생산·방어 5종 + 마을 건설(민가·흙길·돌길·옮기기)과 둘레 성벽 구간(TownBuilder3D).
-	_check(catalog.size() == 10, "ten functional build entries exposed")
+	# 2026-11-05: 감시탑 추가.
+	_check(catalog.size() == 11, "eleven functional build entries exposed")
 	_check(catalog.all(func(entry): return entry.complete), "every catalog entry has a working placement rule")
 	_check(catalog.filter(func(entry): return entry.asset_name in ["lumberyard", "quarry", "farm", "wall", "gate"]).all(func(entry): return not entry.cost.is_empty()), "production and defense costs come from actual placement rules")
 	_check(catalog.all(func(entry): return entry.asset_name not in ["Characters", "Castle_Roof_1"]), "test character and roof props absent")
 	print("BUILDING_DAMAGE_ASSERTIONS=%d/%d" % [checks - failures, checks])
 	print("BUILDING_DAMAGE_RESULT=" + ("PASS" if failures == 0 else "FAIL"))
 	quit(0 if failures == 0 else 1)
+
+
+## 마을 성문(v2, 2026-11-08)은 자기 모델 단계를 쓰고, 그 밖의 성문은 공용 파손 모델을 쓴다.
+func _gate_state(gate: Node) -> int:
+	if gate.has_method("get_house_state"):
+		return gate.get_house_state()
+	return gate.get_node("DamagePresentation").damage_state

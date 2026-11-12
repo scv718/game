@@ -61,6 +61,14 @@ const MAX_FIELDS := 8
 ## 마을 중심에서 이 거리(타원 보정) 사이에서 원경 지면 색으로 넘어간다.
 const FAR_BLEND := Vector2(315.0, 430.5)
 
+## 2026-11-05: PixelLab 바닥 텍스처(D:/game-art/ground_pixellab). 끄면 예전 단색 얼룩 지면.
+static var use_pixel_textures := true
+const GROUND_TEXTURES := {"tex_grass": "res://assets/production/ground/grass.png", "tex_dirt": "res://assets/production/ground/dirt.png", "tex_cobble": "res://assets/production/ground/cobble.png"}
+## 32px 텍스처 한 장이 덮는 유닛(픽셀 렌더에서 1유닛 = 약 8px).
+const TEXTURE_UNITS := 4.0
+## 2026-11-08 컨셉아트 색감: 풀 그림을 조금 밝고 싱그럽게(원경 지면과 같은 값).
+const GRASS_TINT := Vector3(1.1, 1.16, 0.96)
+
 const GROUND_SHADER := """
 shader_type spatial;
 render_mode diffuse_toon, specular_disabled;
@@ -102,6 +110,9 @@ uniform float corrupt_west_x;
 uniform float corrupt_north_z;
 uniform vec3 stream;
 uniform float stream_half;
+uniform bool quarry_floor_enabled = false;
+uniform vec2 quarry_floor_origin;
+#include "res://assets/production/tributary.gdshaderinc"
 uniform vec4 fields[8];
 uniform float field_kind[8];
 uniform int field_count;
@@ -117,6 +128,22 @@ uniform int apron_count;
 uniform sampler2D far_noise : filter_linear_mipmap, repeat_enable;
 uniform float has_far;
 uniform vec2 far_blend;
+// 2026-11-05: PixelLab 바닥 텍스처(32px 한 장 = tex_units 유닛). 풀·흙·자갈을 단색 대신 이 그림으로 칠한다.
+uniform sampler2D tex_grass : source_color, filter_nearest, repeat_enable;
+uniform sampler2D tex_dirt : source_color, filter_nearest, repeat_enable;
+uniform sampler2D tex_cobble : source_color, filter_nearest, repeat_enable;
+uniform float tex_units = 4.0;
+uniform float use_tex = 0.0;
+uniform vec3 grass_tint = vec3(1.0);
+// 칸마다 좌우·상하 뒤집어 같은 그림이 줄지어 반복되는 느낌을 줄인다.
+vec3 ground_tex(sampler2D s, vec2 xz){
+	vec2 cell = floor(xz / tex_units);
+	vec2 f = fract(xz / tex_units);
+	float h = fract(sin(dot(cell, vec2(41.3, 289.1))) * 15731.7);
+	if (h > 0.5) f.x = 1.0 - f.x;
+	if (fract(h * 7.0) > 0.5) f.y = 1.0 - f.y;
+	return texture(s, f).rgb;
+}
 float hash(vec2 c){ return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
 vec3 stone_tone(float h){
 	if (h < 0.22) return c_cob_dark;
@@ -156,10 +183,9 @@ float seg_dist(vec2 p, vec2 a, vec2 b){
 vec3 far_color(vec2 xz){
 	vec2 p = xz / 3.0;
 	float n = texture(far_noise, p * 0.045 * 0.025).r * 0.65 + texture(far_noise, p * 0.12 * 0.025).r * 0.35;
-	vec3 g = mix(vec3(0.105, 0.16, 0.067), vec3(0.31, 0.34, 0.14), n);
-	float dead = 1.0 - smoothstep(-940.0, -800.0, xz.x + (n - 0.5) * 48.0);
-	vec3 ash = mix(vec3(0.055, 0.045, 0.062), vec3(0.17, 0.145, 0.155), n);
-	return mix(g, ash, dead);
+	// 2026-11-08: 원경 지면이 같은 풀 그림을 쓰므로 같은 공식으로 섞는다.
+	vec3 g = ground_tex(tex_grass, xz) * grass_tint * mix(0.86, 1.1, n);
+	return mix(g, g * vec3(1.1, 1.06, 0.82), smoothstep(0.55, 0.8, n) * 0.5);
 }
 varying vec3 world;
 void vertex(){ world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
@@ -171,9 +197,13 @@ void fragment(){
 	float edge = texture(tone_noise, xz / 6.0 + vec2(0.13, 0.57)).r;
 	float t = big * 0.75 + mid * 0.25;
 	vec3 col = c_base;
-	if (t < 0.30) col = c_dark;
+	if (use_tex > 0.5) {
+		// 그림 풀 + 아주 약한 큰 명암(얼룩무늬 대신 완만한 밝기 차이)
+		col = ground_tex(tex_grass, xz) * grass_tint * mix(0.9, 1.08, smoothstep(0.2, 0.8, t));
+	} else if (t < 0.30) col = c_dark;
 	else if (t < 0.40) col = c_mid;
 	else if (t > 0.66) col = c_light;
+	vec3 dirt_t = (use_tex > 0.5) ? ground_tex(tex_dirt, xz) : c_dirt;
 	vec3 glow = vec3(0.0);
 	if (has_far > 0.5) {
 		float r = length((xz - center) / vec2(1.05, 1.0)) + (mid - 0.5) * 18.0;
@@ -188,7 +218,7 @@ void fragment(){
 	}
 	// 서쪽 군사 구역: 흙이 드러난 땅
 	if (box_dist(xz, military) + (mid - 0.5) * 6.0 < 0.0 && edge + mid * 0.5 < 0.95) {
-		col = (mid < 0.35) ? c_dirt_dark : c_dirt;
+		col = (use_tex > 0.5) ? dirt_t * ((mid < 0.35) ? 0.85 : 1.0) : ((mid < 0.35) ? c_dirt_dark : c_dirt);
 	}
 	// 서쪽 방벽 바깥: 그을린 땅 → 고개 너머 보라빛 오염. 북쪽 고개 너머: 붉은 균열 지대.
 	// 그을린 땅은 고개 통로(|z| < 32)에만. 산 뒤쪽은 오염 기울기만 받는다.
@@ -227,15 +257,23 @@ void fragment(){
 			float k = field_kind[i];
 			bool ns = k > 1.5;
 			bool wheat = (k < 0.5) || (k > 1.5 && k < 2.5);
-			bool row = fract((ns ? xz.x : xz.y) / 1.2) < 0.5;
+			vec2 crop_xz = ns ? xz.yx : xz;
+			float row = fract((crop_xz.y + (mid - 0.5) * 0.35) / 2.4);
+			float spacing = wheat ? 1.0 : 2.4;
+			float along = crop_xz.x / spacing + (mid - 0.5) * 0.35;
+			float plant = hash(vec2(floor(along), floor(crop_xz.y / 2.4)));
+			vec2 leaf = vec2((fract(along) - 0.5) * (wheat ? 1.2 : 2.0), (row - 0.49) * 2.7);
+			float leaves = 1.0 - smoothstep(0.59, 0.94, length(leaf) + (edge - 0.5) * 0.34);
+			leaves *= 0.48 + 0.52 * plant;
 			float ripe = texture(tone_noise, xz / 12.0 + vec2(float(i) * 0.31, 0.2)).r;
-			if (wheat) col = row ? mix(c_wheat_dark, c_wheat, 0.6 + ripe * 0.6) : c_wheat_dark;
-			else col = row ? mix(c_crop_dark, c_crop, 0.5 + ripe * 0.7) : c_crop_dark;
+			vec3 soil = mix(c_dirt_dark, c_dirt, 0.25 + edge * 0.4);
+			vec3 tops = wheat ? mix(c_wheat_dark, c_wheat, 0.28 + ripe * 0.55) : mix(c_crop_dark, c_crop, 0.55 + ripe * 0.36);
+			col = mix(soil, tops, leaves);
 			if (fd > -0.6) col = c_dirt_dark;
 		}
 	}
 	// 동쪽 개울: 물(가운데 밝은 물살) + 흙둑
-	float sx = abs(xz.x - (stream.x + stream.y * sin(xz.y * stream.z)));
+	float sx = abs(xz.x - tributary_x(xz.y, stream));
 	if (sx < stream_half + 1.0) col = c_dirt_dark;
 	if (sx < stream_half) col = (sx < stream_half * 0.35 && edge > 0.45) ? c_water_light : c_water;
 	// 길: 흙길(가장자리 노이즈로 흔들림), 포장 길은 자갈. 광장은 동심원 자갈.
@@ -263,11 +301,12 @@ void fragment(){
 		if (min(ddirt + wob2, dapron + wob * 1.5) < 0.0) {
 			col = c_dirt;
 			// 마을 안 흙길은 고르게(얼룩 없이), 바깥 길만 얼룩진 흙
-			if (vill > 0.5) col = mix(c_dirt, c_dirt_light, 0.2 + step(0.72, edge) * 0.2);
+			if (use_tex > 0.5) col = dirt_t * ((vill < 0.5 && mid < 0.30) ? 0.85 : 1.0);
+			else if (vill > 0.5) col = mix(c_dirt, c_dirt_light, 0.2 + step(0.72, edge) * 0.2);
 			else if (mid < 0.30) col = c_dirt_dark;
 			else if (edge > 0.68) col = c_dirt_light;
 			// 길 가장자리로 밀려드는 풀 조각
-			if (ddirt > -0.35 && edge > 0.66) col = mix(c_dirt, c_mid, 0.5);
+			if (ddirt > -0.35 && edge > 0.66) col = mix(col, c_mid, 0.5);
 			// 바퀴 자국(어두운 두 줄)과 길에 박힌 작은 돌
 			if (ddirt < -0.4 && rut < 0.11) col = mix(col, c_dirt_dark, (vill > 0.5) ? 0.22 : 0.55);
 			vec2 cell = floor(xz / 0.75);
@@ -277,12 +316,24 @@ void fragment(){
 		}
 	}
 	if (min(dpave, dplaza) < 0.0) {
-		col = (dplaza < 0.0) ? radial_cobble(xz, plaza.xy) : cobble(xz);
+		col = (use_tex > 0.5) ? ground_tex(tex_cobble, xz) : ((dplaza < 0.0) ? radial_cobble(xz, plaza.xy) : cobble(xz));
 		if (min(dpave, dplaza) > -0.3) col = c_cob_dark;
 	}
 	// 타원 가장자리를 노이즈로 들쭉날쭉하게 자른다.
 	vec2 d = (xz - center) / radius;
 	if (length(d) > 1.0 - 0.12 * mid) discard;
+	if (quarry_floor_enabled) {
+		vec2 q = xz - quarry_floor_origin - vec2(-3.5, 0.0);   // 2026-11-13: 입구가 서쪽
+		float border = length(q / vec2(22.7, 20.8)) + (mid - 0.5) * 0.19 + (edge - 0.5) * 0.1;
+		float pit = 1.0 - smoothstep(0.79, 1.04, border);
+		float grain = dot(dirt_t, vec3(0.299, 0.587, 0.114));
+		float speck = hash(floor(xz * 3.2));
+		vec3 packed = vec3(0.29, 0.245, 0.192) * (0.74 + floor(grain * 8.0) * 0.12);
+		packed *= 0.84 + min(length(q) / 24.0, 1.0) * 0.24;
+		packed = mix(packed, vec3(0.37, 0.35, 0.31), step(0.93, speck) * 0.46);
+		float access = 1.0 - smoothstep(-0.1, 1.1, ddirt);
+		col = mix(col, packed, pit * (1.0 - access));
+	}
 	ALBEDO = col;
 	EMISSION = glow;
 	ROUGHNESS = 1.0;
@@ -304,6 +355,7 @@ var _material: ShaderMaterial
 func _ready() -> void:
 	_build_ground()
 	_scatter_tufts()
+
 
 
 func get_tile_count() -> int:
@@ -394,6 +446,12 @@ func _build_ground() -> void:
 	}
 	for k in params:
 		mat.set_shader_parameter(k, params[k])
+	if use_pixel_textures:
+		for k in GROUND_TEXTURES:
+			mat.set_shader_parameter(k, load(GROUND_TEXTURES[k]))
+		mat.set_shader_parameter("tex_units", TEXTURE_UNITS)
+		mat.set_shader_parameter("grass_tint", GRASS_TINT)
+		mat.set_shader_parameter("use_tex", 1.0)
 	_upload_roads(mat)
 	var fields := PackedVector4Array()
 	var kinds := PackedFloat32Array()
@@ -637,6 +695,13 @@ static func _tuft_mesh(color: Color) -> Mesh:
 ## ── 플레이어가 까는 길 (2026-11-04) ─────────────────────────────
 ## [시작 xz, 끝 xz, 반폭, 자갈 여부]. 지면 셰이더의 길 칸에 고정 길 뒤로 이어 올린다.
 var player_roads: Array = []
+
+
+func set_quarry_floor(origin: Vector2) -> void:
+	if _material == null:
+		return
+	_material.set_shader_parameter("quarry_floor_origin", origin)
+	_material.set_shader_parameter("quarry_floor_enabled", true)
 
 
 func add_road(a: Vector2, b: Vector2, half_width: float, paved: bool) -> bool:

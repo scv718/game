@@ -44,8 +44,8 @@ func _process(_delta: float) -> bool:
 
 
 func _run_load_checks() -> void:
-	_check(ProjectSettings.get_setting("application/run/main_scene", "") == MAIN_SCENE,
-		"project main scene is canonical 3D runtime")
+	_check(ProjectSettings.get_setting("application/run/main_scene", "") == "res://scenes/title_screen.tscn",
+		"project opens on the title screen")
 	for autoload_name in REQUIRED_AUTOLOADS:
 		_check(root.get_node_or_null(autoload_name) != null,
 			"critical autoload available: %s" % autoload_name)

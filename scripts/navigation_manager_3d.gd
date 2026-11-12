@@ -71,10 +71,10 @@ func _ready() -> void:
 	_region = NavigationRegion3D.new()
 	_region.name = "NavigationRegion"
 	add_child(_region)
-	NavigationServer3D.region_set_use_async_iterations(_region.get_rid(), false)
+	NavigationServer3D.region_set_use_async_iterations(_region.get_rid(), true)
 	# map raster도 navmesh와 동일 해상도로 맞춘다(불일치 시 런타임 경고 + edge 오차).
 	var map := _region.get_navigation_map()
-	NavigationServer3D.map_set_use_async_iterations(map, false)
+	NavigationServer3D.map_set_use_async_iterations(map, true)
 	NavigationServer3D.map_set_cell_size(map, NavigationPolicy3D.NAV_CELL_SIZE_UNITS)
 	NavigationServer3D.map_set_cell_height(map, NavigationPolicy3D.NAV_CELL_HEIGHT_UNITS)
 	rebuild_navigation()
@@ -133,8 +133,7 @@ func rebuild_navigation() -> void:
 	if root_node == null or not root_node.is_inside_tree():
 		return
 	var nav_mesh := _make_nav_mesh()
-	var source_geometry := NavigationMeshSourceGeometryData3D.new()
-	NavigationServer3D.parse_source_geometry_data(nav_mesh, source_geometry, root_node)
+	var source_geometry := _parse_world(nav_mesh, root_node)
 	_bake_generation += 1
 	nav_rebuild_count += 1
 	NavigationServer3D.bake_from_source_geometry_data(nav_mesh, source_geometry)
@@ -158,8 +157,7 @@ func rebuild_navigation_async() -> void:
 	if root_node == null or not root_node.is_inside_tree():
 		return
 	var nav_mesh := _make_nav_mesh()
-	var source_geometry := NavigationMeshSourceGeometryData3D.new()
-	NavigationServer3D.parse_source_geometry_data(nav_mesh, source_geometry, root_node)
+	var source_geometry := _parse_world(nav_mesh, root_node)
 	_bake_generation += 1
 	nav_rebuild_count += 1
 	_async_bake_active = true
@@ -177,6 +175,63 @@ func _on_async_bake_finished(nav_mesh: NavigationMesh, generation: int) -> void:
 	if _async_bake_respin:
 		_async_bake_respin = false
 		rebuild_navigation_async()
+
+
+## 고정 지형(NaturalWorld3D: 숲 줄기·바위·산맥·강 충돌 약 5천 개) 파싱 캐시(2026-11-08 끊김 수정).
+## 재굽기마다 전체 월드를 메인 스레드에서 파싱하는 데 약 52ms가 걸렸고 그중 39ms가 런타임에 바뀌지 않는
+## 지형이었다(성문 여닫기·건물 배치 때마다 한 프레임 멈춤). 지형은 처음 한 번만 파싱해 두고 합친다.
+var _static_node: Node = null
+var _static_cache: NavigationMeshSourceGeometryData3D = null
+
+
+const DYNAMIC_PARSE_GROUP := "nav_parse_dynamic"
+
+
+func _parse_world(nav_mesh: NavigationMesh, root_node: Node) -> NavigationMeshSourceGeometryData3D:
+	var out := NavigationMeshSourceGeometryData3D.new()
+	if _static_node == null or not is_instance_valid(_static_node):
+		_static_node = root_node.find_child("NaturalWorld3D", true, false)
+		_static_cache = null
+		# 건물 자리를 비우며 지형 소품·충돌을 지우는 등 지형 아래 충돌체가 바뀌면 캐시를 버린다.
+		if not get_tree().node_removed.is_connected(_on_tree_node_changed):
+			get_tree().node_removed.connect(_on_tree_node_changed)
+			get_tree().node_added.connect(_on_tree_node_changed)
+	# 파싱은 기준 노드 좌표계로 저장되므로, 지형이 월드 기준과 같은 좌표계일 때만 캐시를 쓴다.
+	if _static_node == null or not _static_node.is_node_ready() or not root_node.is_ancestor_of(_static_node) 			or not (_static_node as Node3D).global_transform.is_equal_approx((root_node as Node3D).global_transform):
+		NavigationServer3D.parse_source_geometry_data(nav_mesh, out, root_node)
+		return out
+	if _static_cache == null:
+		_static_cache = NavigationMeshSourceGeometryData3D.new()
+		NavigationServer3D.parse_source_geometry_data(nav_mesh, _static_cache, _static_node)
+	# 지형 가지를 뺀 나머지를 그룹으로 묶어, 월드 기준(root_node) 좌표계로 한 번에 파싱한다.
+	_mark_dynamic(root_node, _static_node)
+	var dynamic_mesh := nav_mesh.duplicate() as NavigationMesh
+	dynamic_mesh.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_GROUPS_WITH_CHILDREN
+	dynamic_mesh.geometry_source_group_name = DYNAMIC_PARSE_GROUP
+	NavigationServer3D.parse_source_geometry_data(dynamic_mesh, out, root_node)
+	out.merge(_static_cache)
+	return out
+
+
+func _on_tree_node_changed(node: Node) -> void:
+	if _static_cache != null and node is CollisionObject3D and is_instance_valid(_static_node) 			and _static_node.is_ancestor_of(node):
+		_static_cache = null
+
+
+## skip 가지를 뺀 node의 자식들을 파싱 그룹에 넣는다(skip의 조상은 그 아래로 내려간다). 매번 다시 표시해
+## 새로 지은 건물도 포함된다. 그룹에서 skip 가지는 뺀다.
+func _mark_dynamic(node: Node, skip: Node) -> void:
+	for child in node.get_children():
+		if child == skip:
+			if child.is_in_group(DYNAMIC_PARSE_GROUP):
+				child.remove_from_group(DYNAMIC_PARSE_GROUP)
+			continue
+		if child.is_ancestor_of(skip):
+			if child.is_in_group(DYNAMIC_PARSE_GROUP):
+				child.remove_from_group(DYNAMIC_PARSE_GROUP)
+			_mark_dynamic(child, skip)
+		elif not child.is_in_group(DYNAMIC_PARSE_GROUP):
+			child.add_to_group(DYNAMIC_PARSE_GROUP)
 
 
 ## NavigationMesh 공통 설정(policy 단일 소스 소비). 동기/비동기 경로 공유.

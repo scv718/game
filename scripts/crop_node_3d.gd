@@ -55,7 +55,9 @@ var _claimed_by: Node = null
 var _visual: MeshInstance3D = null
 var _material: StandardMaterial3D = null
 var _mat_base := Color(0.4, 0.6, 0.3)
-var _stem_visual: MeshInstance3D = null
+const MAP_ART := preload("res://scripts/map_pixel_art_3d.gd")
+const CROP_ART := ["crop_seed", "crop_growing", "crop_ready"]
+var _has_crop_art := false
 
 
 func setup(p_data: CropData) -> void:
@@ -79,7 +81,12 @@ func _ready() -> void:
 
 
 func _build_visual() -> void:
-	# game logic과 분리된 순수 시각 표현. gameplay footprint/collision 없음.
+	_has_crop_art = CROP_ART.all(func(id): return MAP_ART.texture_for(id) != null)
+	if _has_crop_art:
+		_visual = MAP_ART.add_sprite(self, CROP_ART[0], Vector3.ZERO, Vector2(1.45, 1.45))
+		_visual.name = "CropVisual"
+		_material = (_visual.mesh as QuadMesh).material
+		return
 	_visual = MeshInstance3D.new()
 	_visual.name = "CropVisual"
 	_material = StandardMaterial3D.new()
@@ -176,6 +183,11 @@ func get_stage_name() -> String:
 
 func _apply_visual() -> void:
 	if _visual == null:
+		return
+	if _has_crop_art:
+		_visual.visible = stage != GrowthStage.HARVESTED
+		if _visual.visible:
+			_material.albedo_texture = MAP_ART.texture_for(CROP_ART[stage])
 		return
 	_material.albedo_color = STAGE_COLORS.get(stage, _mat_base)
 	match stage:
