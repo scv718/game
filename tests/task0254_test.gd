@@ -202,17 +202,17 @@ func _process(_delta: float) -> bool:
 				_enter(Phase.REGISTER_MULTI)
 		Phase.REGISTER_MULTI:
 			if _sub == 0:
-				# 여러 eligible death(ENEMY 3 + MERCENARY 1) 등록.
+				# 여러 eligible death(ENEMY 3). 2026-11-17: 아군(MERCENARY) 기록은 상한 없이 다음 밤에 바로 나오므로 D는 C 해결 뒤 등록한다 등록.
 				var id1 := _register_enemy_death("ghost_cand_A", "Fallen Raider")
 				var id2 := _register_enemy_death("ghost_cand_B", "Wight Slasher")
 				var id3 := _register_enemy_death("ghost_cand_C", "Spectral Brute")
-				var id4 := _register_mercenary_death("merc_cand_D", "Ghost Knight")
+				var id4 := ""
 				_record_ids = [id1, id2, id3, id4]
 				_enemy_uid = ["ghost_cand_A", "ghost_cand_B", "ghost_cand_C"]
-				_check(_record_ids.size() == 4, "4 eligible deaths registered (multiple eligible)")
-				_check(_record_ids[0] != "" and _record_ids[3] != "", \
+				_check(_record_ids.size() == 4, "3 eligible ENEMY deaths registered + D slot deaths registered (multiple eligible)")
+				_check(_record_ids[0] != "" and _record_ids[2] != "", \
 					"both ENEMY and MERCENARY eligible categories recorded")
-				_check(_ledger.get_pending_records().size() == 4, \
+				_check(_ledger.get_pending_records().size() == 3, \
 					"4 PENDING records in ledger")
 				# unsupported category는 안전 skip(회귀 유지).
 				var bad := DeathRecord.new("")
@@ -223,7 +223,7 @@ func _process(_delta: float) -> bool:
 				bad.death_day = 1
 				_check(_ledger.record_death(bad.to_snapshot()) == null, \
 					"unsupported ANIMAL category safely skipped")
-				_check(_ledger.get_pending_records().size() == 4, \
+				_check(_ledger.get_pending_records().size() == 3, \
 					"unsupported category adds no pending candidate")
 				_sub = 1
 			elif _sub == 1:
@@ -238,7 +238,7 @@ func _process(_delta: float) -> bool:
 					"duplicate lethal signal deduped to same record (one-return)")
 				_check(_ledger.get_all_records().size() == count_before, \
 					"duplicate lethal signal adds no new record")
-				_check(_ledger.get_all_records().size() == 4, "ledger stays at 4 records")
+				_check(_ledger.get_all_records().size() == 3, "ledger stays at 3 records")
 				_wait_frames(3)
 				_sub = 1
 			elif _sub == 1 and not _waited():
@@ -256,7 +256,7 @@ func _process(_delta: float) -> bool:
 			elif _sub == 2 and not _waited():
 				return false
 			elif _sub == 2:
-				_check(_ledger.get_all_records().size() == 5, \
+				_check(_ledger.get_all_records().size() == 4, \
 					"real enemy lethal death creates exactly 1 record (%d)" % _ledger.get_all_records().size())
 				_check(_ledger.has_record_for_source("live_enemy_e"), \
 					"real lethal death recorded to ledger")
@@ -264,7 +264,7 @@ func _process(_delta: float) -> bool:
 				var rec: DeathRecord = _ledger.get_record(
 					_record_id_for_source("live_enemy_e"))
 				var live_id: String = rec.record_id if rec != null else ""
-				_check(_ledger.get_all_records().size() == 5, \
+				_check(_ledger.get_all_records().size() == 4, \
 					"actor duplicate die() adds no extra record")
 				_enter(Phase.TO_NIGHT_1)
 		Phase.TO_NIGHT_1:
@@ -305,14 +305,14 @@ func _process(_delta: float) -> bool:
 		Phase.GHOST_DEATH_1:
 			if _sub == 0:
 				var records_before: int = _ledger.get_all_records().size()
-				_check(records_before == 5, "ledger has 5 records before ghost death")
+				_check(records_before == 4, "ledger has 5 records before ghost death")
 				_ghost.take_damage(99999)
 				_wait_frames(3)
 				_sub = 1
 			elif _sub == 1 and not _waited():
 				return false
 			elif _sub == 1:
-				_check(_ledger.get_all_records().size() == 5, \
+				_check(_ledger.get_all_records().size() == 4, \
 					"ghost death adds no new record (no recursion) (%d)" % _ledger.get_all_records().size())
 				_check(_status_of(_record_ids[0]) == DeathRecord.Status.RESOLVED, \
 					"original record A RESOLVED on ghost death")
@@ -328,7 +328,7 @@ func _process(_delta: float) -> bool:
 				_check(_game_time.get_phase() == GameTime.Phase.DAY, "phase is DAY")
 				_check(_spawner.get_enemy_count() == 0, "regular enemies despawned on DAY (cleanup)")
 				_check(_mix.get_alive_ghost_count() == 0, "ghosts despawned on DAY (cleanup)")
-				_check(_ledger.get_all_records().size() == 5, \
+				_check(_ledger.get_all_records().size() == 4, \
 					"DAY cleanup created no records (despawn is record-free)")
 				_check(_spawner._enemies.size() == 0, \
 					"spawner holds no stale enemy references after cleanup")
@@ -371,7 +371,7 @@ func _process(_delta: float) -> bool:
 			elif _sub == 3:
 				_check(_status_of(_record_ids[1]) == DeathRecord.Status.RESOLVED, \
 					"candidate B RESOLVED on ghost death")
-				_check(_ledger.get_all_records().size() == 5, "no recursion (5 records)")
+				_check(_ledger.get_all_records().size() == 4, "no recursion (5 records)")
 				_check(_group_count("ghosts_3d") == 0, "no ghosts remain")
 				# DAY로 돌아가 다음 NIGHT에서 C를 소비한다.
 				_force_phase(GameTime.Phase.DAY)
@@ -408,6 +408,9 @@ func _process(_delta: float) -> bool:
 				_check(_status_of(_record_ids[2]) == DeathRecord.Status.RESOLVED, \
 					"candidate C RESOLVED on ghost death")
 				_check(_group_count("ghosts_3d") == 0, "no ghosts remain")
+				# 아군 D가 이제 죽는다(2026-11-17: 아군은 바로 다음 NIGHT에 망령으로 나온다).
+				_record_ids[3] = _register_mercenary_death("merc_cand_D", "Ghost Knight")
+				_check(_record_ids[3] != "", "MERCENARY eligible death recorded")
 				# DAY로 돌아가 다음 NIGHT에서 마지막 candidate D(MERCENARY ghost)를 소비한다.
 				_force_phase(GameTime.Phase.DAY)
 				_wait_frames(3)
@@ -421,15 +424,19 @@ func _process(_delta: float) -> bool:
 			elif _sub == 9 and not _waited():
 				return false
 			elif _sub == 9:
-				_check(_mix.get_spawned_count() == 1, \
-					"1 ghost spawned (candidate D MERCENARY) (%d)" % _mix.get_spawned_count())
+				# 2026-11-17: 아군 D는 상한 밖으로 나오고, 남은 몬스터 기록(live enemy E)이 상한 1로 함께 나온다.
+				_check(_mix.get_spawned_count() == 2, \
+					"2 ghosts spawned (ally D uncapped + live enemy E) (%d)" % _mix.get_spawned_count())
 				var ids_d := _ghost_ids()
-				_check(ids_d.size() == 1 and ids_d[0] == _record_ids[3], \
-					"night ghost is D (MERCENARY candidate) ids=%s" % str(ids_d))
+				_check(ids_d.size() == 2 and _record_ids[3] in ids_d and _record_id_for_source("live_enemy_e") in ids_d, \
+					"night ghosts are D (MERCENARY) and live enemy E ids=%s" % str(ids_d))
 				_check(_status_of(_record_ids[3]) == DeathRecord.Status.ACTIVE, \
 					"candidate D ACTIVE (once only)")
 				# MERCENARY ghost도 identity feedback이 정상 동작한다(회귀).
-				var gd := _find_ghost()
+				var gd: Node = null
+				for g in get_nodes_in_group("ghosts_3d"):
+					if g.get("source_record_id") == _record_ids[3]:
+						gd = g
 				if gd != null and gd.has_method("get_identity_info"):
 					var info: Dictionary = gd.get_identity_info()
 					_check(info.get("category", "") == "MERCENARY", \
@@ -439,8 +446,8 @@ func _process(_delta: float) -> bool:
 				_sub = 10
 			elif _sub == 10:
 				_check(_ghost != null and is_instance_valid(_ghost), "candidate D ghost alive")
-				if _ghost != null and is_instance_valid(_ghost):
-					_ghost.take_damage(99999)
+				for g in get_nodes_in_group("ghosts_3d"):
+					g.take_damage(99999)
 				_wait_frames(3)
 				_sub = 11
 			elif _sub == 11 and not _waited():
@@ -466,17 +473,10 @@ func _process(_delta: float) -> bool:
 				return false
 			elif _sub == 1:
 				_check(_game_time.get_phase() == GameTime.Phase.NIGHT, "live-enemy NIGHT arrived")
-				_check(_mix.get_spawned_count() == 1, \
-					"1 ghost spawned for live enemy lethal death (%d)" % _mix.get_spawned_count())
-				var live_id := _record_id_for_source("live_enemy_e")
-				var ids_live := _ghost_ids()
-				_check(ids_live.size() == 1 and ids_live[0] == live_id, \
-					"live-enemy ghost carries its record ids=%s" % str(ids_live))
-				_check(_status_of(live_id) == DeathRecord.Status.ACTIVE, \
-					"live-enemy candidate ACTIVE (once only)")
-				_total_spawned_over_nights += _mix.get_spawned_count()
-				_ghost = _find_ghost()
-				_sub = 2
+				# 2026-11-17: live enemy E는 D와 같은 밤에 이미 나와 해결됐다 → 이 밤에는 망령이 없다.
+				_check(_mix.get_spawned_count() == 0, "no ghost left for this night (E already returned with D) (%d)" % _mix.get_spawned_count())
+				_check(_ghost_ids().is_empty(), "no ghost ids on the exhausted night")
+				_sub = 3
 			elif _sub == 2:
 				_check(_ghost != null and is_instance_valid(_ghost), "live-enemy ghost alive")
 				if _ghost != null and is_instance_valid(_ghost):

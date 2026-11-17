@@ -54,6 +54,10 @@ const ATTACK_RANGE := 26.0 * WorldCoords3D.PX_TO_UNIT
 const CHASE_RETURN_DISTANCE := 180.0 * WorldCoords3D.PX_TO_UNIT
 ## 나를 노리는 적에게는 방어 구역 한계를 이만큼 더 늘려 반격한다(원거리 적이 한계 밖에서 일방적으로 쏘지 않게).
 const RETALIATE_EXTRA := 10.0
+## 2026-11-15: 방어 구역에서 멀어도 자기 둘레 이 거리 안의 적은 스스로 공격하러 간다(유닛).
+const SIGHT_RANGE := 26.0
+## 자기 둘레 적을 쫓을 때 방어 구역에서 벗어날 수 있는 최대 거리(유닛).
+const SIGHT_LEASH := 48.0
 const REACH_DISTANCE := 12.0 * WorldCoords3D.PX_TO_UNIT
 const STUCK_TIMEOUT := 2.0
 ## focus 추격 중 목표에 도달하지 못하면(stuck) 영구 chase를 방지하기 위해
@@ -72,6 +76,8 @@ var defense_point := Vector3.ZERO
 ## 적용한다(기본 1.0 = 보너스 없음). base stat(merc_data.attack_damage)은 절대
 ## 변조하지 않고 _get_attack_damage()에서 읽을 때만 곱한다(영구 변조 금지).
 var morale_multiplier: float = 1.0
+var expedition_attack_multiplier := 1.0
+var expedition_potion_use: Callable
 
 signal attack_performed(target: Node)
 signal hit_taken(amount: int)
@@ -221,10 +227,14 @@ func _resolve_priority_target() -> Node:
 		var dist_from_zone: float = WorldCoords3D.distance_xz(e.global_position, defense_point)
 		# 나를 공격하는 적(원거리 몬스터 등)은 방어 구역 한계보다 조금 멀어도 상대한다(2026-11-05).
 		var leash := CHASE_RETURN_DISTANCE + (RETALIATE_EXTRA if e.get("_target") == self else 0.0)
-		if dist_from_zone > leash:
+		var dist_from_me: float = WorldCoords3D.distance_xz(e.global_position, global_position)
+		# 2026-11-15: 구역 밖이라도 내 둘레(SIGHT_RANGE)에 들어온 적은 상대한다(구역에서 SIGHT_LEASH까지).
+		var near_me := dist_from_me <= SIGHT_RANGE and dist_from_zone <= SIGHT_LEASH
+		if dist_from_zone > leash and not near_me:
 			continue
-		if dist_from_zone < best_score:
-			best_score = dist_from_zone
+		var score := minf(dist_from_zone, dist_from_me)
+		if score < best_score:
+			best_score = score
 			best = e
 	return best
 
@@ -245,7 +255,7 @@ func _tick_chase(delta: float) -> void:
 			_focus_stuck_timer = 0.0
 			_acquire_target()
 			return
-	elif WorldCoords3D.distance_xz(global_position, defense_point) > CHASE_RETURN_DISTANCE 			+ (RETALIATE_EXTRA if _target.get("_target") == self else 0.0):
+	elif WorldCoords3D.distance_xz(global_position, defense_point) > maxf(SIGHT_LEASH, CHASE_RETURN_DISTANCE 			+ (RETALIATE_EXTRA if _target.get("_target") == self else 0.0)):
 		_state_to(MercState.RETURN_TO_DEFENSE_ZONE)
 		return
 	if not _move_towards(_target.global_position, delta):
@@ -292,7 +302,16 @@ func _tick_return(delta: float) -> void:
 ## REGROUP 상태. 현재 방어 구역 rally(anchor)로 복귀한다. 이동 중에는 새 target을
 ## 획득하지 않고(잠시 억제), 도착하면 일반 방어 AI(재탐색)로 복귀한다.
 func _tick_regroup(delta: float) -> void:
+	if attack_moving:
+		# 공격 이동: 가는 길에 둘레의 적을 만나면 싸운다(이긴 뒤에는 지정 지점을 지킨다).
+		for e in get_tree().get_nodes_in_group("enemies_3d"):
+			if is_instance_valid(e) and e.get("alive") != false \
+					and WorldCoords3D.distance_xz(e.global_position, global_position) <= SIGHT_RANGE:
+				attack_moving = false
+				_acquire_target()
+				return
 	if NavigationPolicy3D.reached_xz(global_position, defense_point, REACH_DISTANCE):
+		attack_moving = false
 		_acquire_target()
 		return
 	if not _move_towards(defense_point, delta):
@@ -420,6 +439,15 @@ func _record_death() -> void:
 	record.death_day = _current_death_day()
 	record.death_phase = _current_death_phase()
 	record.death_position = WorldCoords3D.to_logical(global_position)
+	# 2026-11-17: 망령이 같은 생김새(보라 균열 망령 시트)로 돌아오도록 외형을 남긴다.
+	# 공격 방식도 살아 있을 때와 같게(원거리·사거리·화살 색).
+	var ranged := merc_data.is_ranged()
+	record.set_metadata({
+		"sprite_look": _vfx_look,
+		"ranged": ranged,
+		"attack_range": _attack_range(),
+		"shot_color": (RangedSkills3D.SHOT_COLORS.get(merc_data.merc_class, Color.WHITE) as Color).to_html(),
+	})
 	var ledger: Node = get_node_or_null("/root/DeathLedger")
 	if ledger != null:
 		ledger.record_death(record.to_snapshot())
@@ -459,17 +487,25 @@ func _attack_range() -> float:
 func _tick_auto_potion() -> void:
 	if _potion_consumed or merc_data == null:
 		return
-	if _potion_service == null:
-		var service_script: GDScript = load("res://scripts/mercenary_potion_service.gd") as GDScript
-		if service_script == null:
-			return
-		var res: Node = get_node_or_null("/root/VillageResources")
-		_potion_service = service_script.new(res)
-	var result: Dictionary = _potion_service.auto_consume(merc_data, current_hp, _potion_consumed)
+	var result: Dictionary
+	if expedition_potion_use.is_valid():
+		result = expedition_potion_use.call(current_hp, merc_data.max_hp)
+	else:
+		result = _try_personal_potion()
 	if result.get("ok") == true:
 		current_hp = int(result.get("new_hp", current_hp))
 		_potion_consumed = true
 		VFX.play(VFX_PROFILES.heal_for(_vfx_look), global_position, get_parent())
+
+
+func _try_personal_potion() -> Dictionary:
+	if _potion_service == null:
+		var service_script: GDScript = load("res://scripts/mercenary_potion_service.gd") as GDScript
+		if service_script == null:
+			return {}
+		var res: Node = get_node_or_null("/root/VillageResources")
+		_potion_service = service_script.new(res)
+	return _potion_service.auto_consume(merc_data, current_hp, _potion_consumed)
 
 
 func _target_invalid() -> bool:
@@ -588,7 +624,7 @@ func _state_to(new_state: MercState) -> void:
 func _get_attack_damage() -> int:
 	var base := merc_data.attack_damage if merc_data != null else 0
 	# TASK-023-2: 전역 사기 보너스 승수를 base에 곱한다. base는 변조하지 않는다.
-	return roundi(float(base) * morale_multiplier)
+	return roundi(float(base) * morale_multiplier * expedition_attack_multiplier)
 
 
 ## TASK-023-2 MoraleBonusHook이 최신 승수를 반영할 때 호출한다. hook 없이 직접
@@ -630,9 +666,19 @@ func regroup() -> void:
 
 ## 지점 집결(2026-11-05): 플레이어가 클릭한 곳을 새 방어 지점으로 삼아 그리로 간다.
 ## 가는 동안은 적을 잡지 않고(REGROUP), 도착하면 그 자리 둘레에서 싸운다. 다음 밤엔 구역 자리로 돌아간다.
+## 2026-11-15: 공격 이동 중(지정 지점으로 가며 만나는 적과 싸움).
+var attack_moving := false
+
+
+func attack_move_to(point: Vector3) -> void:
+	move_to_point(point)
+	attack_moving = alive
+
+
 func move_to_point(point: Vector3) -> void:
 	if not alive or state == MercState.DEAD:
 		return
+	attack_moving = false
 	set_drafted(false)
 	defense_point = Vector3(point.x, global_position.y, point.z)
 	_target = null
@@ -645,6 +691,7 @@ func retreat(safe_point: Vector3) -> void:
 	if not alive or state == MercState.DEAD:
 		return
 	set_drafted(false)
+	attack_moving = false
 	_retreat_point = safe_point
 	_target = null
 	_state_to(MercState.RETREAT)

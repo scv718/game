@@ -87,6 +87,7 @@ func _ready() -> void:
 		(hud.get_node(path) as Control).z_index = 50
 	_ensure_town_builder()
 	_ensure_squad_roster()
+	_ensure_villager_life()
 	_ensure_save_game()
 	_ensure_unit_command()
 	_adopt_build_catalog.call_deferred()
@@ -130,6 +131,7 @@ func _ready() -> void:
 	DeathLedger.record_added.connect(_death_event)
 	DeathLedger.record_status_changed.connect(_ghost_event)
 	get_viewport().size_changed.connect(_layout)
+	GameSettings.display_changed.connect(_layout)   # 옵션의 미니맵 표시 켜기/끄기
 	_refresh()
 
 
@@ -223,6 +225,13 @@ func _ensure_squad_roster() -> void:
 	if get_tree().get_first_node_in_group("squad_roster_3d") != null or hud.get_parent() == null:
 		return
 	hud.get_parent().add_child.call_deferred(SquadRoster3D.new())
+
+
+## 낮 마을 주민(2026-11-17).
+func _ensure_villager_life() -> void:
+	if get_tree().get_first_node_in_group("villager_life_3d") != null or hud.get_parent() == null:
+		return
+	hud.get_parent().add_child.call_deferred(VillagerLife3D.new())
 
 
 ## 저장/불러오기 서비스(아침 자동 저장, ESC 메뉴 저장·불러오기).
@@ -535,7 +544,7 @@ func _build_elites() -> void:
 		status.visible = false
 		cards.append({"panel": panel, "button": button, "portrait": button, "hp": hp, "status": status, "id": ""})
 	elite_commands = _column(stack)
-	for entry in [["집결", TacticalCommandUI.Command.REGROUP, "선택한 정예(없으면 전체)를 클릭한 곳으로 집결 · 우클릭 취소"], ["퇴각", TacticalCommandUI.Command.RETREAT, "전체 용병 퇴각"], ["집중", TacticalCommandUI.Command.FOCUS_TARGET, "적 하나를 골라 집중 공격"]]:
+	for entry in [["집결", TacticalCommandUI.Command.REGROUP, "선택한 정예(없으면 전체)를 클릭한 곳으로 집결 · 우클릭 취소"], ["퇴각", TacticalCommandUI.Command.RETREAT, "전체 용병 퇴각"], ["공격", TacticalCommandUI.Command.FOCUS_TARGET, "누른 뒤 적을 클릭하면 그 적을 집중 공격, 땅을 클릭하면 그곳으로 가며 만나는 적과 싸움 · 우클릭 취소"]]:
 		var command_button := _button(entry[0], elite_commands, _global_command.bind(entry[1]))
 		command_button.tooltip_text = entry[2]
 	# 퇴각 지점은 낮에도 미리 찍어 둘 수 있게 밤 전용 명령 묶음 밖에 둔다.
@@ -545,7 +554,7 @@ func _build_elites() -> void:
 
 # ── 선택 정보 ────────────────────────────────────────────
 
-## 부대 창: 일반병 현황, 부대마다 병력·방어 구역·명령, 부대장 고용.
+## 부대 창: 일반병 현황, 부대마다 병력·방어 구역·명령, 정예 부대장 배치.
 func _build_squad_window() -> void:
 	squad_window = _panel(self)
 	squad_window.name = "SquadWindow"
@@ -580,9 +589,11 @@ func _refresh_squads() -> void:
 	var roster := _squads()
 	if roster == null or squad_window == null:
 		return
-	squad_summary.text = "일반병 %d명 / 상한 %d명 (민가 %d채)  ·  부대장 %d / %d" % [roster.total_soldiers(), SquadCapacity.soldier_cap(get_tree()), SquadCapacity.house_count(get_tree()), roster.squads.size(), roster.max_leaders()]
+	var led: int = roster.squads.filter(func(q): return q.elite_id != "").size()
+	var bench: int = roster.bench_list().size()
+	squad_summary.text = "일반병 %d명 / 상한 %d명 (민가 %d채)  ·  부대 %d개 · 부대장 %d명 · 정예 %d/%d%s" % [roster.total_soldiers(), SquadCapacity.soldier_cap(get_tree()), SquadCapacity.house_count(get_tree()), roster.squads.size(), led, roster.elite_list().size(), SquadRoster3D.ELITE_SLOTS, ("  ·  대기 %d명(부대가 모자람)" % bench) if bench > 0 else ""]
 	var night := GameTime.get_phase() == GameTime.Phase.NIGHT
-	var key := "%s/%s/%s" % [night, roster.hire_block_reason(), JSON.stringify(roster.squads.map(func(s): return [s.id, s.soldiers, s.zone, roster.get_actors(s.id).size()]))]
+	var key := "%s/%s/%s" % [night, roster.available_elites().map(func(m): return m.id), JSON.stringify(roster.squads.map(func(q): return [q.id, q.soldiers, q.zone, q.elite_id, roster.get_actors(q.id).size()]))]
 	if key == _squad_key or not squad_window.visible:
 		return
 	_squad_key = key
@@ -595,10 +606,16 @@ func _refresh_squads() -> void:
 		squad_list.add_child(card)
 		var col := _column(card)
 		var line := _row(col)
-		var name_label := _label(s.name, line, true)
+		var leader: String = roster.leader_name(s)
+		var name_label := _label(s.name + ("  · 부대장 " + leader if leader != "" else "  · 부대장 없음"), line, true)
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var alive: int = roster.get_actors(s.id).size() if night else int(s.soldiers) + 1
-		_label("병사 %d / %d" % [s.soldiers, SquadRoster3D.SQUAD_SIZE] if not night else "출전 %d명" % alive, line)
+		if night:
+			_label("출전 %d명" % roster.get_actors(s.id).size(), line)
+		else:
+			_label("병사 %d / %d" % [s.soldiers, SquadRoster3D.SQUAD_SIZE], line)
+		if leader != "":
+			var bonus: Dictionary = roster.leader_bonus(s)
+			_label("부대장 효과: 병사 체력 +%d%% · 공격 +%d" % [roundi((float(bonus.hp_mult) - 1.0) * 100.0), int(bonus.attack)], col)
 		var zones := _row(col)
 		_label("방어", zones)
 		for zone in [MercenaryData.DefenseZone.NORTH, MercenaryData.DefenseZone.EAST, MercenaryData.DefenseZone.SOUTH, MercenaryData.DefenseZone.WEST]:
@@ -610,15 +627,44 @@ func _refresh_squads() -> void:
 			var orders := _row(col)
 			_button("집결", orders, roster.command_squad.bind(s.id, false))
 			_button("퇴각", orders, roster.command_squad.bind(s.id, true))
+		else:
+			_squad_leader_picker(roster, s, col)
 	if roster.squads.is_empty():
-		_label("부대가 없습니다. 부대장을 고용하세요.", squad_list)
-	var reason: String = roster.hire_block_reason()
-	var hire := _button("부대장 고용  ·  골드 %d" % int(SquadRoster3D.LEADER_COST["gold"]), squad_list, func():
-		roster.hire_leader()
+		_label("민가를 지으면 일반병이 %d명씩 부대로 모입니다." % SquadRoster3D.SQUAD_SIZE, squad_list)
+
+
+## 낮: 용병을 부대장으로 넣거나 내린다(2026-11-17: 정예 5명 밖 용병이 부대장, 다른 용병으로 바꿀 수도 있다).
+func _squad_leader_picker(roster: Node, s: Dictionary, col: Node) -> void:
+	var row := _row(col)
+	_label("부대장", row)
+	var pick := OptionButton.new()
+	pick.name = "LeaderPick"
+	pick.add_theme_font_size_override("font_size", 12)
+	pick.add_item("없음")
+	pick.set_item_metadata(0, "")
+	var current: String = s.elite_id
+	var choices: Array = roster.available_elites()
+	if current != "":
+		var m: MercenaryData = MercenaryRoster.get_mercenary(current)
+		if m != null:
+			choices.push_front(m)
+	for m in choices:
+		var role: String = roster.role_of(m.id)
+		pick.add_item("%s (%s · %s)%s" % [m.display_name, MercCandidates.GRADE_NAMES.get(str(m.get_meta("grade", "common")), "일반"), m.get_class_name_ko(), {"elite": " · 정예", "bench": " · 대기"}.get(role, "")])
+		pick.set_item_metadata(pick.item_count - 1, m.id)
+		if m.id == current:
+			pick.select(pick.item_count - 1)
+	pick.disabled = choices.is_empty()
+	pick.tooltip_text = "용병을 부대장으로 넣으면 부대 병사가 강해집니다(등급이 높을수록, 주점 업그레이드로 더). 정예를 넣으면 대기 용병이 정예 자리로 올라갑니다." if not choices.is_empty() else "넣을 용병이 없습니다"
+	row.add_child(pick)
+	pick.item_selected.connect(func(index: int):
+		var id: String = pick.get_item_metadata(index)
+		if id == "":
+			roster.clear_elite(s.id)
+		else:
+			roster.assign_elite(s.id, id)
 		_squad_key = ""
 		_refresh_squads())
-	hire.disabled = reason != ""
-	hire.tooltip_text = reason
 
 
 func _build_context() -> void:
@@ -770,7 +816,7 @@ func _layout() -> void:
 	night_banner.visible = true
 	night_banner.size = Vector2(320, 0)
 	night_banner.position = Vector2((size.x - 320) / 2.0, 10)
-	map.visible = night
+	map.visible = night and GameSettings.show_minimap
 	map.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	map.position = Vector2(size.x - 182, 56)
 	map.size = Vector2(170, 136)
@@ -915,7 +961,9 @@ func _tonight_preview() -> Array[String]:
 func _refresh_cards() -> void:
 	if not is_instance_valid(roster):
 		return
-	var mercs: Array = roster.get_mercenaries()
+	# 2026-11-17: 초상 줄은 정예 5명만(부대장·대기 용병은 부대 창에서 본다). 부대 편성이 없으면 전원.
+	var squad_roster := _squads()
+	var mercs: Array = squad_roster.elite_list() if squad_roster != null else roster.get_mercenaries()
 	for i in cards.size():
 		var card := cards[i]
 		card.panel.visible = i < mercs.size()
@@ -1023,9 +1071,12 @@ func _refresh_context() -> void:
 				up.tooltip_text = reason
 				up.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			_repair_section()
-	elif is_instance_valid(selected_building) and selected_building.has_meta("site_quarry"):
+	elif is_instance_valid(selected_building) and selected_building.has_meta("work_site"):
 		context_panel.visible = true
 		_quarry_window(selected_building)
+	elif is_instance_valid(selected_building) and selected_building is Farm3D:
+		context_panel.visible = true
+		_farm_window(selected_building)
 	elif is_instance_valid(selected_building) and (SiegeTarget3D.is_target(selected_building) or SiegeTarget3D.is_destroyed(selected_building)):
 		# 생산 건물 등: 상태와 수리
 		context_panel.visible = true
@@ -1035,25 +1086,50 @@ func _refresh_context() -> void:
 		_repair_section()
 
 
+func _farm_window(farm: Farm3D) -> void:
+	var destroyed := SiegeTarget3D.is_destroyed(farm)
+	var workers := "농부 %d/%d" % [farm.get_filled_slots(), farm.get_slot_capacity()]
+	_window_header("농장", "무너짐 · 생산 멈춤" if destroyed else workers, null)
+	_section("심을 작물")
+	var selector := OptionButton.new()
+	selector.name = "FarmCropSelect"
+	selector.disabled = destroyed or GameTime.get_phase() != GameTime.Phase.DAY
+	selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	context.add_child(selector)
+	for id in CropData.PLANTINGS:
+		selector.add_item(CropData.PLANTINGS[id][0])
+		var index := selector.item_count - 1
+		selector.set_item_metadata(index, id)
+		if id == farm.crop_definition.id:
+			selector.select(index)
+	selector.item_selected.connect(func(index: int):
+		if is_instance_valid(farm) and GameTime.get_phase() == GameTime.Phase.DAY and not SiegeTarget3D.is_destroyed(farm):
+			farm.plant_crop(str(selector.get_item_metadata(index)))
+		_refresh_context())
+	if not destroyed and farm.get_filled_slots() == 0:
+		_label("여관에서 농부를 배치하세요.", context)
+	_repair_section()
+
+
 ## 채석장(2026-11-13): 건물을 짓지 않고 채석장을 눌러 광부 고용·해고와 단계 올리기를 한다.
 const QUARRY_SITE := preload("res://scripts/medieval_quarry_site_3d.gd")
 
-func _quarry_window(q: Quarry3D) -> void:
+func _quarry_window(q: Workplace3D) -> void:
+	var info: Dictionary = QUARRY_SITE.info_of(q)
 	var miners: Array = QUARRY_SITE.miners_of(q)
 	var level: int = QUARRY_SITE.level_of(q)
-	_window_header("채석장", "Lv.%d · 광부 %d/%d" % [level, miners.size(), q.get_slot_capacity()], null)
+	_window_header(info.title, "Lv.%d · %s %d/%d" % [level, info.worker, miners.size(), q.get_slot_capacity()], null)
 	_section("일꾼")
 	var hire_reason: String = QUARRY_SITE.hire_block_reason(q)
-	var hire := _button("광부 고용  ·  %s" % TownBuilder3D.cost_text(QUARRY_SITE.HIRE_COST), context, func():
+	var hire := _button("%s 고용  ·  %s" % [info.worker, TownBuilder3D.cost_text(QUARRY_SITE.HIRE_COST)], context, func():
 		if QUARRY_SITE.hire(q):
-			_event("채석장에 광부를 고용했습니다", false)
+			_event("%s: %s 고용" % [info.title, info.worker], false)
 		_refresh_context())
 	hire.disabled = hire_reason != ""
 	hire.tooltip_text = hire_reason
 	hire.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	if hire_reason != "":
-		var why := _label(hire_reason, context)
-		why.add_theme_font_size_override("font_size", 12)
+	var room := _label(hire_reason if hire_reason != "" else "민가 여유 %d명 · 밤에는 마을 집으로 돌아갑니다" % QUARRY_SITE.spare_housing(q), context)
+	room.add_theme_font_size_override("font_size", 12)
 	for w in miners:
 		var row := _row(context)
 		var name_label := _label(w.display_name, row)
@@ -1062,13 +1138,13 @@ func _quarry_window(q: Quarry3D) -> void:
 			QUARRY_SITE.dismiss(q, w)
 			_refresh_context())
 	_section("업그레이드")
-	var effect := _label("단계마다 광부 자리 +2 (최대 %d명)" % QUARRY_SITE.LEVEL_WORKERS[-1], context)
+	var effect := _label("단계마다 %s 자리 +2 (최대 %d명)" % [info.worker, QUARRY_SITE.LEVEL_WORKERS[-1]], context)
 	effect.add_theme_font_size_override("font_size", 12)
 	var cost: Dictionary = QUARRY_SITE.next_cost(q)
 	var up_reason: String = QUARRY_SITE.upgrade_block_reason(q)
 	var up := _button("최고 단계" if cost.is_empty() else "Lv.%d로  ·  %s" % [level + 1, TownBuilder3D.cost_text(cost)], context, func():
 		if QUARRY_SITE.upgrade(q):
-			_event("채석장 Lv.%d" % QUARRY_SITE.level_of(q), false)
+			_event("%s Lv.%d" % [info.title, QUARRY_SITE.level_of(q)], false)
 		_refresh_context())
 	up.disabled = up_reason != ""
 	up.tooltip_text = up_reason
@@ -1253,12 +1329,16 @@ func close_context() -> void:
 func _context_signature() -> String:
 	var actor: Node = roster.get_actor(selected_id) if is_instance_valid(roster) else null
 	var merc: MercenaryData = roster.get_mercenary(selected_id) if is_instance_valid(roster) and not selected_id.is_empty() else null
-	var gate_state := "%s%s" % [selected_building.is_breached(), selected_building.is_open()] if selected_building is Gate3D else ""
+	var gate_state := ""
+	if is_instance_valid(selected_building) and selected_building is Gate3D:
+		gate_state = "%s%s" % [selected_building.is_breached(), selected_building.is_open()]
 	if is_instance_valid(selected_building) and SiegeTarget3D.is_damaged(selected_building):
 		gate_state += "/dmg%d" % SiegeTarget3D.current_hp(selected_building)
 	if is_instance_valid(selected_building) and selected_building is WatchTower3D:
 		gate_state += "tw%d/%s/%d" % [selected_building.soldiers, selected_building.elite_id, selected_building.spare_soldiers()]
-	if is_instance_valid(selected_building) and selected_building.has_meta("site_quarry"):
+	if is_instance_valid(selected_building) and selected_building is Farm3D:
+		gate_state += "farm%s/%d/%s" % [selected_building.crop_definition.id, selected_building.get_filled_slots(), SiegeTarget3D.is_destroyed(selected_building)]
+	if is_instance_valid(selected_building) and selected_building.has_meta("work_site"):
 		gate_state += "q%d/%d/%s/%s" % [QUARRY_SITE.level_of(selected_building), QUARRY_SITE.miners_of(selected_building).size(), QUARRY_SITE.hire_block_reason(selected_building), QUARRY_SITE.upgrade_block_reason(selected_building)]
 	if is_instance_valid(selected_building) and CoreUpgrades.supports(selected_building):
 		gate_state += "lv%d/%s" % [CoreUpgrades.level_of(selected_building), CoreUpgrades.block_reason(selected_building)]
@@ -1296,6 +1376,11 @@ func _defend(zone: int) -> void:
 
 
 func _global_command(command: int) -> void:
+	if command == TacticalCommandUI.Command.FOCUS_TARGET:
+		# 공격: 선택한 정예가 있으면 그 정예만, 없으면 전원
+		roster.attack_order_ids = [selected_id] if not selected_id.is_empty() and is_instance_valid(roster.get_actor(selected_id)) else []
+		if not roster.focus_mode:
+			_event("공격할 적이나 지점을 클릭하세요 · 우클릭 취소", false)
 	if command == TacticalCommandUI.Command.REGROUP:
 		# 선택한 정예가 땅에 있으면 그 정예만, 아니면 나와 있는 정예 전원을 클릭한 곳으로.
 		var ids: Array = [selected_id] if not selected_id.is_empty() and is_instance_valid(roster.get_actor(selected_id)) 			else roster.get_alive().map(func(m): return m.id)

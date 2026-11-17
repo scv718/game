@@ -10,6 +10,8 @@ const SPOTS := [
 	["north_range", Vector3(-250, 0, -640), Vector2(260, 146)],
 	["portal_wide", Vector3(-1010, 0, -90), Vector2(560, 315)],
 	["portal_play", Vector3(-1060, 0, -60), Vector2(300, 169)],
+	["portal_user", Vector3(-1400, 0, -40), Vector2(1140, 890)],
+	["west_full", Vector3(-1450, 0, -40), Vector2(1800, 1012)],
 	["north_portal", Vector3(-18, 0, -1000), Vector2(440, 248)],
 	["west_meadow", Vector3(-320, 0, 10), Vector2(170, 96)],
 	["west_gate", Vector3(-840, 0, 18), Vector2(110, 62)],
@@ -20,6 +22,9 @@ const SPOTS := [
 	["royal_road", Vector3(280, 0, 10), Vector2(170, 96)],
 	["south_belt", Vector3(0, 0, 180), Vector2(170, 96)],
 	["south_wilds", Vector3(95, 0, 600), Vector2(260, 146)],
+	["village_wide", Vector3(0, 0, 20), Vector2(620, 349)],
+	["lumber_camp", Vector3(-132, 0, 168), Vector2(120, 68)],
+	["lumber_wide", Vector3(-90, 0, 150), Vector2(330, 186)],
 	["overview", Vector3(-150, 0, -50), Vector2(1500, 844)],
 ]
 
@@ -48,7 +53,7 @@ func _run() -> void:
 		if not only.is_empty() and not only.has(s[0]):
 			continue
 		cam.focus_area(s[1], s[2])
-		for i in 90:
+		for i in 300:
 			await process_frame
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("%s/%s_%s.png" % [OUT, tag, s[0]])

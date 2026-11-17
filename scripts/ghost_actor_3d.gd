@@ -12,6 +12,8 @@ class_name GhostActor3D
 
 var source_record_id := ""
 var source_uid := ""
+## 죽은 아군의 외형(MercSprite3D look). 있으면 그 생김새의 망령 시트(보라 균열)로 나온다(2026-11-17).
+var merc_look := ""
 
 
 ## Spawn Mix가 identity/기록 링크를 설정한다. add_child 전에 호출되므로 ghost visual은
@@ -43,6 +45,42 @@ func die() -> void:
 ## 일반 Enemy와 즉시 구분되도록 albedo tint + 발광을 적용한다(가독성을 해치지 않는
 ## 정도). headless dummy renderer에서 투명(shader) 전환으로 인한 renderer 경고를 피하기
 ## 위해 alpha/transparency 전환은 사용하지 않는다.
+func _attach_sprite() -> AnimatedSprite3D:
+	if merc_look != "":
+		var sprite := MercSprite3D.attach(_visual, _body_mesh, merc_look, true)
+		if sprite != null:
+			return sprite
+	return super()
+
+
+## 살아 있을 때의 공격 방식(2026-11-17, 사용자: "공격방식은 살아생전과 똑같이").
+## 원거리였으면 원거리 역할(거리를 두고 쏜다)·같은 사거리·같은 탄 색(보라 기운을 섞음). 능력치 배율은 건드리지 않는다.
+const GHOST_SHOT_TINT := Color(0.75, 0.35, 1.0)
+
+
+func apply_living_attack(meta: Dictionary) -> void:
+	if bool(meta.get("ranged", false)):
+		role = MonsterRoles3D.Role.RANGED
+		set_meta("role", role)
+		attack_range = float(meta.get("attack_range", attack_range))
+		shot_color = Color.html(String(meta.get("shot_color", "ffffff"))).lerp(GHOST_SHOT_TINT, 0.45)
+	elif meta.has("attack_range"):
+		attack_range = float(meta.attack_range)
+
+
+## 아군 시트는 서쪽 줄이 따로 있으므로 몬스터 시트처럼 좌우를 뒤집지 않는다.
+## 공격 효과도 살아 있을 때와 같은 것(찌르기·베기 등)을 쓴다.
+func _on_attack_visual(target: Node) -> void:
+	if merc_look == "" or not (is_instance_valid(target) and target is Node3D):
+		super(target)
+		return
+	MercSprite3D.play_attack(_sprite, target.global_position - global_position)
+	var profiles := preload("res://scripts/mercenary_vfx_profiles_3d.gd")
+	var effect: String = profiles.attack_for(merc_look)
+	var hit: Vector3 = (target as Node3D).global_position + Vector3.UP * profiles.impact_height(effect)
+	VFX.play(effect, hit, get_parent(), 1, (target as Node3D).global_position - global_position)
+
+
 func _apply_ghost_visual() -> void:
 	var mat := _body_mesh.get_surface_override_material(0)
 	if mat is StandardMaterial3D:

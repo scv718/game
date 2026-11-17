@@ -3,7 +3,7 @@ class_name CoreUpgrades
 
 ## 핵심 건물 업그레이드(2026-11-05, 사용자: "여관·주점 같은 것들도 업그레이드 기능"). 레벨 1~3, 프로토타입 수치.
 ## - 여관: 기존 InnCapacity(용병·주민 보유 한도, 목재 50/100)를 그대로 쓴다.
-## - 주점: 부대장 최대 수 +1(SquadRoster3D.max_leaders = 1 + 주점 레벨).
+## - 주점: 부대장 효과 강화(2026-11-17 정예 5명 밖 용병이 부대장, SquadRoster3D.leader_bonus).
 ## - 장비점: 일반병 공격력 +2.  잡화점: 일반병 체력 +15.  (SquadRoster3D.soldier_stats)
 ## - 성: 내구도 +200, 업그레이드 때 다 고친다.
 ## 레벨은 건물 노드 meta "upgrade_level"(여관 제외).
@@ -16,7 +16,7 @@ const COSTS := {
 	"keep": [{"wood": 60, "stone": 20}, {"wood": 120, "stone": 50}],
 }
 const EFFECTS := {
-	"tavern": "부대장 최대 수 +1",
+	"tavern": "부대장 효과 +(병사 체력 10%·공격 1)",
 	"grocery": "일반병 체력 +15",
 	"equipment": "일반병 공격력 +2",
 	"keep": "성 내구도 +200",

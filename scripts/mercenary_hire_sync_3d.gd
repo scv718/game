@@ -39,7 +39,7 @@ func _ready() -> void:
 
 ## 새 게임 기본 병사: [id, 이름]. 여관 1레벨 용병 한도(4) 안에서 2명을 주고 2자리는 고용용으로 남긴다.
 const STARTING_GOLD := 30
-const STARTERS := [["starter_1", "창병 한스"], ["starter_2", "창병 오드"]]
+const STARTERS := [["starter_1"], ["starter_2"]]
 
 ## 1일차이고 고용된 용병이 하나도 없을 때만 기본 병사를 고용 경로(autoload roster)에 넣는다.
 ## 서쪽(기본 습격 방향) 방어 구역에 배치한다. 반복 호출은 멱등.
@@ -49,12 +49,31 @@ func grant_starting_soldiers() -> int:
 	if GameTime.get_day_number() > 1:
 		return 0
 	var added := 0
+	# 2026-11-15: 시작 용병을 창병 고정에서 무작위(직업·외형·이름)로. 등급은 일반.
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var names: Array = MercCandidates.NAMES.duplicate()
+	var used_looks := {}
 	for entry in STARTERS:
-		var soldier := MercenaryData.new(entry[0], entry[1], MercenaryData.MercClass.SWORDSMAN)
+		var merc_class: int = MercCandidates._roll_class(rng)
+		# 검사는 궁수·마법사 외형을 뺀 나머지에서 고른다(주점 후보와 같은 규칙)
+		var class_looks: Array = MercCandidates.CLASS_LOOKS.get(merc_class, MercSprite3D.LOOKS.filter(func(l):
+			return not (l in MercCandidates.CLASS_LOOKS[MercenaryData.MercClass.ARCHER] or l in MercCandidates.CLASS_LOOKS[MercenaryData.MercClass.MAGE])))
+		var looks: Array = class_looks.filter(func(l): return not used_looks.has(l))
+		if looks.is_empty():
+			looks = class_looks
+		var look: String = looks[rng.randi() % looks.size()]
+		used_looks[look] = true
+		var stats: Array = MercCandidates.GRADE_STATS["common"]
+		var ranged := merc_class != MercenaryData.MercClass.SWORDSMAN
+		var soldier := MercCandidates.to_mercenary({
+			"id": entry[0], "name": names.pop_at(rng.randi() % names.size()), "merc_class": merc_class, "look": look,
+			"max_hp": roundi(stats[0] * MercCandidates.RANGED_HP) if ranged else stats[0], "attack_damage": stats[1]})
+		soldier.set_meta("grade", "common")
 		soldier.set_defense_zone(MercenaryData.DefenseZone.WEST)
 		if _source.add_mercenary(soldier):
 			added += 1
-	# 새 게임 시작 골드: 첫날 부대장 1명을 고용할 수 있게 한다(2026-11-05 밸런스).
+	# 새 게임 시작 골드(2026-11-05 밸런스. 부대장 고용은 2026-11-17에 없어졌고 정예·건설에 쓴다).
 	if added > 0:
 		get_node("/root/VillageResources").add("gold", STARTING_GOLD)
 	_sync()

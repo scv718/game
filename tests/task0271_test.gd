@@ -45,14 +45,14 @@ func _run_checks() -> void:
 	var manager: Node = root.get_node_or_null("DungeonManager")
 	_check(manager != null, "DungeonManager autoload registered")
 
-	var main: Node = root.get_node("Main")
-	_check(main != null, "main.tscn loads")
+	var main: Node = root.get_node("Main3D")
+	_check(main != null, "main_3d.tscn loads")
 
 	# --- 데이터 기반 정의 등록 (Dungeon 1종) ---
 	var definition: DungeonDefinition = manager.get_definition(DUNGEON_ID)
 	_check(definition != null, "data-driven definition '%s' registered" % DUNGEON_ID)
-	_check(manager.get_definition_ids() == [DUNGEON_ID], \
-		"exactly one prototype dungeon definition registered")
+	_check(manager.get_definition_ids() == [DUNGEON_ID, "ne_crypt"], \
+		"ruins and crypt definitions registered")
 	_check(definition.region_id == REGION_ID, "region_id linked to NE dungeon region")
 	_check(definition.display_name == "NE Ruins", "display_name set")
 	_check(definition.tier == 1, "tier defaults to 1")
@@ -60,7 +60,7 @@ func _run_checks() -> void:
 		"encounter_ids data-driven")
 	_check(definition.reward_table_id == REWARD_TABLE_ID, "reward_table_id referenced")
 	_check(definition.one_shot == false, "one_shot hook default false")
-	_check(definition.threat_reward == 2, "threat_reward hook set (2)")
+	_check(definition.threat_reward == 12, "first ruins clear reduces threat by 12")
 	_check(definition.get_state() == DungeonDefinition.DungeonState.DISCOVERED \
 		and definition.get_state_name() == "DISCOVERED", "definition starts DISCOVERED")
 	_check(int(definition.get_metadata()["required_party_min"]) == 2, \
@@ -68,9 +68,9 @@ func _run_checks() -> void:
 
 	var reward_table: DungeonRewardTable = manager.get_reward_table(REWARD_TABLE_ID)
 	_check(reward_table != null, "data-driven reward table '%s' registered" % REWARD_TABLE_ID)
-	_check(manager.get_reward_table_ids() == [REWARD_TABLE_ID], \
-		"exactly one prototype reward table registered")
-	_check(reward_table.get_entry_count() == 2, "reward table has 2 entries")
+	_check(manager.get_reward_table_ids() == [REWARD_TABLE_ID, "ne_crypt_clear"], \
+		"both dungeon reward tables registered")
+	_check(reward_table.get_entry_count() == 3, "ruins reward includes a cooking ingredient")
 	_check(String(reward_table.get_entries()[0]["type"]) == "material" \
 		and String(reward_table.get_entries()[0]["id"]) == "arcane_dust" \
 		and int(reward_table.get_entries()[0]["amount"]) == 3, \
@@ -162,7 +162,7 @@ func _run_checks() -> void:
 		"instance is active before terminal state")
 	_check(manager.get_dungeon_state(DUNGEON_ID) == DungeonDefinition.DungeonState.DISCOVERED, \
 		"get_dungeon_state returns DISCOVERED")
-	_check(manager.get_threat_reward(DUNGEON_ID) == 2, \
+	_check(manager.get_threat_reward(DUNGEON_ID) == 12, \
 		"get_threat_reward returns instance hook")
 	_check(manager.get_reward_table_for_dungeon(DUNGEON_ID) == reward_table, \
 		"reward table resolved through instance reward_table_id")
@@ -190,8 +190,8 @@ func _run_checks() -> void:
 	_check(manager.complete_run(DUNGEON_ID) == false, "CLEARED -> CLEARED rejected")
 	_check(manager.get_completion_count(DUNGEON_ID) == 1, \
 		"repeated complete does not duplicate completion_count")
-	_check(manager.get_active_dungeons().is_empty(), \
-		"CLEARED instance no longer active")
+	_check(not manager.get_active_dungeons().has(instance) and manager.get_dungeon("ne_crypt") != null, \
+		"CLEARED ruins unlock the active crypt")
 	_check(manager.mark_ready(DUNGEON_ID), "CLEARED -> READY re-entry accepted")
 	_check(manager.start_run(DUNGEON_ID), "re-entry READY -> IN_PROGRESS accepted")
 	_check(manager.fail_run(DUNGEON_ID), "IN_PROGRESS -> FAILED accepted")
@@ -212,10 +212,8 @@ func _run_checks() -> void:
 		"data-driven definition template unchanged by instance transitions")
 
 	# --- 회귀: 기존 월드 구조 + Exploration 유지 ---
-	var floor_node: TileMapLayer = main.get_node("World").get_node("Floor") as TileMapLayer
-	_check(floor_node != null and floor_node.get_used_cells().size() >= 128 * 128, \
-		"TASK-012 world floor intact (>=128x128 cells)")
-	_check(get_nodes_in_group("core_buildings").size() == 5, "5 core buildings intact")
+	_check(main.get_node_or_null("World3D/GroundVisual") != null, "3D world floor intact")
+	_check(get_nodes_in_group("core_buildings_3d").size() == 5, "5 core buildings intact")
 	_check(get_nodes_in_group("player").size() == 0, "no runtime player Actor")
 	var explorer: Node = root.get_node_or_null("ExplorationManager")
 	_check(explorer != null and explorer.get_region(REGION_ID) != null, \
@@ -234,5 +232,5 @@ func _snapshot_is_pure(snap: Dictionary) -> bool:
 
 
 func _initialize() -> void:
-	var scene: Node = load("res://scenes/main.tscn").instantiate()
+	var scene: Node = load("res://scenes/main_3d.tscn").instantiate()
 	root.add_child(scene)

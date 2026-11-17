@@ -39,6 +39,12 @@ func _ready() -> void:
 	_apply_placeholder()
 
 
+func _setup_damage_visual() -> void:
+	if has_meta("work_site"):
+		return
+	super._setup_damage_visual()
+
+
 func get_worker_group() -> String:
 	return "lumberjacks_3d"
 
@@ -66,6 +72,10 @@ func spawn_worker_actor(worker: WorkerData) -> Node:
 
 
 func _apply_placeholder() -> void:
+	# 2026-11-15: 맵의 벌목장에 처음부터 붙는 작업장은 건물 모양이 없다(벌목장 자체가 건물).
+	if has_meta("work_site"):
+		$Visual.visible = false
+		return
 	_body_mesh.material_override = _placeholder_material(PLACEHOLDER_BODY_COLOR)
 	_roof_mesh.material_override = _placeholder_material(
 		PLACEHOLDER_BODY_COLOR.darkened(0.35))

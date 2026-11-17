@@ -34,6 +34,18 @@ const TOWN_WALL := [
 	Vector2(100.8, 42.0), Vector2(71.4, 84.0), Vector2(25.2, 96.6), Vector2(-25.2, 96.6), Vector2(-67.2, 84.0), Vector2(-96.6, 46.2),
 ]
 const TOWN_GATES := [Vector2(-96.6, 0.0), Vector2(100.8, 0.0), Vector2(0.0, 96.6), Vector2(-42.0, -89.1)]
+## 2026-11-16 사용자: "성문이 한 칸짜리라 작다, 적어도 서쪽은 2~3칸짜리 큰 성문으로". 성문별 폭 배율.
+## 통로·문루(탑·아치·문짝)·충돌이 모두 이 배율로 커진다. 서문 = 적이 몰려오는 정문.
+const GATE_WIDTH_MULT := {Vector2(-96.6, 0.0): 2.5}
+
+
+static func gate_width_mult(g: Vector2) -> float:
+	for k in GATE_WIDTH_MULT:
+		if (k as Vector2).distance_to(g) < 0.5:
+			return float(GATE_WIDTH_MULT[k])
+	return 1.0
+
+
 ## 거점(0, -27) = 영주 저택. 낮은 벽돌 담장으로 두르고 남쪽 철문으로 광장과 잇는다.
 ## 2026-11-04: 성(거점)을 포탈(서쪽) 반대편인 마을 동쪽 끝으로 옮겼다. 적은 서문→큰길→광장을 지나야 성에 닿는다.
 ## 정문은 서쪽(광장 쪽), 뒷문은 동쪽(동문·강·왕도 쪽). 성 정면도 서쪽 정문을 본다(main_3d.tscn Keep yaw -90°).

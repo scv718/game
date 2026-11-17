@@ -33,7 +33,7 @@ func _run() -> void:
 		mercs.add_mercenary(m)
 	root.get_node("VillageResources").add("gold", 200)
 	var squads: Node = get_first_node_in_group("squad_roster_3d")
-	squads.hire_leader()
+	squads.muster()
 	main.get_node("MercenaryHireSync3D")._sync()
 	time.advance(time.get_phase_duration() + 0.1)
 	for i in 10:

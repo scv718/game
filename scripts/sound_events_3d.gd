@@ -1,0 +1,412 @@
+extends Node
+class_name SoundEvents3D
+
+## 게임 사건 → 사운드(2026-11-16, 노트 11 사운드 목록). main_3d에 하나 둔다.
+## - 음악: 시간이 아니라 게임 상태로 고른다(pick_music). 보스 > 웨이브 전투 > 던전 > 밤 > 낮.
+## - 해질녘 연출: 종 → 음악이 잦아듦(DUSK_FADE) → 정적(DUSK_SILENCE) → (웨이브 밤이면) 포탈 울림 → 나팔 → 상태 음악.
+## - 환경음: 낮 마을(낮에만), 포탈(카메라 화면에서 가까울수록 크게).
+## - 효과음: 용병 공격·사망, 적 피격·사망, 건설·오류, 명령, 버튼 클릭을 노드 신호에서 받아 AudioManager.play_id로 낸다.
+##   일꾼 도끼질·곡괭이질은 WorkerSprite3D가 작업 모션의 타격 프레임에서 직접 부른다.
+
+enum Music { NONE, DAY, NIGHT_CALM, NIGHT_WAVE, BOSS, DUNGEON }
+const MUSIC_IDS := {
+	Music.DAY: "bgm_day",
+	Music.NIGHT_CALM: "bgm_night_calm",
+	Music.NIGHT_WAVE: "bgm_night_wave",
+	Music.BOSS: "bgm_boss",
+	Music.DUNGEON: "bgm_dungeon",
+}
+
+## 그 상태 곡 파일이 아직 없을 때 대신 틀 곡(보스 → 웨이브 전투, 던전 → 조용한 밤). 보스전이 무음이 되지 않게.
+const MUSIC_FALLBACK := {
+	Music.BOSS: Music.NIGHT_WAVE,
+	Music.DUNGEON: Music.NIGHT_CALM,
+}
+
+const DUSK_FADE := 4.0
+const DUSK_SILENCE := 4.0
+const SURGE_TO_HORN := 1.6
+const MUSIC_FADE := 2.5
+const BATTLE_FADE := 0.8
+const SCAN_INTERVAL := 0.5
+## 포탈 환경음: 카메라가 보는 지점에서 포탈까지 거리(월드 유닛). NEAR 이하 최대, FAR 이상 무음.
+const PORTAL_NEAR := 250.0
+const PORTAL_FAR := 1000.0
+const PORTAL_SURGE_BOOST_DB := 6.0
+const SILENT_DB := -60.0
+
+var music_state: int = Music.NONE
+## 해질녘 연출 중이면 true(그동안 음악은 비워 둔다).
+var dusk_active := false
+var in_dungeon := false
+var wave_alive := 0
+var boss_alive := 0
+
+var _music: AudioStreamPlayer = null
+var _music_old: AudioStreamPlayer = null
+var _music_base_db := 0.0
+var _music_fade_db := 0.0
+var _amb_village: AudioStreamPlayer = null
+var _amb_portal: AudioStreamPlayer = null
+var _portal_boost_db := 0.0
+var _scan_left := 0.0
+var _dusk_serial := 0
+var _wave_night_pending := false
+var _audio: Node = null
+
+
+func _ready() -> void:
+	add_to_group("sound_events_3d")
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_audio = get_node_or_null("/root/AudioManager")
+	var time := get_node_or_null("/root/GameTime")
+	if time != null:
+		time.phase_changed.connect(_on_phase_changed)
+	var waves := get_node_or_null("/root/WaveManager")
+	if waves != null:
+		waves.wave_triggered.connect(_on_wave_triggered)
+	get_tree().node_added.connect(_on_node_added)
+	call_deferred("_late_wire")
+
+
+func _late_wire() -> void:
+	for n in get_tree().get_nodes_in_group("enemies_3d"):
+		_wire(n)
+	for n in get_tree().root.find_children("*", "", true, false):
+		_wire(n)
+	var runtime := get_parent().get_node_or_null("DungeonRuntime") if get_parent() != null else null
+	if runtime != null and runtime.has_signal("encounter_started"):
+		runtime.encounter_started.connect(_on_encounter.bind(true).unbind(1))
+		runtime.encounter_ended.connect(_on_encounter.bind(false).unbind(1))
+	_amb_village = _start_loop("amb_day_village")
+	if _amb_village != null and not is_night():
+		_amb_village.volume_db = float(SoundBank.LOOPS.amb_day_village.db)
+	_amb_portal = _start_loop("amb_portal")
+	_scan()
+	refresh_music(true)
+
+
+## 음악 우선순위 표(노트 11 §1). 위에서부터 처음 맞는 곡.
+static func pick_music(boss: bool, wave: bool, dungeon: bool, night: bool) -> int:
+	if boss:
+		return Music.BOSS
+	if wave:
+		return Music.NIGHT_WAVE
+	if dungeon:
+		return Music.DUNGEON
+	if night:
+		return Music.NIGHT_CALM
+	return Music.DAY
+
+
+func is_night() -> bool:
+	var time := get_node_or_null("/root/GameTime")
+	return time != null and int(time.get_phase()) == 1
+
+
+## 상태를 다시 보고 곡이 바뀌어야 하면 바꾼다. 같은 곡이면 그대로 둔다. 해질녘 연출 중에는 비워 둔다.
+func refresh_music(instant := false) -> void:
+	if dusk_active:
+		return
+	var want := pick_music(boss_alive > 0, wave_alive > 0, in_dungeon, is_night())
+	if want == music_state:
+		return
+	var battle := want == Music.NIGHT_WAVE or want == Music.BOSS
+	_switch_music(want, 0.0 if instant else (BATTLE_FADE if battle else MUSIC_FADE))
+
+
+func current_music_id() -> String:
+	return MUSIC_IDS.get(music_state, "")
+
+
+## 상태에 실제로 틀 곡 ID(파일이 없으면 대체 곡, 그것도 없으면 "").
+static func resolve_music_id(state: int) -> String:
+	var s := state
+	for i in 2:
+		var id: String = MUSIC_IDS.get(s, "")
+		if id != "" and SoundBank.load_loop(id) != null:
+			return id
+		if not MUSIC_FALLBACK.has(s):
+			break
+		s = MUSIC_FALLBACK[s]
+	return ""
+
+
+func _switch_music(state: int, fade: float) -> void:
+	music_state = state
+	var id := resolve_music_id(state)
+	if _music != null and id != "" and _music.name == "Music_" + id:
+		return   # 대체 곡이 지금 곡과 같으면 끊지 않고 이어 간다
+	if _music_old != null and is_instance_valid(_music_old):
+		_music_old.queue_free()
+	_music_old = _music
+	_music = null
+	if _music_old != null:
+		var t := _music_old.create_tween()
+		t.tween_property(_music_old, "volume_db", SILENT_DB, maxf(fade, 0.05))
+		t.tween_callback(_music_old.queue_free)
+	var stream := SoundBank.load_loop(id) if id != "" else null
+	if stream == null:
+		return   # 아직 음원이 없음: 상태만 기록(정식 음악이 오면 그대로 울린다)
+	_music = AudioStreamPlayer.new()
+	_music.name = "Music_" + id
+	_music.stream = stream
+	_music.bus = "Music"
+	_music_base_db = float(SoundBank.LOOPS[id].db)
+	_music_fade_db = SILENT_DB if fade > 0.0 else 0.0
+	_music.volume_db = _music_base_db + _music_fade_db
+	add_child(_music)
+	_music.play()
+	if fade > 0.0:
+		var t2 := create_tween()
+		t2.tween_property(self, "_music_fade_db", 0.0, fade)
+
+
+func _fade_out_music(sec: float) -> void:
+	music_state = Music.NONE
+	if _music != null:
+		var p := _music
+		_music = null
+		var t := p.create_tween()
+		t.tween_property(p, "volume_db", SILENT_DB, sec)
+		t.tween_callback(p.queue_free)
+
+
+func _start_loop(id: String) -> AudioStreamPlayer:
+	var stream := SoundBank.load_loop(id)
+	if stream == null:
+		return null
+	var p := AudioStreamPlayer.new()
+	p.name = "Loop_" + id
+	p.stream = stream
+	p.bus = str(SoundBank.LOOPS[id].bus)
+	p.volume_db = SILENT_DB
+	add_child(p)
+	p.play()
+	return p
+
+
+func _process(delta: float) -> void:
+	var duck := float(_audio.music_duck_db) if _audio != null else 0.0
+	if _music != null:
+		_music.volume_db = _music_base_db + _music_fade_db + duck
+	if _amb_village != null:
+		var target := float(SoundBank.LOOPS.amb_day_village.db) if not is_night() and not dusk_active and not in_dungeon else SILENT_DB
+		_amb_village.volume_db = move_toward(_amb_village.volume_db, target, 12.0 * delta)
+	if _amb_portal != null:
+		_amb_portal.volume_db = portal_volume_db() if not in_dungeon else SILENT_DB
+	_scan_left -= delta
+	if _scan_left <= 0.0:
+		_scan_left = SCAN_INTERVAL
+		_scan()
+		refresh_music()
+
+
+## 포탈 환경음 음량: 가장 가까운 포탈이 화면 중심에서 멀수록 작게.
+func portal_volume_db() -> float:
+	var base := float(SoundBank.LOOPS.amb_portal.db) + _portal_boost_db
+	var ctrl := get_tree().get_first_node_in_group("camera_controller_3d") as Node3D
+	var portals := _portals()
+	if ctrl == null or portals.is_empty():
+		return SILENT_DB
+	var best := INF
+	for p in portals:
+		best = minf(best, WorldCoords3D.distance_xz((p as Node3D).global_position, ctrl.global_position))
+	var k := clampf((best - PORTAL_NEAR) / (PORTAL_FAR - PORTAL_NEAR), 0.0, 1.0)
+	return lerpf(base, SILENT_DB, k * k)
+
+
+## 2026-11-16 성능: 포탈 노드는 한 번 찾아 둔다(매 프레임 월드 트리 전체를 find_child로 훑으면 80마리 웨이브에서 50→66fps 차이).
+var _portal_cache: Array = []
+
+
+func _portals() -> Array:
+	_portal_cache = _portal_cache.filter(func(n): return is_instance_valid(n))
+	if _portal_cache.size() == 2:
+		return _portal_cache
+	_portal_cache = _find_portals()
+	return _portal_cache
+
+
+func _find_portals() -> Array:
+	var out := []
+	var world := get_tree().get_first_node_in_group("natural_world_3d")
+	if world == null:
+		return out
+	# 서쪽은 균열 그림 판이 화면 맞춤으로 남쪽에 밀려 있어, 판 대신 출현 지점 쪽 포탈 노드를 소리 위치로 쓴다.
+	var west := world.get_parent().get_node_or_null("DistantPortal") if world.get_parent() != null else null
+	if west is Node3D:
+		out.append(west)
+	var north := world.find_child("NorthVortex", true, false)
+	if north is Node3D:
+		out.append(north)
+	return out
+
+
+func _camera() -> Camera3D:
+	var ctrl := get_tree().get_first_node_in_group("camera_controller_3d")
+	if ctrl == null:
+		return null
+	if ctrl is Camera3D:
+		return ctrl
+	var c := ctrl.find_children("*", "Camera3D", true, false)
+	return c[0] as Camera3D if not c.is_empty() else null
+
+
+func _scan() -> void:
+	var waves := 0
+	var bosses := 0
+	for e in get_tree().get_nodes_in_group("enemies_3d"):
+		if not is_instance_valid(e) or e.get("alive") == false or not e.has_meta("tier"):
+			continue
+		waves += 1
+		if str(e.get_meta("tier")) == "boss":
+			bosses += 1
+	if wave_alive > 0 and waves == 0 and not dusk_active:
+		_play("jingle_victory")
+	wave_alive = waves
+	boss_alive = bosses
+
+
+## ---------------- 낮밤·웨이브 ----------------
+
+func _on_phase_changed(phase: int, _day: int) -> void:
+	if phase == 1:
+		start_dusk()
+	else:
+		dusk_active = false
+		_dusk_serial += 1
+		_play("event_dawn_bell")
+		refresh_music()
+
+
+func _on_wave_triggered(_wave_index: int, _night: int) -> void:
+	# 같은 순간 낮밤 신호가 먼저/나중에 올 수 있어 한 프레임 미뤄 해질녘 연출 여부를 본다.
+	call_deferred("_handle_wave")
+
+
+func _handle_wave() -> void:
+	if dusk_active:
+		_wave_night_pending = true   # 해질녘 연출 끝에서 포탈 울림 → 나팔
+	else:
+		_play("event_wave_horn")
+		refresh_music()
+
+
+## 해질녘 연출. 단계마다 serial을 확인해 도중에 아침이 오면 멈춘다.
+func start_dusk() -> void:
+	_dusk_serial += 1
+	var serial := _dusk_serial
+	dusk_active = true
+	var waves := get_node_or_null("/root/WaveManager")
+	_wave_night_pending = waves != null and waves.has_method("is_wave_night") and waves.is_wave_night()
+	_play("event_night_bell")
+	_fade_out_music(DUSK_FADE)
+	await _wait(DUSK_FADE + DUSK_SILENCE)
+	if serial != _dusk_serial:
+		return
+	if _wave_night_pending:
+		_play("event_portal_surge")
+		var t := create_tween()
+		t.tween_property(self, "_portal_boost_db", PORTAL_SURGE_BOOST_DB, 0.8)
+		t.tween_interval(2.0)
+		t.tween_property(self, "_portal_boost_db", 0.0, 2.0)
+		await _wait(SURGE_TO_HORN)
+		if serial != _dusk_serial:
+			return
+		_play("event_wave_horn")
+	_wave_night_pending = false
+	dusk_active = false
+	_scan()
+	refresh_music()
+
+
+func _wait(sec: float) -> void:
+	await get_tree().create_timer(sec, true, false, true).timeout
+
+
+## ---------------- 노드 신호 연결 ----------------
+
+func _on_node_added(node: Node) -> void:
+	_wire(node)
+
+
+func _wire(node: Node) -> void:
+	if node == null or node.has_meta("_sfx_wired"):
+		return
+	if node is MercenaryActor3D:
+		node.set_meta("_sfx_wired", true)
+		node.attack_performed.connect(func(_t): _play(merc_attack_id(node), _pos(node)))
+		node.died.connect(func(m): _play("merc_death", _pos(m)))
+	elif node is EnemyActor3D:
+		node.set_meta("_sfx_wired", true)
+		node.hit_taken.connect(func(_a): _play("hit_flesh", _pos(node)))
+		node.died.connect(func(e): _play(enemy_death_id(e), _pos(e)))
+	elif node is BaseButton:
+		node.set_meta("_sfx_wired", true)
+		node.pressed.connect(_on_button_pressed)
+	elif node is TacticalCommandUI3D:
+		node.set_meta("_sfx_wired", true)
+		node.command_issued.connect(func(_c, _a): _play("ui_command"))
+	elif node.is_in_group("building_placement_3d") and node.has_signal("feedback"):
+		node.set_meta("_sfx_wired", true)
+		node.feedback.connect(_on_feedback)
+
+
+func _on_encounter(active: bool) -> void:
+	in_dungeon = active
+	refresh_music()
+
+
+func _on_button_pressed() -> void:
+	if _audio != null:
+		_audio.play_ui_click()
+
+
+func _on_feedback(text: String) -> void:
+	var id := feedback_sound(text)
+	if id != "":
+		_play(id)
+
+
+static func merc_attack_id(merc: Node) -> String:
+	var data = merc.get("merc_data")
+	if data == null:
+		return "merc_sword_swing"
+	match int(data.merc_class):
+		MercenaryData.MercClass.ARCHER:
+			return "merc_bow_shot"
+		MercenaryData.MercClass.MAGE:
+			return "merc_magic_cast"
+	return "merc_sword_swing"
+
+
+static func enemy_death_id(enemy: Node) -> String:
+	if enemy != null and enemy.has_meta("tier") and str(enemy.get_meta("tier")) in ["boss", "elite"]:
+		return "enemy_death_big"
+	return "enemy_death_small"
+
+
+## 건설 배치 안내문 → 소리. 성공은 건설음, 실패(자원 부족·위치 오류)는 오류음, 그 외 안내는 무음.
+## (임시: 배치 코드에 성공/실패 신호가 따로 없어 안내문으로 구분한다.)
+static func feedback_sound(text: String) -> String:
+	var t := text.to_lower()
+	for k in ["not enough", "invalid", "no ", "already", "unavailable", "부족", "불가", "없"]:
+		if t.contains(k):
+			return "ui_error"
+	for k in [" built", "건설 완료", "removed"]:
+		if t.contains(k):
+			return "build_place"
+	return ""
+
+
+func _pos(n: Node) -> Variant:
+	return (n as Node3D).global_position if n is Node3D and n.is_inside_tree() else null
+
+
+func _play(id: String, pos: Variant = null) -> void:
+	if _audio == null:
+		return
+	_audio.play_id(id, pos)
+	if id == "enemy_death_big" and _audio.last_skip_reason == "missing":
+		_audio.play_id("enemy_death_small", pos)   # 큰 사망음(P2)이 아직 없으면 작은 것으로

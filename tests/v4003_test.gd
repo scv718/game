@@ -244,6 +244,7 @@ func _check_victory_cleanup() -> void:
 
 
 func _run_defeat() -> void:
+	root.get_node("GameTime")._day_number += 1
 	# 재진입 준비: CLEARED -> READY(ALLOWED_TRANSITIONS) 후 preparation 재구성.
 	_check(_dungeon_manager.mark_ready(DUNGEON_ID), "mark_ready allows CLEARED -> READY")
 	_check(_dungeon_manager.get_dungeon_state(DUNGEON_ID) \
@@ -359,27 +360,27 @@ func _check_auto_victory_resolved() -> void:
 
 
 func _run_mutual_wipe() -> void:
+	root.get_node("GameTime")._day_number += 1
 	_check(_dungeon_manager.mark_ready(DUNGEON_ID), "mark_ready after auto victory")
 	_reprepare(["v4003_m4", "v4003_m5"], "4th run")
 	var dep: Dictionary = _prep_manager.depart(DUNGEON_ID)
 	_check(dep.get("ok", false), "4th run departs")
 	_kill_alive_enemies()
 	_kill_alive_party()
-	_check(_runtime.evaluate_outcome() == "", \
-		"spec: same-frame mutual wipe resolves neither VICTORY nor DEFEAT")
+	_check(_runtime.evaluate_outcome() == "DEFEAT", "mutual wipe is a defeat")
 	_done("mutual_wipe")
 
 
 func _check_mutual_wipe_settled() -> void:
-	_check(_run_outcomes.size() == 3, "mutual wipe emits no outcome (deferred check included)")
+	_check(_run_outcomes.size() == 4, "mutual wipe emits one defeat (deferred check included)")
 	_check(_dungeon_manager.get_dungeon_state(DUNGEON_ID) \
-		== DungeonDefinition.DungeonState.IN_PROGRESS, "mutual wipe leaves dungeon IN_PROGRESS")
+		== DungeonDefinition.DungeonState.FAILED, "mutual wipe closes the dungeon run as failed")
 	_check(_dungeon_manager.get_completion_count(DUNGEON_ID) == 2, "mutual wipe adds no completion")
 	_check(_count_category("MERCENARY") == 5 and _count_category("ENEMY") == 9, \
 		"mutual wipe deaths each recorded once (5 MERCENARY, 9 ENEMY)")
-	_check(_runtime.end_run() == 0, "manual end_run cleans the unresolved run (no tracked actors)")
-	_check(_runtime.get_last_outcome() == _outcome_victory, \
-		"manual end_run does not overwrite last resolved outcome")
+	_check(_runtime.end_run() == 0, "a resolved run needs no additional cleanup")
+	_check(_runtime.get_last_outcome() == _outcome_defeat, \
+		"the final outcome stays defeat after cleanup")
 	_done("mutual_wipe_settled")
 
 
@@ -388,8 +389,8 @@ func _run_final_checks() -> void:
 		"runtime idle after manual end_run")
 	_check(_count_category("MERCENARY") == 5 and _count_category("ENEMY") == 9, \
 		"manual cleanup records no death")
-	_check(_run_outcomes == [_outcome_victory, _outcome_defeat, _outcome_victory], \
-		"run_outcome emitted exactly once per resolved run (V, D, V)")
+	_check(_run_outcomes == [_outcome_victory, _outcome_defeat, _outcome_victory, _outcome_defeat], \
+		"run_outcome emitted exactly once per resolved run (V, D, V, D)")
 
 	# phase 전이 히스토리: 모든 run DEPLOYMENT->COMBAT->RESOLVED->IDLE.
 	var expected_tos: Array = []

@@ -18,6 +18,7 @@ const TEXT := {
 	"english": {"ko": "영어", "en": "English"},
 	"controls": {"ko": "화면 가장자리 이동 · 마우스 휠 확대/축소 · ESC 옵션", "en": "Edge scroll · Mouse wheel zoom · ESC options"},
 	"minimap": {"ko": "미니맵", "en": "Minimap"},
+	"show_minimap": {"ko": "미니맵 표시", "en": "Show minimap"},
 	"world_map": {"ko": "월드 지도", "en": "World Map"},
 	"map_hint": {"ko": "M: 닫기 | ESC: 닫기 | 지역 표식 클릭: 선택 | 노란 선: 현재 화면", "en": "M: Close | ESC: Close | Click region marker: Select | Yellow outline: Camera view"},
 	"close_m": {"ko": "닫기 (M)", "en": "Close (M)"},
@@ -78,6 +79,8 @@ const STATIC_UI_PAIRS := {
 signal display_changed
 var fullscreen := false
 var confine_mouse := true
+## 2026-11-16 사용자: 오른쪽 위 미니맵 켜기/끄기를 옵션에.
+var show_minimap := true
 ## 창모드: 포커스를 얻은 뒤 창 안을 클릭했는가(그때부터 가둔다).
 var _clicked_inside := false
 
@@ -111,6 +114,14 @@ func set_confine_mouse(value: bool) -> void:
 	confine_mouse = value
 	_save_settings()
 	apply_display()
+
+
+func set_show_minimap(value: bool) -> void:
+	if value == show_minimap:
+		return
+	show_minimap = value
+	_save_settings()
+	display_changed.emit()
 
 
 ## 지금 마우스를 가둬야 하는가: 설정이 켜져 있고 게임 창이 포커스를 가진 동안.
@@ -197,6 +208,7 @@ func _load_settings() -> void:
 		"controls", "camera_speed", camera_speed_multiplier)), 0.5, 3.0)
 	fullscreen = bool(config.get_value("display", "fullscreen", fullscreen))
 	confine_mouse = bool(config.get_value("display", "confine_mouse", confine_mouse))
+	show_minimap = bool(config.get_value("display", "show_minimap", show_minimap))
 
 
 func _save_settings() -> void:
@@ -205,6 +217,7 @@ func _save_settings() -> void:
 	config.set_value("controls", "camera_speed", camera_speed_multiplier)
 	config.set_value("display", "fullscreen", fullscreen)
 	config.set_value("display", "confine_mouse", confine_mouse)
+	config.set_value("display", "show_minimap", show_minimap)
 	config.save(SETTINGS_PATH)
 
 

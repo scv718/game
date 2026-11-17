@@ -19,11 +19,13 @@ const MAX_POTIONS := 3
 const ItemIcons := preload("res://scripts/item_icons.gd")
 
 const FOOD_NAMES := {
-	"berry": "산딸기", "apple": "사과", "stew": "스튜", "crop": "곡물", "meat": "고기",
+	"berry": "산딸기", "apple": "사과", "carrot": "당근", "stew": "스튜", "crop": "곡물", "meat": "고기",
 	"meal_cooked_meat": "구운 고기", "meal_hearty_stew": "든든한 스튜", "cooked_stew": "스튜",
+	"meal_carrot_soup": "당근 수프", "meal_apple_pie": "사과 파이",
+	"meal_mooncap_stew": "달빛버섯 스튜",
 }
-const REWARD_NAMES := {"arcane_dust": "비전 가루", "ghost_essence": "유령 정수", "gold": "골드", "wood": "목재", "stone": "석재"}
-const DUNGEON_NAMES := {"ne_ruins": "북동쪽 폐허"}
+const REWARD_NAMES := {"arcane_dust": "비전 가루", "ghost_essence": "유령 정수", "mooncap": "달빛버섯", "gold": "골드", "wood": "목재", "stone": "석재"}
+const DUNGEON_NAMES := {"ne_ruins": "북동쪽 폐허", "ne_crypt": "폐허 지하 묘실"}
 const STATE_NAMES := {"DISCOVERED": "발견됨", "READY": "출발 가능", "IN_PROGRESS": "원정 중", "CLEARED": "정복함", "FAILED": "실패"}
 const GRADE_NAMES := {"common": "일반", "rare": "레어", "unique": "유니크", "epic": "에픽", "legendary": "레전더리"}
 const GRADE_COLORS := {"common": "c9c2b0", "rare": "6fa8dc", "unique": "b07ad8", "epic": "e0a040", "legendary": "e86a5a"}
@@ -34,13 +36,20 @@ var _risk_label: Label
 var _reward_label: RichTextLabel
 var _party_header: Label
 var _party_list: GridContainer
-var _food_row: HBoxContainer
-var _potion_label: Label
-var _potion_minus: Button
-var _potion_plus: Button
+var _food_row: HFlowContainer
+var _potion_rows: Dictionary = {}
 var _status_label: Label
 var _depart_button: Button
+var _scout_button: Button
 var _close_button: Button
+var _auto_retreat_check: CheckBox
+var _site_tabs: HBoxContainer
+var _site_buttons: Dictionary = {}
+var _encounter_panel: PanelContainer
+var _encounter_status: Label
+var _encounter_buttons: Array[Button] = []
+var _encounter_result_id := ""
+var _runtime: Node
 
 var _dungeon_id := ""
 var _is_open := false
@@ -50,6 +59,12 @@ func _ready() -> void:
 	add_to_group("dungeon_preparation_ui")
 	_build()
 	_resolve_manager()
+	ExplorationManager.exploration_started.connect(_on_ruins_exploration_changed)
+	ExplorationManager.region_discovered.connect(_on_ruins_exploration_changed)
+	GameTime.phase_changed.connect(func(_phase: int, _day: int):
+		if _is_open:
+			open())
+	_connect_encounter_hud.call_deferred()
 	visible = false
 
 
@@ -60,6 +75,82 @@ func _resolve_manager() -> void:
 		return
 	manager.preparation_changed.connect(_on_preparation_changed)
 	manager.run_started.connect(_on_run_started)
+
+
+func _connect_encounter_hud() -> void:
+	_runtime = get_tree().get_first_node_in_group("dungeon_runtime")
+	if _runtime == null:
+		return
+	_encounter_panel = PanelContainer.new()
+	_encounter_panel.name = "ExpeditionCombat"
+	_encounter_panel.add_theme_stylebox_override("panel", _frame(WOOD_DARK, WOOD_FRAME, 10))
+	get_parent().add_child(_encounter_panel)
+	_encounter_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_encounter_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_encounter_panel.offset_right = -14
+	_encounter_panel.offset_top = 52
+	var column := VBoxContainer.new()
+	_encounter_panel.add_child(column)
+	_encounter_status = _label("", column, 14, DESIGN.GOLD)
+	var actions := HBoxContainer.new()
+	column.add_child(actions)
+	for option in [["집결", TacticalCommandUI.Command.REGROUP], ["집중 공격", TacticalCommandUI.Command.FOCUS_TARGET], ["철수", TacticalCommandUI.Command.RETREAT]]:
+		var button := _button(option[0], actions)
+		button.pressed.connect(_runtime.apply_tactical_command.bind(option[1]))
+		_encounter_buttons.append(button)
+	_encounter_panel.hide()
+	_runtime.encounter_started.connect(_show_encounter)
+	_runtime.run_outcome.connect(_show_encounter_result)
+	_runtime.encounter_ended.connect(func(_id: String):
+		if _encounter_result_id.is_empty():
+			_encounter_panel.hide())
+
+
+func _process(_delta: float) -> void:
+	if not is_instance_valid(_runtime) or not _runtime.is_run_active():
+		return
+	var retreating: bool = _runtime.is_retreating()
+	var status := "철수 중" if retreating else "폐허 원정"
+	_encounter_status.text = "%s  ·  생존 %d  ·  적 %d  ·  물약 %d" % [
+		status, _runtime.get_alive_party_count(), _runtime.get_alive_enemy_count(), _runtime.get_packed_potion_count()]
+	for button in _encounter_buttons:
+		button.disabled = retreating
+
+
+func _show_encounter(_id: String) -> void:
+	close()
+	_encounter_result_id = ""
+	var selection := get_tree().get_first_node_in_group("world_selection_3d")
+	if selection != null:
+		selection.clear_selection()
+	for button in _encounter_buttons:
+		button.show()
+	_encounter_panel.show()
+
+
+func _show_encounter_result(outcome: int, dungeon_id: String) -> void:
+	var survivors: int = _runtime.get_alive_party_count()
+	var run_id: String = _runtime.get_run_id()
+	_encounter_result_id = run_id
+	match outcome:
+		DungeonRuntime.Outcome.VICTORY:
+			var claim: Dictionary = _dungeons().get_run_reward(run_id)
+			var rewards: Array[String] = []
+			for entry in claim.get("entries", []):
+				rewards.append("%s ×%d" % [REWARD_NAMES.get(entry.id, entry.id), entry.amount])
+			var result := " · ".join(rewards) if claim.get("status", "") == DungeonManager.REWARD_SETTLED else "보상 입고 대기"
+			_encounter_status.text = "정복 · 귀환 %d명\n%s" % [survivors, result]
+			if dungeon_id == ExplorationManager.RUINS_DUNGEON and _dungeons().get_completion_count(dungeon_id) == 1:
+				_encounter_status.text += "\n폐허 지하 묘실이 열렸습니다."
+		DungeonRuntime.Outcome.RETREAT:
+			_encounter_status.text = "철수 · 귀환 %d명" % survivors
+		DungeonRuntime.Outcome.DEFEAT:
+			_encounter_status.text = "원정대 전멸"
+	for button in _encounter_buttons:
+		button.hide()
+	get_tree().create_timer(7.0).timeout.connect(func():
+		if is_instance_valid(_runtime) and not _runtime.is_run_active() and _runtime.get_last_run_id() == run_id:
+			_encounter_panel.hide())
 
 
 func _manager() -> Node:
@@ -153,6 +244,12 @@ func _build() -> void:
 	_close_button.tooltip_text = "닫기 (P / Esc)"
 	_close_button.custom_minimum_size = Vector2(34, 30)
 	_close_button.pressed.connect(close)
+	_site_tabs = HBoxContainer.new()
+	root.add_child(_site_tabs)
+	for dungeon_id in DUNGEON_NAMES:
+		var site := _button(DUNGEON_NAMES[dungeon_id], _site_tabs)
+		site.pressed.connect(open_dungeon.bind(dungeon_id))
+		_site_buttons[dungeon_id] = site
 	_dungeon_info_label = _label("", root, 13, DIM)
 	_dungeon_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
@@ -182,21 +279,25 @@ func _build() -> void:
 	reward.add_child(_reward_label)
 	_reward_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var food := _section("식량 (1개 소모)", left)
-	_food_row = HBoxContainer.new()
-	_food_row.add_theme_constant_override("separation", 4)
+	_food_row = HFlowContainer.new()
+	_food_row.add_theme_constant_override("h_separation", 4)
 	food.add_child(_food_row)
-	var potion := _section("치유 물약", left)
-	var potion_row := HBoxContainer.new()
-	potion_row.add_theme_constant_override("separation", 6)
-	potion.add_child(potion_row)
-	ItemIcons.add_icon(potion_row, "healing_potion", 28)
-	_potion_minus = _button(" − ", potion_row)
-	_potion_minus.pressed.connect(_change_potions.bind(-1))
-	_potion_label = _label("0개", potion_row, 15)
-	_potion_label.custom_minimum_size = Vector2(90, 0)
-	_potion_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_potion_plus = _button(" + ", potion_row)
-	_potion_plus.pressed.connect(_change_potions.bind(1))
+	var potion := _section("치유 물약 · 최대 %d개" % MAX_POTIONS, left)
+	for potion_id in PotionData.get_all_ids():
+		var potion_row := HBoxContainer.new()
+		potion_row.add_theme_constant_override("separation", 4)
+		potion.add_child(potion_row)
+		ItemIcons.add_icon(potion_row, potion_id, 24)
+		var definition := PotionData.get_definition(potion_id)
+		var label := _label("", potion_row, 13)
+		label.tooltip_text = "%s · 체력 +%d" % [definition.display_name, definition.effect_amount]
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var minus := _button("−", potion_row)
+		minus.pressed.connect(_change_potions.bind(-1, potion_id))
+		var plus := _button("+", potion_row)
+		plus.pressed.connect(_change_potions.bind(1, potion_id))
+		_potion_rows[potion_id] = {"label": label, "minus": minus, "plus": plus}
+	_label("체력 30% 이하에서 자동 사용", potion, 12, DIM)
 
 	# 오른쪽: 파티 편성
 	var right := VBoxContainer.new()
@@ -205,6 +306,10 @@ func _build() -> void:
 	body.add_child(right)
 	_party_header = _label("파티", right, 15, DESIGN.GOLD)
 	_label("용병 카드를 눌러 넣거나 뺍니다.", right, 12, DIM)
+	_auto_retreat_check = CheckBox.new()
+	_auto_retreat_check.text = "아군 체력 25% 이하에서 자동 철수"
+	right.add_child(_auto_retreat_check)
+	_auto_retreat_check.toggled.connect(_set_auto_retreat)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(0, 300)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -223,6 +328,10 @@ func _build() -> void:
 	_status_label = _label("", footer, 14, BAD)
 	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_scout_button = _button("폐허 정찰 시작", footer)
+	_scout_button.custom_minimum_size = Vector2(140, 42)
+	_scout_button.hide()
+	_scout_button.pressed.connect(func(): ExplorationManager.start_exploration(ExplorationManager.RUINS_REGION))
 	_depart_button = _button("출발", footer)
 	_depart_button.custom_minimum_size = Vector2(140, 42)
 	_depart_button.add_theme_font_size_override("font_size", 17)
@@ -255,17 +364,33 @@ func open() -> void:
 
 
 func _show_empty() -> void:
+	_site_tabs.hide()
 	_dungeon_title_label.text = "원정 준비"
-	_dungeon_info_label.text = "아직 발견한 던전이 없습니다. 지도(M)에서 지역을 탐험하세요."
+	var scouting: bool = ExplorationManager.is_exploring(ExplorationManager.RUINS_REGION)
+	_dungeon_info_label.text = "정찰이 끝나면 용병과 보급품을 골라 출발할 수 있습니다." if scouting else "아직 발견한 던전이 없습니다. 북동쪽 폐허를 정찰하세요."
 	_risk_label.text = "-"
 	_reward_label.text = "-"
 	_party_header.text = "파티"
 	for child in _party_list.get_children():
+		_party_list.remove_child(child)
 		child.queue_free()
 	for child in _food_row.get_children():
+		_food_row.remove_child(child)
 		child.queue_free()
 	_status_label.text = ""
+	_auto_retreat_check.hide()
+	_scout_button.text = "정찰 중" if scouting else "폐허 정찰 시작"
+	_scout_button.disabled = GameTime.get_phase() != GameTime.Phase.DAY or not ExplorationManager.can_start_exploration(ExplorationManager.RUINS_REGION)
+	if not scouting and GameTime.get_phase() != GameTime.Phase.DAY:
+		_status_label.text = "정찰과 출발은 낮에 가능합니다."
+	_scout_button.show()
 	_depart_button.disabled = true
+	_depart_button.hide()
+
+
+func _on_ruins_exploration_changed(region_id: String) -> void:
+	if _is_open and _dungeon_id.is_empty() and region_id == ExplorationManager.RUINS_REGION:
+		open()
 
 
 func close() -> void:
@@ -296,14 +421,15 @@ func get_dungeon_id() -> String:
 	return _dungeon_id
 
 
-## 비종료(DISCOVERED/READY/IN_PROGRESS) dungeon 중 첫 번째를 기본 선택한다.
 func _pick_default_dungeon() -> String:
 	if not _has_manager():
 		return ""
+	ExplorationManager.register_discovered_ruins()
 	var dungeons: Array = _dungeons().get_active_dungeons()
-	if dungeons.is_empty():
-		return ""
-	return (dungeons[0] as DungeonDefinition).dungeon_id
+	if not dungeons.is_empty():
+		return (dungeons[0] as DungeonDefinition).dungeon_id
+	var ruins: DungeonDefinition = _dungeons().get_dungeon(ExplorationManager.RUINS_DUNGEON)
+	return ruins.dungeon_id if ruins != null else ""
 
 
 func _ensure_preparation() -> void:
@@ -345,14 +471,18 @@ func select_food(food_id: String) -> void:
 	_refresh()
 
 
-func _change_potions(delta: int) -> void:
+func _change_potions(delta: int, potion_id := "healing_potion") -> void:
 	if _dungeon_id == "" or _manager() == null:
 		return
 	_ensure_preparation()
-	var count := clampi(_potion_count() + delta, 0, _potion_limit())
-	var ids: Array = []
-	for i in count:
-		ids.append("healing_potion")
+	var prep := _prep()
+	if prep == null:
+		return
+	var ids := prep.get_potion_slots()
+	if delta > 0 and ids.size() < MAX_POTIONS and ids.count(potion_id) < _potion_stock(potion_id):
+		ids.append(potion_id)
+	elif delta < 0:
+		ids.erase(potion_id)
 	_manager().set_potion_slots(_dungeon_id, ids)
 	_refresh()
 
@@ -362,13 +492,9 @@ func _potion_count() -> int:
 	return prep.get_potion_slots().size() if prep != null else 0
 
 
-func _potion_stock() -> int:
+func _potion_stock(potion_id: String) -> int:
 	var res := _resources()
-	return int(res.get_amount("potion:healing_potion")) if res != null else 0
-
-
-func _potion_limit() -> int:
-	return mini(MAX_POTIONS, _potion_stock())
+	return int(res.get_amount(PotionCraftService.STOCK_PREFIX + potion_id)) if res != null else 0
 
 
 func _on_depart_pressed() -> void:
@@ -398,6 +524,14 @@ func _on_run_started(dungeon_id: String) -> void:
 		_show_departed()
 
 
+func _set_auto_retreat(enabled: bool) -> void:
+	var prep := _prep()
+	if prep != null:
+		var metadata := prep.get_metadata()
+		metadata["auto_retreat"] = enabled
+		prep.set_metadata(metadata)
+
+
 # ── 화면 갱신 ──────────────────────────────────────────────
 
 func _refresh() -> void:
@@ -406,6 +540,9 @@ func _refresh() -> void:
 	var dungeon: DungeonDefinition = _dungeons().get_dungeon(_dungeon_id)
 	if dungeon == null:
 		return
+	_site_tabs.visible = _dungeons().get_dungeon("ne_crypt") != null
+	for id in _site_buttons:
+		_site_buttons[id].disabled = id == _dungeon_id
 	var meta: Dictionary = dungeon.get_metadata()
 	var min_party := int(meta.get("required_party_min", 1))
 	var max_party := int(meta.get("required_party_max", 4))
@@ -417,12 +554,20 @@ func _refresh() -> void:
 	_reward_label.text = _reward_text(dungeon)
 
 	var prep := _prep()
+	_auto_retreat_check.show()
+	_auto_retreat_check.disabled = dungeon.get_state() == DungeonDefinition.DungeonState.IN_PROGRESS
+	_auto_retreat_check.set_pressed_no_signal(prep != null and bool(prep.get_metadata().get("auto_retreat", false)))
 	_rebuild_party(prep, max_party)
 	_rebuild_food(prep)
-	var potions := _potion_count()
-	_potion_label.text = "%d개 (보유 %d)" % [potions, _potion_stock()]
-	_potion_minus.disabled = potions <= 0
-	_potion_plus.disabled = potions >= _potion_limit()
+	var potions := prep.get_potion_slots() if prep != null else []
+	for potion_id in _potion_rows:
+		var row: Dictionary = _potion_rows[potion_id]
+		var count := potions.count(potion_id)
+		var stock := _potion_stock(potion_id)
+		var name := PotionData.get_definition(potion_id).display_name
+		row.label.text = "%s %d/%d" % [name, count, stock]
+		row.minus.disabled = count == 0
+		row.plus.disabled = potions.size() >= MAX_POTIONS or count >= stock
 
 	_refresh_status(_manager().validate(_dungeon_id), dungeon)
 
@@ -434,8 +579,9 @@ func _reward_text(dungeon: DungeonDefinition) -> String:
 		for entry in table.get_entries():
 			var id := str(entry.get("id", "?"))
 			lines.append("%s%s ×%s" % [ItemIcons.inline_icon(id), REWARD_NAMES.get(id, id), str(entry.get("amount", 0))])
-	if dungeon.threat_reward > 0:
-		lines.append("위협도 -%d" % dungeon.threat_reward)
+	var threat: int = _dungeons().get_threat_reward(dungeon.dungeon_id)
+	if threat > 0 and not WaveManager.is_dungeon_clear_applied(dungeon.dungeon_id):
+		lines.append("첫 정복 시 위협도 -%d" % threat)
 	return "\n".join(lines) if not lines.is_empty() else "알 수 없음"
 
 
@@ -503,6 +649,8 @@ func _rebuild_food(prep: DungeonPreparation) -> void:
 		if amount <= 0 and food_id != current:
 			continue
 		var button := _button("%s ×%d" % [FOOD_NAMES[food_id], amount], _food_row)
+		var efficiency: int = res.get_food_efficiency(food_id) if res != null else 0
+		button.tooltip_text = "원정대 공격력 +%.1f%%" % (DungeonManager.food_attack_bonus(efficiency) * 100.0)
 		button.icon = ItemIcons.texture_for(food_id)
 		button.add_theme_constant_override("icon_max_width", 20)
 		button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -531,12 +679,19 @@ func _issue_text(issue: Dictionary, dungeon: DungeonDefinition) -> String:
 		codes.MEMBER_UNAVAILABLE: "다른 원정에 나간 용병이 있습니다",
 		codes.MEMBER_MISSING: "명단에 없는 용병이 있습니다",
 		codes.MEMBER_DUPLICATE: "같은 용병이 두 번 들어 있습니다",
+		codes.NIGHT_DEPARTURE: "낮에만 출발할 수 있습니다",
+		codes.FOOD_UNAVAILABLE: "선택한 식량의 재고가 부족합니다",
+		codes.POTIONS_UNAVAILABLE: "준비한 물약의 재고가 부족합니다",
+		codes.RESTING: "오늘 정복한 곳입니다. 다음 날 다시 갈 수 있습니다",
+		codes.OTHER_EXPEDITION: "다른 원정대가 귀환한 뒤 출발할 수 있습니다",
 		codes.DUNGEON_NOT_PREPARABLE: "지금은 이 던전에 갈 수 없습니다 (%s)" % STATE_NAMES.get(state_name, state_name),
 	}
 	return str(texts.get(code, issue.get("message", "?")))
 
 
 func _refresh_status(report: Dictionary, dungeon: DungeonDefinition) -> void:
+	_scout_button.hide()
+	_depart_button.show()
 	_depart_button.text = "출발"
 	if report.get("valid", false):
 		_status_label.text = "준비 완료 · 출발할 수 있습니다"

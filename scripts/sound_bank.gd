@@ -1,0 +1,97 @@
+extends RefCounted
+class_name SoundBank
+
+## 사운드 ID 표(2026-11-16, 노트 11 사운드 목록). 게임 코드는 AudioManager.play_id("work_chop", 위치)처럼 ID만 부른다.
+## 파일: res://assets/audio/<dir>/<id>_NN.wav (NN = 01..n). 파일이 아직 없는 ID는 조용히 건너뛴다(정식 음원 대기).
+##
+## 필드: dir 폴더, n 변형 수, bus 버스, db 기본 음량, pitch 음높이 무작위 폭(±비율),
+##       max 같은 ID 동시 재생 수, cd 같은 ID 최소 간격(초), pri 중요도(0 낮음·1 보통·2 높음), pos 화면 위치 반영 여부.
+## 중요도 2(높음)는 동시 제한·쿨다운·화면 밖 생략을 무시하고 항상 울리며, 울릴 때 음악을 잠깐 낮춘다(더킹).
+
+const PRI_LOW := 0
+const PRI_NORMAL := 1
+const PRI_HIGH := 2
+
+const DEFS := {
+	# UI
+	"ui_click": {"dir": "ui", "n": 2, "bus": "UI", "db": -8.0, "pitch": 0.03, "max": 2, "cd": 0.03, "pri": 1, "pos": false},
+	"ui_error": {"dir": "ui", "n": 1, "bus": "UI", "db": -6.0, "pitch": 0.0, "max": 1, "cd": 0.25, "pri": 1, "pos": false},
+	"ui_command": {"dir": "ui", "n": 1, "bus": "UI", "db": -6.0, "pitch": 0.02, "max": 1, "cd": 0.08, "pri": 1, "pos": false},
+	# 생산
+	"work_chop": {"dir": "sfx", "n": 3, "bus": "SFX", "db": -10.0, "pitch": 0.06, "max": 3, "cd": 0.15, "pri": 0, "pos": true},
+	"work_mine": {"dir": "sfx", "n": 3, "bus": "SFX", "db": -13.0, "pitch": 0.06, "max": 3, "cd": 0.15, "pri": 0, "pos": true},
+	"build_place": {"dir": "sfx", "n": 2, "bus": "SFX", "db": -4.0, "pitch": 0.04, "max": 2, "cd": 0.1, "pri": 1, "pos": false},
+	# 전투 — 아군
+	"merc_sword_swing": {"dir": "sfx", "n": 3, "bus": "SFX", "db": -9.0, "pitch": 0.08, "max": 4, "cd": 0.07, "pri": 0, "pos": true},
+	"merc_bow_shot": {"dir": "sfx", "n": 3, "bus": "SFX", "db": -10.0, "pitch": 0.08, "max": 4, "cd": 0.07, "pri": 0, "pos": true},
+	"merc_magic_cast": {"dir": "sfx", "n": 2, "bus": "SFX", "db": -11.0, "pitch": 0.05, "max": 3, "cd": 0.08, "pri": 0, "pos": true},
+	"merc_death": {"dir": "sfx", "n": 2, "bus": "SFX", "db": 0.0, "pitch": 0.0, "max": 2, "cd": 0.0, "pri": 2, "pos": true},
+	# 전투 — 적
+	"hit_flesh": {"dir": "sfx", "n": 3, "bus": "SFX", "db": -10.0, "pitch": 0.08, "max": 4, "cd": 0.06, "pri": 0, "pos": true},
+	"enemy_death_small": {"dir": "sfx", "n": 3, "bus": "SFX", "db": -9.0, "pitch": 0.08, "max": 4, "cd": 0.12, "pri": 0, "pos": true},
+	"enemy_death_big": {"dir": "sfx", "n": 1, "bus": "SFX", "db": -4.0, "pitch": 0.03, "max": 2, "cd": 0.12, "pri": 1, "pos": true},
+	"troll_roar": {"dir": "sfx", "n": 1, "bus": "SFX", "db": -2.0, "pitch": 0.0, "max": 1, "cd": 0.0, "pri": 2, "pos": true},
+	# 게임 흐름
+	"event_wave_horn": {"dir": "sfx", "n": 1, "bus": "SFX", "db": -3.0, "pitch": 0.0, "max": 1, "cd": 0.0, "pri": 2, "pos": false},
+	"event_night_bell": {"dir": "sfx", "n": 1, "bus": "SFX", "db": -5.0, "pitch": 0.0, "max": 1, "cd": 0.0, "pri": 1, "pos": false},
+	"event_dawn_bell": {"dir": "sfx", "n": 1, "bus": "SFX", "db": -6.0, "pitch": 0.0, "max": 1, "cd": 0.0, "pri": 1, "pos": false},
+	"event_portal_surge": {"dir": "sfx", "n": 1, "bus": "Ambient", "db": -3.0, "pitch": 0.0, "max": 1, "cd": 0.0, "pri": 1, "pos": false},
+	"gate_breach": {"dir": "sfx", "n": 1, "bus": "SFX", "db": 0.0, "pitch": 0.0, "max": 1, "cd": 0.0, "pri": 2, "pos": true},
+	"building_collapse": {"dir": "sfx", "n": 1, "bus": "SFX", "db": -2.0, "pitch": 0.03, "max": 2, "cd": 0.0, "pri": 2, "pos": true},
+	"jingle_victory": {"dir": "music", "n": 1, "bus": "Music", "db": -4.0, "pitch": 0.0, "max": 1, "cd": 0.0, "pri": 1, "pos": false},
+}
+
+## 반복 재생(음악·환경음). SoundEvents3D가 직접 관리한다.
+const LOOPS := {
+	"bgm_day": {"dir": "music", "bus": "Music", "db": -10.0},
+	"bgm_night_calm": {"dir": "music", "bus": "Music", "db": -10.0},
+	"bgm_night_wave": {"dir": "music", "bus": "Music", "db": -8.0},
+	"bgm_boss": {"dir": "music", "bus": "Music", "db": -8.0},
+	"bgm_dungeon": {"dir": "music", "bus": "Music", "db": -10.0},
+	"amb_day_village": {"dir": "ambient", "bus": "Ambient", "db": -14.0},
+	"amb_portal": {"dir": "ambient", "bus": "Ambient", "db": -6.0},
+}
+
+
+static func get_def(id: String) -> Dictionary:
+	return DEFS.get(id, {})
+
+
+static func variant_path(dir: String, id: String, index: int) -> String:
+	return "res://assets/audio/%s/%s_%02d.wav" % [dir, id, index]
+
+
+## ID의 변형 음원 목록. 없는 파일은 빼고, 하나도 없으면 빈 배열.
+static func load_variants(id: String) -> Array:
+	var def := get_def(id)
+	if def.is_empty():
+		return []
+	var out := []
+	for i in range(1, int(def.get("n", 1)) + 1):
+		var path := variant_path(str(def.dir), id, i)
+		if ResourceLoader.exists(path):
+			var s := load(path) as AudioStream
+			if s != null:
+				out.append(s)
+	return out
+
+
+## 반복 음원 하나(첫 변형). 반복 구간을 처음~끝으로 맞춘다. 없으면 null.
+static func load_loop(id: String) -> AudioStream:
+	var def: Dictionary = LOOPS.get(id, {})
+	if def.is_empty():
+		return null
+	for ext in ["ogg", "wav"]:
+		var path := "res://assets/audio/%s/%s_01.%s" % [def.dir, id, ext]
+		if not ResourceLoader.exists(path):
+			continue
+		var s := load(path) as AudioStream
+		if s is AudioStreamWAV:
+			var w := s as AudioStreamWAV
+			w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			w.loop_begin = 0
+			w.loop_end = int(w.get_length() * w.mix_rate)
+		elif s is AudioStreamOggVorbis:
+			(s as AudioStreamOggVorbis).loop = true
+		return s
+	return null

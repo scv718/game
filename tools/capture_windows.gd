@@ -46,7 +46,7 @@ func _run() -> void:
 	main.get_node("OptionsMenu").close()
 	root.get_node("VillageResources").add("gold", 60)
 	var hud := get_first_node_in_group("command_hud_3d")
-	get_first_node_in_group("squad_roster_3d").hire_leader()
+	get_first_node_in_group("squad_roster_3d").muster()
 	hud.toggle_squad_window()
 	await _shot("squads")
 	print("CAPTURE_DONE")

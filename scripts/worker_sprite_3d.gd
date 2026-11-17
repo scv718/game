@@ -11,6 +11,8 @@ const WALK_FPS := 8.0
 const WORK_FPS := 9.0
 const PIXEL_SIZE := 0.1
 const MOVE_THRESHOLD := 0.05
+## 일꾼 외형 → 작업 타격음 ID(SoundBank).
+const WORK_SOUNDS := {"lumberjack": "work_chop", "miner": "work_mine"}
 
 
 static func has_look(look: String) -> bool:
@@ -58,7 +60,22 @@ static func attach(visual: Node3D, look: String) -> AnimatedSprite3D:
 	sprite.pixel_size = PIXEL_SIZE
 	sprite.animation = &"idle_south"
 	pivot.add_child(sprite)
+	# 2026-11-16: 작업 모션의 타격 프레임에서 도끼질·곡괭이질 소리(노트 11). 모션 중간쯤이 도구가 닿는 순간.
+	var sound_id := WORK_SOUNDS.get(look, "") as String
+	if sound_id != "" and work_n > 0:
+		var hit_frame := maxi(0, work_n / 2)
+		sprite.frame_changed.connect(_on_work_frame.bind(sprite, sound_id, hit_frame))
 	return sprite
+
+
+static func _on_work_frame(sprite: AnimatedSprite3D, sound_id: String, hit_frame: int) -> void:
+	if not is_instance_valid(sprite) or sprite.frame != hit_frame or not String(sprite.animation).begins_with("work_"):
+		return
+	if not sprite.is_visible_in_tree():
+		return
+	var audio := sprite.get_node_or_null("/root/AudioManager")
+	if audio != null:
+		audio.play_id(sound_id, sprite.global_position)
 
 
 static func _cell(sheet: Texture2D, cell: int, col: int, row: int) -> AtlasTexture:

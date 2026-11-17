@@ -2,7 +2,7 @@ extends SceneTree
 
 ## 밸런스 시뮬레이션: 실제 메인 장면으로 N일을 자동 진행한다. 플레이어는 "무난한 선택"을 한다고 가정한다.
 ## - 새 게임 기본 창병 2명 + 시작 골드 30, 아침 세금(민가 1채당 골드 5).
-## - 매일 낮: 골드가 되면 부대장 고용, 목재가 되면 민가 1채, 주점·성 업그레이드는 자원이 되면.
+## - 매일 낮: 놀고 있는 정예를 부대장으로, 목재가 되면 민가 1채, 주점·성 업그레이드는 자원이 되면.
 ## - 부대는 서쪽, 4웨이브부터 두 번째 부대는 북쪽.
 ## 사용: godot --headless --path . -s res://tools/balance_sim.gd -- --nights=6 [--wood-per-day=40]
 
@@ -45,9 +45,12 @@ func _run() -> void:
 		# ── 낮: 플레이어 선택 ──
 		res.add("wood", wood_per_day)
 		var actions: Array[String] = []
-		while squads.hire_block_reason() == "":
-			squads.hire_leader()
-			actions.append("부대장 고용")
+		# 2026-11-17: 부대장 고용 없음. 놀고 있는 정예를 부대장으로 넣는다.
+		squads.muster()
+		for sq in squads.squads:
+			var free: Array = squads.available_elites()
+			if sq.elite_id == "" and not free.is_empty() and squads.assign_elite(sq.id, free[0].id):
+				actions.append("정예 부대장")
 		if res.get_amount("wood") >= 20 and not house_spots.is_empty():
 			builder.begin("house")
 			while res.get_amount("wood") >= 20 and not house_spots.is_empty():

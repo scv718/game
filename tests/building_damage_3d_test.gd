@@ -29,9 +29,11 @@ func _run() -> void:
 	var start: Vector3 = spawner.get_spawn_world_point("west", world)
 	print("PORTAL_POSITION=%s SPAWN_POSITION=%s" % [portal.global_position, start])
 	_check(start.x < -500, "west spawn moved into outer defensive approach")
-	_check(absf(portal.global_position.x - start.x + 14) < .01, "portal and actual spawn remain aligned")
+	# 2026-11-13: 포탈을 맵 서쪽 끝의 거대한 문으로 옮겼다(출현 지점 서쪽 240).
+	_check(absf(portal.global_position.x - start.x + 240) < .01 and absf(portal.global_position.z - start.z) < .01, "portal and actual spawn remain aligned")
 	var map_script = load("res://scripts/minimap_3d.gd")
-	_check(map_script.VIEW.has_point(Vector2(portal.global_position.x, portal.global_position.z)), "minimap includes actual portal")
+	# 2026-11-15: 포탈은 맵 경계 밖(서쪽 끝 너머)에 서 있다. 미니맵에는 적이 나오는 지점이 들어 있어야 한다.
+	_check(map_script.VIEW.has_point(Vector2(start.x, start.z)), "minimap includes the actual enemy spawn")
 	var gates := get_nodes_in_group("gates_3d")
 	var gate: Node = gates[0]
 	gate.set_closed()
@@ -70,7 +72,8 @@ func _run() -> void:
 	var catalog: Array = main.get_node("BuildingPlacement3D").get_building_catalog()
 	# 2026-11-04: 생산·방어 5종 + 마을 건설(민가·흙길·돌길·옮기기)과 둘레 성벽 구간(TownBuilder3D).
 	# 2026-11-05: 감시탑 추가.
-	_check(catalog.size() == 11, "eleven functional build entries exposed")
+	# 2026-11-13: 광산은 짓지 않는다(채석장을 눌러 운영) → 10종.
+	_check(catalog.size() == 10, "ten functional build entries exposed")
 	_check(catalog.all(func(entry): return entry.complete), "every catalog entry has a working placement rule")
 	_check(catalog.filter(func(entry): return entry.asset_name in ["lumberyard", "quarry", "farm", "wall", "gate"]).all(func(entry): return not entry.cost.is_empty()), "production and defense costs come from actual placement rules")
 	_check(catalog.all(func(entry): return entry.asset_name not in ["Characters", "Castle_Roof_1"]), "test character and roof props absent")

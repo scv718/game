@@ -175,6 +175,19 @@ func _royal_road() -> void:
 func _dungeon_ruins() -> void:
 	var c := Vector3(501, 0, -614)
 	_lay("dungeon_entrance", c, 2.4, 0.0, 0.08)
+	var entrance := ServiceInteractable3D.new()
+	entrance.name = "DungeonEntranceInteract"
+	entrance.prompt = "북동쪽 폐허 · 원정 준비"
+	entrance.service_type = "svc_expedition"
+	entrance.collision_layer = CollisionLayers3D.INTERACTABLE
+	entrance.collision_mask = 0
+	entrance.position = c + Vector3(0, 8, 0)
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(22, 16, 22)
+	var volume := CollisionShape3D.new()
+	volume.shape = shape
+	entrance.add_child(volume)
+	add_child(entrance)
 	var glow := OmniLight3D.new()
 	glow.light_color = Color(0.55, 0.3, 0.95)
 	glow.light_energy = 2.0

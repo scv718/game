@@ -1,6 +1,6 @@
 extends SceneTree
 
-## 부대(부대장·일반병)와 핵심 건물 업그레이드 실제 동작.
+## 부대(일반병 자동 편성·정예 부대장)와 핵심 건물 업그레이드 실제 동작.
 
 var checks := 0
 var failures := 0
@@ -40,24 +40,31 @@ func _run() -> void:
 	await _frames(40)
 	var squads: SquadRoster3D = get_first_node_in_group("squad_roster_3d")
 	_check(squads != null, "squad roster is part of the main scene")
-	res.spend("gold", res.get_amount("gold"))
-	_check(squads.hire_block_reason() != "" and squads.hire_leader().is_empty(), "hiring a leader needs gold")
-	res.add("gold", 200)
-	var first: Dictionary = squads.hire_leader()
-	_check(not first.is_empty() and res.get_amount("gold") == 170, "leader hired for 30 gold")
-	_check(int(first.soldiers) == 6, "a squad musters six soldiers from houses (cap 12)")
-	squads.hire_leader()
-	_check(squads.total_soldiers() == 12, "two squads share the 12 soldier cap")
-	_check(squads.max_leaders() == 2 and squads.hire_block_reason() != "", "tavern Lv.1 allows two leaders")
+	# 2026-11-17: 부대장은 따로 고용하지 않는다. 일반병이 6명씩 부대로 모이고 정예를 부대장으로 넣는다.
+	squads.muster()
+	_check(squads.total_soldiers() == 12 and squads.squads.size() == 2, "12 soldiers muster into two squads without leaders")
+	var first: Dictionary = squads.squads[0]
+	_check(int(first.soldiers) == 6 and first.elite_id == "", "a squad has six soldiers and no leader at first")
+	var elite := MercenaryData.new("squad_test_elite", "정예 가")
+	elite.set_defense_zone(MercenaryData.DefenseZone.WEST)
+	_check(root.get_node("MercenaryRoster").add_mercenary(elite), "an elite is hired")
+	var base_hp: int = squads.soldier_stats_for(first).max_hp
+	_check(squads.assign_elite(first.id, elite.id) and first.elite_id == elite.id, "an elite becomes the squad leader")
+	_check(squads.soldier_stats_for(first).max_hp > base_hp and squads.soldier_stats_for(first).attack_damage == 9, "a common-grade leader buffs the squad (Lv.1: +10% HP, +1 attack)")
+	_check(not squads.assign_elite(squads.squads[1].id, elite.id), "one elite leads only one squad")
 
-	# 주점 업그레이드 → 부대장 +1
+	# 주점 업그레이드 → 부대장 효과 강화
 	res.add("wood", 500)
 	res.add("stone", 200)
+	res.add("gold", 200)
 	var tavern := _core(self, "tavern")
+	var lv1: Dictionary = squads.leader_bonus(first)
 	_check(CoreUpgrades.upgrade(tavern) and CoreUpgrades.level_of(tavern) == 2, "tavern upgrades to Lv.2")
-	_check(squads.max_leaders() == 3, "tavern Lv.2 allows three leaders")
-	var third: Dictionary = squads.hire_leader()
-	_check(int(third.soldiers) == 0, "no soldiers left for the third squad until more houses")
+	var lv2: Dictionary = squads.leader_bonus(first)
+	_check(float(lv2.hp_mult) > float(lv1.hp_mult) and int(lv2.attack) > int(lv1.attack), "tavern Lv.2 strengthens the leader bonus")
+	squads.clear_elite(first.id)
+	_check(squads.leader_bonus(first).attack == 0, "removing the leader removes the bonus")
+	squads.assign_elite(first.id, elite.id)
 	# 민가를 지으면 다음 소집에 늘어난다
 	var builder: TownBuilder3D = get_first_node_in_group("town_builder_3d")
 	builder.begin("house")
@@ -69,6 +76,7 @@ func _run() -> void:
 	builder.cancel()
 	squads.muster()
 	_check(squads.total_soldiers() == 12 + built * 2, "new houses add soldiers at muster (%d houses)" % built)
+	_check(squads.squads.size() == ceili((12.0 + built * 2) / 6.0), "extra soldiers form a new squad")
 
 	# 장비점·잡화점·성·여관 업그레이드
 	_check(CoreUpgrades.upgrade(_core(self, "equipment")) and squads.soldier_stats().attack_damage == 10, "equipment shop raises soldier attack")
@@ -84,7 +92,8 @@ func _run() -> void:
 	var hud := get_first_node_in_group("command_hud_3d")
 	hud.toggle_squad_window()
 	hud._refresh()
-	_check(hud.squad_window.visible and hud.squad_list.get_child_count() >= 3, "squad window lists the squads")
+	_check(hud.squad_window.visible and hud.squad_list.get_child_count() >= 2, "squad window lists the squads")
+	_check(hud.squad_list.find_child("LeaderPick", true, false) != null, "each squad card has a leader picker by day")
 	hud._building_selected(tavern.get_node_or_null("Interactable3D") if tavern.get_node_or_null("Interactable3D") else tavern.get_child(0))
 	hud.selected_building = tavern
 	hud._refresh_context()
@@ -95,29 +104,31 @@ func _run() -> void:
 	squads.set_zone(first.id, MercenaryData.DefenseZone.WEST)
 	var expected := 0
 	for s in squads.squads:
-		expected += 1 + int(s.soldiers)
+		expected += int(s.soldiers)
 	time.advance(time.get_phase_duration() + 0.1)
 	await _frames(5)
 	var actors := get_nodes_in_group("squad_actors_3d")
-	_check(actors.size() == expected, "every leader and soldier deploys at night (%d/%d)" % [actors.size(), expected])
+	_check(actors.size() == expected, "every soldier deploys at night (%d/%d)" % [actors.size(), expected])
 	_check(actors.all(func(a): return a.is_in_group("mercenaries_3d")), "squad units are real combat actors")
-	var soldier: Node = actors.filter(func(a): return not a.get_meta("squad_leader") and a.get_meta("squad_id") == first.id).front()
-	_check(soldier.merc_data.attack_damage == 10 and soldier.merc_data.max_hp == 95, "night soldiers use upgraded stats")
+	var soldier: Node = actors.filter(func(a): return a.get_meta("squad_id") == first.id).front()
+	_check(soldier.merc_data.attack_damage == 10 + 3 and soldier.merc_data.max_hp == roundi(95 * 1.3), "night soldiers use upgraded stats plus the Lv.3 common leader bonus (%d/%d)" % [soldier.merc_data.attack_damage, soldier.merc_data.max_hp])
+	var leader_actor: Node = squads.get_actors(first.id).filter(func(a): return a.get_meta("squad_leader", false)).front() if not squads.get_actors(first.id).is_empty() else null
+	_check(leader_actor != null and leader_actor.merc_data.id == elite.id, "the elite leader actor belongs to the squad at night")
 	var deaths: int = ledger.get_death_count()
 	soldier.take_damage(9999)
 	await _frames(2)
 	_check(int(squads.get_squad(first.id).soldiers) == 5, "a fallen soldier leaves the squad")
 	_check(ledger.get_death_count() == deaths + 1, "soldier death is recorded in the death ledger")
-	var leader: Node = actors.filter(func(a): return is_instance_valid(a) and a.get_meta("squad_leader", false) and a.get_meta("squad_id") == first.id).front()
-	leader.take_damage(9999)
-	await _frames(2)
-	_check(squads.get_squad(first.id).is_empty(), "squad disbands when its leader dies")
+	if leader_actor != null:
+		leader_actor.take_damage(99999)
+		await _frames(2)
+	_check(not squads.get_squad(first.id).is_empty() and squads.get_squad(first.id).elite_id == "", "the squad stays when its elite leader dies; only the leader slot empties")
 
 	# 아침 소집
 	time.advance(time.get_phase_duration() + 0.1)
 	await _frames(5)
 	_check(get_nodes_in_group("squad_actors_3d").is_empty(), "squads return home by day")
-	_check(squads.total_soldiers() == mini(SquadCapacity.soldier_cap(self), squads.squads.size() * 6), "morning muster refills up to the house cap")
+	_check(squads.total_soldiers() == squads.available_soldiers(), "morning muster refills squads up to the house cap")
 	print("SQUAD_UPGRADES_ASSERTIONS=%d/%d" % [checks - failures, checks])
 	print("SQUAD_UPGRADES_RESULT=" + ("PASS" if failures == 0 else "FAIL"))
 	quit(0 if failures == 0 else 1)

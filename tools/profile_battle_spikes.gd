@@ -53,7 +53,7 @@ func _run() -> void:
 	main.get_node("MercenaryHireSync3D").grant_starting_soldiers()
 	var squads := get_first_node_in_group("squad_roster_3d")
 	root.get_node("VillageResources").add("gold", 200)
-	squads.hire_leader()
+	squads.muster()
 	var spawner := main.get_node("FirstEncounterSpawner3D")
 	spawner.force_wave_scaling = true
 	for g in get_nodes_in_group("gates_3d"):

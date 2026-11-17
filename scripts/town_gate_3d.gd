@@ -25,6 +25,8 @@ const SWING_SECONDS := 0.4
 
 var passage_size := Vector2(6.0, 1.0)
 var door_height := 3.5
+## 2026-11-16: 넓힌 성문(서문)은 문짝이 길어 안쪽으로 열면 성 안 건물을 뚫는다. 바깥(들판 쪽)으로 연다.
+var doors_outward := false
 var _house: Node3D = null
 var _house_state := -1
 var _pivots: Array[Node3D] = []
@@ -112,7 +114,8 @@ func _rebuild_visual() -> void:
 
 ## 문짝 각도. 왼쪽 문짝은 +X로 뻗으므로 닫힘 0, 열림 -90°(안쪽 +Z로). 오른쪽은 180° 돌려 놓고 +90°.
 func door_angles(open: bool) -> Array:
-	return [-PI / 2.0 if open else 0.0, PI + (PI / 2.0 if open else 0.0)]
+	var swing := PI / 2.0 if doors_outward else -PI / 2.0
+	return [swing if open else 0.0, PI + (-swing if open else 0.0)]
 
 
 func _update_doors(animated: bool) -> void:

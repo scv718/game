@@ -54,8 +54,8 @@ func _run_checks() -> void:
 	_check(dungeon_manager != null, "DungeonManager autoload registered")
 	var roster: Node = root.get_node_or_null("MercenaryRoster")
 	_check(roster != null, "MercenaryRoster autoload registered")
-	var main: Node = root.get_node("Main")
-	_check(main != null, "main.tscn loads")
+	var main: Node = root.get_node("Main3D")
+	_check(main != null, "main_3d.tscn loads")
 
 	var preparation_uis := get_nodes_in_group("dungeon_preparation_ui")
 	var ui: Control = preparation_uis[0] as Control if not preparation_uis.is_empty() \
@@ -86,8 +86,10 @@ func _run_checks() -> void:
 	# fixtures (four live plus one dead), so provision the existing Inn owner.
 	var inn_capacity := root.get_node_or_null("InnCapacity")
 	if inn_capacity != null:
-		while inn_capacity.can_upgrade():
-			inn_capacity.upgrade()
+		root.get_node("VillageResources").add("wood", 1000)
+		for level in inn_capacity.get_max_level() - 1:
+			if not inn_capacity.upgrade():
+				break
 	var m_a := MercenaryData.new("merc_A", "Merc A", MercenaryData.MercClass.SWORDSMAN)
 	var m_b := MercenaryData.new("merc_B", "Merc B", MercenaryData.MercClass.SWORDSMAN)
 	var m_c := MercenaryData.new("merc_C", "Merc C", MercenaryData.MercClass.SWORDSMAN)
@@ -217,6 +219,7 @@ func _run_checks() -> void:
 		"READY dungeon with valid party can depart")
 
 	# --- DungeonPreparationManager 흐름 ---
+	root.get_node("GameTime")._day_number += 1
 	_check(manager.create_preparation(DUNGEON_ID), "create_preparation ok")
 	_check(manager.create_preparation(DUNGEON_ID) == false, "duplicate preparation rejected")
 	_check(manager.has_preparation(DUNGEON_ID) \
@@ -251,6 +254,7 @@ func _run_checks() -> void:
 	_check(manager.depart(DUNGEON_ID)["ok"] == false, "duplicate depart blocked during run")
 	# run 종료(CLEARED) -> member availability 복구
 	dungeon_manager.complete_run(DUNGEON_ID)
+	main.get_node("DungeonRuntime").end_run()
 	_check(manager.get_unavailable_member_ids().is_empty(), \
 		"members available again after run ends (CLEARED)")
 	# 재진입: 종료된 run을 READY로 다시 연 뒤, clear 후 재편성 -> depart 성공
@@ -260,6 +264,8 @@ func _run_checks() -> void:
 	_check(manager.create_preparation(DUNGEON_ID), "re-create preparation for re-entry")
 	_check(manager.add_member(DUNGEON_ID, "merc_A")["ok"], "re-entry add member A")
 	_check(manager.add_member(DUNGEON_ID, "merc_C")["ok"], "re-entry add member C")
+	_check(not manager.depart(DUNGEON_ID)["ok"], "a cleared site cannot be farmed again the same day")
+	root.get_node("GameTime")._day_number += 1
 	var dep_reentry: Dictionary = manager.depart(DUNGEON_ID)
 	_check(dep_reentry["ok"], "re-entry valid party departs")
 	_check(dungeon_manager.get_dungeon_state(DUNGEON_ID) == DungeonDefinition.DungeonState.IN_PROGRESS, \
@@ -267,6 +273,8 @@ func _run_checks() -> void:
 
 	# --- UI: 위험도/보상/검증 표시 + Depart 동작 ---
 	dungeon_manager.complete_run(DUNGEON_ID)
+	main.get_node("DungeonRuntime").end_run()
+	root.get_node("GameTime")._day_number += 1
 	dungeon_manager.mark_ready(DUNGEON_ID)
 	manager.clear_preparation(DUNGEON_ID)
 	manager.create_preparation(DUNGEON_ID)
@@ -274,14 +282,15 @@ func _run_checks() -> void:
 	ui.open_dungeon(DUNGEON_ID)
 	_check(ui.is_open() and ui.visible, "preparation UI opens for dungeon")
 	_check(ui._risk_label.text.contains("3"), "dungeon risk displayed")
-	_check(ui._reward_label.text.contains("arcane_dust"), \
+	_check(ui._reward_label.text.contains("비전 가루"), \
 		"expected reward displayed (public values)")
 	_check(ui._depart_button.disabled, "depart disabled for invalid (too small) party")
 	_check(ui._status_label.text.contains("최소 2명"), \
 		"invalid party reason clearly displayed in UI")
 	_check(manager.get_preparation(DUNGEON_ID).get_food_slot() == "", "food slot starts empty (optional)")
-	ui.select_food("cooked_stew")
-	_check(manager.get_preparation(DUNGEON_ID).get_food_slot() == "cooked_stew", \
+	root.get_node("VillageResources").add_food("stew", 1)
+	ui.select_food("stew")
+	_check(manager.get_preparation(DUNGEON_ID).get_food_slot() == "stew", \
 		"food slot set via UI hook")
 	manager.add_member(DUNGEON_ID, "merc_B")
 	ui._refresh()
@@ -296,10 +305,8 @@ func _run_checks() -> void:
 	var reward_table: DungeonRewardTable = dungeon_manager.get_reward_table("ne_ruins_clear")
 	_check(reward_table != null, "TASK-027-1 reward table preserved")
 	_check(dungeon_manager.get_definition(DUNGEON_ID) != null, "TASK-027-1 definition preserved")
-	var floor_node: TileMapLayer = main.get_node("World").get_node("Floor") as TileMapLayer
-	_check(floor_node != null and floor_node.get_used_cells().size() >= 128 * 128, \
-		"TASK-012 world floor intact (>=128x128 cells)")
-	_check(get_nodes_in_group("core_buildings").size() == 5, "5 core buildings intact")
+	_check(main.get_node_or_null("World3D/GroundVisual") != null, "3D world floor intact")
+	_check(get_nodes_in_group("core_buildings_3d").size() == 5, "5 core buildings intact")
 	_check(get_nodes_in_group("player").size() == 0, "no runtime player Actor")
 
 
@@ -315,5 +322,5 @@ func _snapshot_is_pure(snap: Dictionary) -> bool:
 
 
 func _initialize() -> void:
-	var scene: Node = load("res://scenes/main.tscn").instantiate()
+	var scene: Node = load("res://scenes/main_3d.tscn").instantiate()
 	root.add_child(scene)

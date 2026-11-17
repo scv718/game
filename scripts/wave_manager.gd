@@ -155,14 +155,14 @@ func delay_wave(nights: int) -> void:
 ## 기존 reduce_threat/delay_wave를 통해 적용한다. 같은 dungeon_run_id로 중복 호출되면
 ## 두 번째는 무시되어 duplicate reduction을 방지한다(RETREAT/FAILED에는 적용 금지).
 ## 실제 Dungeon run 수명 주기는 TASK-028-2에서 다룬다.
-func apply_dungeon_clear(dungeon_run_id: String) -> void:
+func apply_dungeon_clear(dungeon_run_id: String, threat_reduction := -1.0, delay_nights := -1) -> void:
 	if dungeon_run_id.is_empty():
 		return
 	if dungeon_run_id in _applied_dungeon_clears:
 		return
 	_applied_dungeon_clears.append(dungeon_run_id)
-	reduce_threat(dungeon_clear_reduce_amount)
-	delay_wave(dungeon_clear_delay_nights)
+	reduce_threat(dungeon_clear_reduce_amount if threat_reduction < 0.0 else threat_reduction)
+	delay_wave(dungeon_clear_delay_nights if delay_nights < 0 else delay_nights)
 
 
 ## TASK-028-1: 동일 Dungeon clear의 duplicate application guard가 활성 상태인지.
@@ -176,9 +176,9 @@ func is_dungeon_clear_applied(dungeon_run_id: String) -> bool:
 ## 않는다. 같은 dungeon_run_id의 CLEARED 재수신은 apply_dungeon_clear의 duplicate
 ## guard가 차단해 감소/지연이 중복되지 않는다.
 ## 실제 Dungeon runtime(TASK-027)이 이 메서드를 호출할 수 있는 authoritative bridge다.
-func report_dungeon_result(outcome: String, dungeon_run_id: String) -> void:
+func report_dungeon_result(outcome: String, dungeon_run_id: String, threat_reduction := -1.0, delay_nights := -1) -> void:
 	if outcome == DUNGEON_CLEARED:
-		apply_dungeon_clear(dungeon_run_id)
+		apply_dungeon_clear(dungeon_run_id, threat_reduction, delay_nights)
 	dungeon_run_result.emit(outcome, dungeon_run_id)
 
 

@@ -26,7 +26,8 @@ func add_worker(worker: WorkerData) -> bool:
 		return false
 	if get_worker(worker.id) != null:
 		return false
-	if get_count() >= InnCapacity.get_worker_capacity():
+	# 2026-11-15: 채석장·벌목장 일꾼(site_)은 여관이 아니라 민가 자리를 쓴다(SquadCapacity).
+	if not String(worker.id).begins_with("site_") and get_count() >= InnCapacity.get_worker_capacity():
 		return false
 	_workers.append(worker)
 	workers_changed.emit()

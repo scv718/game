@@ -1,6 +1,10 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://scripts/navigation_manager_3d.gd" id="2_nav"]
+[ext_resource type="Texture2D" path="res://assets/production/ground/cobble.png" id="3_cobble"]
+[ext_resource type="PackedScene" path="res://assets/production/lowpoly_walls/wall_broken.glb" id="4_wall"]
+[ext_resource type="PackedScene" path="res://assets/production/lowpoly_manor/gwall_gate.glb" id="5_arch"]
+[ext_resource type="PackedScene" path="res://assets/production/lowpoly_fort/fort_brazier.glb" id="6_brazier"]
 
 [sub_resource type="BoxShape3D" id="GroundShape"]
 size = Vector3(64, 1, 64)
@@ -9,7 +13,10 @@ size = Vector3(64, 1, 64)
 size = Vector2(64, 64)
 
 [sub_resource type="StandardMaterial3D" id="DungeonFloorMat"]
-albedo_color = Color(0.27, 0.25, 0.24, 1)
+albedo_color = Color(0.57, 0.54, 0.53, 1)
+albedo_texture = ExtResource("3_cobble")
+texture_filter = 0
+uv1_scale = Vector3(8, 8, 1)
 roughness = 0.95
 
 [sub_resource type="BoxShape3D" id="BoundaryNS"]
@@ -18,7 +25,19 @@ size = Vector3(66, 4, 2)
 [sub_resource type="BoxShape3D" id="BoundaryEW"]
 size = Vector3(2, 4, 66)
 
+[sub_resource type="StandardMaterial3D" id="CavernDark"]
+shading_mode = 0
+albedo_color = Color(0.035, 0.028, 0.045, 1)
+
+[sub_resource type="PlaneMesh" id="CavernBackdrop"]
+material = SubResource("CavernDark")
+size = Vector2(260, 210)
+
 [node name="DungeonArena3D" type="Node3D"]
+
+[node name="CavernBackdrop" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.015, 0)
+mesh = SubResource("CavernBackdrop")
 
 [node name="Ground" type="StaticBody3D" parent="."]
 collision_layer = 1
@@ -49,6 +68,49 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
 mesh = SubResource("GroundMesh")
 surface_material_override/0 = SubResource("DungeonFloorMat")
 
+[node name="RuinsArch" parent="." instance=ExtResource("5_arch")]
+position = Vector3(0, 0, -28)
+scale = Vector3(1.7, 1.7, 1.7)
+
+[node name="WestRuins" parent="." instance=ExtResource("4_wall")]
+position = Vector3(-16, 0, -22)
+rotation = Vector3(0, 0.22, 0)
+scale = Vector3(1.8, 1.8, 1.8)
+
+[node name="EastRuins" parent="." instance=ExtResource("4_wall")]
+position = Vector3(16, 0, -22)
+rotation = Vector3(0, -0.22, 0)
+scale = Vector3(1.8, 1.8, 1.8)
+
+[node name="WestSideRuins" parent="." instance=ExtResource("4_wall")]
+position = Vector3(-30, 0, 6)
+rotation = Vector3(0, 1.5708, 0)
+scale = Vector3(1.6, 1.6, 1.6)
+
+[node name="EastSideRuins" parent="." instance=ExtResource("4_wall")]
+position = Vector3(30, 0, 6)
+rotation = Vector3(0, -1.5708, 0)
+scale = Vector3(1.6, 1.6, 1.6)
+
+[node name="WestBrazier" parent="." instance=ExtResource("6_brazier")]
+position = Vector3(-11, 0, -8)
+
+[node name="EastBrazier" parent="." instance=ExtResource("6_brazier")]
+position = Vector3(11, 0, -8)
+
+[node name="WestGlow" type="OmniLight3D" parent="."]
+position = Vector3(-11, 3, -8)
+light_color = Color(1, 0.61, 0.3, 1)
+light_energy = 0.7
+omni_range = 13.0
+
+[node name="EastGlow" type="OmniLight3D" parent="."]
+position = Vector3(11, 3, -8)
+light_color = Color(1, 0.61, 0.3, 1)
+light_energy = 0.7
+omni_range = 13.0
+
 [node name="NavigationManager3D" type="Node3D" parent="."]
 script = ExtResource("2_nav")
+isolated_map = true
 

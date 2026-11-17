@@ -23,7 +23,7 @@ const GROUND_Y := WorldCoords3D.GROUND_Y
 
 ## 카메라 pivot과 Camera3D의 거리(unit). orthographic 투영에서 거리는 화면 크기에
 ## 영향 없이 near/far 클리핑 여유만 결정한다.
-const CAMERA_DISTANCE := 160.0
+const CAMERA_DISTANCE := 1400.0   # 2026-11-15: 서쪽 거대 포탈 판(출현 지점보다 ~800 남쪽에 섬)이 근평면에 잘리지 않게
 
 ## focus_area가 영역 세로에 더하는 여유 배율.
 const FOCUS_MARGIN := 1.2

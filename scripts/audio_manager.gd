@@ -45,6 +45,7 @@ var _loops: Array[AudioStreamPlayer] = []
 
 func _ready() -> void:
 	add_to_group("audio_manager")
+	process_mode = Node.PROCESS_MODE_ALWAYS   # 2026-11-16: 일시정지 중에도 UI 소리·더킹 복귀가 멈추지 않게
 	_ensure_buses()
 	load_volumes()
 
@@ -240,4 +241,215 @@ func _on_one_shot_finished(player: AudioStreamPlayer) -> void:
 		return
 	player.finished.disconnect(_on_one_shot_finished.bind(player))
 	_one_shots.erase(player)
+	player.queue_free()   # 2026-11-16: 끝난 one-shot player가 쌓이지 않게 해제
 	player.queue_free()
+
+## ---------------------------------------------------------------------------
+## 2026-11-16 사운드 ID 재생 규칙(노트 11 사운드 목록 §5).
+## play_id(id, 월드 위치)가 단일 진입점. SoundBank 표를 보고 아래 순서로 걸러낸 뒤 재생한다.
+##   1) 같은 프레임 묶기: 이번 프레임에 같은 ID가 이미 울렸으면 새로 내지 않고 그 소리를 +2dB 한 번 키운다.
+##   2) 화면 위치: 화면 안 0dB, 화면 밖은 멀수록 줄이고, 화면 반 이상 벗어난 낮은 중요도 소리는 생략.
+##   3) 중요도 낮음·보통: 쿨다운, 같은 ID 동시 수, 전체 효과음 수(MAX_SFX_VOICES) 제한.
+##      중요도 높음: 제한 무시. 자리가 없으면 낮은 중요도 소리를 끊는다. 울릴 때 음악 더킹.
+##   4) 음높이 ±pitch 무작위, 변형 중 무작위 하나.
+## ---------------------------------------------------------------------------
+
+const MAX_SFX_VOICES := 24
+const OFFSCREEN_SKIP := 0.5        # 화면 밖으로 화면 크기의 이 비율 넘게 벗어나면 낮은 중요도는 생략
+const OFFSCREEN_MIN_DB := -18.0    # 화면 밖 감쇠 최대치
+const HIGH_PRI_MIN_DB := -6.0      # 중요도 높음은 화면 밖이어도 이 이상 줄이지 않는다
+const MERGE_BOOST_DB := 2.0
+const DUCK_MUSIC_DB := -8.0
+const DUCK_LOW_DB := -6.0
+const DUCK_ATTACK := 0.1
+const DUCK_RELEASE := 1.5
+
+## 음악 담당(SoundEvents3D)이 매 프레임 음악 음량에 더하는 값. 더킹 중 음수.
+var music_duck_db := 0.0
+## 중요도 낮음 효과음에 더하는 값(용병 사망 때 일반 타격음을 낮춘다).
+var low_duck_db := 0.0
+
+var _bank_cache := {}              # id -> Array[AudioStream]
+var _id_last_ms := {}              # id -> 마지막 재생 시각(ms)
+var _id_frame := {}                # id -> {frame, player, boosted}
+var _id_players := {}              # id -> Array[AudioStreamPlayer]
+var _player_pri := {}              # player instance id -> pri
+var _last_ui_frame := -1
+var _duck_tween: Tween = null
+var _low_duck_tween: Tween = null
+var _rng := RandomNumberGenerator.new()
+## 테스트용: 마지막으로 거절된 이유(“cooldown”, “max”, “voices”, “offscreen”, “merged”, “missing”).
+var last_skip_reason := ""
+
+
+func play_id(id: String, world_pos: Variant = null) -> AudioStreamPlayer:
+	last_skip_reason = ""
+	var def := SoundBank.get_def(id)
+	if def.is_empty():
+		push_warning("AudioManager: unknown sound id '%s'" % id)
+		last_skip_reason = "unknown"
+		return null
+	var streams := _streams_for(id)
+	if streams.is_empty():
+		last_skip_reason = "missing"
+		return null
+	var pri := int(def.get("pri", SoundBank.PRI_LOW))
+	var frame := Engine.get_process_frames()
+	var now := Time.get_ticks_msec()
+	var merged: Dictionary = _id_frame.get(id, {})
+	if not merged.is_empty() and int(merged.frame) == frame:
+		var mp = merged.player
+		if not bool(merged.boosted) and is_instance_valid(mp):
+			mp.volume_db = minf(mp.volume_db + MERGE_BOOST_DB, 0.0)
+			merged.boosted = true
+		last_skip_reason = "merged"
+		return null
+	var vol := float(def.get("db", 0.0))
+	if world_pos is Vector3 and bool(def.get("pos", false)):
+		var off := screen_offset(world_pos)
+		if off > OFFSCREEN_SKIP and pri == SoundBank.PRI_LOW:
+			last_skip_reason = "offscreen"
+			return null
+		var att := lerpf(0.0, OFFSCREEN_MIN_DB, clampf(off / OFFSCREEN_SKIP, 0.0, 1.0)) if off > 0.0 else 0.0
+		if off > OFFSCREEN_SKIP:
+			att = OFFSCREEN_MIN_DB - 6.0
+		if pri == SoundBank.PRI_HIGH:
+			att = maxf(att, HIGH_PRI_MIN_DB)
+		vol += att
+	_prune(id)
+	if pri < SoundBank.PRI_HIGH:
+		if now - int(_id_last_ms.get(id, -1000000)) < int(float(def.get("cd", 0.0)) * 1000.0):
+			last_skip_reason = "cooldown"
+			return null
+		if (_id_players.get(id, []) as Array).size() >= int(def.get("max", 4)):
+			last_skip_reason = "max"
+			return null
+		if def.bus == "SFX" and sfx_voice_count() >= MAX_SFX_VOICES:
+			last_skip_reason = "voices"
+			return null
+	elif sfx_voice_count() >= MAX_SFX_VOICES:
+		_steal_low_voice()
+	if pri == SoundBank.PRI_LOW:
+		vol += low_duck_db
+	var p := float(def.get("pitch", 0.0))
+	var pitch := 1.0 + (_rng.randf_range(-p, p) if p > 0.0 else 0.0)
+	var player := play_on_bus(str(def.bus), streams[_rng.randi() % streams.size()], vol, pitch, true)
+	if player == null:
+		return null
+	player.set_meta("sound_id", id)
+	if not _id_players.has(id):
+		_id_players[id] = []
+	(_id_players[id] as Array).append(player)
+	_player_pri[player.get_instance_id()] = pri
+	_id_last_ms[id] = now
+	_id_frame[id] = {"frame": frame, "player": player, "boosted": false}
+	if def.bus == "UI":
+		_last_ui_frame = frame
+	if pri == SoundBank.PRI_HIGH:
+		duck(id == "merc_death")
+	return player
+
+
+## 버튼 클릭음. 같은 프레임에 다른 UI 소리(명령·오류)가 나면 클릭은 생략한다(프레임 끝에 판단).
+func play_ui_click() -> void:
+	call_deferred("_deferred_click", Engine.get_process_frames())
+
+
+func _deferred_click(frame: int) -> void:
+	if _last_ui_frame == frame:
+		return
+	play_id("ui_click")
+
+
+## 음악 −8dB(0.1초) 후 1.5초에 걸쳐 복귀. also_low면 중요도 낮은 효과음도 −6dB.
+func duck(also_low := false) -> void:
+	if _duck_tween != null and _duck_tween.is_valid():
+		_duck_tween.kill()
+	_duck_tween = create_tween()
+	_duck_tween.tween_property(self, "music_duck_db", DUCK_MUSIC_DB, DUCK_ATTACK)
+	_duck_tween.tween_property(self, "music_duck_db", 0.0, DUCK_RELEASE)
+	if also_low:
+		if _low_duck_tween != null and _low_duck_tween.is_valid():
+			_low_duck_tween.kill()
+		_low_duck_tween = create_tween()
+		_low_duck_tween.tween_property(self, "low_duck_db", DUCK_LOW_DB, DUCK_ATTACK)
+		_low_duck_tween.tween_interval(0.8)
+		_low_duck_tween.tween_property(self, "low_duck_db", 0.0, DUCK_RELEASE)
+		for id in _id_players:
+			for pl in _id_players[id]:
+				if is_instance_valid(pl) and int(_player_pri.get(pl.get_instance_id(), 1)) == SoundBank.PRI_LOW:
+					pl.volume_db += DUCK_LOW_DB
+
+
+## 화면 밖으로 벗어난 정도(화면 크기 비율). 화면 안이면 0. 카메라가 없으면 0.
+func screen_offset(world_pos: Vector3) -> float:
+	var cam := _game_camera()
+	if cam == null:
+		return 0.0
+	var size := cam.get_viewport().get_visible_rect().size
+	if size.x <= 0.0 or size.y <= 0.0:
+		return 0.0
+	var u := cam.unproject_position(world_pos) / size
+	return maxf(0.0, maxf(maxf(-u.x, u.x - 1.0), maxf(-u.y, u.y - 1.0)))
+
+
+func sfx_voice_count() -> int:
+	var n := 0
+	for id in _id_players.keys():
+		_prune(id)
+		var def := SoundBank.get_def(id)
+		if def.get("bus", "") == "SFX":
+			n += (_id_players[id] as Array).size()
+	return n
+
+
+func active_count(id: String) -> int:
+	_prune(id)
+	return (_id_players.get(id, []) as Array).size()
+
+
+## 테스트용: 쿨다운·프레임 기록을 지운다.
+func reset_sound_state() -> void:
+	_id_last_ms.clear()
+	_id_frame.clear()
+	_last_ui_frame = -1
+
+
+func _streams_for(id: String) -> Array:
+	if not _bank_cache.has(id):
+		_bank_cache[id] = SoundBank.load_variants(id)
+	return _bank_cache[id]
+
+
+func _prune(id: String) -> void:
+	if not _id_players.has(id):
+		return
+	var alive := []
+	for pl in _id_players[id]:
+		if is_instance_valid(pl) and not pl.is_queued_for_deletion() and pl.playing:
+			alive.append(pl)
+		elif is_instance_valid(pl):
+			_player_pri.erase(pl.get_instance_id())
+	_id_players[id] = alive
+
+
+func _steal_low_voice() -> void:
+	for id in _id_players.keys():
+		for pl in _id_players[id]:
+			if is_instance_valid(pl) and int(_player_pri.get(pl.get_instance_id(), 1)) == SoundBank.PRI_LOW:
+				pl.stop()
+				_one_shots.erase(pl)
+				pl.queue_free()
+				(_id_players[id] as Array).erase(pl)
+				return
+
+
+func _game_camera() -> Camera3D:
+	var ctrl := get_tree().get_first_node_in_group("camera_controller_3d")
+	if ctrl != null:
+		if ctrl is Camera3D:
+			return ctrl
+		var c := ctrl.find_children("*", "Camera3D", true, false)
+		if not c.is_empty():
+			return c[0] as Camera3D
+	return get_viewport().get_camera_3d()

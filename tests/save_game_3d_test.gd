@@ -101,7 +101,7 @@ func _run() -> void:
 	prep_mgr.create_preparation("ne_ruins")
 	prep_mgr.add_member("ne_ruins", "save_elite")
 	var squads: Node = get_first_node_in_group("squad_roster_3d")
-	squads.hire_leader()
+	squads.muster()   # 2026-11-17: 부대장 고용 없음, 민가 일반병이 부대로 모인다
 	squads.set_zone(squads.squads[0].id, MercenaryData.DefenseZone.NORTH)
 	root.get_node("ThreatSystem").from_snapshot({"current": 42.0})
 
@@ -147,7 +147,8 @@ func _run() -> void:
 	_check(get_nodes_in_group("town_wall_segments_3d").size() == expect.segments, "player-built wall segment rebuilt")
 	var ground_b: Node = world.find_child("GroundTiles3D", true, false)
 	_check(ground_b.get_road_count() == expect.roads, "player roads restored")
-	var yards: Array = get_nodes_in_group("lumberyards_3d")
+	# 2026-11-15: 맵의 벌목장 작업장(work_site)은 지은 건물이 아니므로 뺀다
+	var yards: Array = get_nodes_in_group("lumberyards_3d").filter(func(y): return not y.has_meta("work_site"))
 	_check(yards.size() == 1 and yards[0].global_position.distance_to(Vector3(-30, 0, 40)) < 0.01, "built lumberyard restored in place")
 	var worker_b: WorkerData = workers.get_worker("save_worker")
 	_check(worker_b != null and worker_b.get_workplace() == yards[0], "worker re-assigned to the rebuilt lumberyard")
@@ -161,7 +162,7 @@ func _run() -> void:
 	_check(broken_b != null and SiegeTarget3D.is_destroyed(broken_b), "destroyed house stays destroyed")
 	_check(dungeons.get_dungeon("ne_ruins") != null and prep_mgr.get_preparation("ne_ruins").has_member("save_elite"), "dungeon and expedition party restored")
 	var squads_b: Node = get_first_node_in_group("squad_roster_3d")
-	_check(squads_b.squads.size() == 1 and squads_b.squads[0].zone == MercenaryData.DefenseZone.NORTH and squads_b.squads[0].leader is MercenaryData, "squad restored with its zone and leader")
+	_check(not squads_b.squads.is_empty() and squads_b.squads[0].zone == MercenaryData.DefenseZone.NORTH, "squad restored with its zone")
 	_check(int(root.get_node("ThreatSystem").to_snapshot().current) == 42, "threat restored")
 
 	# ── 다시 띄울 때 읽는 경로(불러오기 → 재시작): pending 파일이 있으면 새 월드가 스스로 불러온다 ──

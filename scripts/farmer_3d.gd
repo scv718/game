@@ -188,6 +188,10 @@ func _tick_work() -> void:
 		# 수확 가능한 crop이 아직 없음(성장 중). harvest_interval만큼 대기 후 재시도.
 		_harvest_timer = harvest_interval
 		return
+	if carried_amount > 0 and carried_resource_id != target_crop.raw_resource_id:
+		_release_crop()
+		_set_state(State.RETURN_TO_FARM)
+		return
 	var result: Variant = target_crop.interact(self)
 	_release_crop()
 	if result is Dictionary:
@@ -201,9 +205,7 @@ func _tick_work() -> void:
 				_set_state(State.RETURN_TO_FARM)
 
 
-## TASK-019-3: workplace(Farm3D)의 READY crop 1개를 claim한다. workplace가 crop
-## 관리 계약(get_crops/find_harvestable_crop)을 지원하지 않으면 기존 static harvest
-## fallback(crop_resource_id 직접)을 사용한다.
+## 수확 가능한 작물 한 포기를 확보한다.
 func _acquire_harvest_target() -> bool:
 	_release_crop()
 	if is_instance_valid(workplace) and workplace.has_method("find_harvestable_crop"):
@@ -211,9 +213,7 @@ func _acquire_harvest_target() -> bool:
 		if crop is CropNode3D and is_instance_valid(crop) and crop.claim(self):
 			target_crop = crop
 			return true
-		return false
-	# static fallback: 실제 crop node 없이 바로 1단위 생산(lumberjack 없는 시설 대비).
-	return true
+	return false
 
 
 func _release_crop() -> void:
@@ -397,7 +397,7 @@ func _notify_carry_changed() -> void:
 	var attached := carried_amount > 0
 	if _carry_prop != null:
 		_carry_prop.visible = attached
-	carry_prop_changed.emit(attached, crop_resource_id)
+	carry_prop_changed.emit(attached, carried_resource_id if attached else "")
 
 
 func _set_work_anim(active: bool) -> void:

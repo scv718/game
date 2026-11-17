@@ -507,8 +507,13 @@ func _is_valid_position(pos: Vector3) -> bool:
 	if _building_type == "gate":
 		return _is_valid_gate_position(pos)
 	var extents := _extents_for_type(_building_type, pos)
-	return _is_footprint_in_bounds(pos, extents) \
-		and _query_blocker_hits(pos, extents, 1).is_empty()
+	if not _is_footprint_in_bounds(pos, extents) or not _query_blocker_hits(pos, extents, 1).is_empty():
+		return false
+	if _building_type == "farm":
+		var plot_center := pos + Farm3D.PLOT_CENTER
+		var plot_half_px := Farm3D.PLOT_SIZE * WorldCoords3D.UNIT_PER_PX * 0.5
+		return _is_footprint_in_bounds(plot_center, plot_half_px) and _query_blocker_hits(plot_center, plot_half_px, 1).is_empty()
+	return true
 
 
 func _is_valid_catalog_position(pos: Vector3) -> bool:

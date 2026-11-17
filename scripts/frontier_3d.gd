@@ -226,9 +226,11 @@ func _draw_batch(id: String, xfs: Array, tint := Color.WHITE) -> void:
 func _dead_lands(north_end: float) -> void:
 	var west_spawn := WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["west"])
 	var north_spawn := WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["north"])
-	var portal := Vector2(west_spawn.x - 66.0, west_spawn.z)
+	var portal := Vector2(west_spawn.x - 240.0, west_spawn.z)
 	var north_portal := Vector2(north_spawn.x, north_spawn.z)
 	var half := WorldCoords3D.WORLD_HALF_UNITS + 120.0
+	# 2026-11-15: 포탈 뒤(맵 서쪽 끝 너머)가 비어 보여서 죽은 숲을 서쪽으로 훨씬 더 넓게 심는다(시각 전용)
+	var far_west := WorldCoords3D.WORLD_HALF_UNITS + 1000.0
 	var noise := FastNoiseLite.new()
 	noise.seed = 4411
 	noise.frequency = 0.012
@@ -236,7 +238,7 @@ func _dead_lands(north_end: float) -> void:
 	var spires := {"rock_spire_a": [], "rock_spire_b": [], "corrupt_crystal_a": [], "corrupt_crystal_b": [], "corrupt_rock": [],
 		"corrupt_bones": [], "corrupt_stump": [], "corrupt_thorns": []}
 	var spacing := 14
-	for x in range(int(-half), int(north_end), spacing):
+	for x in range(int(-far_west), int(north_end), spacing):
 		for z in range(int(-half), int(half), spacing):
 			var p := Vector2(x, z) + Vector2(rng.randf_range(-6, 6), rng.randf_range(-6, 6))
 			if not is_corrupt(p, north_end):
@@ -246,7 +248,7 @@ func _dead_lands(north_end: float) -> void:
 				continue
 			if absf(p.y - WALL_Z) < 14.0 and p.x > WALL_X - 14.0:
 				continue
-			if (p - portal).length() < 150.0 or (p - north_portal).length() < 100.0:
+			if ((p - portal) * Vector2(1.0, 1.6)).length() < 190.0 or ((p - north_portal) * Vector2(1.0, 1.6)).length() < 120.0:
 				continue
 			if p.x < WALL_X and absf(p.y - WEST_GATE_Z) < 34.0 and p.x > portal.x:
 				continue
@@ -278,17 +280,17 @@ func _dead_lands(north_end: float) -> void:
 	for id in spires:
 		_draw_batch(id, spires[id])
 	# 포탈 둘레: 바위 첨탑이 둥글게 둘러선다(구덩이 가장자리).
-	for c in [[portal, 104.0, 30], [north_portal, 64.0, 20]]:
+	for c in [[portal, 135.0, 36], [north_portal, 84.0, 24]]:
 		var ring := {"rock_spire_a": [], "rock_spire_b": [], "corrupt_crystal_a": [], "corrupt_crystal_b": []}
 		for i in int(c[2]):
 			var a := TAU * i / float(c[2]) + rng.randf_range(-0.12, 0.12)
 			var rr: float = float(c[1]) + rng.randf_range(-4.0, 6.0)
-			var q: Vector2 = c[0] + Vector2(cos(a) * 1.25, sin(a) * 0.8) * rr
+			var q: Vector2 = c[0] + Vector2(cos(a) * 1.25, sin(a) * 0.55) * rr
 			ring[["rock_spire_a", "corrupt_crystal_a", "rock_spire_b", "corrupt_crystal_b"][i % 4]].append(
 				Transform3D(Basis.from_scale(Vector3.ONE * rng.randf_range(12.0, 20.0)), Vector3(q.x, 0, q.y)))
 		for id in ring:
 			_draw_batch(id, ring[id])
-	_light(Vector3(portal.x, 24, portal.y), Color(0.65, 0.25, 1.0), 4.0, 220.0)
+	_light(Vector3(portal.x, 30, portal.y), Color(0.65, 0.25, 1.0), 4.0, 320.0)
 	_light(Vector3(north_portal.x, 16, north_portal.y), Color(0.65, 0.25, 1.0), 3.0, 140.0)
 
 

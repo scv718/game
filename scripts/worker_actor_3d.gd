@@ -119,6 +119,53 @@ var _worker_sprite: AnimatedSprite3D = null
 
 
 ## 공성으로 무너진 일터에서는 생산을 멈춘다(낮에 수리하면 다시 돈다).
+## ── 밤 대피(2026-11-15): 밤에는 일을 멈추고 마을 민가로 걸어가 들어간다. 아침에 나와 다시 일한다. ──
+## 0 = 평소, 1 = 집으로 가는 중, 2 = 집 안(안 보임)
+var home_mode := 0
+var _home_pos := Vector3.ZERO
+
+
+func go_home(pos: Vector3) -> void:
+	if home_mode != 0:
+		return
+	_pause_work()
+	home_mode = 1
+	_home_pos = WorldCoords3D.flatten(pos)
+	begin_move_to(_home_pos)
+
+
+func leave_home() -> void:
+	if home_mode == 0:
+		return
+	if home_mode == 1:
+		cancel_move()
+	home_mode = 0
+	visible = true
+	collision_layer = CollisionLayers3D.WORKER
+	_resume_work()
+
+
+## 직업별 move_finished 처리기가 맨 먼저 부른다. 집으로 가던 중이면 true(처리 끝).
+func _home_move_finished(_status: int) -> bool:
+	if home_mode == 0:
+		return false
+	if home_mode == 1:
+		# 길이 막혀 문 앞까지 못 가도 집에 든 것으로 친다(밤새 밖에 서 있지 않게).
+		home_mode = 2
+		global_position = _home_pos
+		visible = false
+		collision_layer = 0
+	return true
+
+
+func _pause_work() -> void:
+	pass
+
+
+func _resume_work() -> void:
+	pass
+
+
 func workplace_down() -> bool:
 	var wp: Variant = get("workplace")
 	return wp != null and is_instance_valid(wp) and SiegeTarget3D.is_destroyed(wp)

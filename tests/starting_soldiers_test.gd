@@ -32,7 +32,9 @@ func _run() -> void:
 	_check(sync.grant_starting_soldiers() == 2, "new game grants two starting soldiers")
 	_check(roster.get_mercenaries().size() == 2, "soldiers reach the 3D roster")
 	_check(sync.grant_starting_soldiers() == 0, "starting soldiers are granted only once")
-	_check(MercSprite3D.look_for("starter_1") == MercSprite3D.STARTER_LOOK, "starting soldiers use the spearman look")
+	# 2026-11-15: 시작 용병은 무작위 직업·외형. 외형은 그 직업의 외형 목록 안에서 뽑힌다.
+	_check(source.get_mercenaries().all(func(m): return MercSprite3D.look_for(m.id) in MercCandidates.CLASS_LOOKS.get(m.merc_class, MercSprite3D.LOOKS) and (m.is_ranged() or not (MercSprite3D.look_for(m.id) in MercCandidates.CLASS_LOOKS[MercenaryData.MercClass.ARCHER] or MercSprite3D.look_for(m.id) in MercCandidates.CLASS_LOOKS[MercenaryData.MercClass.MAGE]))), "starting soldiers get a look that matches their random class")
+	_check(source.get_mercenaries()[0].display_name != source.get_mercenaries()[1].display_name, "starting soldiers have different names")
 	_check(roster.get_mercenaries().all(func(m): return m.defense_zone == MercenaryData.DefenseZone.WEST), "soldiers guard the west")
 	time.advance(time.get_phase_duration() + .1)
 	for i in 5:

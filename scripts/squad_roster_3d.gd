@@ -1,38 +1,71 @@
 extends Node
 class_name SquadRoster3D
 
-## 부대(2026-11-05). 기획(DESIGN_BRIEF 6장): 정예 용병(최대 5) / 부대장(일반 병사 통솔) / 일반 병사(부대 단위 운용).
-## 프로토타입 규칙(조정 가능, 결정 기록에 남김):
-## - 부대장은 낮에 골드 30으로 고용한다. 최대 수 = 1 + 주점 레벨(주점 업그레이드).
-## - 부대 하나는 일반병 최대 SQUAD_SIZE명. 전체 일반병은 민가 상한(SquadCapacity)을 넘지 않는다.
-## - 일반병은 민가에서 나오는 민병이다. 매일 아침 상한까지 자동으로 모인다(비용·버튼 없음).
-## - 밤에 부대장과 일반병이 부대의 방어 구역으로 출전한다(MercenaryActor3D 재사용: 적의 공격 대상·사망 기록 동일).
-## - 죽음은 영구다. 일반병·부대장 모두 사망 기록부에 남고 한 번 망령으로 돌아온다(기획 5장). 부대장이 죽으면 부대가 해산된다.
-## - 장비점 레벨은 일반병 공격력, 잡화점 레벨은 일반병 체력을 올린다(핵심 건물 업그레이드).
+## 부대(2026-11-05, 2026-11-17 개편). 기획(DESIGN_BRIEF 6장): 정예 용병(최대 5) / 부대장 / 일반 병사(부대 단위 운용).
+## 2026-11-17 사용자 결정: 정예 용병은 5명(개별 지휘)이고, 5명을 넘는 용병은 부대에 부대장으로 넣는다.
+##   "용병 고용은 할수록 늘어나는데 티어 낮은 용병이 버려지지 않게" 하려는 것. 부대장을 따로 고용하지 않는다.
+## - 일반병은 민가에서 나오는 민병이다. 민가 상한(SquadCapacity)에서 시설 일꾼·감시탑 병사를 뺀 만큼 자동으로 모인다.
+## - 일반병은 부대장 없이도 SQUAD_SIZE명씩 부대로 묶여 밤에 부대의 방어 구역으로 출전한다.
+## - 부대장이 아닌 용병 중 등급·레벨 순 상위 ELITE_SLOTS명이 정예다. 나머지(대기)는 부대장 없는 부대에 자동으로 들어간다.
+##   부대 창에서 어떤 용병이든 부대장으로 바꿔 넣을 수 있다(정예를 넣으면 대기 중 가장 높은 용병이 정예 자리로 올라간다).
+##   부대장도 없고 정예 자리도 없는 용병은 대기하며 밤에 출전하지 않는다(민가를 더 지어 부대를 늘리면 들어간다).
+## - 부대장 효과는 용병 등급별(GRADE_BONUS)로 병사 체력·공격을 올리고, 주점 레벨마다 더 커진다. 부대장은 자기 스킬로 싸우고 부대 방향을 따른다.
+## - 부대장이 죽으면 부대는 남고 부대장 자리만 빈다(용병 죽음은 원래대로 영구). 다음 소집 때 대기 용병이 들어온다.
+## - 일반병 죽음도 영구이며 사망 기록부에 남는다. 다음 아침 민가 상한까지 다시 모인다.
+## - 장비점 레벨은 일반병 공격력, 잡화점 레벨은 일반병 체력, 주점 레벨은 부대장 효과를 올린다.
 
 const MERCENARY_SCENE := "res://scenes/mercenary_3d.tscn"
 const SQUAD_SIZE := 6
-const LEADER_COST := {"gold": 30}
-const LEADER_NAMES := ["베른", "마르타", "카이", "리셀", "토르발", "에다", "브람", "실라"]
-const LEADER_LOOKS := ["iron_vanguard", "fortress_guardian", "mountain_warder", "rustcloak_swordsman"]
 const SOLDIER_LOOK := "polearm_lancer"
-const LEADER_STATS := {"max_hp": 150, "attack_damage": 12}
+## 2026-11-16 사용자 선택: 일반병 전용 그림(창병 후보 1번, 궁병 후보 12번, D:/game-art/mercs_ai/pixellab/militia_*).
+## 일반병 3명 중 1명이 궁병(원거리, MercClass.ARCHER)이다. 시트가 없으면 예전 그림으로 돌아간다.
+const MILITIA_SPEAR_LOOK := "militia_spear"
+const MILITIA_ARCHER_LOOK := "militia_archer"
+const ARCHER_EVERY := 3
+const ARCHER_HP_MULT := 0.75
 const SOLDIER_STATS := {"max_hp": 80, "attack_damage": 8}
+const ELITE_SLOTS := 5
+## 부대장 등급별 효과 [병사 체력 +비율, 병사 공격 +값](주점 Lv.1). 주점 레벨이 오를 때마다 LEADER_BONUS_STEP을 더한다.
+const GRADE_BONUS := {"common": [0.10, 1], "rare": [0.15, 2], "unique": [0.20, 3], "epic": [0.25, 4], "legendary": [0.30, 5]}
+const LEADER_BONUS_STEP := {"hp_mult": 0.1, "attack": 1}
+const SQUAD_NAMES := ["1부대", "2부대", "3부대", "4부대", "5부대", "6부대", "7부대", "8부대", "9부대", "10부대"]
+const MUSTER_POLL := 0.5
 
 signal squads_changed
 
-## [{id, name, zone, soldiers, leader: MercenaryData, look}]
+## [{id, name, zone, soldiers, elite_id}]  elite_id = 부대장 용병 id, ""이면 부대장 없음.
 var squads: Array = []
 var _actors := {}
 var _serial := 0
 var _soldier_serial := 0
+var _muster_key := -999999
+var _muster_left := 0.0
+
+
+static func soldier_look(archer: bool) -> String:
+	var look := MILITIA_ARCHER_LOOK if archer else MILITIA_SPEAR_LOOK
+	if ResourceLoader.exists(MercSprite3D.sheet_path(look)):
+		return look
+	return "crossbow_ranger" if archer else SOLDIER_LOOK
+
+
+## 부대 안 i번째(0부터) 일반병이 궁병인지. 3명 중 셋째 자리.
+static func is_archer_slot(i: int) -> bool:
+	return i % ARCHER_EVERY == ARCHER_EVERY - 1
 
 
 func _ready() -> void:
 	name = "SquadRoster3D"
 	add_to_group("squad_roster_3d")
 	_time().phase_changed.connect(_on_phase_changed)
+	_elite_roster().mercenaries_changed.connect(_on_mercenaries_changed)
 	_connect_commands.call_deferred()
+
+
+## 용병을 고용하거나 잃으면 정예 자리·부대장 자리를 다시 맞춘다(낮에만, 밤 편성은 그대로).
+func _on_mercenaries_changed(_a = null, _b = null) -> void:
+	if is_inside_tree() and _time().get_phase() == _time().Phase.DAY:
+		muster()
 
 
 func _connect_commands() -> void:
@@ -41,8 +74,6 @@ func _connect_commands() -> void:
 		ui.command_issued.connect(_on_command)
 
 
-# ── 고용 ─────────────────────────────────────────────────────
-
 static func _core_level(tree: SceneTree, core_type: String) -> int:
 	for b in tree.get_nodes_in_group("core_buildings_3d"):
 		if b.get_core_type() == core_type:
@@ -50,41 +81,16 @@ static func _core_level(tree: SceneTree, core_type: String) -> int:
 	return 1
 
 
-func max_leaders() -> int:
-	return 1 + _core_level(get_tree(), "tavern")
-
-
-## 고용할 수 없으면 이유, 할 수 있으면 "".
-func hire_block_reason() -> String:
-	if _time().get_phase() != _time().Phase.DAY:
-		return "낮에만 고용"
-	if squads.size() >= max_leaders():
-		return "부대장 최대 %d명 (주점 업그레이드로 늘어남)" % max_leaders()
-	if _res().get_amount("gold") < int(LEADER_COST["gold"]):
-		return "골드 %d 필요" % int(LEADER_COST["gold"])
-	return ""
-
-
-func hire_leader() -> Dictionary:
-	if hire_block_reason() != "":
-		return {}
-	_res().spend("gold", int(LEADER_COST["gold"]))
-	_serial += 1
-	var squad_name: String = LEADER_NAMES[(_serial - 1) % LEADER_NAMES.size()]
-	var leader := MercenaryData.new("squad_leader_d%d_%d" % [_time().get_day_number(), _serial], "부대장 " + squad_name)
-	leader.max_hp = LEADER_STATS["max_hp"]
-	leader.attack_damage = LEADER_STATS["attack_damage"]
-	var squad := {"id": "squad_%d" % _serial, "name": squad_name + " 부대", "zone": MercenaryData.DefenseZone.WEST,
-		"soldiers": 0, "leader": leader, "look": LEADER_LOOKS[(_serial - 1) % LEADER_LOOKS.size()]}
-	squads.append(squad)
-	muster()
-	squads_changed.emit()
-	return squad
-
-
 func get_squad(squad_id: String) -> Dictionary:
 	for s in squads:
 		if s.id == squad_id:
+			return s
+	return {}
+
+
+func squad_of_elite(merc_id: String) -> Dictionary:
+	for s in squads:
+		if s.elite_id == merc_id:
 			return s
 	return {}
 
@@ -96,10 +102,157 @@ func set_zone(squad_id: String, zone: int) -> void:
 	squad.zone = zone
 	var roster := get_tree().get_first_node_in_group("mercenary_roster_3d")
 	var rally: Vector3 = roster.get_rally_point_for_zone(zone) if roster != null else Vector3.ZERO
-	for actor in _actors.get(squad_id, []):
-		if is_instance_valid(actor) and actor.has_method("set_defense_zone"):
+	for actor in get_actors(squad_id):
+		if actor.has_method("set_defense_zone"):
 			actor.set_defense_zone(zone, rally)
+	var elite := _elite_data(squad.elite_id)
+	if elite != null:
+		elite.set_defense_zone(zone)
 	squads_changed.emit()
+
+
+# ── 정예 5명 / 부대장 / 대기 ─────────────────────────────────
+
+const GRADE_ORDER := ["common", "rare", "unique", "epic", "legendary"]
+
+
+static func _rank(m: MercenaryData) -> int:
+	return GRADE_ORDER.find(str(m.get_meta("grade", "common"))) * 1000 + m.level
+
+
+func _leader_ids() -> Dictionary:
+	var out := {}
+	for s in squads:
+		if s.elite_id != "":
+			out[s.elite_id] = s.id
+	return out
+
+
+## 부대장이 아닌 살아 있는 용병을 정예 우선순위로: 감시탑 위 정예 먼저, 그다음 등급·레벨 높은 순(같으면 고용 순).
+func _pool() -> Array:
+	var leaders := _leader_ids()
+	var on_tower := WatchTower3D.garrisoned_ids(get_tree())
+	var pool: Array = []
+	for m in _elite_roster().get_alive():
+		if not leaders.has(m.id):
+			pool.append(m)
+	var index := {}
+	for i in pool.size():
+		index[pool[i].id] = i
+	pool.sort_custom(func(a, b):
+		var ta := on_tower.has(a.id)
+		var tb := on_tower.has(b.id)
+		if ta != tb:
+			return ta
+		if _rank(a) != _rank(b):
+			return _rank(a) > _rank(b)
+		return index[a.id] < index[b.id])
+	return pool
+
+
+## 정예(개별 지휘, 최대 ELITE_SLOTS명).
+func elite_list() -> Array:
+	return _pool().slice(0, ELITE_SLOTS)
+
+
+## 정예 자리도 부대장 자리도 없는 용병(밤에 출전하지 않는다).
+func bench_list() -> Array:
+	return _pool().slice(ELITE_SLOTS)
+
+
+## "elite" / "leader" / "bench" / "" (없는 용병)
+func role_of(merc_id: String) -> String:
+	if _leader_ids().has(merc_id):
+		return "leader"
+	var pool := _pool()
+	for i in pool.size():
+		if pool[i].id == merc_id:
+			return "elite" if i < ELITE_SLOTS else "bench"
+	return ""
+
+
+## 밤에 출전하는 용병인지(대기 용병은 빠진다). 부대 편성이 없으면 모두 출전.
+static func deploys(tree: SceneTree, merc_id: String) -> bool:
+	var roster := tree.get_first_node_in_group("squad_roster_3d")
+	return roster == null or roster.role_of(merc_id) != "bench"
+
+
+## 부대장으로 넣을 수 있는 용병: 감시탑에 오르지 않았고 다른 부대를 맡지 않은 용병(대기 → 정예 순).
+func available_elites() -> Array:
+	var on_tower := WatchTower3D.garrisoned_ids(get_tree())
+	var pool := _pool()
+	var out: Array = pool.slice(ELITE_SLOTS) + pool.slice(0, ELITE_SLOTS)
+	return out.filter(func(m): return not on_tower.has(m.id))
+
+
+## 넣을 수 없으면 이유, 넣을 수 있으면 "".
+func assign_block_reason(squad_id: String, merc_id: String) -> String:
+	if _time().get_phase() != _time().Phase.DAY:
+		return "낮에만 바꿀 수 있습니다"
+	if get_squad(squad_id).is_empty():
+		return "부대가 없습니다"
+	var m := _elite_data(merc_id)
+	if m == null or not m.alive:
+		return "용병이 없습니다"
+	if WatchTower3D.garrisoned_ids(get_tree()).has(merc_id):
+		return "감시탑에 올라가 있습니다"
+	var other := squad_of_elite(merc_id)
+	if not other.is_empty() and other.id != squad_id:
+		return "이미 %s를 맡고 있습니다" % other.name
+	return ""
+
+
+## 용병을 부대장으로 넣는다. 그 부대에 있던 부대장은 정예·대기 쪽으로 돌아간다. 부대장은 부대 방향을 따른다.
+func assign_elite(squad_id: String, merc_id: String) -> bool:
+	if assign_block_reason(squad_id, merc_id) != "":
+		return false
+	var squad := get_squad(squad_id)
+	squad.elite_id = merc_id
+	_elite_data(merc_id).set_defense_zone(squad.zone)
+	_fill_leaders(squad_id)
+	squads_changed.emit()
+	return true
+
+
+## 부대장을 내린다. 대기 용병이 있으면 다른 용병이 그 자리에 들어간다(내린 용병은 제외).
+func clear_elite(squad_id: String) -> void:
+	var squad := get_squad(squad_id)
+	if squad.is_empty() or squad.elite_id == "":
+		return
+	var old: String = squad.elite_id
+	squad.elite_id = ""
+	_fill_leaders("", old)
+	squads_changed.emit()
+
+
+## 대기 용병(정예 5명 밖)을 부대장 없는 부대에 등급 높은 순으로 넣는다.
+func _fill_leaders(skip_squad := "", skip_merc := "") -> void:
+	var on_tower := WatchTower3D.garrisoned_ids(get_tree())
+	var bench := bench_list().filter(func(m): return m.id != skip_merc and not on_tower.has(m.id))
+	for s in squads:
+		if bench.is_empty():
+			return
+		if s.elite_id != "" or s.id == skip_squad:
+			continue
+		var m: MercenaryData = bench.pop_front()
+		s.elite_id = m.id
+		m.set_defense_zone(s.zone)
+
+
+## 부대장 효과(부대장이 없거나 죽었으면 효과 없음). 등급별 기본값 + 주점 레벨.
+func leader_bonus(squad: Dictionary) -> Dictionary:
+	var elite := _elite_data(String(squad.get("elite_id", "")))
+	if elite == null or not elite.alive:
+		return {"hp_mult": 1.0, "attack": 0}
+	var base: Array = GRADE_BONUS.get(str(elite.get_meta("grade", "common")), GRADE_BONUS["common"])
+	var steps := _core_level(get_tree(), "tavern") - 1
+	return {"hp_mult": 1.0 + float(base[0]) + LEADER_BONUS_STEP["hp_mult"] * steps,
+		"attack": int(base[1]) + LEADER_BONUS_STEP["attack"] * steps}
+
+
+func leader_name(squad: Dictionary) -> String:
+	var elite := _elite_data(String(squad.get("elite_id", "")))
+	return elite.display_name if elite != null and elite.alive else ""
 
 
 # ── 병력 ─────────────────────────────────────────────────────
@@ -111,13 +264,61 @@ func total_soldiers() -> int:
 	return n
 
 
-## 아침 소집: 민가 상한까지 일반병을 부대에 나눠 채운다(비용 없음). 감시탑에 오른 일반병은 먼저 뺀다.
+## 지금 모일 수 있는 일반병 수 = 민가 상한(일꾼을 뺀 값) - 감시탑 병사.
+## 일반병은 남는 자리를 쓰므로 일꾼 고용·감시탑 배치를 막지 않는다.
+func available_soldiers() -> int:
+	return maxi(0, SquadCapacity.soldier_cap(get_tree()) - WatchTower3D.total_soldiers(get_tree()))
+
+
+## 소집: 일반병을 SQUAD_SIZE명씩 부대로 나눈다. 정예 부대장이 있는 부대부터 채운다.
+## 부대 수는 인원에 맞춰 늘고 준다(부대장 없는 빈 부대는 사라지고, 부대장 있는 부대는 병사가 없어도 남는다).
 func muster() -> void:
-	var available := SquadCapacity.soldier_cap(get_tree()) - WatchTower3D.total_soldiers(get_tree())
-	for s in squads:
+	_drop_dead_elites()
+	var available := available_soldiers()
+	var led := squads.filter(func(s): return s.elite_id != "")
+	var free := squads.filter(func(s): return s.elite_id == "")
+	for s in led:
 		s.soldiers = mini(SQUAD_SIZE, available)
 		available -= int(s.soldiers)
+	var needed := ceili(float(available) / SQUAD_SIZE)
+	while free.size() < needed:
+		_serial += 1
+		var squad := {"id": "squad_%d" % _serial, "name": "", "zone": MercenaryData.DefenseZone.WEST, "soldiers": 0, "elite_id": ""}
+		squads.append(squad)
+		free.append(squad)
+	for s in free:
+		s.soldiers = mini(SQUAD_SIZE, available)
+		available -= int(s.soldiers)
+	squads = squads.filter(func(s): return int(s.soldiers) > 0 or s.elite_id != "")
+	_fill_leaders()
+	for i in squads.size():
+		squads[i].name = SQUAD_NAMES[i] if i < SQUAD_NAMES.size() else "%d부대" % (i + 1)
+	_muster_key = _available_key()
 	squads_changed.emit()
+
+
+## 죽었거나 떠난 정예는 부대장 자리에서 내린다(부대는 남는다).
+func _drop_dead_elites() -> void:
+	for s in squads:
+		if s.elite_id == "":
+			continue
+		var elite := _elite_data(s.elite_id)
+		if elite == null or not elite.alive:
+			s.elite_id = ""
+
+
+func _available_key() -> int:
+	return available_soldiers()
+
+
+## 낮에 민가를 짓거나 일꾼·감시탑이 자리를 쓰면 곧바로 다시 소집한다(아침까지 기다리지 않는다).
+func _process(delta: float) -> void:
+	_muster_left -= delta
+	if _muster_left > 0.0:
+		return
+	_muster_left = MUSTER_POLL
+	if _time().get_phase() == _time().Phase.DAY and _available_key() != _muster_key:
+		muster()
 
 
 ## 아침 세금: 밤을 버틴(무너지지 않은) 민가 1채당 골드 TAX_PER_HOUSE. 골드를 얻는 기본 수단이다.
@@ -130,11 +331,18 @@ func collect_tax() -> int:
 	return gold
 
 
+## 일반병 기본 능력치(잡화점·장비점). 부대장 보너스는 soldier_stats_for에서 더한다.
 func soldier_stats() -> Dictionary:
 	return {
 		"max_hp": SOLDIER_STATS["max_hp"] + 15 * (_core_level(get_tree(), "grocery") - 1),
 		"attack_damage": SOLDIER_STATS["attack_damage"] + 2 * (_core_level(get_tree(), "equipment") - 1),
 	}
+
+
+func soldier_stats_for(squad: Dictionary) -> Dictionary:
+	var base := soldier_stats()
+	var bonus := leader_bonus(squad)
+	return {"max_hp": int(round(base.max_hp * float(bonus.hp_mult))), "attack_damage": int(base.attack_damage) + int(bonus.attack)}
 
 
 # ── 밤 출전 ──────────────────────────────────────────────────
@@ -158,26 +366,50 @@ func spawn_night() -> int:
 	for s in squads:
 		if _actors.has(s.id):
 			continue
+		var elite := _elite_data(s.elite_id)
+		if elite != null:
+			elite.set_defense_zone(s.zone)
 		var rally: Vector3 = roster.get_rally_point_for_zone(s.zone, world)
 		var list: Array = []
-		var leader: MercenaryData = s.leader
-		leader.set_defense_zone(s.zone)
-		list.append(_spawn(scene, world, leader, s.look, rally, s.id, true))
-		var stats := soldier_stats()
+		var stats := soldier_stats_for(s)
 		for i in int(s.soldiers):
 			_soldier_serial += 1
-			var soldier := MercenaryData.new("squad_soldier_d%d_%d" % [_time().get_day_number(), _soldier_serial], "%s 병사" % s.name)
-			soldier.max_hp = stats.max_hp
+			var archer := is_archer_slot(i)
+			var soldier := MercenaryData.new("squad_soldier_d%d_%d" % [_time().get_day_number(), _soldier_serial],
+				"%s %s" % [s.name, "궁병" if archer else "창병"], MercenaryData.MercClass.ARCHER if archer else MercenaryData.MercClass.SWORDSMAN)
+			soldier.max_hp = int(round(stats.max_hp * (ARCHER_HP_MULT if archer else 1.0)))
 			soldier.attack_damage = stats.attack_damage
 			soldier.set_defense_zone(s.zone)
 			var a := TAU * i / maxf(1.0, float(s.soldiers))
-			list.append(_spawn(scene, world, soldier, SOLDIER_LOOK, rally + Vector3(cos(a), 0, sin(a)) * 2.4, s.id, false))
+			list.append(_spawn(scene, world, soldier, soldier_look(archer), rally + Vector3(cos(a), 0, sin(a)) * 2.4, s.id))
 		_actors[s.id] = list
 		spawned += list.size()
+	_link_elites.call_deferred()
 	return spawned
 
 
-func _spawn(scene: PackedScene, world: Node, data: MercenaryData, look: String, pos: Vector3, squad_id: String, is_leader: bool) -> Node:
+## 정예 부대장 Actor(MercenaryRoster3D가 만든 것)를 부대에 묶는다: 부대 선택·명령이 정예까지 함께 간다.
+func _link_elites() -> void:
+	var roster := get_tree().get_first_node_in_group("mercenary_roster_3d")
+	if roster == null:
+		return
+	for s in squads:
+		if s.elite_id == "":
+			continue
+		var actor: Node = roster.get_actor(s.elite_id)
+		if actor == null or not is_instance_valid(actor):
+			continue
+		actor.set_meta("squad_id", s.id)
+		actor.set_meta("squad_leader", true)
+		var list: Array = _actors.get(s.id, [])
+		if not list.has(actor):
+			list.push_front(actor)
+		_actors[s.id] = list
+		if not actor.died.is_connected(_on_elite_died):
+			actor.died.connect(_on_elite_died.bind(s.id))
+
+
+func _spawn(scene: PackedScene, world: Node, data: MercenaryData, look: String, pos: Vector3, squad_id: String) -> Node:
 	var actor := scene.instantiate() as MercenaryActor3D
 	actor.merc_data = data
 	actor.model_look = look
@@ -185,30 +417,39 @@ func _spawn(scene: PackedScene, world: Node, data: MercenaryData, look: String, 
 	actor.defense_point = pos
 	actor.add_to_group("squad_actors_3d")
 	actor.set_meta("squad_id", squad_id)
-	actor.set_meta("squad_leader", is_leader)
+	actor.set_meta("squad_leader", false)
 	world.add_child(actor)
-	actor.died.connect(_on_actor_died.bind(squad_id, is_leader))
+	actor.died.connect(_on_actor_died.bind(squad_id))
 	return actor
 
 
-func _on_actor_died(actor: Node, squad_id: String, is_leader: bool) -> void:
+func _on_actor_died(actor: Node, squad_id: String) -> void:
 	var squad := get_squad(squad_id)
 	if squad.is_empty():
 		return
 	(_actors.get(squad_id, []) as Array).erase(actor)
-	if is_leader:
-		# 부대장 영구 사망: 부대 해산. 남은 병사는 이 밤은 싸우고 아침에 민가로 돌아간다.
-		squads.erase(squad)
-	else:
-		squad.soldiers = maxi(0, int(squad.soldiers) - 1)
+	squad.soldiers = maxi(0, int(squad.soldiers) - 1)
+	squads_changed.emit()
+
+
+## 정예 부대장 사망: 부대는 남고 부대장 자리만 빈다(보너스는 다음 출전부터 없다).
+func _on_elite_died(actor: Node, squad_id: String) -> void:
+	var squad := get_squad(squad_id)
+	if squad.is_empty():
+		return
+	(_actors.get(squad_id, []) as Array).erase(actor)
+	squad.elite_id = ""
 	squads_changed.emit()
 
 
 func _despawn() -> void:
 	for id in _actors:
 		for actor in _actors[id]:
-			if is_instance_valid(actor):
+			if is_instance_valid(actor) and actor.is_in_group("squad_actors_3d"):
 				actor.queue_free()
+			elif is_instance_valid(actor):
+				actor.remove_meta("squad_id")
+				actor.remove_meta("squad_leader")
 	_actors.clear()
 
 
@@ -221,10 +462,11 @@ func get_actors(squad_id: String) -> Array:
 func _on_command(command: int, _arg: Variant) -> void:
 	var roster := get_tree().get_first_node_in_group("mercenary_roster_3d")
 	for id in _actors:
+		var soldiers := get_actors(id).filter(func(a): return a.is_in_group("squad_actors_3d"))
 		if command == TacticalCommandUI.Command.RETREAT and roster != null:
-			roster.retreat_actors(get_actors(id))
+			roster.retreat_actors(soldiers)
 			continue
-		for actor in get_actors(id):
+		for actor in soldiers:
 			if command == TacticalCommandUI.Command.REGROUP:
 				actor.regroup()
 
@@ -236,6 +478,16 @@ func command_squad(squad_id: String, retreating: bool) -> void:
 		return
 	for actor in get_actors(squad_id):
 		actor.regroup()
+
+
+func _elite_data(merc_id: String) -> MercenaryData:
+	if merc_id == "":
+		return null
+	return _elite_roster().get_mercenary(merc_id)
+
+
+func _elite_roster() -> Node:
+	return get_node("/root/MercenaryRoster")
 
 
 func _time() -> Node:

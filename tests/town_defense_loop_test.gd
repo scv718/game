@@ -139,6 +139,11 @@ func _run() -> void:
 	spawner.set_count(1)
 	# 성문 돌파 흐름 검증용: 역할 AI 없이 기본 근접 침입자로 고정(역할 행동은 monster_roles_3d_test).
 	spawner.roles_enabled = false
+	# 성문 돌파 흐름만 본다: 민가 일반병 부대(2026-11-17)가 침입자를 먼저 잡지 않게 비운다.
+	var squad_roster := get_first_node_in_group("squad_roster_3d")
+	if squad_roster != null:
+		squad_roster.set_process(false)
+		squad_roster.squads.clear()
 	time.advance(time.get_phase_duration() - time.get_phase_elapsed() + 0.5)
 	spawner.spawn_encounter()
 	time.set_auto_advance(true)

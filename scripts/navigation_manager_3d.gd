@@ -64,20 +64,33 @@ var _region: NavigationRegion3D = null
 var _parse_root_override: Node = null
 var _rebuild_pending := false
 var _rebuild_timer: SceneTreeTimer = null
+@export var isolated_map := false
+var _private_map := RID()
 
 
 func _ready() -> void:
-	add_to_group(NavigationPolicy3D.SERVICE_GROUP)
+	if not isolated_map:
+		add_to_group(NavigationPolicy3D.SERVICE_GROUP)
 	_region = NavigationRegion3D.new()
 	_region.name = "NavigationRegion"
 	add_child(_region)
-	NavigationServer3D.region_set_use_async_iterations(_region.get_rid(), true)
+	if isolated_map:
+		_private_map = NavigationServer3D.map_create()
+		NavigationServer3D.map_set_active(_private_map, true)
+		_region.set_navigation_map(_private_map)
+	NavigationServer3D.region_set_use_async_iterations(_region.get_rid(), not isolated_map)
 	# map raster도 navmesh와 동일 해상도로 맞춘다(불일치 시 런타임 경고 + edge 오차).
 	var map := _region.get_navigation_map()
-	NavigationServer3D.map_set_use_async_iterations(map, true)
+	NavigationServer3D.map_set_use_async_iterations(map, not isolated_map)
 	NavigationServer3D.map_set_cell_size(map, NavigationPolicy3D.NAV_CELL_SIZE_UNITS)
 	NavigationServer3D.map_set_cell_height(map, NavigationPolicy3D.NAV_CELL_HEIGHT_UNITS)
 	rebuild_navigation()
+
+
+func _exit_tree() -> void:
+	if _private_map.is_valid():
+		NavigationServer3D.free_rid(_private_map)
+		_private_map = RID()
 
 
 func set_parse_root(node: Node) -> void:

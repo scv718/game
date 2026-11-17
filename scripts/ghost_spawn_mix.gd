@@ -6,7 +6,7 @@ class_name GhostSpawnMix
 ## 시 기존 Wave/Threat spawn(FirstEncounterSpawner3D)에 Ghost를 섞어 넣는다.
 ##
 ## - configurable insertion policy: max_ghosts_per_night(기본 1)로 조정 가능한 삽입
-##   정책을 사용한다. exact ratio가 없으므로 hardcoded random system을 만들지 않는다.
+##   정책을 사용한다. 단 아군(MERCENARY) 기록은 상한 없이 다음 밤에 전부 나온다(2026-11-17). exact ratio가 없으므로 hardcoded random system을 만들지 않는다.
 ## - Ghost는 일반 enemy spawn budget(count)을 점유한다(기존 설계 우선): spawner가
 ##   regular count에서 mix가 소비한 수만큼 차감한다.
 ## - same candidate once only: candidate는 1회만 spawn되고, 성공 spawn 후에는 소비되어
@@ -57,7 +57,18 @@ func spawn_ghost_mix(world: Node, spawn_point: Vector3, waypoints: Array, core: 
 	_refresh_queue()
 	_ghosts_this_night = 0
 	var spawned := 0
-	var attempts := mini(max_ghosts_per_night, _queue.size())
+	# 2026-11-17 (사용자 결정: "죽으면 다음 웨이브 때 포탈에서 적으로 나온다"): 아군(병사·정예·용병) 기록은
+	# 다음 밤에 전부 망령으로 나온다. max_ghosts_per_night 상한은 몬스터(추후 던전) 기록에만 적용한다.
+	var allies: Array[String] = []
+	var others: Array[String] = []
+	for id in _queue:
+		var rec := _get_record(id)
+		if rec != null and rec.source_kind == DeathRecord.SourceKind.MERCENARY:
+			allies.append(id)
+		else:
+			others.append(id)
+	_queue = allies + others
+	var attempts := allies.size() + mini(max_ghosts_per_night, others.size())
 	while attempts > 0 and _queue.size() > 0:
 		attempts -= 1
 		var record_id := _queue[0]
@@ -137,6 +148,8 @@ func _try_spawn(record: DeathRecord, world: Node, spawn_point: Vector3, waypoint
 	ghost.setup_ghost(
 		"ghost_" + record.record_id, record.display_name, direction,
 		record.record_id, record.source_uid)
+	ghost.merc_look = String(record.get_metadata().get("sprite_look", ""))
+	ghost.apply_living_attack(record.get_metadata())
 	ghost.max_hp = maxi(1, record.max_hp)
 	ghost.current_hp = ghost.max_hp
 	ghost.attack_damage = record.attack_damage

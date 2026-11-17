@@ -56,8 +56,11 @@ var _visual: MeshInstance3D = null
 var _material: StandardMaterial3D = null
 var _mat_base := Color(0.4, 0.6, 0.3)
 const MAP_ART := preload("res://scripts/map_pixel_art_3d.gd")
+const TREE_ART := preload("res://scripts/pixel_tree_visual_3d.gd")
+const ITEM_ICONS := preload("res://scripts/item_icons.gd")
 const CROP_ART := ["crop_seed", "crop_growing", "crop_ready"]
 var _has_crop_art := false
+var _produce_sprite: Sprite3D
 
 
 func setup(p_data: CropData) -> void:
@@ -81,6 +84,23 @@ func _ready() -> void:
 
 
 func _build_visual() -> void:
+	if crop_data.id != "wheat":
+		_produce_sprite = Sprite3D.new()
+		_produce_sprite.texture = ITEM_ICONS.texture_for(raw_resource_id)
+		_produce_sprite.pixel_size = 0.08
+		_produce_sprite.position.y = 0.42
+		_produce_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_produce_sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		_produce_sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		add_child(_produce_sprite)
+		if crop_data.perennial:
+			_visual = MeshInstance3D.new()
+			_visual.mesh = TREE_ART.mesh_for(3)
+			_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(_visual)
+			_produce_sprite.pixel_size = 0.036
+			_produce_sprite.position = Vector3(0.21, 1.55, 0.52)
+		return
 	_has_crop_art = CROP_ART.all(func(id): return MAP_ART.texture_for(id) != null)
 	if _has_crop_art:
 		_visual = MAP_ART.add_sprite(self, CROP_ART[0], Vector3.ZERO, Vector2(1.45, 1.45))
@@ -111,7 +131,10 @@ func _physics_process(delta: float) -> void:
 	elif stage == GrowthStage.HARVESTED:
 		growth_elapsed += delta
 		if growth_elapsed >= regrow_time:
-			_replant()
+			if crop_data.perennial:
+				_advance_to_ready()
+			else:
+				_replant()
 
 
 ## 성장 시간을 단계 수로 나눠 SEED -> GROWING -> (READY)로 진행한다.
@@ -182,6 +205,14 @@ func get_stage_name() -> String:
 
 
 func _apply_visual() -> void:
+	if _produce_sprite != null:
+		if crop_data.perennial:
+			_visual.scale = Vector3.ONE * [0.7, 1.45, 2.35, 2.35][stage]
+			_produce_sprite.visible = stage == GrowthStage.READY
+		else:
+			_produce_sprite.visible = stage != GrowthStage.HARVESTED
+			_produce_sprite.scale = Vector3.ONE * [0.4, 0.7, 1.0, 0.0][stage]
+		return
 	if _visual == null:
 		return
 	if _has_crop_art:

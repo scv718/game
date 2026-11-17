@@ -73,14 +73,13 @@ func _crosses_only_gates(path: PackedVector3Array) -> bool:
 		var a := Vector2(path[i - 1].x, path[i - 1].z)
 		var b := Vector2(path[i].x, path[i].z)
 		for ring in FortressLayout3D.RINGS:
-			var half_open: float = TownWall3D.gate_half_open(ring) + 0.5
 			for e in FortressLayout3D.ring_edges(ring):
 				var hit = Geometry2D.segment_intersects_segment(a, b, e[0], e[1])
 				if hit == null:
 					continue
 				var through_gate := false
 				for g in ring["gates"]:
-					if (hit as Vector2).distance_to(g) <= half_open:
+					if (hit as Vector2).distance_to(g) <= TownWall3D.gate_half_open(ring, g) + 0.5:
 						through_gate = true
 				if not through_gate:
 					return false

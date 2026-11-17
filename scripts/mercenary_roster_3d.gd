@@ -99,6 +99,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			if enemy != null:
 				set_focus_target(enemy)
 				get_viewport().set_input_as_handled()
+			else:
+				# 2026-11-15: 적이 아닌 땅을 누르면 그 지점으로 공격 이동(가며 만나는 적과 싸움).
+				var point := _ground_point_from_screen((event as InputEventMouse).position)
+				if point != Vector3.INF:
+					attack_move(attack_order_ids if not attack_order_ids.is_empty() else get_alive().map(func(m): return m.id), point)
+					toggle_focus_mode()
+				get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			toggle_focus_mode()
 			get_viewport().set_input_as_handled()
@@ -130,6 +137,9 @@ func spawn_night_actors() -> int:
 			continue
 		# 감시탑에 오른 정예는 탑 위에서 싸운다(WatchTower3D).
 		if on_tower.has(m.id):
+			continue
+		# 정예 5명 밖이면서 부대장 자리도 없는 대기 용병은 출전하지 않는다(2026-11-17, SquadRoster3D).
+		if not SquadRoster3D.deploys(get_tree(), m.id):
 			continue
 		# 던전 원정 중인 용병은 arena에 Actor가 있으므로 마을에 중복 spawn하지 않는다.
 		if on_run.has(m.id):
@@ -518,6 +528,24 @@ func cancel_move_order() -> void:
 
 func is_move_order_active() -> bool:
 	return not move_order_ids.is_empty()
+
+
+## 공격 명령 대상(비어 있으면 전원). HUD가 공격 모드를 켤 때 정한다.
+var attack_order_ids: Array = []
+
+
+## ids를 point로 공격 이동시킨다(가며 만나는 적과 싸우고, 이긴 뒤 그 지점을 지킨다).
+func attack_move(ids: Array, point: Vector3) -> int:
+	var actors := ids.map(func(id): return get_actor(id)).filter(func(a): return a is MercenaryActor3D and a.alive)
+	for i in actors.size():
+		var spot := point
+		if actors.size() > 1:
+			var angle := TAU * float(i) / float(actors.size())
+			spot += Vector3(cos(angle), 0.0, sin(angle)) * MOVE_SPREAD
+		(actors[i] as MercenaryActor3D).attack_move_to(spot)
+	if not actors.is_empty():
+		_move_marker(point)
+	return actors.size()
 
 
 ## ids를 point로 보낸다. 여럿이면 point 둘레 원 위에 나눠 세운다. 보낸 수를 돌려준다.

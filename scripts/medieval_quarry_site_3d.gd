@@ -117,6 +117,7 @@ static func make_workplace(parent: Node3D, deposit: Node3D) -> Quarry3D:
 	var q := WORKPLACE_SCENE.instantiate() as Quarry3D
 	q.name = "SiteQuarry"
 	q.set_meta("site_quarry", true)
+	q.set_meta("work_site", "quarry")
 	q.set_meta(META_LEVEL, 1)
 	q.position = deposit.position
 	q.collision_layer = 0
@@ -124,6 +125,7 @@ static func make_workplace(parent: Node3D, deposit: Node3D) -> Quarry3D:
 	# 적의 공격 대상·저장 대상(지은 건물)에서 뺀다. 저장은 save_game_3d가 따로 챙긴다.
 	q.remove_from_group("buildings_3d")
 	q.add_to_group("site_quarry_3d")
+	q.add_to_group("work_sites_3d")
 	(q.get_node("CollisionShape3D") as CollisionShape3D).disabled = true
 	q.max_workers = LEVEL_WORKERS[0]
 	# 작업 지점: 바닥 가운데 광맥 둘레. 서쪽 입구로 드나든다.
@@ -143,6 +145,7 @@ static func make_workplace(parent: Node3D, deposit: Node3D) -> Quarry3D:
 	var area_shape := q.get_node("Interact/CollisionShape3D") as CollisionShape3D
 	area_shape.shape = box
 	area_shape.position = Vector3(1.0, 4.0, 0.0)
+	(q.get_node("Interact") as Interactable3D).prompt = "채석장 · 광부 고용과 업그레이드"
 	if deposit.has_method("occupy") and deposit.occupy(q):
 		q.bind_deposit(deposit)
 	return q
@@ -152,14 +155,14 @@ static func level_of(q: Node) -> int:
 	return clampi(int(q.get_meta(META_LEVEL, 1)), 1, LEVEL_WORKERS.size())
 
 
-static func set_level(q: Quarry3D, level: int) -> void:
+static func set_level(q: Workplace3D, level: int) -> void:
 	level = clampi(level, 1, LEVEL_WORKERS.size())
 	q.set_meta(META_LEVEL, level)
 	q.max_workers = LEVEL_WORKERS[level - 1]
 	q.workers_changed.emit(q.get_filled_slots(), q.get_slot_capacity())
 
 
-static func miners_of(q: Quarry3D) -> Array:
+static func miners_of(q: Workplace3D) -> Array:
 	return q.get_node("/root/WorkerRoster").get_workers_for_workplace(q)
 
 
@@ -176,26 +179,43 @@ static func _is_day(q: Node) -> bool:
 	return time.get_phase() == time.Phase.DAY
 
 
-## 광부를 고용할 수 없으면 이유, 할 수 있으면 "".
-static func hire_block_reason(q: Quarry3D) -> String:
+## 시설 종류별 표시 이름·일꾼(2026-11-15: 벌목장도 같은 방식으로 운영)
+const SITE_INFO := {
+	"quarry": {"title": "채석장", "worker": "광부", "job": WorkerData.Job.MINER, "prefix": "site_miner"},
+	"lumber": {"title": "벌목장", "worker": "벌목꾼", "job": WorkerData.Job.LUMBERJACK, "prefix": "site_lumberjack"},
+}
+
+
+static func info_of(q: Node) -> Dictionary:
+	return SITE_INFO.get(str(q.get_meta("work_site", "quarry")), SITE_INFO["quarry"])
+
+
+## 민가 여유: 민가 1채당 2명을 시설 일꾼·감시탑 병사가 먼저 쓰고, 부대 일반병은 남는 자리로 모인다(2026-11-17).
+static func spare_housing(q: Node) -> int:
+	var tree := q.get_tree()
+	return SquadCapacity.soldier_cap(tree) - WatchTower3D.total_soldiers(tree)
+
+
+## 일꾼을 고용할 수 없으면 이유, 할 수 있으면 "".
+static func hire_block_reason(q: Workplace3D) -> String:
 	if not _is_day(q):
 		return "낮에만 고용"
 	if miners_of(q).size() >= q.get_slot_capacity():
 		return "자리가 없음 (업그레이드로 늘림)"
-	var roster := q.get_node("/root/WorkerRoster")
-	if roster.get_count() >= roster.get_worker_capacity():
-		return "여관 주민 정원이 가득 참"
+	if spare_housing(q) <= 0:
+		return "민가가 부족합니다 (민가 1채당 %d명)" % SquadCapacity.SOLDIERS_PER_HOUSE
 	return _short(q, HIRE_COST)
 
 
-static func hire(q: Quarry3D) -> bool:
+static func hire(q: Workplace3D) -> bool:
 	if hire_block_reason(q) != "":
 		return false
+	var info := info_of(q)
 	var roster := q.get_node("/root/WorkerRoster")
 	var n := 1
-	while roster.get_worker("site_miner_%d" % n) != null:
+	while roster.get_worker("%s_%d" % [info.prefix, n]) != null:
 		n += 1
-	var worker := WorkerData.new("site_miner_%d" % n, "광부 %d" % n, WorkerData.Job.MINER)
+	var worker := WorkerData.new("%s_%d" % [info.prefix, n], "%s %d" % [info.worker, n], info.job)
 	if not roster.add_worker(worker):
 		return false
 	if not roster.assign(worker, q):
@@ -207,7 +227,7 @@ static func hire(q: Quarry3D) -> bool:
 	return true
 
 
-static func dismiss(q: Quarry3D, worker: WorkerData) -> bool:
+static func dismiss(q: Workplace3D, worker: WorkerData) -> bool:
 	return q.get_node("/root/WorkerRoster").remove_worker(worker)
 
 
@@ -225,7 +245,7 @@ static func upgrade_block_reason(q: Node) -> String:
 	return _short(q, cost)
 
 
-static func upgrade(q: Quarry3D) -> bool:
+static func upgrade(q: Workplace3D) -> bool:
 	if upgrade_block_reason(q) != "":
 		return false
 	var res := q.get_node("/root/VillageResources")
@@ -234,3 +254,11 @@ static func upgrade(q: Quarry3D) -> bool:
 		res.spend(id, int(cost[id]))
 	set_level(q, level_of(q) + 1)
 	return true
+
+
+## 저장·불러오기용: 종류("quarry"/"lumber")로 시설을 찾는다.
+static func find_site(tree: SceneTree, kind: String) -> Workplace3D:
+	for n in tree.get_nodes_in_group("work_sites_3d"):
+		if str(n.get_meta("work_site", "")) == kind:
+			return n as Workplace3D
+	return null

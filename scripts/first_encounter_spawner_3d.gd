@@ -33,6 +33,8 @@ const DIRECTION_AXIS_XZ := {
 }
 
 const TOWN_GATE_SCRIPT := preload("res://scripts/town_gate_3d.gd")
+## 바깥 방벽 관문 위치(무리 행군 레인용).
+const FRONTIER := preload("res://scripts/frontier_3d.gd")
 
 var direction := DEFAULT_DIRECTION
 var count := DEFAULT_COUNT
@@ -153,14 +155,22 @@ func spawn_encounter() -> int:
 			var enemy := _make_enemy(scene, String(tiers[i]), dir, i)
 			if enemy == null:
 				continue
-			enemy.position = spawn_world_point + _spawn_offset(i)
+			var slot := mob_slot(i, tiers.size(), dir)
+			var portal_pos := portal_exit_point(dir, i, tiers.size(), spawn_world_point)
+			enemy.position = portal_pos if portal_pos != Vector3.INF else spawn_world_point + slot
+			enemy.move_speed *= 1.0 + _mob_rng(i, 7) * MOB_SPEED_JITTER
+			# 2026-11-17: 포탈 웨이브 몬스터의 죽음은 사망 기록부(망령)에 남기지 않는다(던전 몬스터만 기록).
+			enemy.records_death = false
 			world.add_child(enemy)
-			enemy.set_route(waypoints, core)
+			enemy.set_route(lane_route(_mob_waypoints(dir, spawn_world_point, waypoints), spawn_world_point,
+				slot.dot(_lateral(dir)), gate_lane_caps()), core)
 			if defense_core is Node3D and defense_core.has_method("is_defense_target"):
 				enemy.set_core_target(defense_core)
 			# 전투로 사망한 Enemy를 _enemies에서 즉시 제거해 이전 Enemy reference 누수가
 			# 반복 NIGHT cycle에 남지 않게 한다(2D 계약 동일).
 			enemy.died.connect(_on_enemy_died)
+			if portal_pos != Vector3.INF and enemy.has_method("emerge"):
+				enemy.emerge()
 			_enemies.append(enemy)
 			dir_enemies.append(enemy)
 			spawned += 1
@@ -278,6 +288,118 @@ func get_village_core(world: Node) -> Vector3:
 	return WorldCoords3D.to_world_xz(WorldMap.SETTLEMENT_CENTER)
 
 
+## ── 무리 행군(2026-11-16 사용자: "일자로 쭉 한 라인으로 온다") ─────────────
+## 모두 같은 길목 점을 밟으면 한 줄이 된다. 몬스터마다 출현 무리 안 자리(좌우 레인 + 앞뒤 깊이)를 주고,
+## 길목 점도 그 레인만큼 진행 방향 옆으로 비켜 밟게 해 넓은 무리 그대로 몰려오게 한다.
+## 속도도 조금씩 달라 발이 딱 맞는 행진처럼 보이지 않는다.
+const MOB_HALF_WIDTH := 16.0     # 좌우 레인 폭의 절반(유닛). 2칸(4유닛) 몸집 기준 약 8열
+const MOB_DEPTH := 22.0          # 앞뒤 깊이(유닛)
+const MOB_SPEED_JITTER := 0.08   # 속도 ±8%
+
+
+## 진행 방향의 옆 방향(XZ).
+func _lateral(dir: String) -> Vector3:
+	var axis: Vector3 = DIRECTION_AXIS_XZ.get(dir, Vector3(1, 0, 0))
+	return Vector3(-axis.z, 0.0, axis.x)
+
+
+## ── 포탈에서 넘어오기(2026-11-16) ──────────────────────────────
+## 서쪽: 균열 그림이 화면에서 덮는 땅 줄(출현 줄 ±WEST_EXIT_BAND)에 고르게 흩어, 각 줄의 균열 오른쪽 가장자리
+## 바로 바깥에서 나타난다(NaturalWorld3D.west_rift_exit). 북쪽: 균열 발밑 연못 앞. 그 외 방향·월드 없음은 INF(기존 출현).
+const WEST_EXIT_BAND := 150.0
+const EXIT_DEPTH := 28.0   # 균열 가장자리에서 바깥으로 흩는 폭(가장자리에 한 줄로 붙지 않게)
+
+
+func portal_exit_point(dir: String, i: int, count: int, spawn: Vector3) -> Vector3:
+	var world := get_tree().get_first_node_in_group("natural_world_3d") if is_inside_tree() else null
+	if world == null:
+		return Vector3.INF
+	var n := maxi(1, count)
+	var t := clampf((float(i) + 0.5 + _mob_rng(i, 3) * 0.4) / float(n), 0.0, 1.0)
+	var p := Vector3.INF
+	if dir == "west" and world.has_method("west_rift_exit"):
+		p = world.west_rift_exit(spawn.z + lerpf(-WEST_EXIT_BAND, WEST_EXIT_BAND, t))
+		if p != Vector3.INF:
+			p.x = maxf(p.x, world.WALKABLE_WEST_X) + (_mob_rng(i, 4) * 0.5 + 0.5) * EXIT_DEPTH
+	elif dir == "north" and world.has_method("north_rift_exit"):
+		p = world.north_rift_exit(t)
+		p.z += (_mob_rng(i, 4) * 0.5 + 0.5) * EXIT_DEPTH
+	return p
+
+
+## 결정적 의사난수(-1..1). 밤·번호·채널마다 다르지만 같은 입력이면 같은 값.
+func _mob_rng(i: int, channel: int) -> float:
+	var h := hash([GameTime.get_day_number() if is_inside_tree() else 0, i, channel])
+	return float(h % 20001) / 10000.0 - 1.0
+
+
+## i번째 몬스터의 출현 자리: 좌우 레인은 고르게 펼치고(무작위로 조금 흔듦), 깊이는 뒤쪽으로 흩는다.
+func mob_slot(i: int, count: int, dir: String) -> Vector3:
+	var axis: Vector3 = DIRECTION_AXIS_XZ.get(dir, Vector3(1, 0, 0))
+	var n := maxi(1, count)
+	var cols := mini(8, n)   # 적이 적으면 열 수를 줄여 그래도 폭 전체에 펼친다
+	var lane := (float(i % cols) / float(cols - 1)) * 2.0 - 1.0 if cols > 1 else 0.0
+	lane = clampf(lane + _mob_rng(i, 1) * 0.12, -1.0, 1.0)
+	var depth := (float(i / cols) + 0.5 + _mob_rng(i, 2) * 0.45) / maxf(1.0, ceilf(float(n) / cols)) * MOB_DEPTH
+	return _lateral(dir) * lane * MOB_HALF_WIDTH - axis * depth
+
+
+## 바깥 방벽(Frontier3D) 관문을 지나는 방향이면 그 관문 한가운데를 첫 길목으로 넣는다.
+## 없으면 첫 길목이 관문 너머라 모두 최단 경로로 같은 탑 모서리를 스쳐 한 줄이 된다.
+func _mob_waypoints(dir: String, start: Vector3, waypoints: Array) -> Array:
+	var out: Array = []
+	var axis: Vector3 = DIRECTION_AXIS_XZ.get(dir, Vector3.ZERO)
+	var gate := Vector3.INF
+	if dir == "west":
+		gate = Vector3(FRONTIER.WALL_X, 0.0, FRONTIER.WEST_GATE_Z)
+	elif dir == "north":
+		gate = Vector3(FRONTIER.NORTH_GATE_X, 0.0, FRONTIER.WALL_Z)
+	if gate != Vector3.INF and (gate - start).dot(axis) > 0.0:
+		out.append(gate)
+		out.append(gate + axis * 30.0)   # 관문을 빠져나온 뒤에도 레인을 유지하도록 한 점 더
+	for w in waypoints:
+		if gate == Vector3.INF or (Vector3(w) - gate).dot(axis) > 30.0:
+			out.append(w)
+	return out
+
+
+## 관문 근처 레인 제한: [중심, 통로 반폭]. 레인이 통로보다 넓으면 벽을 겨누게 되므로 이 안쪽으로 줄인다.
+func gate_lane_caps() -> Array:
+	var caps: Array = [
+		[Vector3(FRONTIER.WALL_X, 0.0, FRONTIER.WEST_GATE_Z), FRONTIER.GATE_HALF],
+		[Vector3(FRONTIER.NORTH_GATE_X, 0.0, FRONTIER.WALL_Z), FRONTIER.GATE_HALF],
+	]
+	var ring: Dictionary = FortressLayout3D.RINGS[0]
+	for g in ring["gates"]:
+		caps.append([Vector3(g.x, 0.0, g.y), TownWall3D.gate_half_open(ring, g)])
+	return caps
+
+
+## 길목 점을 진행 방향 옆으로 lane 유닛만큼 비킨 경로. 각 점의 진행 방향은 앞 점(처음엔 출현 지점)에서 그 점으로.
+## caps의 관문 근처(40유닛 안) 점은 레인을 그 관문 통로 반폭 - 2 안으로 줄인다.
+const GATE_CAP_RADIUS := 40.0
+
+
+static func lane_route(waypoints: Array, start: Vector3, lane: float, caps: Array = []) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	var prev := start
+	for p in waypoints:
+		var v := Vector3(p)
+		var d := Vector3(v.x - prev.x, 0.0, v.z - prev.z)
+		var l := lane
+		for c in caps:
+			if Vector2(v.x - c[0].x, v.z - c[0].z).length() < GATE_CAP_RADIUS:
+				var half := maxf(0.0, float(c[1]) - 2.0)
+				l = clampf(l, -half, half)
+		if d.length() > 0.001:
+			d = d.normalized()
+			out.append(v + Vector3(-d.z, 0.0, d.x) * l)
+		else:
+			out.append(v)
+		prev = v
+	return out
+
+
 ## 같은 지점에 겹쳐 spawn되지 않도록 결정적 소량 offset. 기존 16px grid 간격을
 ## GRID_CELL_UNITS(=2 unit)로 환산해 적용한다(XZ 평면, Y 고정).
 func _spawn_offset(i: int) -> Vector3:
@@ -298,7 +420,9 @@ var _role_wave := 1
 var force_wave_scaling := false
 const TIER_STATS := {
 	# 웨이브가 20마리로 늘면서 일반 몬스터를 떼로 몰려오는 약한 적으로 바꿨다(이전 hp 60 · 공격 8).
-	"common": {"hp": 20, "damage": 3, "speed": 1.0, "name": "Raider"},
+	# 2026-11-16 사용자: "처음부터 저 정도만 나오니 김빠진다" → 1웨이브 20→40마리, 대신 hp 20→10(전체 체력 합 400 유지).
+	# 마릿수가 2배라 웨이브 전체 공격량(마리 × 피해 ÷ 공격 간격)도 옛 수준(20×3=60)에 맞춘다: 40×2÷1.3 ≈ 62.
+	"common": {"hp": 10, "damage": 2, "interval": 1.3, "speed": 1.0, "name": "Raider"},
 	"elite": {"hp": 260, "damage": 15, "speed": 0.8, "name": "Elite"},
 	"boss": {"hp": 1000, "damage": 30, "speed": 0.7, "name": "Boss"},
 }
@@ -306,12 +430,15 @@ const TIER_STATS := {
 
 ## 웨이브 규모(2026-11-06 사용자 요청 "1웨이브라도 적어도 20마리"): 1웨이브 WAVE_BASE마리,
 ## 웨이브마다 +WAVE_STEP(최대 WAVE_MAX). 수가 늘어난 만큼 일반 몬스터 하나하나는 약하게(TIER_STATS).
-const WAVE_BASE := 20
-const WAVE_STEP := 3
-const WAVE_MAX := 60
+## 2026-11-16: 규모는 크게, 위협은 그대로 — 40마리 시작, +5씩, 최대 120.
+## 성능 측정(tools/perf_wave_size.gd, 1600x900 창, 행군 20초), 최적화(포탈 소리 탐색 캐시 + 한가한 행군 탐색 주기) 뒤:
+## 80마리 79fps · 120마리 78~79fps(최악 1% 21~22ms) · 150마리 62fps(35ms).
+const WAVE_BASE := 40
+const WAVE_STEP := 5
+const WAVE_MAX := 120
 
 
-## [{dir, tier}] 이번 웨이브의 적 구성. 1웨이브 20마리, 웨이브마다 +3(최대 60), 3웨이브부터 정예,
+## [{dir, tier}] 이번 웨이브의 적 구성. 1웨이브 40마리, 웨이브마다 +5(최대 120), 3웨이브부터 정예,
 ## 10웨이브마다 보스 1, 5웨이브부터 약 30%가 북쪽에서 온다.
 func wave_plan(wave: int) -> Array:
 	var scaling := force_wave_scaling or (wave_scaling and get_tree().get_script() == null)
@@ -343,6 +470,7 @@ func _make_enemy(scene: PackedScene, tier: String, dir: String, i: int) -> Enemy
 	enemy.current_hp = enemy.max_hp
 	enemy.attack_damage = int(stats.damage)
 	enemy.move_speed *= float(stats.speed)
+	enemy.attack_interval *= float(stats.get("interval", 1.0))
 	enemy.set_meta("tier", tier)
 	var pool := MonsterSprite3D.pool(tier)
 	if pool.is_empty():

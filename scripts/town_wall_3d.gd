@@ -67,9 +67,10 @@ func get_broken_transforms() -> Array[Transform3D]:
 	return _broken_xforms
 
 
-## 고리의 성문 통로 반폭(테스트·배치용).
-static func gate_half_open(ring: Dictionary) -> float:
-	return float(STYLES[ring["style"]]["gate_open"]) / 2.0 * float(ring["scale"])
+## 고리의 성문 통로 반폭(테스트·배치용). g를 주면 그 성문의 폭 배율(FortressLayout3D.GATE_WIDTH_MULT)을 반영한다.
+static func gate_half_open(ring: Dictionary, g: Vector2 = Vector2.INF) -> float:
+	var mult := FortressLayout3D.gate_width_mult(g) if g != Vector2.INF else 1.0
+	return float(STYLES[ring["style"]]["gate_open"]) / 2.0 * float(ring["scale"]) * mult
 
 
 func _build_ring(ring: Dictionary) -> void:
@@ -87,12 +88,13 @@ func _build_ring(ring: Dictionary) -> void:
 		var basis := _edge_basis(dir, (a + b) / 2.0, ref)
 		# 이 변 위의 성문(선에서 1u 이내)은 구간에서 잘라낸다.
 		var cuts: Array = []
-		var gate_half := (float(st["gate_open"]) / 2.0 + float(st["gate_tower_w"])) * s
 		for g in ring["gates"]:
 			if FortressLayout3D.seg_distance(g, a, b) < 1.0:
+				var mult := FortressLayout3D.gate_width_mult(g)
+				var gate_half := (float(st["gate_open"]) / 2.0 + float(st["gate_tower_w"])) * s * mult
 				var tg: float = (g - a).dot(dir)
 				cuts.append([tg - gate_half, tg + gate_half])
-				_place_gate(Vector3(g.x, 0, g.y), basis, s, st)
+				_place_gate(Vector3(g.x, 0, g.y), basis, s * mult, st)
 		cuts.sort_custom(func(x, y): return x[0] < y[0])
 		var k := 0
 		var tower_half := float(st["corner_w"]) * s / 2.0
@@ -161,6 +163,7 @@ func _place_gate(pos: Vector3, basis: Basis, s: float, st: Dictionary) -> void:
 		gate.set_script(TOWN_GATE_SCRIPT)
 		gate.set("passage_size", Vector2(open * s, 0.6 * s))
 		gate.set("door_height", gh * s * 0.7)
+		gate.set("doors_outward", s > float(FortressLayout3D.BUILDING_SCALE) + 0.01)
 		if absf(pos.x) > absf(pos.z):
 			gate.setup("west" if pos.x < 0 else "east")
 		else:

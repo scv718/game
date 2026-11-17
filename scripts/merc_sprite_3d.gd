@@ -46,11 +46,20 @@ static func sheet_path(look: String) -> String:
 	return SHEET_DIR + look + ".png"
 
 
+## 망령 시트(2026-11-17): 같은 외형에 보라 균열을 입힌 판. tools/art/make_ghost_sheets.py가 만든다.
+const GHOST_DIR := "res://assets/production/ai_mercs/ghost/"
+
+
+static func ghost_path(look: String) -> String:
+	return GHOST_DIR + look + ".png"
+
+
 ## visual 아래에 스프라이트를 붙이고 body_mesh를 숨긴다. 시트가 없으면 null(캡슐 유지).
-static func attach(visual: Node3D, body_mesh: MeshInstance3D, look: String) -> AnimatedSprite3D:
-	if visual == null or not ResourceLoader.exists(sheet_path(look)):
+static func attach(visual: Node3D, body_mesh: MeshInstance3D, look: String, ghost := false) -> AnimatedSprite3D:
+	var path := ghost_path(look) if ghost and ResourceLoader.exists(ghost_path(look)) else sheet_path(look)
+	if visual == null or not ResourceLoader.exists(path):
 		return null
-	var sheet := load(sheet_path(look)) as Texture2D
+	var sheet := load(path) as Texture2D
 	var frames := SpriteFrames.new()
 	frames.remove_animation(&"default")
 	for r in DIRS.size():

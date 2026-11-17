@@ -26,6 +26,7 @@ const MAX_FRAMES := 900
 const EXPECTED_ENTRIES := [
 	{"type": "material", "id": "arcane_dust", "amount": 3},
 	{"type": "potion_material", "id": "ghost_essence", "amount": 1},
+	{"type": "material", "id": "mooncap", "amount": 1},
 ]
 
 
@@ -141,6 +142,7 @@ func _setup() -> int:
 
 
 func _start_victory(n: int) -> int:
+	root.get_node("GameTime")._day_number = n
 	var dep: Dictionary = _prep.depart(DUNGEON_ID)
 	_check(dep.get("ok", false), "run %d departs via production depart (no mark_ready call)" % n)
 	_check(_runtime.get_run_id() == "ne_ruins#%d" % n, "run %d id is ne_ruins#%d" % [n, n])
@@ -246,6 +248,7 @@ func _check_real_stock(n: int, wins: int) -> int:
 
 
 func _start_defeat() -> int:
+	root.get_node("GameTime")._day_number += 1
 	var dep: Dictionary = _prep.depart(DUNGEON_ID)
 	_check(dep.get("ok", false), "defeat run departs")
 	for a in _runtime.get_alive_party_actor_nodes():

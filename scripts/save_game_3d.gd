@@ -105,6 +105,9 @@ func save_block_reason() -> String:
 		return "아직 준비 중"
 	if _time().get_phase() != _time().Phase.DAY:
 		return "낮에만 저장할 수 있습니다"
+	var expedition := get_tree().get_first_node_in_group("dungeon_runtime")
+	if expedition != null and expedition.is_run_active():
+		return "원정대가 귀환하면 저장할 수 있습니다"
 	var keep := _keep()
 	if keep != null and not keep.alive:
 		return "성이 무너졌습니다"
@@ -194,6 +197,12 @@ func capture() -> Dictionary:
 	var world := _capture_world()
 	data["world"] = world
 	data["workers"] = _capture_workers(world["built_nodes"])
+	var site_quarry := get_tree().get_first_node_in_group("site_quarry_3d")
+	data["quarry_level"] = int(site_quarry.get_meta("site_level", 1)) if site_quarry != null else 1
+	var site_levels := {}
+	for n in get_tree().get_nodes_in_group("work_sites_3d"):
+		site_levels[str(n.get_meta("work_site", ""))] = int(n.get_meta("site_level", 1))
+	data["site_levels"] = site_levels
 	world.erase("built_nodes")
 	data["squads"] = _capture_squads()
 	var roster3d := get_tree().get_first_node_in_group("mercenary_roster_3d")
@@ -257,7 +266,7 @@ func _capture_dungeons() -> Dictionary:
 	var pm := _node("DungeonPreparationManager")
 	for id in pm._preparations:
 		preps[id] = pm._preparations[id].to_snapshot()
-	return {"instances": instances, "run_serials": dm._run_serials.duplicate(true), "preparations": preps}
+	return {"instances": instances, "run_serials": dm._run_serials.duplicate(true), "preparations": preps, "rewards": dm._run_rewards.duplicate(true)}
 
 
 func _capture_exploration() -> Dictionary:
@@ -274,9 +283,7 @@ func _capture_squads() -> Dictionary:
 		return {}
 	var squads: Array = []
 	for s in roster.squads:
-		var entry: Dictionary = s.duplicate()
-		entry["leader"] = _data_to_dict(s.leader)
-		squads.append(entry)
+		squads.append((s as Dictionary).duplicate())
 	return {"squads": squads, "serial": roster._serial, "soldier_serial": roster._soldier_serial}
 
 
@@ -286,6 +293,9 @@ func _capture_workers(built_nodes: Array) -> Array:
 		var entry := _data_to_dict(w)
 		var wp: Object = w.get_workplace()
 		entry["workplace"] = built_nodes.find(wp) if wp != null else -1
+		# 2026-11-13: 맵에 처음부터 있는 채석장 작업장은 지은 건물 목록에 없으니 따로 표시한다
+		entry["site_quarry"] = wp is Node and (wp as Node).has_meta("site_quarry")
+		entry["site"] = str((wp as Node).get_meta("work_site", "")) if wp is Node else ""
 		out.append(entry)
 	return out
 
@@ -377,6 +387,8 @@ func _built_spec(root: Node3D) -> Dictionary:
 ## 건물 하나의 체력·파괴·업그레이드 상태. 뿌리 아래 공성 대상은 상대 경로로 기록한다.
 func _capture_state(root: Node3D) -> Dictionary:
 	var state := {}
+	if root is Farm3D:
+		state["planting"] = root.crop_definition.id
 	if root.has_method("get_core_type"):
 		state["core"] = {"level": int(root.get_meta("upgrade_level", 1)), "max_hp": root.max_hp, "hp": root.current_hp}
 	if root is Gate3D:
@@ -431,6 +443,14 @@ func apply(data: Dictionary) -> void:
 	_apply_dungeons(data.get("dungeons", {}))
 	_apply_exploration(data.get("exploration", {}))
 	var built_nodes := _apply_world(data.get("world", {}))
+	var site_quarry := get_tree().get_first_node_in_group("site_quarry_3d")
+	if site_quarry != null:
+		preload("res://scripts/medieval_quarry_site_3d.gd").set_level(site_quarry, int(data.get("quarry_level", 1)))
+	var levels: Dictionary = data.get("site_levels", {})
+	for kind in levels:
+		var site_node := preload("res://scripts/medieval_quarry_site_3d.gd").find_site(get_tree(), str(kind))
+		if site_node != null:
+			preload("res://scripts/medieval_quarry_site_3d.gd").set_level(site_node, int(levels[kind]))
 	_apply_workers(data.get("workers", []), built_nodes)
 	_apply_squads(data.get("squads", {}))
 	var roster3d := get_tree().get_first_node_in_group("mercenary_roster_3d")
@@ -474,7 +494,12 @@ func _apply_dungeons(data: Dictionary) -> void:
 	var instances: Dictionary = data.get("instances", {})
 	for id in instances:
 		dm._instances[id] = DungeonDefinition.from_snapshot(instances[id])
+		if dm._instances[id].get_state() == DungeonDefinition.DungeonState.IN_PROGRESS:
+			dm.fail_run(id)
 	dm._run_serials = (data.get("run_serials", {}) as Dictionary).duplicate(true)
+	dm._run_rewards = (data.get("rewards", {}) as Dictionary).duplicate(true)
+	dm.unlock_crypt()
+	dm.settle_pending_rewards()
 	var pm := _node("DungeonPreparationManager")
 	pm._preparations.clear()
 	var preps: Dictionary = data.get("preparations", {})
@@ -488,6 +513,7 @@ func _apply_exploration(data: Dictionary) -> void:
 	for id in regions:
 		em._regions[id] = ExplorationRegion.from_snapshot(regions[id])
 	em._progress = (data.get("progress", {}) as Dictionary).duplicate(true)
+	em.register_discovered_ruins()
 
 
 func _apply_world(data: Dictionary) -> Array:
@@ -582,6 +608,8 @@ func _bind_quarry(quarry: Node3D) -> void:
 
 
 func _apply_state(root: Node3D, state: Dictionary) -> void:
+	if root is Farm3D:
+		root.plant_crop(str(state.get("planting", "wheat")))
 	if state.has("core"):
 		var core: Dictionary = state["core"]
 		root.set_meta("upgrade_level", int(core.get("level", 1)))
@@ -641,6 +669,11 @@ func _apply_workers(entries: Array, built_nodes: Array) -> void:
 		var index := int(entry.get("workplace", -1))
 		if index >= 0 and index < built_nodes.size() and built_nodes[index] != null:
 			assignments.append([worker, built_nodes[index]])
+		elif str(entry.get("site", "")) != "" or bool(entry.get("site_quarry", false)):
+			var kind := str(entry.get("site", "")) if str(entry.get("site", "")) != "" else "quarry"
+			var site := preload("res://scripts/medieval_quarry_site_3d.gd").find_site(get_tree(), kind)
+			if site != null:
+				assignments.append([worker, site])
 	roster.workers_changed.emit()
 	for pair in assignments:
 		roster.assign(pair[0], pair[1])
@@ -652,14 +685,14 @@ func _apply_squads(data: Dictionary) -> void:
 		return
 	roster.squads.clear()
 	for entry in data.get("squads", []):
-		var squad: Dictionary = (entry as Dictionary).duplicate()
-		squad["leader"] = _dict_to_data(MercenaryData.new(), entry.get("leader", {}))
-		squad["zone"] = int(squad.get("zone", MercenaryData.DefenseZone.WEST))
-		squad["soldiers"] = int(squad.get("soldiers", 0))
-		roster.squads.append(squad)
+		var e := entry as Dictionary
+		# 2026-11-17 이전 저장의 고용 부대장(leader)은 없어진 개념이라 버린다. 부대 자리·방향은 남긴다.
+		roster.squads.append({"id": String(e.get("id", "")), "name": String(e.get("name", "")),
+			"zone": int(e.get("zone", MercenaryData.DefenseZone.WEST)), "soldiers": int(e.get("soldiers", 0)),
+			"elite_id": String(e.get("elite_id", ""))})
 	roster._serial = int(data.get("serial", roster.squads.size()))
 	roster._soldier_serial = int(data.get("soldier_serial", 0))
-	roster.squads_changed.emit()
+	roster.muster()
 
 
 # ── 노드 찾기 ────────────────────────────────────────────────

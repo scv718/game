@@ -48,6 +48,11 @@ func _run() -> void:
 		m.set_defense_zone(MercenaryData.DefenseZone.WEST)
 		mercs.add_mercenary(m)
 	main.get_node("MercenaryHireSync3D")._sync()
+	# 정예 집결 클릭만 본다: 민가 일반병 부대(2026-11-17)가 같은 집결지에 서서 땅 클릭을 가로채지 않게 비운다.
+	var squad_roster := get_first_node_in_group("squad_roster_3d")
+	if squad_roster != null:
+		squad_roster.set_process(false)
+		squad_roster.squads.clear()
 	time.advance(time.get_phase_duration() + 0.1)
 	await _frames(10)
 	var roster: Node = get_first_node_in_group("mercenary_roster_3d")

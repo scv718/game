@@ -20,7 +20,22 @@ const META_DOWN := "siege_destroyed"
 const VFX = preload("res://scripts/vfx_player_3d.gd")
 
 
+## 2026-11-16 성능: 적 100마리 이상이 같은 프레임에 이 목록을 각자 만들면 5ms씩 튀었다.
+## 같은 물리 프레임 안에서는 한 번 만든 목록을 함께 쓴다(무너진 대상은 호출 측 is_target/skip이 거른다).
+static var _cache: Array[Node3D] = []
+static var _cache_frame := -1
+
+
 static func candidates(tree: SceneTree) -> Array[Node3D]:
+	var frame := Engine.get_physics_frames()
+	if frame == _cache_frame:
+		return _cache.filter(func(n): return is_instance_valid(n))
+	_cache = _build_candidates(tree)
+	_cache_frame = frame
+	return _cache
+
+
+static func _build_candidates(tree: SceneTree) -> Array[Node3D]:
 	var out: Array[Node3D] = []
 	var seen := {}
 	for group in GROUPS:

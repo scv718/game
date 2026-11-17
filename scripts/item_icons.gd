@@ -3,16 +3,20 @@ extends RefCounted
 const DIRECTORY := "res://ui/icons/items/"
 
 static func texture_for(id: String) -> Texture2D:
-	var path := DIRECTORY + id + ".png"
-	if ResourceLoader.exists(path, "Texture2D"):
-		return load(path) as Texture2D
-	return null
+	var path := _icon_path(id)
+	return load(path) as Texture2D if not path.is_empty() else null
 
 static func inline_icon(id: String) -> String:
-	var path := DIRECTORY + id + ".png"
-	if ResourceLoader.exists(path, "Texture2D"):
-		return "[img=20x20]" + path + "[/img] "
-	return ""
+	var path := _icon_path(id)
+	return "" if path.is_empty() else "[img=20x20]" + path + "[/img] "
+
+
+static func _icon_path(id: String) -> String:
+	for extension in [".png", ".svg"]:
+		var path: String = DIRECTORY + id + extension
+		if ResourceLoader.exists(path, "Texture2D"):
+			return path
+	return DIRECTORY + "meal.png" if id.begins_with("meal_") else ""
 
 static func add_icon(parent: Control, id: String, size: int) -> void:
 	var texture := texture_for(id)

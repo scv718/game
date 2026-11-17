@@ -10,7 +10,7 @@ extends Node
 ##   DAY/NIGHT phase 자체에는 의존하지 않으므로 phase 전환과 무관하게 일관된 정책으로
 ##   누적되며, 전환 시 리셋되지 않는다.
 ## - 발견 결과는 고정 deterministic 프로토타입이다(난수/외부 시스템 없음).
-## - Scout roster / mercenary escort / supply / 실제 Dungeon 생성·진입은 구현하지 않는다.
+## - 탐사로 발견한 던전은 원정 준비에서 선택할 수 있다.
 ##
 ## 진행도(_progress)는 런타임 상태이므로 ExplorationRegion 순수 데이터에 넣지 않고
 ## 여기서만 보관한다. 중복 시작은 상태 가드(UNKNOWN에서만 허용)로 차단한다.
@@ -20,6 +20,8 @@ signal region_discovered(region_id: String)
 
 ## 프로토타입 기본 탐사 소요 시간(초). 밸런스 확정 값이 아니다.
 const DEFAULT_EXPLORATION_DURATION := 45.0
+const RUINS_REGION := "ne_dungeon"
+const RUINS_DUNGEON := "ne_ruins"
 
 var _regions: Dictionary = {}
 var _progress: Dictionary = {}
@@ -174,18 +176,24 @@ func _complete_exploration(region: ExplorationRegion) -> void:
 	region_discovered.emit(region.region_id)
 
 
-## 발견 결과는 고정 deterministic 프로토타입. 실제 Dungeon 생성/진입 없이
-## region 데이터에 고정 feature만 기록한다.
 func _apply_prototype_discovery_result(region: ExplorationRegion) -> void:
 	match region.region_id:
-		"ne_dungeon":
+		RUINS_REGION:
 			region.add_discovered_feature("dungeon_entrance")
 			region.add_discovered_feature("safe_approach")
+			register_discovered_ruins()
+
+
+func register_discovered_ruins() -> void:
+	var region := get_region(RUINS_REGION)
+	if region != null and region.get_discovery_state() == ExplorationRegion.DiscoveryState.DISCOVERED:
+		if DungeonManager.get_dungeon(RUINS_DUNGEON) == null:
+			DungeonManager.create_dungeon(RUINS_DUNGEON)
 
 
 ## 프로토타입 탐사 지역 등록. NE Dungeon Candidate 1개(기존 WorldMap marker 연결).
 func _register_prototype_regions() -> void:
-	var dungeon := ExplorationRegion.new("ne_dungeon")
+	var dungeon := ExplorationRegion.new(RUINS_REGION)
 	dungeon.display_name = "북동쪽 던전"
 	dungeon.world_position = WorldMap.NE_DUNGEON_CANDIDATE
 	dungeon.region_bounds = Rect2(

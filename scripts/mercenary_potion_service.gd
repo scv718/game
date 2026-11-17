@@ -37,16 +37,20 @@ func can_auto_consume(merc: MercenaryData, current_hp: int, consumed: bool) -> b
 		return false
 	if not merc.has_potion_slot():
 		return false
-	var data := PotionData.get_definition(merc.potion_slot_id)
+	return _can_consume_slot(merc.potion_slot_id, current_hp, merc.max_hp)
+
+
+func _can_consume_slot(potion_id: String, current_hp: int, max_hp: int) -> bool:
+	var data := PotionData.get_definition(potion_id)
 	if data == null:
 		return false
 	if data.trigger_type != PotionData.TriggerType.HP_BELOW_RATIO:
 		return false
-	if merc.max_hp <= 0:
+	if max_hp <= 0:
 		return false
-	if not _has_stock(merc.potion_slot_id):
+	if not _has_stock(potion_id):
 		return false
-	return float(current_hp) / float(merc.max_hp) <= data.trigger_value
+	return float(current_hp) / float(max_hp) <= data.trigger_value
 
 
 ## 자동 소비 실행. condition 미충족/소비 불가면 {"ok": false, ...}를 반환하고 아무
@@ -56,12 +60,20 @@ func can_auto_consume(merc: MercenaryData, current_hp: int, consumed: bool) -> b
 func auto_consume(merc: MercenaryData, current_hp: int, consumed: bool) -> Dictionary:
 	if not can_auto_consume(merc, current_hp, consumed):
 		return {"ok": false, "reason": "condition_not_met", "new_hp": current_hp, "consumed": consumed}
+	var result := auto_consume_slot(merc.potion_slot_id, current_hp, merc.max_hp)
+	if result.get("ok", false):
+		merc.potion_slot_count = maxi(0, merc.potion_slot_count - 1)
+	return result
+
+
+func auto_consume_slot(potion_id: String, current_hp: int, max_hp: int) -> Dictionary:
+	if current_hp <= 0 or not _can_consume_slot(potion_id, current_hp, max_hp):
+		return {"ok": false, "reason": "condition_not_met", "new_hp": current_hp, "consumed": false}
 	# 재고 차감이 실제로 성공한 경우에만 effect와 slot count 감소를 적용한다.
-	if not _spend_stock(merc.potion_slot_id):
-		return {"ok": false, "reason": "stock_spend_failed", "new_hp": current_hp, "consumed": consumed}
-	var data := PotionData.get_definition(merc.potion_slot_id)
-	var new_hp := _apply_effect(data, current_hp, merc.max_hp)
-	merc.potion_slot_count = maxi(0, merc.potion_slot_count - 1)
+	if not _spend_stock(potion_id):
+		return {"ok": false, "reason": "stock_spend_failed", "new_hp": current_hp, "consumed": false}
+	var data := PotionData.get_definition(potion_id)
+	var new_hp := _apply_effect(data, current_hp, max_hp)
 	return {"ok": true, "reason": "", "new_hp": new_hp, "consumed": true}
 
 

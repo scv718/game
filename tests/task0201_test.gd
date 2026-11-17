@@ -92,9 +92,9 @@ func _physics_process(_delta: float) -> bool:
 
 
 func _check_defs() -> void:
-	# 1. data-driven 레지스트리에서 recipe 1~2개 조회.
+	# 1. 레지스트리에서 농장 수확물을 사용하는 요리까지 조회.
 	var ids := CookingRecipes.get_all_recipe_ids()
-	_check(ids.size() >= 1 and ids.size() <= 2, "first slice has 1~2 recipes (%d)" % ids.size())
+	_check(ids.has("carrot_soup") and ids.has("apple_pie"), "farm produce recipes are registered")
 	_check(CookingRecipes.has_recipe("cooked_meat"), "cooked_meat recipe exists")
 	_check(CookingRecipes.has_recipe("hearty_stew"), "hearty_stew recipe exists")
 

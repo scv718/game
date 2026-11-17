@@ -33,6 +33,15 @@ const PROTOTYPE_REWARD_TABLES := [
 		"entries": [
 			{"type": "material", "id": "arcane_dust", "amount": 3},
 			{"type": "potion_material", "id": "ghost_essence", "amount": 1},
+			{"type": "material", "id": "mooncap", "amount": 1},
+		],
+	},
+	{
+		"reward_table_id": "ne_crypt_clear",
+		"entries": [
+			{"type": "material", "id": "arcane_dust", "amount": 5},
+			{"type": "potion_material", "id": "ghost_essence", "amount": 2},
+			{"type": "material", "id": "mooncap", "amount": 3},
 		],
 	},
 ]
@@ -46,11 +55,26 @@ const PROTOTYPE_DEFINITIONS := [
 		"encounter_ids": ["enc_ruins_gate"],
 		"reward_table_id": "ne_ruins_clear",
 		"one_shot": false,
-		"threat_reward": 2,
+		"threat_reward": 12,
 		"metadata": {
 			"required_party_min": 2,
 			"required_party_max": 4,
 			"risk": 3,
+		},
+	},
+	{
+		"dungeon_id": "ne_crypt",
+		"region_id": "ne_dungeon",
+		"display_name": "Crypt Below the Ruins",
+		"tier": 2,
+		"encounter_ids": ["enc_crypt_warden"],
+		"reward_table_id": "ne_crypt_clear",
+		"one_shot": false,
+		"threat_reward": 18,
+		"metadata": {
+			"required_party_min": 3,
+			"required_party_max": 4,
+			"risk": 5,
 		},
 	},
 ]
@@ -143,6 +167,8 @@ func get_reward_table_ids() -> Array:
 func create_dungeon(dungeon_id: String) -> DungeonDefinition:
 	if dungeon_id.is_empty() or _instances.has(dungeon_id):
 		return null
+	if dungeon_id == "ne_crypt" and get_completion_count("ne_ruins") < 1:
+		return null
 	var definition: DungeonDefinition = _definitions.get(dungeon_id)
 	if definition == null:
 		return null
@@ -208,34 +234,33 @@ func mark_ready(dungeon_id: String) -> bool:
 func start_run(dungeon_id: String) -> bool:
 	if not _can_transition_dungeon(dungeon_id, DungeonDefinition.DungeonState.IN_PROGRESS):
 		return false
-	# V3-005: Consume food from VillageResources when dungeon run begins
-	var vr := get_node_or_null("/root/VillageResources")
-	if vr != null and vr.has_method("get_food_count"):
-		var prep := DungeonPreparationManager.get_preparation(dungeon_id)
-		if prep != null:
-			var food_id := prep.get_food_slot()
-			if not food_id.is_empty():
-				# Consume one unit of the selected food
-				vr.remove_food(food_id, 1)
-	
+	var prep := DungeonPreparationManager.get_preparation(dungeon_id)
+	if prep != null and not prep.get_food_slot().is_empty():
+		if not VillageResources.remove_food(prep.get_food_slot(), 1):
+			return false
 	return set_dungeon_state(dungeon_id, DungeonDefinition.DungeonState.IN_PROGRESS)
 
 
 func complete_run(dungeon_id: String) -> bool:
-	if not _can_transition_dungeon(dungeon_id, DungeonDefinition.DungeonState.CLEARED):
+	if not set_dungeon_state(dungeon_id, DungeonDefinition.DungeonState.CLEARED):
 		return false
-	# V3-005: Return food to VillageResources when dungeon run completes
-	var vr := get_node_or_null("/root/VillageResources")
-	if vr != null and vr.has_method("get_food_count"):
-		var prep := DungeonPreparationManager.get_preparation(dungeon_id)
-		if prep != null:
-			var food_id := prep.get_food_slot()
-			if not food_id.is_empty():
-				# Return one unit of the selected food (this is not a direct consumption but 
-				# an effect of completing the expedition, so we just return it to stock)
-				vr.add_food(food_id, 1)
-	
-	return set_dungeon_state(dungeon_id, DungeonDefinition.DungeonState.CLEARED)
+	_instances[dungeon_id].metadata["last_clear_day"] = GameTime.get_day_number()
+	unlock_crypt()
+	return true
+
+
+func unlock_crypt() -> void:
+	if get_completion_count("ne_ruins") > 0 and get_dungeon("ne_crypt") == null:
+		create_dungeon("ne_crypt")
+
+
+func cleared_today(dungeon_id: String) -> bool:
+	var dungeon := get_dungeon(dungeon_id)
+	return dungeon != null and int(dungeon.metadata.get("last_clear_day", -1)) == GameTime.get_day_number()
+
+
+static func food_attack_bonus(efficiency: int) -> float:
+	return clampf((efficiency - 2) * 0.025, 0.0, 0.25)
 
 
 func fail_run(dungeon_id: String) -> bool:
@@ -258,13 +283,11 @@ func get_completion_count(dungeon_id: String) -> int:
 
 
 func get_threat_reward(dungeon_id: String) -> int:
+	var definition := get_definition(dungeon_id)
+	if definition != null:
+		return definition.threat_reward
 	var dungeon: DungeonDefinition = _instances.get(dungeon_id)
-	if dungeon != null:
-		return dungeon.threat_reward
-	var definition: DungeonDefinition = _definitions.get(dungeon_id)
-	if definition == null:
-		return 0
-	return definition.threat_reward
+	return dungeon.threat_reward if dungeon != null else 0
 
 
 func get_reward_table_for_dungeon(dungeon_id: String) -> DungeonRewardTable:

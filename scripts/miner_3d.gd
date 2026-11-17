@@ -59,6 +59,7 @@ var workplace: Node = null
 var worker_data: WorkerData = null
 
 var _produce_timer := 0.0
+var _retry_timer := 3.0
 var _despawn_pending := false
 var _despawn_callback: Callable = Callable()
 var _despawn_timeout := 0.0
@@ -74,11 +75,20 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	super(delta)
+	if home_mode != 0:
+		return
 	if _despawn_pending:
 		_despawn_timeout -= delta
 		if _despawn_timeout <= 0.0:
 			_try_despawn()
 			return
+	# 2026-11-15: 길찾기 실패로 멈춰 선 광부는 3초마다 다시 일터로 간다(영영 서 있지 않게).
+	if state == State.IDLE and is_instance_valid(workplace) and not _despawn_pending:
+		_retry_timer -= delta
+		if _retry_timer <= 0.0:
+			_retry_timer = 3.0
+			_produce_timer = production_interval
+			_set_state(State.MOVE_TO_WORK)
 	match state:
 		State.MOVE_TO_WORK:
 			_tick_move_to_work()
@@ -142,6 +152,8 @@ func _tick_return_to_facility() -> void:
 
 
 func _on_move_finished(status: int, _final_position: Vector3) -> void:
+	if _home_move_finished(status):
+		return
 	match state:
 		State.MOVE_TO_WORK:
 			if status == MoveStatus.ARRIVED:
@@ -252,3 +264,12 @@ func get_sprite_look() -> String:
 
 func is_working() -> bool:
 	return state == State.MINE and not workplace_down()
+
+func _pause_work() -> void:
+	_set_state(State.IDLE)
+
+
+func _resume_work() -> void:
+	if is_instance_valid(workplace):
+		_produce_timer = production_interval
+		_set_state(State.MOVE_TO_WORK)

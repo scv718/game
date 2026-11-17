@@ -178,6 +178,9 @@ func _ready() -> void:
 			_skipped += 1
 			push_warning("TownFill3D: %s at (%s, %s) overlaps road/wall/core, skipped" % [entry[0], entry[1], entry[2]])
 		i += 1
+	# 2026-11-13: 벌목장 빈터에는 마당 소품·텃밭·나무를 두지 않는다
+	var camp: Vector2 = preload("res://scripts/natural_world_3d.gd").LUMBER_CAMP
+	_taken.append(Rect2(camp - Vector2(33, 26), Vector2(66, 52)))
 	_line_streets(cores)
 	_convert_street_houses_to_plots()
 	_place_repairs()
@@ -328,13 +331,14 @@ func _plant_forests(cores: Array[Rect2]) -> void:
 		var area: Rect2 = belt[0]
 		# 군락 중심을 먼저 뽑고 나무는 그 둘레에 정규분포로 모은다(숲 사이 빈터).
 		var centers: Array[Vector2] = []
-		for k in maxi(2, int(belt[1]) / 14):
+		# 2026-11-13: 듬성듬성한 작은 나무 → 군락을 크게, 나무를 3배로, 키도 키워 숲답게
+		for k in maxi(2, int(belt[1]) / 30):
 			centers.append(area.position + Vector2(rng.randf() * area.size.x, rng.randf() * area.size.y))
 		_grove_centers.append_array(centers)
-		for i in int(belt[1]):
+		for i in int(belt[1]) * 3:
 			var c: Vector2 = centers[rng.randi() % centers.size()]
-			var p := c + Vector2(rng.randfn(0.0, 5.5), rng.randfn(0.0, 4.5))
-			var s := rng.randf_range(1.3, 2.2)
+			var p := c + Vector2(rng.randfn(0.0, 12.0), rng.randfn(0.0, 9.5))
+			var s := rng.randf_range(2.4, 3.8)
 			var yaw := rng.randf() * TAU
 			var is_oak := rng.randf() < float(belt[2])
 			if not _tree_ok(p, cores, 2.5):
@@ -357,6 +361,8 @@ func _plant_forests(cores: Array[Rect2]) -> void:
 	var batches := [[], [], [], [], [], []]
 	for trees in [pines, oaks]:
 		for xf: Transform3D in trees:
+			if preload("res://scripts/natural_world_3d.gd").in_lumber_camp(Vector2(xf.origin.x, xf.origin.z)):
+				continue   # 2026-11-13: 벌목장 빈터
 			var species := PIXEL_TREE.species_at(xf.origin.z)
 			if FortressLayout3D.inside_town(Vector2(xf.origin.x, xf.origin.z)):
 				species = 3

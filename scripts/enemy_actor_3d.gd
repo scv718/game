@@ -71,6 +71,7 @@ var _last_move_pos := Vector3.ZERO
 var _target: Node = null
 var _gate_target: Node = null
 var _structure_target: Node3D = null
+## 처음 값을 적마다 흩어 둔다(한 웨이브가 같은 프레임에 일제히 훑지 않게, 2026-11-16 성능).
 var _siege_scan_cd := 0.0
 ## 접근에 실패한 공성 대상(다시 고르지 않는다).
 var _siege_skip := {}
@@ -99,6 +100,8 @@ var armor := 1.0
 var siege_multiplier := 1.0
 ## 용병·거점 공격 거리(원거리는 멀리서 쏜다).
 var attack_range := ATTACK_RANGE
+## 원거리 공격 탄 색(망령은 살아 있을 때의 화살·마력탄 색을 쓴다).
+var shot_color := Color(0.85, 0.75, 0.45)
 var _base_speed := -1.0
 var _base_damage := 0
 var _base_interval := 0.0
@@ -148,8 +151,7 @@ func _ready() -> void:
 	TeamMarker3D.attach(self, TeamMarker3D.ENEMY_COLOR)
 	# 캡슐 placeholder 대신 캐릭터 모델(캡슐은 숨김, 계약 유지). Spawner가 sprite_look을 주면 도트 몬스터,
 	# model_id를 주면 AI 3D 몬스터 외형 + 걷기 동작, 아니면(또는 로드 실패 시) 기존 low-poly raider.
-	if sprite_look != "":
-		_sprite = MonsterSprite3D.attach(_visual, _body_mesh, sprite_look)
+	_sprite = _attach_sprite()
 	if _sprite != null:
 		attack_performed.connect(_on_attack_visual)
 	elif model_id != "" and ResourceLoader.exists(ActorModel3D.ai_monster_path(model_id)):
@@ -158,6 +160,13 @@ func _ready() -> void:
 	else:
 		ActorModel3D.attach(_visual, _body_mesh, ActorModel3D.RAIDER)
 	NavigationServer3D.map_changed.connect(_on_navigation_map_changed)
+
+
+## 도트 외형 붙이기. 망령(GhostActor3D)은 죽은 아군의 망령 시트로 바꾼다.
+func _attach_sprite() -> AnimatedSprite3D:
+	if sprite_look == "":
+		return null
+	return MonsterSprite3D.attach(_visual, _body_mesh, sprite_look)
 
 
 func _on_attack_visual(target: Node) -> void:
@@ -225,10 +234,17 @@ func die() -> void:
 	queue_free()
 
 
+## 2026-11-17 (사용자 결정): 포탈에서 나오는 웨이브 몬스터는 망령 기록 대상이 아니다. 망령으로 돌아오는 몬스터는
+## 추후 던전에서 죽은 몬스터뿐이다. 웨이브 스포너(FirstEncounterSpawner3D)가 false로 둔다.
+var records_death := true
+
+
 ## 사망 시점의 Enemy 정체성/전투 stat snapshot으로 DeathRecord를 생성한다.
 ## 각 Actor의 독립 source_uid(enemy_id)를 쓰므로 같은 type의 개체도 서로 다른
 ## 죽음으로 기록된다. temporary combat state(target/FSM/gate target)는 저장하지 않는다.
 func _record_death() -> void:
+	if not records_death:
+		return
 	var record := DeathRecord.new("")
 	record.source_uid = enemy_id
 	record.source_kind = DeathRecord.SourceKind.ENEMY
@@ -261,9 +277,36 @@ func _current_death_phase() -> int:
 	return DeathRecord.DeathPhase.DAY
 
 
+## ── 포탈에서 넘어오기(2026-11-16) ──
+## 균열에서 막 나온 적: 어두운 보라 실루엣에서 EMERGE_SECONDS 동안 제 색으로 돌아온다(나온 자리에 보라 번쩍임).
+const EMERGE_SECONDS := 0.6
+const EMERGE_COLOR := Color(0.16, 0.06, 0.26)
+var _emerge_left := 0.0
+
+
+func emerge() -> void:
+	_emerge_left = EMERGE_SECONDS
+	_apply_emerge()
+	if is_inside_tree():
+		VFX.play("debuff_effect", global_position + Vector3.UP * 1.2, get_parent())
+
+
+func is_emerging() -> bool:
+	return _emerge_left > 0.0
+
+
+func _apply_emerge() -> void:
+	var k := 1.0 - clampf(_emerge_left / EMERGE_SECONDS, 0.0, 1.0)   # 0 = 막 나옴, 1 = 다 나옴
+	if _sprite != null:
+		_sprite.modulate = EMERGE_COLOR.lerp(Color.WHITE, k)
+
+
 func _physics_process(delta: float) -> void:
 	if not alive:
 		return
+	if _emerge_left > 0.0:
+		_emerge_left = maxf(0.0, _emerge_left - delta)
+		_apply_emerge()
 	_attack_cd = maxf(0.0, _attack_cd - delta)
 	_tick_hit_flash(delta)
 	_tick_role(delta)
@@ -301,6 +344,19 @@ func _tick_move(delta: float) -> void:
 			state = EnemyState.STRUCTURE_ATTACK
 			_show_intent("!", Color(1.0, 0.6, 0.15))
 			return
+	# 2026-11-16 성능: 40유닛 안에 용병·닫힌 성문이 없는 '한가한 행군' 중에는 용병·성문 탐색을
+	# CALM_SCAN(0.25초)마다만 한다. 이 거리 밖에서는 0.25초 안에 교전·성문 거리로 들어올 수 없어 행동은 같다.
+	_calm_left -= delta
+	_calm_check_left -= delta
+	var calm := _calm_left > 0.0 and _hit_recent <= 0.0
+	if not calm and _calm_check_left <= 0.0:
+		# 교전 근처라 한가하지 않으면 한가함 확인도 CALM_SCAN마다만 다시 한다(그동안은 매 프레임 정상 탐색).
+		_calm_check_left = CALM_SCAN * randf_range(0.8, 1.2)
+		if _is_calm():
+			_calm_left = _calm_check_left
+	if calm:
+		_tick_move_route(delta)
+		return
 	# 공격 range 안에 살아 있는 Mercenary가 있으면 교전을 우선한다(역할별로 고르는 법이 다르다).
 	var merc := _pick_merc_target()
 	if merc != null:
@@ -315,6 +371,11 @@ func _tick_move(delta: float) -> void:
 		_gate_target = gate
 		state = EnemyState.GATE_ATTACK
 		return
+	_tick_move_route(delta)
+
+
+## 진격: 공성 대상 확인(자체 0.3초 주기) → 길목 → 거점. 한가한 행군 중에는 지나는 성문도 캐시한 값을 쓴다.
+func _tick_move_route(delta: float) -> void:
 	# 진격로 옆 시설·성벽이 있으면 거점보다 먼저 부순다.
 	var structure := _find_siege_target(delta)
 	if structure != null:
@@ -334,7 +395,8 @@ func _tick_move(delta: float) -> void:
 			state = EnemyState.CORE_ATTACK
 			return
 		dest = _core_target.get_defense_attack_point(global_position)
-	var route_gate := _find_route_gate(dest)
+	var route_gate: Node3D = _route_gate_cache if _calm_left > 0.0 and is_instance_valid(_route_gate_cache) else _find_route_gate(dest)
+	_route_gate_cache = route_gate
 	if route_gate != null:
 		dest = route_gate.global_position
 	if not _move_towards(dest, delta):
@@ -351,6 +413,25 @@ func _tick_move(delta: float) -> void:
 const REPATH_DISTANCE := 1.5
 const REPATH_MIN_MS := 300
 var _nav_query_ms := 0
+
+
+const CALM_RADIUS := 40.0
+const CALM_SCAN := 0.25
+var _calm_left := 0.0
+var _calm_check_left := 0.0
+var _route_gate_cache: Node3D = null
+
+
+## 한가한 행군인가: CALM_RADIUS 안에 살아 있는 용병도, 닫힌 성문도 없다.
+## (가장 넓은 교전 탐색은 암살자 HUNT_GIVE_UP 32유닛, 호위병은 동료 12 + 가로막기 7 = 19유닛)
+func _is_calm() -> bool:
+	for m in get_tree().get_nodes_in_group("mercenaries_3d"):
+		if is_instance_valid(m) and m.get("alive") != false 				and WorldCoords3D.distance_xz(global_position, m.global_position) <= CALM_RADIUS:
+			return false
+	for g in get_tree().get_nodes_in_group("gates_3d"):
+		if is_instance_valid(g) and g.has_method("is_closed") and g.is_closed() 				and WorldCoords3D.distance_xz(global_position, g.global_position) <= CALM_RADIUS:
+			return false
+	return true
 
 
 func _move_towards(dest: Vector3, delta: float) -> bool:
@@ -486,7 +567,7 @@ func _tick_attack(delta: float) -> void:
 	_face_towards(_target.global_position, delta)
 	if _attack_cd <= 0.0:
 		if role == MonsterRoles3D.Role.RANGED:
-			RangedSkills3D.shot(global_position + Vector3.UP * 1.2, _target.global_position + Vector3.UP, get_parent(), Color(0.85, 0.75, 0.45))
+			RangedSkills3D.shot(global_position + Vector3.UP * 1.2, _target.global_position + Vector3.UP, get_parent(), shot_color)
 		if _target.has_method("take_damage"):
 			_target.take_damage(attack_damage)
 		attack_performed.emit(_target)
@@ -528,7 +609,9 @@ func _find_siege_target(delta: float) -> Node3D:
 	_siege_scan_cd -= delta
 	if _siege_scan_cd > 0.0:
 		return null
-	_siege_scan_cd = SIEGE_SCAN_INTERVAL
+	# 2026-11-16 성능: 다음 탐색 간격을 ±30% 흩어 한 웨이브가 같은 프레임에 일제히 훑지 않게 한다.
+	# (첫 탐색은 바로 한다. 늦추면 공성병이 옆 용병부터 붙잡는다.)
+	_siege_scan_cd = SIEGE_SCAN_INTERVAL * randf_range(0.7, 1.3)
 	var best: Node3D = null
 	var best_dist := MonsterRoles3D.SIEGE_SCAN if role == MonsterRoles3D.Role.SIEGE else SIEGE_SCAN_RANGE
 	for node in SiegeTarget3D.candidates(get_tree()):
@@ -814,7 +897,7 @@ func _tick_role(delta: float) -> void:
 	move_speed = _base_speed * ms
 	attack_damage = maxi(1, int(round(_base_damage * md)))
 	attack_interval = _base_interval * mi
-	if _sprite != null and _hit_flash_left <= 0.0:
+	if _sprite != null and _hit_flash_left <= 0.0 and _emerge_left <= 0.0:
 		if _panic_left > 0.0:
 			_sprite.modulate = Color(0.7, 0.7, 0.85)
 		elif _charge_left > 0.0:

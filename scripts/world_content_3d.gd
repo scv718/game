@@ -104,9 +104,13 @@ func _spawn_stone_deposit() -> void:
 	# 2026-11-13: 광산 건물을 짓는 대신 채석장을 누르면 창이 뜬다. 작업장은 처음부터 붙어 있다.
 	# (마을 남쪽의 두 번째 광맥은 사용자 결정으로 없앴다.)
 	site.get_script().make_workplace(self, deposit)
+	add_child(preload("res://scripts/worker_night_shift_3d.gd").new())
 
 
 func _spawn_tree(logical: Vector2) -> void:
+	var at := WorldCoords3D.to_world_xz(logical)
+	if preload("res://scripts/natural_world_3d.gd").in_lumber_camp(Vector2(at.x, at.z)):
+		return
 	var tree := TREE_SCENE.instantiate() as WorldTree3D
 	tree.position = WorldCoords3D.to_world_xz(logical)
 	add_child(tree)

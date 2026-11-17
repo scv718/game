@@ -38,6 +38,17 @@ func _run() -> void:
 	cam.focus_area(west.global_position, Vector2(26, 14))
 	for i in 90:
 		await process_frame
+	# 2026-11-16: 서문이 2.5배로 커져 근접 화면에 다 안 들어온다. 중간 거리 열림/닫힘을 먼저 찍는다.
+	cam.focus_area(west.global_position, Vector2(70, 40))
+	for i in 90:
+		await process_frame
+	west.set_open(false)
+	await _shot("%s_west_mid_closed" % tag)
+	west.set_open(true)
+	await _shot("%s_west_mid_open" % tag)
+	cam.focus_area(west.global_position, Vector2(26, 14))
+	for i in 90:
+		await process_frame
 	west.set_open(false)
 	await _shot("%s_west_closed" % tag)
 	west.set_open(true)

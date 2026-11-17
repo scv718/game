@@ -127,14 +127,32 @@ func validate(dungeon_id: String) -> Dictionary:
 	var dungeon: DungeonDefinition = DungeonManager.get_dungeon(dungeon_id)
 	var report := DungeonPreparationService.validate(
 		prep, dungeon, _roster(), get_unavailable_member_ids())
+	var issues: Array = report["issues"]
 	if _is_reenterable(dungeon):
-		var issues: Array = []
-		for issue in report.get("issues", []):
-			if issue.get("code") != DungeonPreparationService.IssueCode.DUNGEON_NOT_PREPARABLE:
-				issues.append(issue)
+		issues = issues.filter(func(issue): return issue.get("code") != DungeonPreparationService.IssueCode.DUNGEON_NOT_PREPARABLE)
 		report["issues"] = issues
-		report["valid"] = issues.is_empty()
-		report["can_depart"] = issues.is_empty()
+	var codes := DungeonPreparationService.IssueCode
+	if GameTime.get_phase() != GameTime.Phase.DAY:
+		issues.append({"code": codes.NIGHT_DEPARTURE, "message": "Expeditions depart in daylight"})
+	if DungeonManager.cleared_today(dungeon_id):
+		issues.append({"code": codes.RESTING, "message": "The cleared site opens again tomorrow"})
+	for other in DungeonManager.get_active_dungeons():
+		if other.dungeon_id != dungeon_id and other.get_state() == DungeonDefinition.DungeonState.IN_PROGRESS:
+			issues.append({"code": codes.OTHER_EXPEDITION, "message": "Another party is already on an expedition"})
+			break
+	if prep != null:
+		var food_id := prep.get_food_slot()
+		if not food_id.is_empty() and VillageResources.get_food_count(food_id) < 1:
+			issues.append({"code": codes.FOOD_UNAVAILABLE, "message": "Selected food is out of stock"})
+		var needed := {}
+		for potion_id in prep.get_potion_slots():
+			needed[potion_id] = int(needed.get(potion_id, 0)) + 1
+		for potion_id in needed:
+			if not PotionData.is_known(potion_id) or not VillageResources.has(PotionCraftService.STOCK_PREFIX + str(potion_id), needed[potion_id]):
+				issues.append({"code": codes.POTIONS_UNAVAILABLE, "message": "Selected potions are out of stock"})
+				break
+	report["valid"] = issues.is_empty()
+	report["can_depart"] = issues.is_empty()
 	return report
 
 
@@ -174,6 +192,8 @@ func get_dungeon_risk(dungeon_id: String) -> int:
 	var dungeon: DungeonDefinition = DungeonManager.get_dungeon(dungeon_id)
 	if dungeon == null:
 		return 0
+	if dungeon.tier > 1:
+		return int(dungeon.metadata.get("risk", 0))
 	var exploration: Node = get_node_or_null("/root/ExplorationManager")
 	if exploration != null and exploration.has_method("get_region"):
 		var region: ExplorationRegion = exploration.get_region(dungeon.region_id)

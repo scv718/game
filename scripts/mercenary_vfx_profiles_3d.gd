@@ -21,6 +21,8 @@ const ATTACKS := {
 	"crossbow_ranger": "piercing_thrust",
 	"dagger_shadow_scout": "shadow_strike_rare",
 	"polearm_lancer": "piercing_thrust",
+	"militia_spear": "piercing_thrust",
+	"militia_archer": "piercing_thrust",
 }
 const HEALS := {
 	"temple_healer": "holy_mend_rare",

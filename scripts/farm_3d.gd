@@ -24,18 +24,19 @@ class_name Farm3D
 
 const PLACEHOLDER_BODY_COLOR := Color(0.62, 0.68, 0.4)
 
-## TASK-019-3: 농장이 기본으로 심는 crop 정의. data-driven(CropData)이며 첫 vertical
-## slice는 1종(WHEAT)만 등록한다.
 var crop_definition: CropData = null
 
 ## TASK-019-3: 심어진 crop plot 리스트(배치 순서 보존).
 var _crops: Array[Node] = []
 
+const PLOT_CENTER := Vector3(0, 0, 7.5)
+const PLOT_SIZE := Vector2(7.2, 2.4)
+
 ## TASK-019-3: crop plot 배치용 로컬 좌표(시각 CropRows와 정렬). DESIGN_TUNING.
 const CROP_PLOT_POSITIONS := [
-	Vector3(-1.6, 0.0, -1.2),
-	Vector3(0.0, 0.0, -1.2),
-	Vector3(1.6, 0.0, -1.2),
+	PLOT_CENTER + Vector3(-2.45, 0, 0),
+	PLOT_CENTER,
+	PLOT_CENTER + Vector3(2.45, 0, 0),
 ]
 
 
@@ -51,6 +52,17 @@ func _ready() -> void:
 	if crop_definition == null:
 		crop_definition = CropData.default_crop()
 	_plant_crops()
+	var plot := StaticBody3D.new()
+	plot.name = "CropPlotFootprint"
+	plot.collision_layer = CollisionLayers3D.FARM_PLOT
+	plot.collision_mask = 0
+	plot.position = PLOT_CENTER + Vector3.UP * 0.5
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(PLOT_SIZE.x, 1.0, PLOT_SIZE.y)
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	plot.add_child(collider)
+	add_child(plot)
 
 
 ## TASK-019-3: 정의된 crop 종류로 이 농장의 plot에 CropNode3D를 심는다.
@@ -67,6 +79,21 @@ func _plant_crops() -> void:
 		crop.position = local_pos
 		_crops.append(crop)
 		idx += 1
+
+
+func plant_crop(planting_id: String) -> bool:
+	var definition := CropData.for_planting(planting_id)
+	if definition == null:
+		return false
+	if crop_definition != null and crop_definition.id == planting_id:
+		return true
+	crop_definition = definition
+	for crop in _crops:
+		remove_child(crop)
+		crop.queue_free()
+	_crops.clear()
+	_plant_crops()
+	return true
 
 
 ## TASK-019-3: 이 농장이 관리하는 crop plot 목록.
@@ -144,13 +171,15 @@ func _apply_placeholder() -> void:
 	_body_mesh.material_override = _placeholder_material(PLACEHOLDER_BODY_COLOR)
 	_roof_mesh.material_override = _placeholder_material(
 		PLACEHOLDER_BODY_COLOR.darkened(0.35))
-	for child in $Visual/CropRows.get_children():
-		if child is MeshInstance3D:
-			child.material_override = _placeholder_material(
-				Color(0.35, 0.6, 0.28, 0.9))
-
 	# 통합(2026-10-28): 업종이 읽히는 low-poly 모델(건물·앞마당·문양 간판). 게임 충돌 4 x 4는 그대로.
 	BuildingDressing3D.attach_model($Visual, "res://assets/production/lowpoly_services/farm.glb")
+	$Visual/CropRows.show()
+	var soil := _placeholder_material(Color(0.28, 0.20, 0.13))
+	for i in CROP_PLOT_POSITIONS.size():
+		var row: MeshInstance3D = $Visual/CropRows.get_child(i)
+		row.position = CROP_PLOT_POSITIONS[i]
+		row.scale = Vector3(1.7, 0.25, 0.9)
+		row.material_override = soil
 
 
 func _placeholder_material(color: Color) -> StandardMaterial3D:

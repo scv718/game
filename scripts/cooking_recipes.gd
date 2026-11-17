@@ -12,6 +12,8 @@ class_name CookingRecipes
 const RAW_EFFICIENCY := {
 	"meat": 2.0,
 	"crop": 1.0,
+	"carrot": 1.0,
+	"apple": 1.0,
 }
 
 ## 첫 slice recipe 정의. recipe_id -> RecipeData 생성 인자 Dictionary.
@@ -33,6 +35,30 @@ const RECIPE_DEFS := {
 		"efficiency": 10.0,
 		"tier": RecipeData.Tier.RARE,
 		"buff": {"kind": "pre_battle", "scope": "morale", "strength": 1},
+	},
+	"carrot_soup": {
+		"display_name": "Carrot Soup",
+		"inputs": {"carrot": 2, "herb": 1},
+		"output": "meal_carrot_soup",
+		"output_amount": 1,
+		"efficiency": 7.0,
+		"tier": RecipeData.Tier.COMMON,
+	},
+	"apple_pie": {
+		"display_name": "Apple Pie",
+		"inputs": {"apple": 2, "crop": 1},
+		"output": "meal_apple_pie",
+		"output_amount": 1,
+		"efficiency": 8.0,
+		"tier": RecipeData.Tier.COMMON,
+	},
+	"mooncap_stew": {
+		"display_name": "Mooncap Stew",
+		"inputs": {"mooncap": 1, "carrot": 1, "crop": 1},
+		"output": "meal_mooncap_stew",
+		"output_amount": 1,
+		"efficiency": 12.0,
+		"tier": RecipeData.Tier.RARE,
 	},
 }
 

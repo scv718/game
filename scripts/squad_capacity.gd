@@ -17,5 +17,18 @@ static func house_count(tree: SceneTree) -> int:
 	return n
 
 
+## 채석장·벌목장에서 고용한 일꾼 수(id가 site_로 시작). 2026-11-15: 일꾼도 민가 자리를 쓴다.
+static func site_worker_count(tree: SceneTree) -> int:
+	var roster := tree.root.get_node_or_null("WorkerRoster")
+	if roster == null:
+		return 0
+	var n := 0
+	for w in roster.get_workers():
+		if String(w.id).begins_with("site_"):
+			n += 1
+	return n
+
+
+## 일반병이 쓸 수 있는 상한 = 민가 자리 − 시설 일꾼.
 static func soldier_cap(tree: SceneTree) -> int:
-	return house_count(tree) * SOLDIERS_PER_HOUSE
+	return maxi(0, house_count(tree) * SOLDIERS_PER_HOUSE - site_worker_count(tree))

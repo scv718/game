@@ -18,6 +18,10 @@ class_name UnitCommand3D
 
 signal selection_changed
 
+## 2026-11-15 사용자 결정: 우클릭 이동·공격과 징집 단축키(R/F/H)는 쓰지 않는다(스타식 컨트롤 싸움 금지).
+## 용병 명령은 HUD의 집결(이동)·퇴각·퇴각 지점·공격(적 또는 지점)만. 선택(좌클릭·드래그·부대 번호)은 유지.
+const RIGHT_CLICK_ORDERS := false
+
 const PICK_PX := 30.0
 const DRAG_PX := 8.0
 const GATE_PICK_PX := 60.0
@@ -370,7 +374,7 @@ func _mouse_button(event: InputEventMouseButton) -> void:
 				else:
 					select([u])
 			get_viewport().set_input_as_handled()
-	elif event.button_index == MOUSE_BUTTON_RIGHT and not alive_selected().is_empty():
+	elif event.button_index == MOUSE_BUTTON_RIGHT and not alive_selected().is_empty() and RIGHT_CLICK_ORDERS:
 		if event.pressed:
 			_right_down = true
 			_right_start = event.position
@@ -402,6 +406,8 @@ func _key(event: InputEventKey) -> void:
 		get_viewport().set_input_as_handled()
 	elif not has:
 		return
+	elif not RIGHT_CLICK_ORDERS:
+		return   # 징집(R)·사격(F)·정지(H)도 끈다: 명령은 HUD의 집결·퇴각·퇴각 지점·공격 버튼으로만
 	elif event.keycode == KEY_R:
 		toggle_draft()
 		get_viewport().set_input_as_handled()

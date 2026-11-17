@@ -104,6 +104,8 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	super(delta)
+	if home_mode != 0:
+		return
 	_search_timer = maxf(_search_timer - delta, 0.0)
 	_gather_timer = maxf(_gather_timer - delta, 0.0)
 	if _despawn_pending:
@@ -256,6 +258,8 @@ func _tick_deposit() -> void:
 ## -- 이동 종료(정확히 1회) dispatch. 2D의 tick 판정/navigation_failed 규약을
 ## 신호 기반으로 옮긴 것이다. --
 func _on_move_finished(status: int, _final_position: Vector3) -> void:
+	if _home_move_finished(status):
+		return
 	match state:
 		State.MOVE_TO_TREE:
 			match status:
@@ -476,3 +480,15 @@ func get_sprite_look() -> String:
 
 func is_working() -> bool:
 	return state == State.GATHER
+
+
+func _pause_work() -> void:
+	_release_tree_claim()
+	target_tree = null
+	if carried_amount > 0:
+		_deposit_last_carry()   # 들고 있던 나무는 바로 넣고 퇴근한다
+	_set_state(State.IDLE)
+
+
+func _resume_work() -> void:
+	_search_timer = 0.0

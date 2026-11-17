@@ -1,4 +1,4 @@
-[gd_scene load_steps=23 format=3]
+[gd_scene load_steps=24 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/world3d.tscn" id="1_world"]
 [ext_resource type="Script" path="res://scripts/navigation_manager_3d.gd" id="2_nav"]
@@ -24,6 +24,7 @@
 [ext_resource type="PackedScene" path="res://ui/village_supply_ui.tscn" id="21_supply"]
 [ext_resource type="Script" path="res://scripts/dungeon_camera_link_3d.gd" id="22_dungeon_cam"]
 [ext_resource type="Script" path="res://scripts/pixel_view_3d.gd" id="23_pixel_view"]
+[ext_resource type="Script" path="res://scripts/sound_events_3d.gd" id="24_sound_events"]
 
 [node name="Main3D" type="Node3D"]
 
@@ -145,3 +146,6 @@ script = ExtResource("22_dungeon_cam")
 
 [node name="PixelView3D" type="Node" parent="."]
 script = ExtResource("23_pixel_view")
+
+[node name="SoundEvents3D" type="Node" parent="."]
+script = ExtResource("24_sound_events")

@@ -41,6 +41,17 @@ const DEFINITIONS := {
 		"trigger_value": 0.3,
 		"max_stack": 3,
 	},
+	"greater_healing_potion": {
+		"id": "greater_healing_potion",
+		"display_name": "상급 치유 포션",
+		"description": "약초에 비전 가루와 유령 정수를 더한 회복 포션.",
+		"ingredients": {"herb": 2, "arcane_dust": 1, "ghost_essence": 1},
+		"effect_type": EffectType.HEAL,
+		"effect_amount": 50,
+		"trigger_type": TriggerType.HP_BELOW_RATIO,
+		"trigger_value": 0.3,
+		"max_stack": 3,
+	},
 }
 
 var id: String = ""

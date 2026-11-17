@@ -60,7 +60,7 @@ func _run() -> void:
 		mercs.add_mercenary(m)
 	root.get_node("VillageResources").add("gold", 200)
 	var squads: Node = get_first_node_in_group("squad_roster_3d")
-	squads.hire_leader()
+	squads.muster()   # 2026-11-17: 부대장 고용 없음, 민가 일반병이 부대로 모인다
 	main.get_node("MercenaryHireSync3D")._sync()
 	var roster: Node = get_first_node_in_group("mercenary_roster_3d")
 	var hud: Node = get_first_node_in_group("command_hud_3d")
@@ -139,7 +139,7 @@ func _run() -> void:
 	# ── 웨이브 규모 ──
 	var spawner: Node = main.get_node("FirstEncounterSpawner3D")
 	spawner.force_wave_scaling = true
-	_check(spawner.wave_plan(1).size() >= 20, "wave 1 brings at least 20 monsters (%d)" % spawner.wave_plan(1).size())
+	_check(spawner.wave_plan(1).size() >= 40, "wave 1 brings at least 40 monsters (%d)" % spawner.wave_plan(1).size())
 	_check(spawner.wave_plan(2).size() > spawner.wave_plan(1).size(), "waves grow")
 	_check(spawner.wave_plan(99).size() == spawner.WAVE_MAX, "wave size caps at %d" % spawner.WAVE_MAX)
 

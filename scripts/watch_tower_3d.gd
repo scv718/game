@@ -104,11 +104,9 @@ func get_elite() -> MercenaryData:
 	return _roster().get_mercenary(elite_id) if elite_id != "" else null
 
 
-## 민가 상한 중 부대·감시탑 어디에도 안 쓴 자리.
+## 민가 상한 중 감시탑에 안 쓴 자리(2026-11-17: 부대 일반병은 남는 자리를 쓰므로 탑에 올리면 부대에서 한 명 빠진다).
 func spare_soldiers() -> int:
-	var squads := _squads()
-	var used: int = total_soldiers(get_tree()) + (squads.total_soldiers() if squads != null else 0)
-	return SquadCapacity.soldier_cap(get_tree()) - used
+	return SquadCapacity.soldier_cap(get_tree()) - total_soldiers(get_tree())
 
 
 # ── 일반병 ───────────────────────────────────────────────────
@@ -120,29 +118,14 @@ func soldier_block_reason() -> String:
 		return "정예가 올라가 있습니다"
 	if soldiers >= MAX_SOLDIERS:
 		return "탑 하나에 한 명만 오릅니다"
-	if spare_soldiers() <= 0 and _squad_with_soldiers() == null:
+	if spare_soldiers() <= 0:
 		return "민가가 부족합니다 (민가 1채당 %d명)" % SquadCapacity.SOLDIERS_PER_HOUSE
 	return ""
-
-
-func _squad_with_soldiers() -> Variant:
-	var squads := _squads()
-	if squads == null:
-		return null
-	for i in range(squads.squads.size() - 1, -1, -1):
-		if int(squads.squads[i].soldiers) > 0:
-			return squads.squads[i]
-	return null
 
 
 func add_soldier() -> bool:
 	if soldier_block_reason() != "":
 		return false
-	if spare_soldiers() <= 0:
-		# 남는 자리가 없으면 마지막 부대에서 한 명을 데려온다.
-		var squad: Dictionary = _squad_with_soldiers()
-		squad.soldiers = int(squad.soldiers) - 1
-		_squads().squads_changed.emit()
 	soldiers += 1
 	_changed()
 	return true
@@ -305,7 +288,7 @@ func _rebuild_figures() -> void:
 	if elite_id != "":
 		_elite_sprite = _figure(MercSprite3D.look_for(elite_id), Vector3(0, 0, 3.9))
 	elif soldiers > 0:
-		_soldier_sprites.append(_figure(SOLDIER_LOOK, Vector3(0, 0, 3.9)))
+		_soldier_sprites.append(_figure(SquadRoster3D.soldier_look(true), Vector3(0, 0, 3.9)))
 
 
 func _figure(look: String, offset: Vector3) -> AnimatedSprite3D:

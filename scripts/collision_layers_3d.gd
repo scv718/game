@@ -50,12 +50,13 @@ const WORKER := 1 << (LAYER_WORKER - 1)                # 32
 const MERCENARY := 1 << (LAYER_MERCENARY - 1)          # 64
 const ENEMY := 1 << (LAYER_ENEMY - 1)                  # 128
 const INTERACTABLE := 1 << (LAYER_INTERACTABLE - 1)    # 256
+const FARM_PLOT := 1 << 9
 
 ## Actor가 실제로 부딪히는 정적 블로커 집합 (지면 + 건물 + 벽 + 문 + 자원).
 const MASK_ACTOR_SOLID := GROUND | BUILDING | WALL | GATE | RESOURCE
 
 ## 건설 placement 겹침 금지 대상 (지면 자체는 제외 - 어디든 지상에 배치 가능).
-const MASK_PLACEMENT_BLOCKERS := BUILDING | WALL | GATE | RESOURCE
+const MASK_PLACEMENT_BLOCKERS := BUILDING | WALL | GATE | RESOURCE | FARM_PLOT
 
 ## 마우스 선택/interaction probe 전용.
 const MASK_SELECTION := INTERACTABLE

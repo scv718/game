@@ -9,7 +9,7 @@ const PotionScript := preload("res://scripts/potion_craft_service.gd")
 const ItemIcons := preload("res://scripts/item_icons.gd")
 ## 시설별 진입 구역: ""(전체, 식료품점) / "cooking"(주방) / "alchemy"(연금술 공방) / "trade"(교역소)
 const SECTION_TITLES := {"": "마을 물자 관리", "cooking": "주방 · 요리", "alchemy": "연금술 공방 · 포션 제조", "trade": "교역소 · 자원 거래"}
-const RESOURCE_NAMES := {"gold": "골드", "wood": "목재", "stone": "석재", "crop": "곡물", "meat": "고기", "herb": "약초"}
+const RESOURCE_NAMES := {"gold": "골드", "wood": "목재", "stone": "석재", "crop": "곡물", "meat": "고기", "carrot": "당근", "apple": "사과", "herb": "약초", "mooncap": "달빛버섯", "arcane_dust": "비전 가루", "ghost_essence": "유령 정수"}
 
 var _resources: Node = null
 var _economy: RefCounted
@@ -172,7 +172,7 @@ func _action_row(parent: VBoxContainer, item_id: String, title: String, action: 
 	button.custom_minimum_size = Vector2(100, 42)
 	button.pressed.connect(handler)
 	row.add_child(button)
-	return {"label": label, "button": button, "row": row}
+	return {"label": label, "button": button, "row": card}
 
 
 func _build_trade_rows() -> void:
@@ -221,7 +221,8 @@ func _refresh() -> void:
 	_stock_label.text = " · ".join(stocks)
 	for recipe_id in _recipe_rows:
 		var recipe := CookingRecipes.get_recipe(recipe_id)
-		_recipe_rows[recipe_id].label.text = "%s ×%d — %s" % [_recipe_name(recipe_id, recipe.display_name), recipe.output_amount, _requirements(recipe.inputs)]
+		var cooked_stock: int = _resources.get_amount(recipe.output) if available else 0
+		_recipe_rows[recipe_id].label.text = "%s ×%d (보유 %d) — %s" % [_recipe_name(recipe_id, recipe.display_name), recipe.output_amount, cooked_stock, _requirements(recipe.inputs)]
 		_recipe_rows[recipe_id].button.disabled = _action_busy or not _can_exchange(recipe.inputs, {recipe.output: recipe.output_amount})
 	for potion_id in _potion_rows:
 		var potion := PotionData.get_definition(potion_id)
@@ -251,7 +252,7 @@ func _requirements(inputs: Dictionary) -> String:
 
 func _recipe_name(recipe_id: String, fallback: String) -> String:
 	if GameSettings.locale == "ko":
-		return {"cooked_meat": "구운 고기", "hearty_stew": "든든한 스튜"}.get(recipe_id, fallback)
+		return {"cooked_meat": "구운 고기", "hearty_stew": "든든한 스튜", "carrot_soup": "당근 수프", "apple_pie": "사과 파이", "mooncap_stew": "달빛버섯 스튜"}.get(recipe_id, fallback)
 	return fallback
 
 

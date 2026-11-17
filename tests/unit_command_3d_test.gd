@@ -88,7 +88,7 @@ func _run() -> void:
 		mercs.add_mercenary(m)
 	root.get_node("VillageResources").add("gold", 200)
 	var squads: Node = get_first_node_in_group("squad_roster_3d")
-	squads.hire_leader()
+	squads.muster()   # 2026-11-17: 부대장 고용 없음, 민가 일반병이 부대로 모인다
 	main.get_node("MercenaryHireSync3D")._sync()
 	time.advance(time.get_phase_duration() + 0.1)
 	await _frames(10)
@@ -134,42 +134,37 @@ func _run() -> void:
 	await _drag(p1, p2)
 	_check(cmd.selected.size() == 2 and a_sword in cmd.selected and a_archer in cmd.selected, "drag box selects both elites")
 
-	# ── 우클릭 이동: 징집 + 대형 ──
+	# ── 2026-11-15: 우클릭 이동·공격과 R/F/H 징집 단축키는 쓰지 않는다(명령은 HUD 버튼으로만) ──
 	var dest := base + Vector3(0, 0, -6)
+	var before: Vector3 = a_sword.defense_point
 	await _click(_ground(dest), MOUSE_BUTTON_RIGHT)
-	_check(a_sword.drafted and a_archer.drafted, "right-click drafts the selection")
-	_check(a_sword.defense_point.distance_to(a_archer.defense_point) > 1.5, "units get separate formation spots")
-	_check(Vector2(a_sword.defense_point.x, a_sword.defense_point.z).distance_to(Vector2(dest.x, dest.z)) < 3.0, "formation is around the clicked point")
-	await _physics(120)
-	_check(WorldCoords3D.distance_xz(a_sword.global_position, a_sword.defense_point) < 0.6 and WorldCoords3D.distance_xz(a_archer.global_position, a_archer.defense_point) < 0.6, "both walk to their spots (%.2f, %.2f; drafted %s %s; state %d)" % [WorldCoords3D.distance_xz(a_sword.global_position, a_sword.defense_point), WorldCoords3D.distance_xz(a_archer.global_position, a_archer.defense_point), a_sword.drafted, a_archer.drafted, a_sword.state])
-	_check((a_sword.get_node("SelectRing").material_override as StandardMaterial3D).albedo_color == UnitCommand3D.RING_GOLD, "drafted ring turns gold")
+	_check(not a_sword.drafted and not a_archer.drafted and a_sword.defense_point == before, "right-click no longer moves or drafts the selection")
+	await _key(KEY_R)
+	await _key(KEY_H)
+	_check(not a_sword.drafted and not a_archer.drafted, "R and H no longer draft")
+	await _key(KEY_F)
+	_check(a_archer.fire_at_will, "F no longer turns fire-at-will off")
 
-	# ── 징집: 지키기 + 자유 사격 ──
+	# ── 둘레에 들어온 적은 스스로 공격하러 간다 ──
 	var enemy: EnemyActor3D = load("res://scenes/enemy_3d.tscn").instantiate()
 	enemy.setup("uc_enemy", "Raider", "west")
 	get_first_node_in_group("world3d").add_child(enemy)
-	enemy.global_position = a_archer.global_position + Vector3(-7, 0, -1)
+	enemy.global_position = a_sword.global_position + Vector3(-14, 0, -6)
 	enemy.max_hp = 400
 	enemy.current_hp = 400
 	enemy.set_physics_process(false)
-	var sword_spot: Vector3 = a_sword.global_position
-	await _physics(120)
-	_check(enemy.current_hp < 400, "drafted archer fires at will at an enemy in range (%d)" % enemy.current_hp)
-	_check(WorldCoords3D.distance_xz(a_sword.global_position, sword_spot) < 0.5, "drafted swordsman holds instead of chasing")
-	await _key(KEY_F)
-	_check(not a_archer.fire_at_will, "F turns fire-at-will off")
-	var shots := [0]
-	a_archer.attack_performed.connect(func(_t): shots[0] += 1)
-	await _physics(120)
-	_check(shots[0] == 0, "archer holds fire (%d shots)" % shots[0])
-	await _key(KEY_F)
-
-	# ── 우클릭 적: 공격 명령 ──
-	var d0 := WorldCoords3D.distance_xz(a_sword.global_position, enemy.global_position)
 	await _click(cmd.screen_pos(enemy), MOUSE_BUTTON_RIGHT)
-	_check(a_sword.get_order_target() == enemy, "right-click on an enemy orders an attack")
-	await _physics(60)
-	_check(WorldCoords3D.distance_xz(a_sword.global_position, enemy.global_position) < d0 - 1.0, "swordsman closes in on the ordered target")
+	_check(a_sword.get_order_target() == null, "right-click on an enemy no longer orders an attack")
+	var d0 := WorldCoords3D.distance_xz(a_sword.global_position, enemy.global_position)
+	await _physics(120)
+	_check(WorldCoords3D.distance_xz(a_sword.global_position, enemy.global_position) < d0 - 1.0, "swordsman walks to a nearby enemy on its own")
+	for i in 6:
+		if enemy.current_hp < 400:
+			break
+		await _physics(60)
+	_check(enemy.current_hp < 400, "nearby enemy is attacked without an order (%d, dist %.1f, state %d)" % [enemy.current_hp, WorldCoords3D.distance_xz(a_sword.global_position, enemy.global_position), a_sword.state])
+	enemy.queue_free()
+	await _physics(5)
 
 	# ── 부대 번호 ──
 	await _key(KEY_1, true)
@@ -177,20 +172,6 @@ func _run() -> void:
 	_check(cmd.selected.is_empty() and not main.get_node("OptionsMenu").visible, "Esc clears the selection without opening the menu")
 	await _key(KEY_1)
 	_check(cmd.selected.size() == 2 and a_sword in cmd.selected, "1 recalls the group saved with Ctrl+1")
-
-	# ── 징집 해제 ──
-	await _key(KEY_R)
-	_check(not a_sword.drafted and not a_archer.drafted, "R undrafts when everyone is drafted")
-	_check(a_archer.state != MercenaryActor3D.MercState.DRAFTED, "undrafted units return to zone defense AI")
-
-	# ── 우클릭 드래그: 한 줄 ──
-	cmd.select(squad_actors)
-	var la := base + Vector3(-10, 0, -2)
-	var lb := base + Vector3(-2, 0, -2)
-	await _drag(_ground(la), _ground(lb), MOUSE_BUTTON_RIGHT)
-	var zs: Array = squad_actors.map(func(a): return a.defense_point.z)
-	var xs: Array = squad_actors.map(func(a): return a.defense_point.x)
-	_check(zs.all(func(z): return absf(z - la.z) < 0.6) and xs.max() - xs.min() > 5.0, "right-drag lines the squad up along the drag (z %s x %s sel %d)" % [zs, xs, cmd.selected.size()])
 
 	# ── 더블클릭: 같은 종류 ──
 	await _mouse(cmd.screen_pos(squad_actors[0]), MOUSE_BUTTON_LEFT, true, false, true)

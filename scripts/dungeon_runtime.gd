@@ -30,7 +30,15 @@ const ENEMY_SCENE := "res://scenes/enemy_3d.tscn"
 const ENCOUNTERS := {
 	"enc_ruins_gate": {
 		"enemies": [
-			{"type": "Ruins Guard", "count": 3},
+			{"type": "폐허의 해골병", "id": "Ruins Guard", "count": 2, "look": "skeleton_warrior", "hp": 52, "damage": 6, "interval": 1.25},
+			{"type": "폐허의 방패병", "id": "Ruins Guard", "count": 1, "look": "orc_shieldbearer", "hp": 76, "damage": 8, "interval": 1.4},
+		],
+	},
+	"enc_crypt_warden": {
+		"enemies": [
+			{"type": "묘실의 해골병", "count": 2, "look": "skeleton_warrior", "hp": 60, "damage": 7, "interval": 1.2},
+			{"type": "묘실의 방패병", "count": 1, "look": "orc_shieldbearer", "hp": 88, "damage": 9, "interval": 1.4},
+			{"type": "묘실 수호자", "count": 1, "look": "giant_troll", "hp": 125, "damage": 13, "interval": 1.55},
 		],
 	},
 }
@@ -77,6 +85,12 @@ var _run_id := ""
 var _last_run_id := ""
 ## 전투 사망 후 결과 판정이 이번 프레임 끝에 예약되어 있는지(중복 예약 방지).
 var _outcome_check_queued := false
+var _arena_nav_map := RID()
+var _provisions := MercenaryPotionService.new()
+var _packed_potions: Array = []
+var _food_attack_multiplier := 1.0
+var _auto_retreat := false
+var _retreating := false
 
 signal encounter_started(dungeon_id: String)
 signal encounter_ended(dungeon_id: String)
@@ -102,12 +116,13 @@ const RUN_PHASE_NAMES := {
 
 ## V4-003: dungeon combat outcome. evaluate_outcome()이 단일 source of truth로
 ## VICTORY/DEFEAT를 판정하고 run당 정확히 1회 해소(resolution)한다.
-enum Outcome { NONE, VICTORY, DEFEAT }
+enum Outcome { NONE, VICTORY, DEFEAT, RETREAT }
 
 const OUTCOME_NAMES := {
 	Outcome.NONE: "NONE",
 	Outcome.VICTORY: "VICTORY",
 	Outcome.DEFEAT: "DEFEAT",
+	Outcome.RETREAT: "RETREAT",
 }
 
 
@@ -122,6 +137,28 @@ func _ready() -> void:
 
 func is_run_active() -> bool:
 	return _active
+
+
+func is_retreating() -> bool:
+	return _retreating
+
+
+func get_packed_potion_count() -> int:
+	return _packed_potions.size()
+
+
+func _physics_process(_delta: float) -> void:
+	if not _active or _resolved_outcome != Outcome.NONE or not (_auto_retreat or _retreating):
+		return
+	var party := _alive_party_actors()
+	if party.is_empty():
+		return
+	if _retreating:
+		var exit := get_retreat_safe_rally()
+		if party.all(func(actor): return WorldCoords3D.distance_xz(actor.global_position, exit) <= 2.0):
+			_resolve_run(Outcome.RETREAT)
+	elif _auto_retreat and party.any(func(actor): return actor.current_hp * 4 <= actor.merc_data.max_hp):
+		apply_tactical_command(TacticalCommandUI.Command.RETREAT)
 
 
 func get_dungeon_id() -> String:
@@ -182,6 +219,16 @@ func begin_run(dungeon_id: String) -> bool:
 	# nav bake·actor 배치가 world 좌표로 처리되도록 tree 진입 전에 위치를 정한다.
 	(_arena as Node3D).position = ARENA_ORIGIN
 	add_child(_arena)
+	if dungeon.tier > 1:
+		for light_name in ["WestGlow", "EastGlow"]:
+			var brazier_glow := _arena.get_node(light_name) as OmniLight3D
+			brazier_glow.light_color = Color(0.57, 0.43, 1.0)
+	_arena_nav_map = _arena.get_node("NavigationManager3D").get_navigation_map()
+	_provisions.resources = VillageResources
+	_packed_potions = prep.get_potion_slots()
+	_food_attack_multiplier = 1.0 + DungeonManager.food_attack_bonus(VillageResources.get_food_efficiency(prep.get_food_slot()))
+	_auto_retreat = bool(prep.get_metadata().get("auto_retreat", false))
+	_retreating = false
 	if spawn_party(member_ids) > 0:
 		spawn_enemies_for_dungeon(dungeon_id)
 	if _party_actors.is_empty():
@@ -226,12 +273,19 @@ func end_run() -> int:
 	_party_actors.clear()
 	removed += _enemy_actors.size()
 	_enemy_actors.clear()
+	_packed_potions.clear()
+	_arena_nav_map = RID()
+	_retreating = false
 	_active = false
 	_dungeon_id = ""
 	_last_run_id = _run_id
 	_run_id = ""
 	_cleanup_arena()
 	encounter_ended.emit("")
+	if GameTime.get_phase() == GameTime.Phase.NIGHT:
+		var roster := get_tree().get_first_node_in_group("mercenary_roster_3d")
+		if roster != null:
+			roster.spawn_night_actors()
 	# V4-002: cleanup 후 IDLE로 복귀(다음 run 재진입 허용).
 	_set_phase(RunPhase.IDLE)
 	return removed
@@ -243,8 +297,8 @@ func end_run() -> int:
 ## 정확히 1회 DungeonManager/WaveManager에 결과를 반영하고 end_run 정리를 수행한다.
 ## 반환: "VICTORY" | "DEFEAT" | ""(미해소/미판정). 조건 우선순위:
 ##  1) enemies 전멸(or 없음) && party alive >= 1 → "VICTORY"
-##  2) party 전멸 && enemies alive >= 1        → "DEFEAT"
-##  3) 둘 다 비거나 양쪽 생존(대치 중)         → ""
+##  2) party 전멸                              → "DEFEAT"
+##  3) 양쪽 생존(대치 중)                      → ""
 ## DEPLOYMENT/COMBAT에서만 판정/해소하며, run당 정확히 1회만 해소한다(2차 호출 "").
 func evaluate_outcome() -> String:
 	if not _active:
@@ -258,7 +312,7 @@ func evaluate_outcome() -> String:
 	if enemies_alive == 0 and party_alive > 0:
 		_resolve_run(Outcome.VICTORY)
 		return "VICTORY"
-	if party_alive == 0 and enemies_alive > 0:
+	if party_alive == 0:
 		_resolve_run(Outcome.DEFEAT)
 		return "DEFEAT"
 	return ""
@@ -273,12 +327,15 @@ func _resolve_run(outcome: int) -> void:
 	match outcome:
 		Outcome.VICTORY:
 			DungeonManager.complete_run(dungeon_id)
-			WaveManager.report_dungeon_result(WaveManager.DUNGEON_CLEARED, dungeon_id)
+			WaveManager.report_dungeon_result(WaveManager.DUNGEON_CLEARED, dungeon_id, DungeonManager.get_threat_reward(dungeon_id), 0)
 			# V4-004: 보상은 원정별 run_id로 1회 결정·정산 요청한다(위협도 키와 별개).
 			DungeonManager.register_run_victory(_run_id, dungeon_id)
 		Outcome.DEFEAT:
 			DungeonManager.fail_run(dungeon_id)
 			WaveManager.report_dungeon_result(WaveManager.DUNGEON_FAILED, dungeon_id)
+		Outcome.RETREAT:
+			DungeonManager.fail_run(dungeon_id)
+			WaveManager.report_dungeon_result(WaveManager.DUNGEON_RETREAT, dungeon_id)
 		_:
 			# 방어적: 알 수 없는 outcome은 해소하지 않는다.
 			_resolved_outcome = Outcome.NONE
@@ -335,6 +392,7 @@ func spawn_boss_for_dungeon(dungeon_id: String) -> int:
 	enemy.setup("boss_%s" % _run_id_or(dungeon_id), "Boss", "north")
 	enemy.position = ENEMY_START + _spawn_offset(0) # Spawn at the first offset position
 	_arena.add_child(enemy)
+	_use_arena_navigation(enemy)
 	enemy.died.connect(_on_enemy_died)
 	_enemy_actors.append(enemy)
 	
@@ -386,8 +444,13 @@ func spawn_party(member_ids: Array) -> int:
 			village_roster.despawn_actor(member_id)
 		actor.merc_data = mercenary
 		actor.position = PARTY_START + _spawn_offset(i)
+		if mercenary.is_ranged():
+			actor.position.z += 3.0
 		actor.defense_point = _arena_point(actor.position)
+		actor.expedition_attack_multiplier = _food_attack_multiplier
+		actor.expedition_potion_use = _use_packed_potion
 		_arena.add_child(actor)
+		_use_arena_navigation(actor)
 		# 전투로 사망한 Actor는 추적에서 즉시 제거해 freed reference가 cleanup에
 		# 남지 않게 한다(died signal 동기 처리).
 		actor.died.connect(_on_party_actor_died.bind(member_id))
@@ -411,19 +474,43 @@ func spawn_enemies_for_dungeon(dungeon_id: String) -> int:
 	var idx := 0
 	for enemy_desc in _collect_enemies(dungeon.get_encounter_ids()):
 		var etype := str(enemy_desc.get("type", "Enemy"))
+		var enemy_id := str(enemy_desc.get("id", enemy_desc.get("look", etype)))
 		for i in int(enemy_desc.get("count", 0)):
 			var enemy := scene.instantiate() as EnemyActor3D
 			if enemy == null:
 				break
 			# DeathLedger는 source_uid로 중복 사망을 막으므로, 반복 원정의 적도 서로 다른
 			# 죽음으로 기록되도록 원정 ID를 포함한 고유 id를 쓴다.
-			enemy.setup("%s/enc_%s_%d" % [_run_id_or(dungeon_id), etype, idx], etype, "north")
+			enemy.setup("%s/enc_%s_%d" % [_run_id_or(dungeon_id), enemy_id, idx], etype, "north")
 			enemy.position = ENEMY_START + _spawn_offset(idx)
+			enemy.sprite_look = str(enemy_desc.get("look", ""))
+			enemy.max_hp = int(enemy_desc.get("hp", enemy.max_hp))
+			enemy.attack_damage = int(enemy_desc.get("damage", enemy.attack_damage))
+			enemy.attack_interval = float(enemy_desc.get("interval", enemy.attack_interval))
+			enemy.move_speed *= 0.55
+			enemy.siege_enabled = false
 			_arena.add_child(enemy)
+			_use_arena_navigation(enemy)
+			enemy.set_route([], _arena_point(PARTY_START + _spawn_offset(idx)))
 			enemy.died.connect(_on_enemy_died)
 			_enemy_actors.append(enemy)
 			idx += 1
 	return idx
+
+
+func _use_arena_navigation(actor: Node) -> void:
+	var agent := actor.get_node("NavigationAgent3D") as NavigationAgent3D
+	if _arena_nav_map.is_valid():
+		agent.set_navigation_map(_arena_nav_map)
+
+
+func _use_packed_potion(current_hp: int, max_hp: int) -> Dictionary:
+	for i in _packed_potions.size():
+		var result := _provisions.auto_consume_slot(str(_packed_potions[i]), current_hp, max_hp)
+		if result.get("ok", false):
+			_packed_potions.remove_at(i)
+			return result
+	return {}
 
 
 ## data-driven encounter 정의를 encounter_id 순서대로 enemy desc 목록으로 합친다.
@@ -446,7 +533,7 @@ func get_encounter_rally() -> Vector3:
 ## dungeon 파티 후퇴 시 모이는 안전 지점(rally). dungeon 진입 행(PARTY_START)을
 ## Overworld Village/safe rally와 분리해 사용한다(내부 안전 지점, Overworld 충돌 없음).
 func get_retreat_safe_rally() -> Vector3:
-	return _arena_point(PARTY_START)
+	return _arena_point(Vector3(0, 0, 24))
 
 
 ## arena 중심의 world 좌표(카메라 등 외부 연결용).
@@ -478,13 +565,14 @@ func _activate_encounter_advance() -> void:
 ## 대상은 dungeon 파티 actor(mercenaries_3d group)뿐이므로 Overworld roster3D/
 ## TacticalCommandUI 상태와 충돌하지 않는다. 활성 run 중이 아니면 no-op.
 func apply_tactical_command(command: int, _arg: Variant = null) -> void:
-	if not _active:
+	if not _active or _retreating:
 		return
 	match command:
 		TacticalCommandUI.Command.REGROUP:
 			for a in _alive_party_actors():
 				(a as MercenaryActor3D).regroup()
 		TacticalCommandUI.Command.RETREAT:
+			_retreating = true
 			var safe := get_retreat_safe_rally()
 			for a in _alive_party_actors():
 				(a as MercenaryActor3D).retreat(safe)
