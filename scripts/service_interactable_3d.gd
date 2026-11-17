@@ -12,6 +12,8 @@ const TARGETS := {
 	"svc_trading": ["village_supply_ui", "trade"],
 	"svc_expedition": ["dungeon_preparation_ui", ""],
 	"svc_memorial": ["death_ledger_view", ""],
+	## 2026-11-17: 건축 길드(옛 공병소)는 별도 화면 없이 선택 창(레벨·업그레이드)만 띄운다.
+	"svc_engineer": ["", ""],
 }
 
 var service_type := ""
@@ -29,6 +31,8 @@ func interact(_interactor: Node) -> Variant:
 	if not TARGETS.has(service_type):
 		return null
 	var target: Array = TARGETS[service_type]
+	if String(target[0]) == "":
+		return null
 	var ui := get_tree().get_first_node_in_group(String(target[0]))
 	if ui == null:
 		return null

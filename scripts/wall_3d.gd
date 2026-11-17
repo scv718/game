@@ -58,6 +58,23 @@ func take_damage(amount: int) -> void:
 		NavigationPolicy3D.request_rebuild_debounced(get_tree())
 
 
+## 수리(SiegeTarget3D.repair, 2026-11-17): 체력을 hp로 올리고, 무너졌던 벽은 충돌을 되살린다.
+func restore(hp: int) -> void:
+	var was_down := current_hp <= 0
+	current_hp = clampi(hp, 0, max_hp)
+	get_node("DamagePresentation").set_integrity(float(current_hp) / maxf(max_hp, 1))
+	health_changed.emit(current_hp, max_hp)
+	if was_down and current_hp > 0 and get_node_or_null("CollisionShape3D") == null:
+		var cs := CollisionShape3D.new()
+		cs.name = "CollisionShape3D"
+		var box := BoxShape3D.new()
+		box.size = Vector3(2, 2, 2)
+		cs.shape = box
+		cs.position = Vector3(0, 1, 0)
+		add_child(cs)
+		NavigationPolicy3D.request_rebuild_debounced(get_tree())
+
+
 func get_footprint_size() -> Vector2:
 	return FOOTPRINT_SIZE_PX
 

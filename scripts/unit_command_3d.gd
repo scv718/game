@@ -20,7 +20,10 @@ signal selection_changed
 
 ## 2026-11-15 사용자 결정: 우클릭 이동·공격과 징집 단축키(R/F/H)는 쓰지 않는다(스타식 컨트롤 싸움 금지).
 ## 용병 명령은 HUD의 집결(이동)·퇴각·퇴각 지점·공격(적 또는 지점)만. 선택(좌클릭·드래그·부대 번호)은 유지.
-const RIGHT_CLICK_ORDERS := false
+## 2026-11-18 사용자: 우클릭 봉인은 플레이할 때 불쾌하다 → 우클릭 이동·공격(드래그=줄 대형)을 되살린다.
+## 징집 단축키(R/F/H)는 그대로 끈다.
+const RIGHT_CLICK_ORDERS := true
+const HOTKEY_ORDERS := false
 
 const PICK_PX := 30.0
 const DRAG_PX := 8.0
@@ -76,7 +79,12 @@ func active() -> bool:
 
 
 func units() -> Array:
-	return get_tree().get_nodes_in_group("mercenaries_3d").filter(func(a): return is_instance_valid(a) and a.alive)
+	return get_tree().get_nodes_in_group("mercenaries_3d").filter(func(a): return is_instance_valid(a) and a.alive and SquadRoster3D.commandable_actor(get_tree(), a))
+
+
+## 부대장 없는 부대 병사(선택 안 됨) 가운데 화면 좌표에 가까운 것.
+func leaderless_soldier_at(pos: Vector2) -> Node3D:
+	return unit_at(pos, get_tree().get_nodes_in_group("squad_actors_3d").filter(func(a): return is_instance_valid(a) and a.alive and not SquadRoster3D.commandable_actor(get_tree(), a)))
 
 
 func _camera() -> Camera3D:
@@ -188,7 +196,7 @@ func _set_selection(next: Array) -> void:
 
 
 func alive_selected() -> Array:
-	var keep := selected.filter(func(u): return is_instance_valid(u) and u.alive)
+	var keep := selected.filter(func(u): return is_instance_valid(u) and u.alive and SquadRoster3D.commandable_actor(get_tree(), u))
 	if keep.size() != selected.size():
 		selected = keep
 		selection_changed.emit()
@@ -369,6 +377,8 @@ func _mouse_button(event: InputEventMouseButton) -> void:
 						var hud := get_tree().get_first_node_in_group("command_hud_3d")
 						if gate != null and hud != null and hud.has_method("select_gate"):
 							hud.select_gate(gate)
+						elif leaderless_soldier_at(event.position) != null and hud != null and hud.has_method("_event"):
+							hud._event("부대장이 없는 부대는 직접 지휘할 수 없습니다 · 상단 공격·퇴각만 따릅니다", false)
 				elif event.shift_pressed:
 					toggle(u)
 				else:
@@ -406,7 +416,7 @@ func _key(event: InputEventKey) -> void:
 		get_viewport().set_input_as_handled()
 	elif not has:
 		return
-	elif not RIGHT_CLICK_ORDERS:
+	elif not HOTKEY_ORDERS:
 		return   # 징집(R)·사격(F)·정지(H)도 끈다: 명령은 HUD의 집결·퇴각·퇴각 지점·공격 버튼으로만
 	elif event.keycode == KEY_R:
 		toggle_draft()

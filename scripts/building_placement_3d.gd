@@ -854,7 +854,7 @@ func _discover_additional_catalog_assets() -> void:
 	_catalog_groups = {
 		"Village": ["house", "road_dirt", "road_stone", "move"],
 		"Production": ["lumberyard", "farm"],   # 2026-11-13: 광산은 짓지 않는다(채석장을 눌러 운영)
-		"Defense": ["town_wall", "watchtower", "wall", "gate"],
+		"Defense": ["town_wall", "stone_wall", "watchtower", "wall", "gate"],
 	}
 
 
@@ -985,6 +985,7 @@ func _toggle_catalog() -> void:
 	if _catalog_panel != null:
 		_catalog_panel.visible = _catalog_open
 	if _catalog_open:
+		_refresh_catalog_locks()
 		if not _active:
 			_set_active(true)
 		feedback.emit(GameSettings.text("catalog_select_prompt"))
@@ -1092,9 +1093,11 @@ func _add_catalog_button(grid: GridContainer, asset_name: String, category: Stri
 		column.add_child(button)
 		var hint := Label.new()
 		hint.text = {"quarry": "광맥 위에 짓기 · 광부 2명", "wall": "연속 배치", "house": "원하는 곳에 짓기 · 일반병 +2 · R 회전",
-			"road_dirt": "두 번 클릭해 깔기", "road_stone": "두 번 클릭해 깔기", "town_wall": "R로 회전", "watchtower": "일반병 1 또는 궁수·마법사 1 올리기",
+			"road_dirt": "두 번 클릭해 깔기", "road_stone": "두 번 클릭해 깔기", "town_wall": "R로 회전 · 체력 200", "stone_wall": "건축 길드 Lv.3 · 채석장 광부 · 체력 400", "watchtower": "일반병 1 또는 궁수·마법사 1 올리기",
 			"move": "성 포함 모든 건물"}.get(asset_name, "위치 선택 후 배치")
 		hint.add_theme_font_size_override("font_size", 12)
+		hint.set_meta("catalog_hint_for", asset_name)
+		hint.set_meta("base_hint", hint.text)
 		column.add_child(hint)
 		return
 	var item := PanelContainer.new()
@@ -1165,6 +1168,10 @@ func _on_catalog_language_changed(_locale: String) -> void:
 
 
 func _on_catalog_item_pressed(asset_name: String) -> void:
+	var locked := EngineerWorks3D.build_block(get_tree(), asset_name)
+	if locked != "":
+		feedback.emit(locked)
+		return
 	if asset_name in TownBuilder3D.MODES:
 		_catalog_open = false
 		if _catalog_panel != null:
@@ -1179,6 +1186,22 @@ func _on_catalog_item_pressed(asset_name: String) -> void:
 		_catalog_panel.visible = false
 	_set_active(true)
 	feedback.emit("%s selected" % asset_name)
+
+
+## 건축 길드 조건으로 잠긴 항목은 눌러지지 않게 하고 이유를 보여 준다(목록을 열 때마다).
+func _refresh_catalog_locks() -> void:
+	if _catalog_panel == null:
+		return
+	for node in _catalog_panel.find_children("*", "Button", true, false):
+		if not node.has_meta("catalog_asset"):
+			continue
+		var locked := EngineerWorks3D.build_block(get_tree(), str(node.get_meta("catalog_asset")))
+		(node as Button).disabled = locked != ""
+		(node as Button).tooltip_text = locked
+	for node in _catalog_panel.find_children("*", "Label", true, false):
+		if node.has_meta("catalog_hint_for"):
+			var locked := EngineerWorks3D.build_block(get_tree(), str(node.get_meta("catalog_hint_for")))
+			(node as Label).text = ("잠김 · " + locked) if locked != "" else str(node.get_meta("base_hint"))
 
 
 func get_building_catalog() -> Array:

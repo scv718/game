@@ -29,7 +29,16 @@ func can_craft(potion_id: String) -> bool:
 	var data := PotionData.get_definition(potion_id)
 	if data == null:
 		return false
+	if _guild_block(potion_id) != "":
+		return false
 	return _has_all_ingredients(data)
+
+
+## 연금술 길드 레벨 조건(2026-11-17). 자원 노드가 장면 안에 있을 때만 확인한다.
+func _guild_block(potion_id: String) -> String:
+	if resources == null or not is_instance_valid(resources) or not resources.is_inside_tree():
+		return ""
+	return AlchemyGuild3D.potion_block(resources.get_tree(), potion_id)
 
 
 ## 제작 실행. 성공/실패 사유를 Dictionary로 반환한다.
@@ -42,6 +51,8 @@ func craft(potion_id: String) -> Dictionary:
 		return {"ok": false, "reason": "unknown_potion", "potion_id": potion_id, "count": 0}
 	if resources == null or not is_instance_valid(resources):
 		return {"ok": false, "reason": "no_resources", "potion_id": potion_id, "count": 0}
+	if _guild_block(potion_id) != "":
+		return {"ok": false, "reason": "guild_locked", "potion_id": potion_id, "count": 0}
 	if not _has_all_ingredients(data):
 		return {"ok": false, "reason": "insufficient_ingredients", "potion_id": potion_id, "count": 0}
 	if not resources.has_method("apply_transaction"):

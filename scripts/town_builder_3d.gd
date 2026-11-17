@@ -10,14 +10,16 @@ class_name TownBuilder3D
 ##   클릭으로 집고, 다시 클릭으로 내려놓는다. R 90° 회전, 우클릭/Esc 취소(원위치).
 ## 마을 배치 스크립트(TownFill3D/TownWall3D/GroundTiles3D)의 공개 함수만 쓴다.
 
-const MODES := ["house", "town_wall", "watchtower", "road_dirt", "road_stone", "move"]
-const LABELS := {"house": "민가", "town_wall": "성벽 구간", "watchtower": "감시탑", "road_dirt": "흙길", "road_stone": "돌길", "move": "건물 옮기기"}
+## 2026-11-17: town_wall = 목책(목재), stone_wall = 돌 성벽(건축 길드 Lv.3 + 채석장 광부, 석재 40).
+const MODES := ["house", "town_wall", "stone_wall", "watchtower", "road_dirt", "road_stone", "move"]
+const LABELS := {"house": "민가", "town_wall": "목책", "stone_wall": "돌 성벽", "watchtower": "감시탑", "road_dirt": "흙길", "road_stone": "돌길", "move": "건물 옮기기"}
 ## 비용(프로토타입). 돌길은 4u마다 석재 1.
-const COSTS := {"house": {"wood": 20}, "town_wall": {"wood": 10}, "watchtower": {"wood": 30, "stone": 10}, "road_dirt": {}, "road_stone": {"stone": 1}}
+const COSTS := {"house": {"wood": 20}, "town_wall": {"wood": 10}, "stone_wall": {"stone": 40, "wood": 10}, "watchtower": {"wood": 30, "stone": 10}, "road_dirt": {}, "road_stone": {"stone": 1}}
 const STONE_ROAD_STEP := 4.0
 const MAX_ROAD_LENGTH := 80.0
 const HOUSE_VARIANTS := ["house", "stonehouse", "shack", "house", "longhouse"]
-const WALL_STYLE := "fortress"
+## 2026-11-17: 플레이어가 짓는 성벽은 목책(체력 200). 성벽 창에서 돌 성벽(400)으로 업그레이드한다.
+const WALL_STYLE := "palisade"
 const WALL_LENGTH := 12.0
 const MOVE_SNAP := 0.5
 const PICK_MASK := CollisionLayers3D.BUILDING | CollisionLayers3D.WALL
@@ -56,6 +58,11 @@ func begin(new_mode: String) -> bool:
 	if not _is_day():
 		feedback.emit("건설은 낮에만 할 수 있습니다")
 		return false
+	# 2026-11-17: 건축 길드 레벨이 필요한 항목만 막는다(기본 건설은 항상 가능).
+	var locked := EngineerWorks3D.build_block(get_tree(), new_mode)
+	if locked != "":
+		feedback.emit(locked)
+		return false
 	cancel()
 	var placement := get_tree().get_first_node_in_group("building_placement")
 	if placement != null and placement.has_method("is_active") and placement.is_active():
@@ -71,7 +78,7 @@ func begin(new_mode: String) -> bool:
 	_ghost.material_override = _ghost_mat
 	_ghost.visible = false
 	_world().add_child(_ghost)
-	feedback.emit("%s · 좌클릭 %s · 우클릭/Esc 취소%s" % [LABELS[mode], "집기/놓기" if mode == "move" else "짓기", " · R 회전" if mode in ["town_wall", "move"] else ""])
+	feedback.emit("%s · 좌클릭 %s · 우클릭/Esc 취소%s" % [LABELS[mode], "집기/놓기" if mode == "move" else "짓기", " · R 회전" if mode in ["town_wall", "stone_wall", "move"] else ""])
 	mode_changed.emit(mode)
 	return true
 
@@ -112,7 +119,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		_mouse = event.position
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R:
-		if mode == "town_wall":
+		if mode in ["town_wall", "stone_wall"]:
 			_rotation = fposmod(_rotation + PI / 4.0, TAU)
 		elif mode in ["house", "watchtower"]:
 			_rotation = fposmod(_rotation + PI / 2.0, TAU)
@@ -160,11 +167,12 @@ func update_preview(point: Vector3) -> void:
 			var xf := Transform3D(Basis(Vector3.UP, _rotation), _snap(point) + Vector3(0, size.y / 2.0, 0))
 			_valid = _affordable(COSTS["watchtower"]) and _area_free(xf, size - Vector3(0.4, 0, 0.4), []) 				and WorldCoords3D.world_bounds_aabb().has_point(Vector3(point.x, WorldCoords3D.GROUND_Y, point.z))
 			_show_ghost(xf, size)
-		"town_wall":
-			var st: Dictionary = TownWall3D.STYLES[WALL_STYLE]
+		"town_wall", "stone_wall":
+			var st: Dictionary = TownWall3D.STYLES[_wall_style()]
 			var size := Vector3(WALL_LENGTH, float(st["wall_h"]) * FortressLayout3D.BUILDING_SCALE, float(st["thick"]) * FortressLayout3D.BUILDING_SCALE)
 			var xf := Transform3D(Basis(Vector3.UP, _rotation), _snap(point) + Vector3(0, size.y / 2.0, 0))
-			_valid = _affordable(COSTS["town_wall"]) and _area_free(xf, size, [])
+			_valid = _affordable(COSTS[mode]) and _area_free(xf, size, []) \
+				and (mode != "stone_wall" or EngineerWorks3D.stone_unlocked(get_tree()))
 			_show_ghost(xf, size)
 		"road_dirt", "road_stone":
 			if _road_start.is_finite():
@@ -215,7 +223,7 @@ func click_at(point: Vector3) -> bool:
 	match mode:
 		"house":
 			return _build_house(point)
-		"town_wall":
+		"town_wall", "stone_wall":
 			return _build_wall(point)
 		"watchtower":
 			return _build_tower(point)
@@ -266,18 +274,29 @@ func _build_tower(point: Vector3) -> bool:
 	return tower != null
 
 
+func _wall_style() -> String:
+	return SiegeTarget3D.STONE_STYLE if mode == "stone_wall" else WALL_STYLE
+
+
 func _build_wall(point: Vector3) -> bool:
 	if not _valid:
-		feedback.emit("성벽을 놓을 수 없는 자리입니다" if _affordable(COSTS["town_wall"]) else "목재가 부족합니다")
+		var locked := EngineerWorks3D.stone_block(get_tree()) if mode == "stone_wall" else ""
+		if locked != "":
+			feedback.emit(locked)
+		elif not _affordable(COSTS[mode]):
+			feedback.emit("%s이 필요합니다" % cost_text(COSTS[mode]))
+		else:
+			feedback.emit("성벽을 놓을 수 없는 자리입니다")
 		return false
-	_pay(COSTS["town_wall"])
-	var piece := TownWall3D.make_segment(WALL_STYLE, FortressLayout3D.BUILDING_SCALE, WALL_LENGTH)
+	_pay(COSTS[mode])
+	var piece := TownWall3D.make_segment(_wall_style(), FortressLayout3D.BUILDING_SCALE, WALL_LENGTH)
 	piece.name = "PlayerWallSegment"
+	piece.set_meta(SiegeTarget3D.META_PLAYER_WALL, true)
 	var parent := _world().find_child("TownWall3D", true, false)
 	(parent if parent != null else _world()).add_child(piece)
 	piece.global_transform = Transform3D(Basis(Vector3.UP, _rotation), _snap(point))
 	NavigationPolicy3D.request_rebuild_debounced(get_tree())
-	feedback.emit("성벽 구간을 지었습니다")
+	feedback.emit("%s을 지었습니다" % LABELS[mode])
 	return true
 
 

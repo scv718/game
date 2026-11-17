@@ -17,6 +17,27 @@ const META_HP := "siege_hp"
 const META_MAX := "siege_max_hp"
 const META_BOUNDS := "siege_bounds"
 const META_DOWN := "siege_destroyed"
+## 2026-11-17: 둘레·플레이어 성벽 구간도 부서진다. 일반 공성 탐색(candidates)에는 넣지 않고,
+## 적이 "돌아가는 것보다 부수는 게 빠르다"고 판단할 때만 노린다(EnemyActor3D._breach_check).
+const WALL_SEGMENT_GROUP := "town_wall_segments_3d"
+## 2026-11-17 사용자: 기본 성벽과 플레이어가 지은 성벽은 체력이 다르다. 기본(돌 요새) 성벽이 더 튼튼하고,
+## 목재 10으로 짓는 플레이어 성벽은 약하다(meta "player_wall").
+const WALL_SEGMENT_HP := 400
+const PLAYER_WALL_HP := 200
+## 2026-11-17 건축 길드 Lv.2: 강화 목책(meta "reinforced").
+const REINFORCED_WALL_HP := 300
+const REINFORCE_COST := {"wood": 15}
+const META_REINFORCED := "reinforced"
+## 성벽 구간 수리·재건(전체 손실 기준). 목책은 싸고 빠르게, 돌 성벽은 석재가 많이 든다.
+const PALISADE_REPAIR := {"wood": 12}
+const PALISADE_REBUILD := {"wood": 8}
+const STONE_WALL_REPAIR := {"wood": 6, "stone": 30}
+const STONE_WALL_REBUILD := {"wood": 10, "stone": 25}
+const META_PLAYER_WALL := "player_wall"
+## 2026-11-17: 플레이어 목책(200)은 돌을 들여 기본 성벽과 같은 돌 성벽(400)으로 올릴 수 있다.
+const WALL_UPGRADE_COST := {"stone": 35, "wood": 5}
+const PALISADE_STYLE := "palisade"
+const STONE_STYLE := "fortress"
 const VFX = preload("res://scripts/vfx_player_3d.gd")
 
 
@@ -68,7 +89,14 @@ static func max_hp(node: Node) -> int:
 	if node is Wall3D:
 		return (node as Wall3D).max_hp
 	if not node.has_meta(META_MAX):
-		node.set_meta(META_MAX, CORE_HP if node.has_method("get_core_type") else DEFAULT_HP)
+		var mx := DEFAULT_HP
+		if node.has_method("get_core_type"):
+			mx = CORE_HP
+		elif node.is_in_group(WALL_SEGMENT_GROUP):
+			mx = WALL_SEGMENT_HP
+			if str(node.get_meta("wall_style", "")) == PALISADE_STYLE:
+				mx = REINFORCED_WALL_HP if node.get_meta(META_REINFORCED, false) else PLAYER_WALL_HP
+		node.set_meta(META_MAX, mx)
 	return int(node.get_meta(META_MAX))
 
 
@@ -128,6 +156,8 @@ static func damage(node: Node3D, amount: int) -> bool:
 	if hp > 0:
 		return false
 	node.set_meta(META_DOWN, true)
+	if node.is_in_group(WALL_SEGMENT_GROUP):
+		set_wall_solid(node, false)
 	if not has_states:
 		# 파손 모델이 없는 시설: 주저앉은 외형으로 남긴다(수리하면 되돌린다).
 		node.set_meta("siege_scale_y", node.scale.y)
@@ -150,32 +180,229 @@ static func forget_bounds(root: Node) -> void:
 			node.remove_meta(META_BOUNDS)
 
 
-## ── 수리 (2026-11-05) ─────────────────────────────────────
-const REPAIR_COST := {"wood": 15}
+## ── 수리 (2026-11-05, 2026-11-17 손상 비례·부분 수리) ─────────────────
+## 사용자 결정(2026-11-17): 수리비는 손상에 비례하고, 자원이 모자라면 가진 만큼만 고친다. 자동 회복은 없다.
+## - 목재: 잃은 체력 비율 × REPAIR_WOOD. 조금 긁힌 건 거의 공짜.
+## - 돌: 절반을 넘게 잃은 부분에만 (넘은 비율 × 2) × REPAIR_STONE.
+## - 무너진(성문은 뚫린) 대상은 다시 세우는 비용 REBUILD_COST를 먼저 전부 내야 한다. 뚫리게 두면 크게 손해.
+## 성문은 메인 방어선이라 더 비싸다(GATE_*).
+const REPAIR_WOOD := 15
+const REPAIR_STONE := 6
+const REBUILD_COST := {"wood": 10, "stone": 5}
+const GATE_REPAIR_WOOD := 40
+const GATE_REPAIR_STONE := 20
+const GATE_REBUILD_COST := {"wood": 40, "stone": 30}
+
+
+static func hp_of(node: Node) -> int:
+	return (node as Gate3D).current_hp if node is Gate3D else current_hp(node)
+
+
+static func max_of(node: Node) -> int:
+	return (node as Gate3D).max_hp if node is Gate3D else max_hp(node)
+
+
+static func is_down(node: Node) -> bool:
+	return (node as Gate3D).is_breached() if node is Gate3D else is_destroyed(node)
 
 
 static func is_damaged(node: Node) -> bool:
-	return node != null and is_instance_valid(node) and (is_destroyed(node) or current_hp(node) < max_hp(node))
+	return node != null and is_instance_valid(node) and (is_down(node) or hp_of(node) < max_of(node))
 
 
-## 낮에 목재 15로 다 고친다. 무너진 건물은 다시 서고 생산이 돌아간다.
-static func repair(node: Node3D) -> bool:
+## 다시 세우는 비용(무너진 대상만, 아니면 빈 사전).
+static func rebuild_cost(node: Node) -> Dictionary:
+	if not is_down(node):
+		return {}
+	if node.is_in_group(WALL_SEGMENT_GROUP):
+		return (PALISADE_REBUILD if is_palisade(node) else STONE_WALL_REBUILD).duplicate()
+	return (GATE_REBUILD_COST if node is Gate3D else REBUILD_COST).duplicate()
+
+
+static func is_palisade(node: Node) -> bool:
+	return str(node.get_meta("wall_style", "")) == PALISADE_STYLE
+
+
+## 체력을 끝까지 채우는 비용(다시 세우는 비용 제외).
+static func repair_cost(node: Node) -> Dictionary:
+	var lost := 1.0 - float(hp_of(node)) / maxf(max_of(node), 1)
+	if lost <= 0.0:
+		return {}
+	if node.is_in_group(WALL_SEGMENT_GROUP):
+		var table: Dictionary = PALISADE_REPAIR if is_palisade(node) else STONE_WALL_REPAIR
+		var wall_cost := {}
+		for k in table:
+			wall_cost[k] = maxi(1, int(ceil(lost * int(table[k]))))
+		return wall_cost
+	var wood := int(ceil(lost * (GATE_REPAIR_WOOD if node is Gate3D else REPAIR_WOOD)))
+	var stone := int(ceil(maxf(0.0, lost - 0.5) * 2.0 * (GATE_REPAIR_STONE if node is Gate3D else REPAIR_STONE)))
+	var cost := {"wood": maxi(1, wood)}
+	if stone > 0:
+		cost["stone"] = stone
+	return cost
+
+
+## 지금 자원으로 고칠 수 있는 정도. {possible, rebuild, cost(실제로 낼 것), hp(고친 뒤 체력), full}
+static func repair_plan(node: Node) -> Dictionary:
+	var plan := {"possible": false, "rebuild": {}, "cost": {}, "hp": 0, "full": false}
 	if not is_damaged(node):
+		return plan
+	plan.hp = hp_of(node)
+	var res := node.get_node_or_null("/root/VillageResources")
+	if res == null:
+		return plan
+	var rebuild := rebuild_cost(node)
+	for k in rebuild:
+		if res.get_amount(k) < int(rebuild[k]):
+			return plan
+	var need := repair_cost(node)
+	# 다시 세운 뒤에 남는 자원으로 고칠 수 있는 비율(자원별 최소).
+	var frac := 1.0
+	for k in need:
+		var have: int = int(res.get_amount(k)) - int(rebuild.get(k, 0))
+		frac = minf(frac, float(have) / float(need[k]))
+	var lost := max_of(node) - hp_of(node)
+	var heal := int(floor(lost * clampf(frac, 0.0, 1.0)))
+	if is_down(node):
+		heal = maxi(heal, 1)
+	if heal <= 0:
+		return plan
+	var pay := {}
+	for k in rebuild:
+		pay[k] = int(rebuild[k])
+	var paid_frac := float(heal) / float(maxi(1, lost))
+	for k in need:
+		var c := mini(int(need[k]), int(ceil(int(need[k]) * paid_frac - 0.0001)))
+		if c > 0:
+			pay[k] = int(pay.get(k, 0)) + c
+	plan.possible = true
+	plan.rebuild = rebuild
+	plan.cost = pay
+	plan.hp = hp_of(node) + heal
+	plan.full = plan.hp >= max_of(node)
+	return plan
+
+
+## 낮에 가진 자원만큼 고친다(부분 수리). 무너진 건물은 다시 서고 생산이 돌아간다. 성문은 다시 닫힌다.
+static func repair(node: Node3D) -> bool:
+	var plan := repair_plan(node)
+	if not plan.possible:
 		return false
 	var res := node.get_node("/root/VillageResources")
-	if res.get_amount("wood") < int(REPAIR_COST["wood"]):
-		return false
-	res.spend("wood", int(REPAIR_COST["wood"]))
+	for k in plan.cost:
+		res.spend(k, int(plan.cost[k]))
+	var hp := int(plan.hp)
+	if node is Gate3D:
+		(node as Gate3D).restore(hp)
+		return true
 	if node is Wall3D:
-		var wall := node as Wall3D
-		wall.current_hp = wall.max_hp
-		wall.get_node("DamagePresentation").set_integrity(1.0)
+		(node as Wall3D).restore(hp)
 		return true
 	if node.has_meta("siege_scale_y"):
 		node.scale.y = float(node.get_meta("siege_scale_y"))
 		node.remove_meta("siege_scale_y")
-	node.set_meta(META_HP, max_hp(node))
+	node.set_meta(META_HP, hp)
 	node.set_meta(META_DOWN, false)
+	if node.is_in_group(WALL_SEGMENT_GROUP):
+		set_wall_solid(node, true)
 	if node.has_method("set_visual_integrity"):
-		node.set_visual_integrity(1.0)
+		node.set_visual_integrity(float(hp) / maxf(max_hp(node), 1))
 	return true
+
+
+## 목책인가(강화·돌 성벽으로 업그레이드할 수 있는 구간).
+static func can_upgrade_wall(node: Node) -> bool:
+	return node != null and is_instance_valid(node) and node.is_in_group(WALL_SEGMENT_GROUP) and is_palisade(node)
+
+
+static func can_reinforce(node: Node) -> bool:
+	return can_upgrade_wall(node) and not node.get_meta(META_REINFORCED, false)
+
+
+static func _cost_block(node: Node, cost: Dictionary) -> String:
+	var res := node.get_node_or_null("/root/VillageResources")
+	for k in cost:
+		if res == null or res.get_amount(k) < int(cost[k]):
+			return "자원 부족"
+	return ""
+
+
+static func _pay(node: Node, cost: Dictionary) -> void:
+	var res := node.get_node("/root/VillageResources")
+	for k in cost:
+		res.spend(k, int(cost[k]))
+
+
+## 강화 목책(건축 길드 Lv.2)을 막는 이유("" = 가능).
+static func reinforce_block(node: Node) -> String:
+	if not can_reinforce(node):
+		return "업그레이드 불가"
+	if is_destroyed(node):
+		return "먼저 다시 세우세요"
+	var locked := EngineerWorks3D.reinforce_block(node.get_tree())
+	if locked != "":
+		return locked
+	return _cost_block(node, REINFORCE_COST)
+
+
+## 목책 → 강화 목책. 최대 체력 200 → 300, 늘어난 만큼 현재 체력도 오른다.
+static func reinforce_wall(node: Node3D) -> bool:
+	if reinforce_block(node) != "":
+		return false
+	_pay(node, REINFORCE_COST)
+	var hp := current_hp(node)
+	var old_max := max_hp(node)
+	node.set_meta(META_REINFORCED, true)
+	node.set_meta(META_MAX, REINFORCED_WALL_HP)
+	node.set_meta(META_HP, hp + (REINFORCED_WALL_HP - old_max))
+	TownWall3D.mark_reinforced(node as StaticBody3D)
+	return true
+
+
+## 돌 성벽으로 올리기(건축 길드 Lv.3 + 채석장 광부)를 막는 이유("" = 가능).
+static func wall_upgrade_block(node: Node) -> String:
+	if not can_upgrade_wall(node):
+		return "업그레이드 불가"
+	if is_destroyed(node):
+		return "먼저 다시 세우세요"
+	var locked := EngineerWorks3D.stone_block(node.get_tree())
+	if locked != "":
+		return locked
+	return _cost_block(node, WALL_UPGRADE_COST)
+
+
+## 목책(강화 포함) → 돌 성벽. 최대 체력이 기본 성벽과 같아지고, 늘어난 만큼 현재 체력도 오른다(입은 피해는 남는다).
+static func upgrade_wall(node: Node3D) -> bool:
+	if wall_upgrade_block(node) != "":
+		return false
+	_pay(node, WALL_UPGRADE_COST)
+	var hp := current_hp(node)
+	var old_max := max_hp(node)
+	TownWall3D.restyle_segment(node as StaticBody3D, STONE_STYLE)
+	if node.has_meta(META_REINFORCED):
+		node.remove_meta(META_REINFORCED)
+	node.set_meta(META_MAX, WALL_SEGMENT_HP)
+	node.set_meta(META_HP, hp + (WALL_SEGMENT_HP - old_max))
+	NavigationPolicy3D.request_rebuild_debounced(node.get_tree())
+	return true
+
+
+## 무너진 성벽 구간은 충돌을 빼서 지나갈 수 있게 하고(길찾기 다시 굽기), 수리하면 되돌린다.
+static func set_wall_solid(node: Node3D, solid: bool) -> void:
+	if not solid:
+		var kept: Array = node.get_meta("wall_shapes", [])
+		for child in node.get_children():
+			if child is CollisionShape3D:
+				kept.append([(child as CollisionShape3D).shape, (child as CollisionShape3D).transform])
+				node.remove_child(child)
+				child.queue_free()
+		node.set_meta("wall_shapes", kept)
+	elif node.has_meta("wall_shapes"):
+		for entry in node.get_meta("wall_shapes"):
+			var cs := CollisionShape3D.new()
+			cs.shape = entry[0]
+			cs.transform = entry[1]
+			node.add_child(cs)
+		node.remove_meta("wall_shapes")
+	if node.is_inside_tree():
+		NavigationPolicy3D.request_rebuild_debounced(node.get_tree())

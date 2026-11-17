@@ -103,7 +103,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				# 2026-11-15: 적이 아닌 땅을 누르면 그 지점으로 공격 이동(가며 만나는 적과 싸움).
 				var point := _ground_point_from_screen((event as InputEventMouse).position)
 				if point != Vector3.INF:
-					attack_move(attack_order_ids if not attack_order_ids.is_empty() else get_alive().map(func(m): return m.id), point)
+					if attack_order_ids.is_empty():
+						attack_move(get_alive().map(func(m): return m.id), point)
+						_squad_attack_move(point)
+					else:
+						attack_move(attack_order_ids, point)
 					toggle_focus_mode()
 				get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
@@ -287,6 +291,8 @@ func set_focus_target(enemy: Node) -> void:
 		var actor: Node = get_actor(m.id)
 		if actor is MercenaryActor3D:
 			(actor as MercenaryActor3D).set_focus_target(enemy)
+	for actor in _squad_soldiers():
+		actor.set_focus_target(enemy)
 	focus_target_changed.emit()
 
 
@@ -299,6 +305,8 @@ func clear_focus_target() -> void:
 		var actor: Node = get_actor(m.id)
 		if actor is MercenaryActor3D:
 			(actor as MercenaryActor3D).clear_focus_target()
+	for actor in _squad_soldiers():
+		actor.clear_focus_target()
 	focus_target_changed.emit()
 
 
@@ -535,6 +543,19 @@ var attack_order_ids: Array = []
 
 
 ## ids를 point로 공격 이동시킨다(가며 만나는 적과 싸우고, 이긴 뒤 그 지점을 지킨다).
+## 2026-11-18: 상단 전체 '공격'은 부대 병사도 따른다(부대장 없는 부대가 받을 수 있는 명령은 공격·퇴각뿐).
+func _squad_soldiers() -> Array:
+	var squads := get_tree().get_first_node_in_group("squad_roster_3d")
+	return squads.soldier_actors() if squads != null else []
+
+
+func _squad_attack_move(point: Vector3) -> void:
+	var list := _squad_soldiers()
+	for i in list.size():
+		var angle := TAU * float(i) / float(maxi(list.size(), 1))
+		(list[i] as MercenaryActor3D).attack_move_to(point + Vector3(cos(angle), 0.0, sin(angle)) * MOVE_SPREAD * 1.5)
+
+
 func attack_move(ids: Array, point: Vector3) -> int:
 	var actors := ids.map(func(id): return get_actor(id)).filter(func(a): return a is MercenaryActor3D and a.alive)
 	for i in actors.size():

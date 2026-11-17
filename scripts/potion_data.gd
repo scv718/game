@@ -15,17 +15,21 @@ class_name PotionData
 ## - crafting workplace(연금술 공방)가 아직 건물로 확정되지 않아(TASK-021-2
 ##   요구: 임의 건물 추가 금지) 이 태스크에서는 data + service까지만 제공한다.
 
-enum EffectType { NONE, HEAL }
-enum TriggerType { NONE, HP_BELOW_RATIO }
+## 2026-11-17 연금술 길드: ATTACK_BUFF(공격력 +%), ARMOR_BUFF(받는 피해 -%), 원정 전투 시작 시 사용(BATTLE_START).
+enum EffectType { NONE, HEAL, ATTACK_BUFF, ARMOR_BUFF }
+enum TriggerType { NONE, HP_BELOW_RATIO, BATTLE_START }
 
 const EFFECT_NAMES := {
 	EffectType.NONE: "NONE",
 	EffectType.HEAL: "HEAL",
+	EffectType.ATTACK_BUFF: "ATTACK_BUFF",
+	EffectType.ARMOR_BUFF: "ARMOR_BUFF",
 }
 
 const TRIGGER_NAMES := {
 	TriggerType.NONE: "NONE",
 	TriggerType.HP_BELOW_RATIO: "HP_BELOW_RATIO",
+	TriggerType.BATTLE_START: "BATTLE_START",
 }
 
 ## 포션 정의 레지스트리(첫 slice 1종). get_definition()으로 인스턴스를 만든다.
@@ -40,6 +44,7 @@ const DEFINITIONS := {
 		"trigger_type": TriggerType.HP_BELOW_RATIO,
 		"trigger_value": 0.3,
 		"max_stack": 3,
+		"guild_level": 1,
 	},
 	"greater_healing_potion": {
 		"id": "greater_healing_potion",
@@ -51,8 +56,38 @@ const DEFINITIONS := {
 		"trigger_type": TriggerType.HP_BELOW_RATIO,
 		"trigger_value": 0.3,
 		"max_stack": 3,
+		"guild_level": 2,
+	},
+	"strength_draught": {
+		"id": "strength_draught",
+		"display_name": "힘의 물약",
+		"description": "원정 전투가 시작되면 마신다. 한 명의 공격력이 오른다.",
+		"ingredients": {"herb": 3, "mooncap": 1},
+		"effect_type": EffectType.ATTACK_BUFF,
+		"effect_amount": 20,
+		"trigger_type": TriggerType.BATTLE_START,
+		"trigger_value": 0.0,
+		"max_stack": 3,
+		"guild_level": 2,
+	},
+	"iron_skin_tonic": {
+		"id": "iron_skin_tonic",
+		"display_name": "철갑 물약",
+		"description": "원정 전투가 시작되면 마신다. 한 명이 받는 피해가 줄어든다.",
+		"ingredients": {"herb": 3, "stone": 2, "arcane_dust": 1},
+		"effect_type": EffectType.ARMOR_BUFF,
+		"effect_amount": 20,
+		"trigger_type": TriggerType.BATTLE_START,
+		"trigger_value": 0.0,
+		"max_stack": 3,
+		"guild_level": 3,
 	},
 }
+
+
+## 만들려면 필요한 연금술 길드 레벨.
+static func required_guild_level(potion_id: String) -> int:
+	return int((DEFINITIONS.get(potion_id, {}) as Dictionary).get("guild_level", 1))
 
 var id: String = ""
 var display_name: String = ""

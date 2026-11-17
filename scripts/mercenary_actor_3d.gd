@@ -77,6 +77,9 @@ var defense_point := Vector3.ZERO
 ## 변조하지 않고 _get_attack_damage()에서 읽을 때만 곱한다(영구 변조 금지).
 var morale_multiplier: float = 1.0
 var expedition_attack_multiplier := 1.0
+## 2026-11-17 버프 물약(원정 전투 시작 시): 공격력 배율, 받는 피해 배율.
+var potion_attack_multiplier := 1.0
+var potion_damage_taken_multiplier := 1.0
 var expedition_potion_use: Callable
 
 signal attack_performed(target: Node)
@@ -393,6 +396,8 @@ func _nav_dest_is(dest: Vector3) -> bool:
 func take_damage(amount: int) -> void:
 	if not alive or amount <= 0:
 		return
+	if potion_damage_taken_multiplier < 1.0:
+		amount = maxi(1, roundi(amount * potion_damage_taken_multiplier))
 	current_hp = maxi(0, current_hp - amount)
 	_apply_hit_visual()
 	hit_taken.emit(amount)
@@ -624,7 +629,16 @@ func _state_to(new_state: MercState) -> void:
 func _get_attack_damage() -> int:
 	var base := merc_data.attack_damage if merc_data != null else 0
 	# TASK-023-2: 전역 사기 보너스 승수를 base에 곱한다. base는 변조하지 않는다.
-	return roundi(float(base) * morale_multiplier * expedition_attack_multiplier)
+	return roundi(float(base) * morale_multiplier * expedition_attack_multiplier * potion_attack_multiplier)
+
+
+## 버프 물약 효과(PotionData.EffectType, 퍼센트).
+func apply_potion_buff(effect_type: int, amount: int) -> void:
+	if effect_type == PotionData.EffectType.ATTACK_BUFF:
+		potion_attack_multiplier = 1.0 + amount / 100.0
+	elif effect_type == PotionData.EffectType.ARMOR_BUFF:
+		potion_damage_taken_multiplier = maxf(0.1, 1.0 - amount / 100.0)
+	VFX.play(VFX_PROFILES.heal_for(_vfx_look), global_position, get_parent())
 
 
 ## TASK-023-2 MoraleBonusHook이 최신 승수를 반영할 때 호출한다. hook 없이 직접

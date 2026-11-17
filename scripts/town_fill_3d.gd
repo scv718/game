@@ -30,7 +30,8 @@ const SVC := "res://assets/production/lowpoly_services/"
 ## 종류: [glb 경로, footprint(x, z), 충돌 여부, 밤 불빛(0 없음 / 1 창문 / 2 화톳불 / 3 등불)]
 const KINDS := {
 	"fountain": [TOWN + "town_fountain.glb", Vector2(9.9, 9.9), true, 0],
-	"svc_alchemy": [SVC + "alchemy.glb", Vector2(12.9, 12.3), true, 1],
+	# 2026-11-17: 연금술 공방 → 연금술 길드 회관(Blender, build_services.alchemy_guild)
+	"svc_alchemy": [SVC + "alchemy_guild.glb", Vector2(12.9, 12.3), true, 1],
 	"svc_kitchen": [SVC + "kitchen.glb", Vector2(17.7, 12.6), true, 1],
 	"svc_smithy": [HERO + "hero_smithy.glb", Vector2(17.4, 12.6), true, 1],
 	"svc_warehouse": [SVC + "warehouse.glb", Vector2(15.0, 12.75), true, 1],
@@ -39,7 +40,8 @@ const KINDS := {
 	"svc_expedition": [SVC + "expedition.glb", Vector2(15.3, 12.9), true, 1],
 	"svc_infirmary": [SVC + "infirmary.glb", Vector2(14.7, 12.75), true, 1],
 	"svc_memorial": [SVC + "memorial.glb", Vector2(13.5, 13.5), true, 2],
-	"svc_engineer": [SVC + "engineer.glb", Vector2(13.8, 12.6), true, 1],
+	# 2026-11-17: 공병소 → 건축 길드 회관(Blender, build_services.builders_guild)
+	"svc_engineer": [SVC + "builders_guild.glb", Vector2(13.8, 12.6), true, 1],
 	"svc_farm": [SVC + "farm.glb", Vector2(14.55, 12.15), true, 1],
 	"longhouse": [HERO + "hero_hall.glb", Vector2(13.5, 14.7), true, 1],
 	"hero_townhouse": [HERO + "hero_townhouse.glb", Vector2(13.5, 9.3), true, 1],

@@ -5,7 +5,7 @@ class_name VillageServices3D
 ## - INTERFACES 9절: VillageEconomy는 기존 VillageResources를 주입해 생성한다(새 autoload 없음).
 ## - INTERFACES 10절: EquipmentInventory는 세션당 하나를 생성해 필요한 서비스에 주입한다.
 ## - V4-004: DungeonManager의 보상 정산자로 경제 서비스를 연결한다. 연결 즉시 미정산 원정을 재요청한다.
-## - 물자 패널은 VillageResources와 기본 가격표(DEFAULT_TRADE_PRICES)로 구성한다. 교역소에서 사고팔 수 있다.
+## - 물자 패널은 VillageResources와 기본 가격표(DEFAULT_TRADE_PRICES)로 구성한다. 시장(옛 교역소)에서 사고팔 수 있다.
 ##   2026-10-28: 마을팀(Codex) 작업을 이어받아 첫 기본 단가를 정했다(밸런스 미검증, 이 표만 고치면 된다).
 ##   판매가는 구매가보다 낮다(되팔기 차익 없음). 시작 골드는 0이라 첫 거래는 판매부터다.
 
@@ -19,6 +19,9 @@ const DEFAULT_TRADE_PRICES := {
 	"crop": {"buy": 3, "sell": 1},
 	"meat": {"buy": 6, "sell": 3},
 	"herb": {"buy": 6, "sell": 3},
+	# 2026-11-17: 연금술 재료는 시장에서 산다(사용자 결정). 유령 정수는 던전 전용.
+	"mooncap": {"buy": 12, "sell": 5},
+	"arcane_dust": {"buy": 20, "sell": 8},
 }
 
 var economy: VillageEconomy = null

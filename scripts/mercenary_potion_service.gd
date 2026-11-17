@@ -82,8 +82,26 @@ func auto_consume_slot(potion_id: String, current_hp: int, max_hp: int) -> Dicti
 func _apply_effect(data: PotionData, current_hp: int, max_hp: int) -> int:
 	var hp := current_hp
 	if data.effect_type == PotionData.EffectType.HEAL:
-		hp = mini(max_hp, hp + data.effect_amount)
+		hp = mini(max_hp, hp + effect_amount(data))
 	return hp
+
+
+## 길드 레벨 배율을 곱한 효과량(2026-11-17 연금술 길드).
+func effect_amount(data: PotionData) -> int:
+	var mult := 1.0
+	if resources != null and is_instance_valid(resources) and resources.is_inside_tree():
+		mult = AlchemyGuild3D.effect_mult(resources.get_tree())
+	return roundi(data.effect_amount * mult)
+
+
+## 원정 전투 시작 시 쓰는 버프 물약 한 병을 소비하고 효과를 돌려준다. 재고가 없으면 빈 사전.
+func consume_battle_start(potion_id: String) -> Dictionary:
+	var data := PotionData.get_definition(potion_id)
+	if data == null or data.trigger_type != PotionData.TriggerType.BATTLE_START:
+		return {}
+	if not _has_stock(potion_id) or not _spend_stock(potion_id):
+		return {}
+	return {"effect_type": data.effect_type, "amount": effect_amount(data)}
 
 
 func _has_stock(potion_id: String) -> bool:

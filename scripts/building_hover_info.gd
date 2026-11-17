@@ -15,15 +15,15 @@ const INFO := {
 ## 마을 시설(TownFill3D, 그룹 service_buildings_3d). 연결 화면이 없는 시설은 "준비 중" 안내를 띄운다.
 const SERVICE_INFO := {
 	"svc_kitchen": {"ko": ["주방 · 식당", "식재료로 요리"], "en": ["Kitchen", "Cook meals"]},
-	"svc_alchemy": {"ko": ["연금술 공방", "약초로 포션 제조"], "en": ["Alchemy Workshop", "Brew potions"]},
-	"svc_trading": {"ko": ["교역소", "자원 사고팔기"], "en": ["Trading Post", "Buy and sell resources"]},
+	"svc_alchemy": {"ko": ["연금술 길드", "포션 제조 · 업그레이드로 새 물약"], "en": ["Alchemists' Guild", "Brew potions, upgrade for new brews"]},
+	"svc_trading": {"ko": ["시장", "자원·연금술 재료 사고팔기"], "en": ["Market", "Buy and sell resources and reagents"]},
 	"svc_expedition": {"ko": ["원정대 회관", "원정 준비 · 출정"], "en": ["Expedition Hall", "Prepare expeditions"]},
 	"svc_memorial": {"ko": ["추모관 · 기록소", "사망 기록부 열람"], "en": ["Memorial Hall", "Read the death ledger"]},
 	"svc_smithy": {"ko": ["대장간", "장비 제작 · 강화"], "en": ["Smithy", "Craft and upgrade gear"]},
 	"svc_warehouse": {"ko": ["창고", "자원 보관"], "en": ["Warehouse", "Resource storage"]},
 	"svc_training": {"ko": ["훈련장", "지휘 기능 훈련"], "en": ["Training Ground", "Command training"]},
 	"svc_infirmary": {"ko": ["치료소", "부상자 치료"], "en": ["Infirmary", "Treat the wounded"]},
-	"svc_engineer": {"ko": ["공병소", "방어시설 수리"], "en": ["Engineer Workshop", "Repair defenses"]},
+	"svc_engineer": {"ko": ["건축 길드", "강화 목책 · 돌 성벽 연구"], "en": ["Builders' Guild", "Unlock reinforced palisades and stone walls"]},
 	"svc_farm": {"ko": ["농가", "곡물 생산"], "en": ["Farmstead", "Grow crops"]},
 }
 const HINT := {"ko": "클릭하여 이용", "en": "Click to use"}

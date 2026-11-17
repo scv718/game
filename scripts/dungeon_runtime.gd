@@ -230,6 +230,7 @@ func begin_run(dungeon_id: String) -> bool:
 	_auto_retreat = bool(prep.get_metadata().get("auto_retreat", false))
 	_retreating = false
 	if spawn_party(member_ids) > 0:
+		_apply_battle_start_potions()
 		spawn_enemies_for_dungeon(dungeon_id)
 	if _party_actors.is_empty():
 		# 파티가 전혀 spawn되지 않으면(전원 dead 등) 실패로 간주하고 rollback.
@@ -502,6 +503,33 @@ func _use_arena_navigation(actor: Node) -> void:
 	var agent := actor.get_node("NavigationAgent3D") as NavigationAgent3D
 	if _arena_nav_map.is_valid():
 		agent.set_navigation_map(_arena_nav_map)
+
+
+## 2026-11-17 버프 물약: 챙겨 간 버프 물약을 전투 시작 때 파티원에게 한 병씩 먹인다(같은 종류는 아직 안 마신 사람부터).
+func _apply_battle_start_potions() -> void:
+	var drank := {}
+	var keep: Array = []
+	for potion_id in _packed_potions:
+		var data := PotionData.get_definition(str(potion_id))
+		if data == null or data.trigger_type != PotionData.TriggerType.BATTLE_START:
+			keep.append(potion_id)
+			continue
+		var target: MercenaryActor3D = null
+		for member_id in _party_actors:
+			var actor: MercenaryActor3D = _party_actors[member_id]
+			if is_instance_valid(actor) and not drank.has("%s/%s" % [member_id, potion_id]):
+				target = actor
+				drank["%s/%s" % [member_id, potion_id]] = true
+				break
+		if target == null:
+			keep.append(potion_id)
+			continue
+		var effect := _provisions.consume_battle_start(str(potion_id))
+		if effect.is_empty():
+			keep.append(potion_id)
+			continue
+		target.apply_potion_buff(int(effect.effect_type), int(effect.amount))
+	_packed_potions = keep
 
 
 func _use_packed_potion(current_hp: int, max_hp: int) -> Dictionary:

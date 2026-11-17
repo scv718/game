@@ -150,6 +150,17 @@ func take_damage(amount: int) -> void:
 	_sync_damage_visual()
 
 
+## 수리(SiegeTarget3D.repair, 2026-11-17): 체력을 hp로 올린다. 뚫린 성문은 다시 세워져 닫힌다.
+func restore(hp: int) -> void:
+	current_hp = clampi(hp, 0, max_hp)
+	if state == GateState.BREACHED and current_hp > 0:
+		state = GateState.CLOSED
+		_apply_state()
+		gate_state_changed.emit(self, is_open())
+	else:
+		_sync_damage_visual()
+
+
 func _breach() -> void:
 	if state == GateState.BREACHED:
 		return

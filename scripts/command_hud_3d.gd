@@ -623,10 +623,12 @@ func _refresh_squads() -> void:
 			if zone == s.zone:
 				b.add_theme_stylebox_override("normal", _frame(Color("5a4320"), DESIGN.GOLD))
 				b.add_theme_color_override("font_color", DESIGN.GOLD)
-		if night:
+		if night and leader != "":
 			var orders := _row(col)
 			_button("집결", orders, roster.command_squad.bind(s.id, false))
 			_button("퇴각", orders, roster.command_squad.bind(s.id, true))
+		elif night:
+			_label("부대장이 없어 맡은 방향을 스스로 지킵니다 · 상단 공격·퇴각만 따름", col)
 		else:
 			_squad_leader_picker(roster, s, col)
 	if roster.squads.is_empty():
@@ -1055,6 +1057,7 @@ func _refresh_context() -> void:
 			if not selected_building.is_breached():
 				var toggle := _button("열기 / 닫기", context, _toggle_gate)
 				toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_repair_section()
 		else:
 			var level := CoreUpgrades.level_of(selected_building) if CoreUpgrades.supports(selected_building) else 1
 			_window_header(selected_building.get_building_label(), "Lv.%d" % level, null)
@@ -1077,13 +1080,68 @@ func _refresh_context() -> void:
 	elif is_instance_valid(selected_building) and selected_building is Farm3D:
 		context_panel.visible = true
 		_farm_window(selected_building)
+	elif EngineerWorks3D.is_engineer(selected_building):
+		context_panel.visible = true
+		_engineer_window(selected_building)
 	elif is_instance_valid(selected_building) and (SiegeTarget3D.is_target(selected_building) or SiegeTarget3D.is_destroyed(selected_building)):
 		# 생산 건물 등: 상태와 수리
 		context_panel.visible = true
 		var kind := String(selected_building.get_script().resource_path.get_file().trim_suffix("_3d.gd")) if selected_building.get_script() != null else ""
 		var names := {"lumberyard": "벌목장", "quarry": "광산", "farm": "농장"}
-		_window_header(names.get(kind, String(selected_building.name)), "무너짐 · 생산 멈춤" if SiegeTarget3D.is_destroyed(selected_building) else "가동 중", null)
+		if selected_building.is_in_group(SiegeTarget3D.WALL_SEGMENT_GROUP):
+			var wall_name := "돌 성벽"
+			if SiegeTarget3D.can_upgrade_wall(selected_building):
+				wall_name = "목책" if SiegeTarget3D.can_reinforce(selected_building) else "강화 목책"
+			_window_header(wall_name, "무너짐" if SiegeTarget3D.is_destroyed(selected_building) else "체력 %d/%d" % [SiegeTarget3D.current_hp(selected_building), SiegeTarget3D.max_hp(selected_building)], null)
+			if SiegeTarget3D.can_upgrade_wall(selected_building):
+				_section("업그레이드")
+				var night := GameTime.get_phase() != GameTime.Phase.DAY
+				if SiegeTarget3D.can_reinforce(selected_building):
+					var rblock := "낮에만 업그레이드" if night else SiegeTarget3D.reinforce_block(selected_building)
+					var rup := _button("강화 목책으로 (체력 %d)  ·  %s" % [SiegeTarget3D.REINFORCED_WALL_HP, TownBuilder3D.cost_text(SiegeTarget3D.REINFORCE_COST)], context, _reinforce_wall_selected)
+					rup.name = "WallReinforceButton"
+					rup.disabled = rblock != ""
+					rup.tooltip_text = rblock
+					rup.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				var block := "낮에만 업그레이드" if night else SiegeTarget3D.wall_upgrade_block(selected_building)
+				var up := _button("돌 성벽으로 (체력 %d)  ·  %s" % [SiegeTarget3D.WALL_SEGMENT_HP, TownBuilder3D.cost_text(SiegeTarget3D.WALL_UPGRADE_COST)], context, _upgrade_wall_selected)
+				up.name = "WallUpgradeButton"
+				up.disabled = block != ""
+				up.tooltip_text = block
+				up.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		else:
+			_window_header(names.get(kind, String(selected_building.name)), "무너짐 · 생산 멈춤" if SiegeTarget3D.is_destroyed(selected_building) else "가동 중", null)
 		_repair_section()
+
+
+## 건축 길드(2026-11-17, 옛 공병소): 레벨과 업그레이드(Lv.2 강화 목책, Lv.3 돌 성벽), 수리.
+func _engineer_window(works: Node3D) -> void:
+	var level := EngineerWorks3D.level_of(works)
+	_window_header(EngineerWorks3D.NAME, "무너짐" if SiegeTarget3D.is_destroyed(works) else "Lv.%d" % level, null)
+	var now := _label("강화 목책: %s\n돌 성벽: %s" % [
+		"가능" if EngineerWorks3D.reinforce_block(get_tree()) == "" else EngineerWorks3D.reinforce_block(get_tree()),
+		"가능" if EngineerWorks3D.stone_unlocked(get_tree()) else EngineerWorks3D.stone_block(get_tree())], context)
+	now.add_theme_font_size_override("font_size", 12)
+	_section("업그레이드")
+	var cost := EngineerWorks3D.next_cost(works)
+	if not cost.is_empty():
+		var effect := _label(EngineerWorks3D.EFFECTS.get(level + 1, ""), context)
+		effect.add_theme_font_size_override("font_size", 12)
+	var block := EngineerWorks3D.upgrade_block(works)
+	if block == "" and GameTime.get_phase() != GameTime.Phase.DAY:
+		block = "낮에만 업그레이드"
+	var up := _button("최고 레벨" if cost.is_empty() else "Lv.%d로  ·  %s" % [level + 1, TownBuilder3D.cost_text(cost)], context, _upgrade_engineer_selected)
+	up.name = "EngineerUpgradeButton"
+	up.disabled = block != ""
+	up.tooltip_text = block
+	up.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_repair_section()
+
+
+func _upgrade_engineer_selected() -> void:
+	if is_instance_valid(selected_building) and GameTime.get_phase() == GameTime.Phase.DAY and EngineerWorks3D.upgrade(selected_building):
+		_event("%s Lv.%d · %s" % [EngineerWorks3D.NAME, EngineerWorks3D.level_of(selected_building), EngineerWorks3D.EFFECTS.get(EngineerWorks3D.level_of(selected_building), "")], false)
+	_refresh_context()
 
 
 func _farm_window(farm: Farm3D) -> void:
@@ -1292,17 +1350,28 @@ func _zone_compass(current: int) -> void:
 			grid.add_child(spacer)
 
 
-## 손상된 건물이면 수리 버튼(낮에만, 목재 15).
+## 손상된 건물·성문이면 수리 버튼(낮에만). 2026-11-17: 손상 비례 비용, 모자라면 가진 만큼 부분 수리.
 func _repair_section() -> void:
 	if not SiegeTarget3D.is_damaged(selected_building):
 		return
 	_section("수리")
+	var plan := SiegeTarget3D.repair_plan(selected_building)
+	var full := SiegeTarget3D.repair_cost(selected_building)
+	var rebuild := SiegeTarget3D.rebuild_cost(selected_building)
+	if not rebuild.is_empty():
+		var note := _label("다시 세우기  ·  %s" % TownBuilder3D.cost_text(rebuild), context)
+		note.add_theme_font_size_override("font_size", 12)
 	var reason := ""
 	if GameTime.get_phase() != GameTime.Phase.DAY:
 		reason = "낮에만 수리"
-	elif VillageResources.get_amount("wood") < int(SiegeTarget3D.REPAIR_COST["wood"]):
-		reason = "목재 부족"
-	var fix := _button("수리  ·  목재 %d" % int(SiegeTarget3D.REPAIR_COST["wood"]), context, _repair_selected)
+	elif not plan.possible:
+		reason = "다시 세울 자원 부족" if not rebuild.is_empty() else "자원 부족"
+	var text := "수리  ·  %s" % TownBuilder3D.cost_text(full if plan.cost.is_empty() else plan.cost)
+	if plan.possible and not plan.full:
+		var pct := roundi(100.0 * float(plan.hp) / maxf(1.0, float(SiegeTarget3D.max_of(selected_building))))
+		text = "부분 수리 %d%%까지  ·  %s" % [pct, TownBuilder3D.cost_text(plan.cost)]
+	var fix := _button(text, context, _repair_selected)
+	fix.name = "RepairButton"
 	fix.disabled = reason != ""
 	fix.tooltip_text = reason
 	fix.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1311,6 +1380,18 @@ func _repair_section() -> void:
 func _repair_selected() -> void:
 	if is_instance_valid(selected_building) and GameTime.get_phase() == GameTime.Phase.DAY and SiegeTarget3D.repair(selected_building):
 		_event("수리 완료", false)
+	_refresh_context()
+
+
+func _reinforce_wall_selected() -> void:
+	if is_instance_valid(selected_building) and GameTime.get_phase() == GameTime.Phase.DAY and SiegeTarget3D.reinforce_wall(selected_building):
+		_event("강화 목책으로 보강했습니다", false)
+	_refresh_context()
+
+
+func _upgrade_wall_selected() -> void:
+	if is_instance_valid(selected_building) and GameTime.get_phase() == GameTime.Phase.DAY and SiegeTarget3D.upgrade_wall(selected_building):
+		_event("돌 성벽으로 올렸습니다", false)
 	_refresh_context()
 
 
@@ -1334,6 +1415,8 @@ func _context_signature() -> String:
 		gate_state = "%s%s" % [selected_building.is_breached(), selected_building.is_open()]
 	if is_instance_valid(selected_building) and SiegeTarget3D.is_damaged(selected_building):
 		gate_state += "/dmg%d" % SiegeTarget3D.current_hp(selected_building)
+	if EngineerWorks3D.is_engineer(selected_building):
+		gate_state += "eng%d" % EngineerWorks3D.level_of(selected_building)
 	if is_instance_valid(selected_building) and selected_building is WatchTower3D:
 		gate_state += "tw%d/%s/%d" % [selected_building.soldiers, selected_building.elite_id, selected_building.spare_soldiers()]
 	if is_instance_valid(selected_building) and selected_building is Farm3D:

@@ -88,6 +88,25 @@ func get_squad(squad_id: String) -> Dictionary:
 	return {}
 
 
+## 2026-11-18: 부대장이 있는 부대만 직접 지휘(선택·우클릭·부대별 집결/퇴각)한다.
+## 부대장이 없으면 맡은 방향을 스스로 지키고, 상단 전체 '공격'·'퇴각'만 따른다.
+func is_commandable(squad_id: String) -> bool:
+	var squad := get_squad(squad_id)
+	return not squad.is_empty() and String(squad.elite_id) != ""
+
+
+static func commandable_actor(tree: SceneTree, actor: Node) -> bool:
+	if actor == null or not actor.has_meta("squad_id"):
+		return true
+	var roster := tree.get_first_node_in_group("squad_roster_3d")
+	return roster == null or roster.is_commandable(String(actor.get_meta("squad_id")))
+
+
+## 상단 전체 공격: 모든 부대 병사도 따른다(부대장 유무와 상관없이).
+func soldier_actors() -> Array:
+	return get_tree().get_nodes_in_group("squad_actors_3d").filter(func(a): return is_instance_valid(a) and a.alive)
+
+
 func squad_of_elite(merc_id: String) -> Dictionary:
 	for s in squads:
 		if s.elite_id == merc_id:
@@ -439,6 +458,13 @@ func _on_elite_died(actor: Node, squad_id: String) -> void:
 		return
 	(_actors.get(squad_id, []) as Array).erase(actor)
 	squad.elite_id = ""
+	# 부대장을 잃으면 직접 지휘가 풀린다: 받은 명령을 놓고 맡은 방향 방어로 돌아간다.
+	for a in get_actors(squad_id):
+		if a.has_method("set_drafted"):
+			a.set_drafted(false)
+	var cmd := get_tree().get_first_node_in_group("unit_command_3d")
+	if cmd != null:
+		cmd.alive_selected()
 	squads_changed.emit()
 
 
@@ -472,6 +498,8 @@ func _on_command(command: int, _arg: Variant) -> void:
 
 
 func command_squad(squad_id: String, retreating: bool) -> void:
+	if not is_commandable(squad_id):
+		return
 	var roster := get_tree().get_first_node_in_group("mercenary_roster_3d")
 	if retreating and roster != null:
 		roster.retreat_actors(get_actors(squad_id))

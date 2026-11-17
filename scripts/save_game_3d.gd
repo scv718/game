@@ -22,7 +22,7 @@ const DIR := "user://saves"
 const PENDING_PATH := "user://saves/pending_load.txt"
 const VERSION := 1
 const ROOT_GROUPS := ["core_buildings_3d", "movable_3d", "buildings_3d", "walls_3d", "houses_3d", "gates_3d"]
-const SIEGE_GROUPS := ["buildings_3d", "service_buildings_3d", "walls_3d", "houses_3d"]
+const SIEGE_GROUPS := ["buildings_3d", "service_buildings_3d", "walls_3d", "houses_3d", "town_wall_segments_3d"]
 
 signal saved(slot: String)
 signal loaded(slot: String)
@@ -375,7 +375,7 @@ func _built_spec(root: Node3D) -> Dictionary:
 	if str(root.get_meta("town_kind", "")) == "watchtower":
 		return {"type": "tower"}
 	if root.is_in_group("town_wall_segments_3d"):
-		return {"type": "town_wall", "length": float(root.get_meta("wall_length", TownBuilder3D.WALL_LENGTH))}
+		return {"type": "town_wall", "length": float(root.get_meta("wall_length", TownBuilder3D.WALL_LENGTH)), "style": str(root.get_meta("wall_style", TownBuilder3D.WALL_STYLE)), "reinforced": bool(root.get_meta(SiegeTarget3D.META_REINFORCED, false))}
 	if root.scene_file_path != "":
 		var spec := {"type": "scene", "scene": root.scene_file_path}
 		if root is Gate3D:
@@ -393,6 +393,11 @@ func _capture_state(root: Node3D) -> Dictionary:
 		state["core"] = {"level": int(root.get_meta("upgrade_level", 1)), "max_hp": root.max_hp, "hp": root.current_hp}
 	if root is Gate3D:
 		state["gate_hp"] = (root as Gate3D).current_hp
+	for node in [root] + root.find_children("*", "Node3D", true, false):
+		if EngineerWorks3D.is_engineer(node):
+			state["engineer_level"] = EngineerWorks3D.level_of(node)
+		if AlchemyGuild3D.is_guild(node):
+			state["alchemy_level"] = AlchemyGuild3D.level_of(node)
 	var tower := root.get_node_or_null("WatchTower")
 	if tower is WatchTower3D:
 		state["tower"] = tower.to_snapshot()
@@ -574,8 +579,13 @@ func _rebuild(entry: Dictionary) -> Node3D:
 				tower.global_transform = xf
 			return tower
 		"town_wall":
-			var piece := TownWall3D.make_segment(TownBuilder3D.WALL_STYLE, FortressLayout3D.BUILDING_SCALE, float(entry.get("length", TownBuilder3D.WALL_LENGTH)))
+			var style := str(entry.get("style", TownBuilder3D.WALL_STYLE))
+			var piece := TownWall3D.make_segment(style if TownWall3D.STYLES.has(style) else TownBuilder3D.WALL_STYLE, FortressLayout3D.BUILDING_SCALE, float(entry.get("length", TownBuilder3D.WALL_LENGTH)))
 			piece.name = "PlayerWallSegment"
+			piece.set_meta(SiegeTarget3D.META_PLAYER_WALL, true)
+			if bool(entry.get("reinforced", false)):
+				piece.set_meta(SiegeTarget3D.META_REINFORCED, true)
+				TownWall3D.mark_reinforced(piece)
 			var parent := world.find_child("TownWall3D", true, false)
 			(parent if parent != null else world).add_child(piece)
 			piece.global_transform = xf
@@ -617,6 +627,14 @@ func _apply_state(root: Node3D, state: Dictionary) -> void:
 		root.current_hp = int(core.get("hp", root.max_hp))
 		root.set_visual_integrity(float(root.current_hp) / maxf(root.max_hp, 1))
 		root.health_changed.emit(root.current_hp, root.max_hp)
+	if state.has("alchemy_level"):
+		for node in [root] + root.find_children("*", "Node3D", true, false):
+			if AlchemyGuild3D.is_guild(node):
+				node.set_meta(AlchemyGuild3D.META_LEVEL, int(state["alchemy_level"]))
+	if state.has("engineer_level"):
+		for node in [root] + root.find_children("*", "Node3D", true, false):
+			if EngineerWorks3D.is_engineer(node):
+				node.set_meta(EngineerWorks3D.META_LEVEL, int(state["engineer_level"]))
 	if state.has("gate_hp") and root is Gate3D:
 		var gate := root as Gate3D
 		gate.current_hp = int(state["gate_hp"])
@@ -653,6 +671,8 @@ static func _set_siege_hp(node: Node3D, hp: int, mx: int) -> void:
 		if not has_states and not node.has_meta("siege_scale_y"):
 			node.set_meta("siege_scale_y", node.scale.y)
 			node.scale.y *= 0.35
+		if node.is_in_group(SiegeTarget3D.WALL_SEGMENT_GROUP) and not node.has_meta("wall_shapes"):
+			SiegeTarget3D.set_wall_solid(node, false)
 
 
 func _apply_workers(entries: Array, built_nodes: Array) -> void:

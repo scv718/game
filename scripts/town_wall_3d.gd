@@ -16,6 +16,13 @@ const GATE_SCENE := preload("res://scenes/gate_3d.tscn")
 const TOWN_GATE_SCRIPT := preload("res://scripts/town_gate_3d.gd")
 ## 양식별 GLB와 기준 치수(배율 1). corner = 꼭짓점 탑/문기둥, corner_light = 꼭짓점 불빛 여부.
 const STYLES := {
+	## 2026-11-17: 플레이어가 짓는 목책(뾰족 통나무). 돌 성벽(fortress)으로 업그레이드할 수 있다.
+	"palisade": {
+		"straight": "res://assets/production/frontier_props/front_stakes.glb", "broken": "res://assets/production/frontier_props/front_stakes.glb",
+		"corner": WALLS + "wall_tower.glb", "gate": WALLS + "wall_gate.glb",
+		"seg_len": 6.0, "thick": 1.4, "wall_h": 2.9, "corner_w": 5.0, "corner_h": 6.0, "corner_light": false,
+		"gate_open": 6.0, "gate_tower_w": 3.6, "gate_depth": 3.6, "gate_h": 5.6, "shadow": true,
+	},
 	"fortress": {
 		"straight": WALLS + "wall_straight.glb", "broken": WALLS + "wall_broken.glb",
 		"corner": WALLS + "wall_tower.glb", "gate": WALLS + "wall_gate.glb",
@@ -239,9 +246,23 @@ static func make_segment(style_name: String, s: float, length: float, broken := 
 	piece.collision_mask = 0
 	piece.add_to_group("town_wall_segments_3d")
 	piece.add_to_group("movable_3d")
+	_dress_segment(piece, style_name, s, length, broken)
+	return piece
+
+
+## 구간의 외형·충돌을 style로 (다시) 입힌다. 목책 → 돌 성벽 업그레이드도 이 함수로 바꾼다.
+static func _dress_segment(piece: StaticBody3D, style_name: String, s: float, length: float, broken := false) -> void:
+	var st: Dictionary = STYLES[style_name]
+	var seg_len: float = st["seg_len"]
+	for child in piece.get_children():
+		if child is CollisionShape3D or child.has_meta("wall_visual"):
+			piece.remove_child(child)
+			child.queue_free()
 	piece.set_meta("wall_style", style_name)
 	piece.set_meta("wall_length", length)
+	piece.set_meta("wall_scale", s)
 	var visual := (load(st["broken"] if broken else st["straight"]) as PackedScene).instantiate() as Node3D
+	visual.set_meta("wall_visual", true)
 	visual.scale = Vector3(length / seg_len, s, s)
 	piece.add_child(visual)
 	BuildingDressing3D._toon_no_shadow(visual)
@@ -254,4 +275,19 @@ static func make_segment(style_name: String, s: float, length: float, broken := 
 	cs.shape = shape
 	cs.position.y = float(st["wall_h"]) * s / 2.0
 	piece.add_child(cs)
-	return piece
+
+
+## 강화 목책 외형: 말뚝을 조금 더 높이 세운다(같은 모델, 높이 ×1.25).
+static func mark_reinforced(piece: StaticBody3D) -> void:
+	for child in piece.get_children():
+		if child.has_meta("wall_visual") and not child.has_meta("reinforced_look"):
+			(child as Node3D).scale.y *= 1.25
+			child.set_meta("reinforced_look", true)
+
+
+## 목책을 돌 성벽으로 바꿔 입힌다(외형·충돌). 체력은 SiegeTarget3D.upgrade_wall이 맡는다.
+static func restyle_segment(piece: StaticBody3D, style_name: String) -> void:
+	_dress_segment(piece, style_name, float(piece.get_meta("wall_scale", FortressLayout3D.BUILDING_SCALE)),
+		float(piece.get_meta("wall_length", 12.0)))
+	if piece.has_meta("siege_bounds"):
+		piece.remove_meta("siege_bounds")

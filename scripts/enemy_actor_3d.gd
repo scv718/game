@@ -376,6 +376,8 @@ func _tick_move(delta: float) -> void:
 
 ## 진격: 공성 대상 확인(자체 0.3초 주기) → 길목 → 거점. 한가한 행군 중에는 지나는 성문도 캐시한 값을 쓴다.
 func _tick_move_route(delta: float) -> void:
+	if _tick_gap_walk(delta):
+		return
 	# 진격로 옆 시설·성벽이 있으면 거점보다 먼저 부순다.
 	var structure := _find_siege_target(delta)
 	if structure != null:
@@ -399,6 +401,8 @@ func _tick_move_route(delta: float) -> void:
 	_route_gate_cache = route_gate
 	if route_gate != null:
 		dest = route_gate.global_position
+	elif _breach_check(dest, delta):
+		return
 	if not _move_towards(dest, delta):
 		# BLOCKED/stuck: 남은 waypoint가 있으면 다음 목표로 bounded skip하고,
 		# 최종 목표에 막힌 것이면 영구 재시도 없이 HOLD로 종료한다.
@@ -627,6 +631,8 @@ func _find_siege_target(delta: float) -> Node3D:
 ## 공성 대상에 붙어 interval 단위로 공격한다. 용병이 오면 교전을 우선하고,
 ## 대상이 무너지거나 접근에 실패하면 진격(route)으로 돌아간다.
 func _tick_structure_attack(delta: float) -> void:
+	if is_instance_valid(_structure_target) and _structure_target.is_in_group(SiegeTarget3D.WALL_SEGMENT_GROUP) 			and SiegeTarget3D.is_destroyed(_structure_target):
+		_start_gap_walk(_structure_target)
 	if _structure_target == null or not SiegeTarget3D.is_target(_structure_target):
 		_structure_target = null
 		state = EnemyState.MOVE
@@ -644,7 +650,7 @@ func _tick_structure_attack(delta: float) -> void:
 		var arrived := moving and velocity.length_squared() < 0.0001
 		if arrived and reach <= ATTACK_RANGE * 2.0:
 			pass
-		elif not moving or arrived or reach > (MonsterRoles3D.SIEGE_SCAN if role == MonsterRoles3D.Role.SIEGE else SIEGE_SCAN_RANGE) * 2.0:
+		elif not moving or arrived or reach > _structure_reach_limit():
 			_siege_skip[_structure_target.get_instance_id()] = true
 			_structure_target = null
 			_has_nav_dest = false
@@ -659,9 +665,152 @@ func _tick_structure_attack(delta: float) -> void:
 		attack_performed.emit(target)
 		_attack_cd = attack_interval
 		if SiegeTarget3D.damage(target, int(round(attack_damage * siege_multiplier))):
+			if target.is_in_group(SiegeTarget3D.WALL_SEGMENT_GROUP):
+				_start_gap_walk(target)
 			_structure_target = null
 			_has_nav_dest = false
 			state = EnemyState.MOVE
+
+
+## 공성 대상까지 걸어가도 되는 최대 거리. 부수기로 정한 성벽 구간은 멀리서도 찾아간다.
+func _structure_reach_limit() -> float:
+	if is_instance_valid(_structure_target) and _structure_target.is_in_group(SiegeTarget3D.WALL_SEGMENT_GROUP):
+		return BREACH_SCAN + 6.0
+	return (MonsterRoles3D.SIEGE_SCAN if role == MonsterRoles3D.Role.SIEGE else SIEGE_SCAN_RANGE) * 2.0
+
+
+## ── 우회 vs 부수기 (2026-11-17) ──────────────────────────────
+## 성벽으로 미로를 만들어도 무한정 돌게 되지 않는다. 길찾기 경로가 직선보다 많이 길면,
+## 직선 앞을 막은 성벽 구간을 "부수는 시간(체력 ÷ 근처 무리의 공성 피해)"과 "돌아가는 시간"을 비교해 짧은 쪽을 고른다.
+## 그래서 미로가 벌 수 있는 시간은 가장 얇은 벽 한 겹을 부수는 시간을 넘지 못한다.
+const BREACH_CHECK := 1.0
+const BREACH_MIN_DETOUR := 12.0
+const BREACH_SCAN := 40.0
+const BREACH_GROUP_RADIUS := 12.0
+const BREACH_GROUP_MAX := 12
+var _breach_cd := 0.0
+## 벽을 뚫은 뒤에는 길찾기 맵이 다시 구워질 때까지(수 초) 기다리지 않고 구멍으로 곧장 걸어 나간다.
+const GAP_WALK_SECONDS := 6.0
+const GAP_EXIT := 6.0
+var _gap_left := 0.0
+var _gap_exit := Vector3.ZERO
+
+
+func _start_gap_walk(wall: Node3D) -> void:
+	var center := WorldCoords3D.flatten(SiegeTarget3D.bounds(wall).get_center())
+	var dir := center - WorldCoords3D.flatten(global_position)
+	dir.y = 0.0
+	if dir.length() < 0.1:
+		return
+	_gap_exit = center + dir.normalized() * GAP_EXIT
+	_gap_left = GAP_WALK_SECONDS
+	_structure_target = null
+	_has_nav_dest = false
+	state = EnemyState.MOVE
+
+
+func _tick_gap_walk(delta: float) -> bool:
+	if _gap_left <= 0.0:
+		return false
+	_gap_left -= delta
+	if WorldCoords3D.distance_xz(global_position, _gap_exit) <= REACH_DISTANCE:
+		_gap_left = 0.0
+		_has_nav_dest = false
+		return false
+	velocity = NavigationPolicy3D.velocity_towards_xz(global_position, _gap_exit, move_speed)
+	_face_velocity(delta)
+	move_and_slide()
+	return true
+
+
+func _breach_check(dest: Vector3, delta: float) -> bool:
+	_breach_cd -= delta
+	if _breach_cd > 0.0 or not siege_enabled:
+		return false
+	_breach_cd = BREACH_CHECK * randf_range(0.7, 1.3)
+	if not _has_nav_dest or _nav_dest != dest:
+		return false
+	var straight := WorldCoords3D.distance_xz(global_position, dest)
+	var walk := _remaining_path_length(dest)
+	if walk - straight < BREACH_MIN_DETOUR:
+		return false
+	# 근처 동료가 이미 부수는 구간이 있으면 같은 곳을 함께 부순다(무리가 흩어져 여러 곳을 긁지 않게).
+	var wall := _ally_breach_target()
+	if wall == null:
+		wall = _blocking_wall(dest)
+	if wall == null:
+		return false
+	var detour_time := (walk - straight) / maxf(move_speed, 0.1)
+	var break_time := float(SiegeTarget3D.current_hp(wall)) / maxf(_group_siege_dps(), 0.1)
+	if break_time >= detour_time:
+		return false
+	_structure_target = wall
+	_has_nav_dest = false
+	state = EnemyState.STRUCTURE_ATTACK
+	_show_intent("!", Color(1.0, 0.6, 0.15))
+	return true
+
+
+## 남은 길찾기 경로 길이. 목적지에 닿지 못하는 경로(완전히 막힘)면 INF.
+func _remaining_path_length(dest: Vector3) -> float:
+	var path := _nav_agent.get_current_navigation_path()
+	if path.is_empty():
+		return INF
+	if WorldCoords3D.distance_xz(path[path.size() - 1], dest) > 3.0:
+		return INF
+	var i := clampi(_nav_agent.get_current_navigation_path_index(), 0, path.size() - 1)
+	var total := WorldCoords3D.distance_xz(global_position, path[i])
+	for k in range(i, path.size() - 1):
+		total += WorldCoords3D.distance_xz(path[k], path[k + 1])
+	return total
+
+
+## 근처(BREACH_SCAN 안) 동료가 부수고 있는 성벽 구간.
+func _ally_breach_target() -> Node3D:
+	for e in get_tree().get_nodes_in_group("enemies_3d"):
+		if e == self or not is_instance_valid(e) or e.get("alive") == false:
+			continue
+		var t: Node3D = e.get("_structure_target")
+		if t == null or not is_instance_valid(t) or not t.is_in_group(SiegeTarget3D.WALL_SEGMENT_GROUP) or not SiegeTarget3D.is_target(t):
+			continue
+		if WorldCoords3D.distance_xz(global_position, e.global_position) <= BREACH_SCAN:
+			return t
+	return null
+
+
+## 목적지 쪽 직선(BREACH_SCAN 안)을 막는 첫 성벽 구간. 다른 건물이 먼저 막으면 null.
+func _blocking_wall(dest: Vector3) -> Node3D:
+	var space := get_world_3d().direct_space_state
+	var from := global_position + Vector3.UP * 1.0
+	var to_dir := WorldCoords3D.flatten(dest) - WorldCoords3D.flatten(global_position)
+	var to := from + to_dir.normalized() * minf(BREACH_SCAN, to_dir.length())
+	var query := PhysicsRayQueryParameters3D.create(from, to, CollisionLayers3D.BUILDING)
+	var hit := space.intersect_ray(query)
+	if hit.is_empty():
+		return null
+	var node := hit.collider as Node3D
+	while node != null and not node.is_in_group(SiegeTarget3D.WALL_SEGMENT_GROUP):
+		node = node.get_parent() as Node3D
+	if node == null or not SiegeTarget3D.is_target(node):
+		return null
+	return node
+
+
+## 근처(BREACH_GROUP_RADIUS) 적 무리가 함께 벽을 때리는 초당 피해(최대 BREACH_GROUP_MAX마리).
+func _group_siege_dps() -> float:
+	var dps: Array[float] = []
+	for e in get_tree().get_nodes_in_group("enemies_3d"):
+		if not is_instance_valid(e) or e.get("alive") == false:
+			continue
+		if WorldCoords3D.distance_xz(global_position, e.global_position) > BREACH_GROUP_RADIUS:
+			continue
+		dps.append(float(e.attack_damage) * float(e.siege_multiplier) / maxf(float(e.attack_interval), 0.1))
+	dps.sort()
+	dps.reverse()
+	var total := 0.0
+	for k in mini(dps.size(), BREACH_GROUP_MAX):
+		total += dps[k]
+	return total
 
 
 func get_structure_target() -> Node3D:
