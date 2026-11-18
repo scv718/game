@@ -7,9 +7,13 @@ class_name TeamMarker3D
 
 const ALLY_COLOR := Color(0.38, 0.62, 1.0)
 const ENEMY_COLOR := Color(1.0, 0.36, 0.28)
+## 2026-11-19 사용자: "팀 표시도 빼기" → 끔. 다시 쓰려면 true로.
+const ENABLED := false
 
 
 static func attach(owner_node: Node3D, color: Color) -> TeamMarker3D:
+	if not ENABLED:
+		return null
 	var marker := TeamMarker3D.new()
 	marker.name = "TeamMarker"
 	var disc := CylinderMesh.new()

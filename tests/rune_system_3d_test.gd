@@ -137,7 +137,7 @@ func _run() -> void:
 	a.set_physics_process(false)
 	await _frames(2)
 	var aura: RuneAura3D = a.get_node_or_null("RuneAura")
-	_check(aura != null and aura._rings.size() == 2, "an aura ring per active rune (%d)" % (aura._rings.size() if aura else 0))
+	_check(aura != null and aura._flames.size() == 2, "mana motes per active rune (%d)" % (aura._flames.size() if aura else 0))
 	var foe := _foe(world, a.global_position + Vector3(1.5, 0, 0))
 	var speed_before := foe.move_speed
 	a._target = foe

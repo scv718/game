@@ -53,9 +53,6 @@ func _run() -> void:
 	camera.focus_area(smith.global_position, Vector2(34, 19))
 	hud._building_selected(smith.find_child("Interact", true, false))
 	await _shot("workshop_day")
-	print("CTX pos=", hud.context_panel.position, " min=", hud.context_panel.get_combined_minimum_size(), " size=", hud.context_panel.size, " vp=", root.get_visible_rect().size)
-	for c in hud.context.get_children():
-		print("  ", c.name, " ", c.get_class(), " min=", c.get_combined_minimum_size(), " vis=", c.visible)
 	hud.close_context()
 
 	# 용병 창: 룬 칸
@@ -103,13 +100,8 @@ func _run() -> void:
 	world.add_child(ghost)
 	ghost.global_position = center + Vector3(9, 0, 5.0)
 	ghost.set_physics_process(false)
-	print("SMOKE ", ghost.get_node("RuneAura").get_children().map(func(k): return [k.name, k.get_class(), k.get("emitting")]))
-	print("GHOST ids=", ghost.rune_ids, " fx=", ghost.rune_fx, " kids=", ghost.get_children().map(func(k): return k.name))
 	camera.focus_area(center + Vector3(1, 0, 0), Vector2(20, 11))
 	await create_timer(2.2).timeout
 	await _shot("auras_night", 4)
-	for n in get_nodes_in_group("mercenaries_3d") + [ghost]:
-		var au = n.get_node_or_null("RuneAura")
-		print("AURA ", n.name, " ", au != null, " ", (au._rings.size() if au else -1), " ", (au.global_position if au else Vector3.ZERO), " vis=", (au.is_visible_in_tree() if au else false))
 	print("CAPTURE_DONE")
 	quit(0)
