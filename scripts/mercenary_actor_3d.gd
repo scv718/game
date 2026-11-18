@@ -80,6 +80,14 @@ var expedition_attack_multiplier := 1.0
 ## 2026-11-17 버프 물약(원정 전투 시작 시): 공격력 배율, 받는 피해 배율.
 var potion_attack_multiplier := 1.0
 var potion_damage_taken_multiplier := 1.0
+## 2026-11-18 부대 전술(SquadTactics3D): 돌격 버프(이동·공격 배율, 남은 시간), 보호막(막을 피해량, 남은 시간).
+var tactic_speed_multiplier := 1.0
+var tactic_attack_multiplier := 1.0
+var tactic_buff_left := 0.0
+var tactic_shield := 0
+var tactic_shield_left := 0.0
+## 2026-11-18 룬: 작동하는 룬 효과 세기(Runes3D.effects_for). 정예·부대장은 본인 룬, 부대원은 부대장 룬의 절반.
+var rune_fx := {}
 var expedition_potion_use: Callable
 
 signal attack_performed(target: Node)
@@ -158,6 +166,7 @@ func _ready() -> void:
 	if _sprite == null:
 		ActorModel3D.attach(_visual, _body_mesh, ActorModel3D.MERC)
 	attack_performed.connect(_on_attack_visual)
+	refresh_runes()
 
 
 func _physics_process(delta: float) -> void:
@@ -169,6 +178,7 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3.ZERO
 		return
 	_tick_auto_potion()
+	_tick_tactics(delta)
 	_attack_cd = maxf(0.0, _attack_cd - delta)
 	_unreachable_cooldown = maxf(0.0, _unreachable_cooldown - delta)
 	_tick_hit_flash(delta)
@@ -287,8 +297,11 @@ func _attack_step() -> void:
 		if merc_data != null and merc_data.is_ranged():
 			RangedSkills3D.shot(global_position + Vector3.UP * 1.2, impact_position, get_parent(),
 				RangedSkills3D.SHOT_COLORS.get(merc_data.merc_class, Color.WHITE))
-		if _target.has_method("take_damage"):
-			_target.take_damage(_get_attack_damage())
+		var hit_target: Node = _target
+		var dmg := _get_attack_damage()
+		if hit_target.has_method("take_damage"):
+			hit_target.take_damage(dmg)
+		Runes3D.on_hit(rune_fx, self, hit_target, dmg)
 		attack_performed.emit(_target)
 		VFX.play(attack_effect, impact_position, get_parent(), 1, attack_direction)
 		_attack_cd = _get_attack_interval()
@@ -398,6 +411,16 @@ func take_damage(amount: int) -> void:
 		return
 	if potion_damage_taken_multiplier < 1.0:
 		amount = maxi(1, roundi(amount * potion_damage_taken_multiplier))
+	if not rune_fx.is_empty():
+		if randf() < Runes3D.evade_chance(rune_fx):
+			return
+		amount = maxi(1, roundi(amount * Runes3D.guard_multiplier(rune_fx)))
+	if tactic_shield > 0:
+		var absorbed := mini(tactic_shield, amount)
+		tactic_shield -= absorbed
+		amount -= absorbed
+		if amount <= 0:
+			return
 	current_hp = maxi(0, current_hp - amount)
 	_apply_hit_visual()
 	hit_taken.emit(amount)
@@ -452,6 +475,8 @@ func _record_death() -> void:
 		"ranged": ranged,
 		"attack_range": _attack_range(),
 		"shot_color": (RangedSkills3D.SHOT_COLORS.get(merc_data.merc_class, Color.WHITE) as Color).to_html(),
+		# 2026-11-18 룬: 망령이 룬을 가지고 돌아온다(잡으면 떨군다). 죽은 용병에게서는 떼어 낸다.
+		"runes": ",".join(PackedStringArray(Runes3D.strip(merc_data))),
 	})
 	var ledger: Node = get_node_or_null("/root/DeathLedger")
 	if ledger != null:
@@ -629,7 +654,49 @@ func _state_to(new_state: MercState) -> void:
 func _get_attack_damage() -> int:
 	var base := merc_data.attack_damage if merc_data != null else 0
 	# TASK-023-2: 전역 사기 보너스 승수를 base에 곱한다. base는 변조하지 않는다.
-	return roundi(float(base) * morale_multiplier * expedition_attack_multiplier * potion_attack_multiplier)
+	return roundi(float(base) * morale_multiplier * expedition_attack_multiplier * potion_attack_multiplier * tactic_attack_multiplier)
+
+
+## 본인이 낀 룬으로 효과·오오라를 다시 맞춘다(장착이 바뀌면 Runes3D가 부른다).
+func refresh_runes() -> void:
+	var list := Runes3D.equipped(merc_data)
+	if list.is_empty() and has_meta("squad_rune_source"):
+		return
+	rune_fx = Runes3D.effects_for(list)
+	if is_inside_tree():
+		RuneAura3D.apply(self, Runes3D.resolve(list).active)
+
+
+## 부대원: 부대장의 룬을 절반 세기로 받는다(옅은 오오라).
+func apply_squad_runes(leader_runes: Array) -> void:
+	set_meta("squad_rune_source", true)
+	rune_fx = Runes3D.effects_for(leader_runes, Runes3D.SQUAD_SHARE)
+	if is_inside_tree():
+		RuneAura3D.apply(self, Runes3D.resolve(leader_runes).active, true)
+
+
+func apply_tactic_buff(speed_mult: float, attack_mult: float, seconds: float) -> void:
+	tactic_speed_multiplier = speed_mult
+	tactic_attack_multiplier = attack_mult
+	tactic_buff_left = seconds
+
+
+func apply_tactic_shield(amount: int, seconds: float) -> void:
+	tactic_shield = maxi(tactic_shield, amount)
+	tactic_shield_left = seconds
+	VFX.play(VFX_PROFILES.heal_for(_vfx_look), global_position, get_parent())
+
+
+func _tick_tactics(delta: float) -> void:
+	if tactic_buff_left > 0.0:
+		tactic_buff_left -= delta
+		if tactic_buff_left <= 0.0:
+			tactic_speed_multiplier = 1.0
+			tactic_attack_multiplier = 1.0
+	if tactic_shield_left > 0.0:
+		tactic_shield_left -= delta
+		if tactic_shield_left <= 0.0:
+			tactic_shield = 0
 
 
 ## 버프 물약 효과(PotionData.EffectType, 퍼센트).
@@ -652,13 +719,13 @@ func get_morale_multiplier() -> float:
 
 
 func _get_attack_interval() -> float:
-	return merc_data.attack_interval if merc_data != null else 1.0
+	return (merc_data.attack_interval if merc_data != null else 1.0) * Runes3D.interval_multiplier(rune_fx)
 
 
 func _get_move_speed() -> float:
 	# MercenaryData.move_speed는 logical px/s(2D 데이터 계약). 3D world에서는
 	# PX_TO_UNIT 환산값만 사용한다(비율 불변 = 밸런스 불변).
-	return (merc_data.move_speed if merc_data != null else 0.0) * WorldCoords3D.PX_TO_UNIT
+	return (merc_data.move_speed if merc_data != null else 0.0) * WorldCoords3D.PX_TO_UNIT * tactic_speed_multiplier * Runes3D.move_multiplier(rune_fx)
 
 
 func get_mercenary_id() -> String:

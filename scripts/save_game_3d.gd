@@ -398,6 +398,10 @@ func _capture_state(root: Node3D) -> Dictionary:
 			state["engineer_level"] = EngineerWorks3D.level_of(node)
 		if AlchemyGuild3D.is_guild(node):
 			state["alchemy_level"] = AlchemyGuild3D.level_of(node)
+		if TrainingGround3D.is_ground(node):
+			state["training_level"] = TrainingGround3D.level_of(node)
+		if Runes3D.is_smith(node):
+			state["runesmith_level"] = int(node.get_meta(Runes3D.META_LEVEL, 1))
 	var tower := root.get_node_or_null("WatchTower")
 	if tower is WatchTower3D:
 		state["tower"] = tower.to_snapshot()
@@ -627,6 +631,14 @@ func _apply_state(root: Node3D, state: Dictionary) -> void:
 		root.current_hp = int(core.get("hp", root.max_hp))
 		root.set_visual_integrity(float(root.current_hp) / maxf(root.max_hp, 1))
 		root.health_changed.emit(root.current_hp, root.max_hp)
+	if state.has("training_level"):
+		for node in [root] + root.find_children("*", "Node3D", true, false):
+			if TrainingGround3D.is_ground(node):
+				node.set_meta(TrainingGround3D.META_LEVEL, int(state["training_level"]))
+	if state.has("runesmith_level"):
+		for node in [root] + root.find_children("*", "Node3D", true, false):
+			if Runes3D.is_smith(node):
+				node.set_meta(Runes3D.META_LEVEL, int(state["runesmith_level"]))
 	if state.has("alchemy_level"):
 		for node in [root] + root.find_children("*", "Node3D", true, false):
 			if AlchemyGuild3D.is_guild(node):

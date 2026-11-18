@@ -453,7 +453,7 @@ func _pay(cost: Dictionary) -> void:
 static func cost_text(cost: Dictionary) -> String:
 	if cost.is_empty():
 		return "무료"
-	var names := {"wood": "목재", "stone": "석재", "gold": "골드"}
+	var names := {"wood": "목재", "stone": "석재", "gold": "골드", "arcane_dust": "비전 가루", "mooncap": "달빛버섯"}
 	var parts: Array[String] = []
 	for id in cost:
 		parts.append("%s %d" % [names.get(id, id), int(cost[id])])

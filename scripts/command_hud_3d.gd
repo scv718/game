@@ -88,6 +88,7 @@ func _ready() -> void:
 	_ensure_town_builder()
 	_ensure_squad_roster()
 	_ensure_villager_life()
+	_ensure_training_drill()
 	_ensure_save_game()
 	_ensure_unit_command()
 	_adopt_build_catalog.call_deferred()
@@ -225,6 +226,13 @@ func _ensure_squad_roster() -> void:
 	if get_tree().get_first_node_in_group("squad_roster_3d") != null or hud.get_parent() == null:
 		return
 	hud.get_parent().add_child.call_deferred(SquadRoster3D.new())
+
+
+## 훈련장 연습 병사(2026-11-18, 장식).
+func _ensure_training_drill() -> void:
+	if get_tree().get_first_node_in_group("training_drill_3d") != null or hud.get_parent() == null:
+		return
+	hud.get_parent().add_child.call_deferred(TrainingDrill3D.new())
 
 
 ## 낮 마을 주민(2026-11-17).
@@ -612,10 +620,12 @@ func _refresh_squads() -> void:
 		if night:
 			_label("출전 %d명" % roster.get_actors(s.id).size(), line)
 		else:
-			_label("병사 %d / %d" % [s.soldiers, SquadRoster3D.SQUAD_SIZE], line)
+			_label("병사 %d / %d" % [s.soldiers, roster.squad_size()], line)
 		if leader != "":
 			var bonus: Dictionary = roster.leader_bonus(s)
 			_label("부대장 효과: 병사 체력 +%d%% · 공격 +%d" % [roundi((float(bonus.hp_mult) - 1.0) * 100.0), int(bonus.attack)], col)
+			var tactic_line := _label(SquadTactics3D.describe(roster._elite_data(s.elite_id)), col)
+			tactic_line.add_theme_font_size_override("font_size", 12)
 		var zones := _row(col)
 		_label("방어", zones)
 		for zone in [MercenaryData.DefenseZone.NORTH, MercenaryData.DefenseZone.EAST, MercenaryData.DefenseZone.SOUTH, MercenaryData.DefenseZone.WEST]:
@@ -632,7 +642,13 @@ func _refresh_squads() -> void:
 		else:
 			_squad_leader_picker(roster, s, col)
 	if roster.squads.is_empty():
-		_label("민가를 지으면 일반병이 %d명씩 부대로 모입니다." % SquadRoster3D.SQUAD_SIZE, squad_list)
+		_label("민가를 지으면 일반병이 %d명씩 부대로 모입니다." % roster.squad_size(), squad_list)
+	# 2026-11-18: 부대 상한·훈련장·마을 규모
+	var cap_line := _label("부대 %d / %d · 부대당 %d명 (훈련장 Lv.%d) · 일반병 최대 %d" % [roster.squads.size(), TrainingGround3D.MAX_SQUADS, roster.squad_size(),
+		TrainingGround3D.level_of(TrainingGround3D.find(get_tree())), TrainingGround3D.soldier_limit(get_tree())], squad_list)
+	cap_line.add_theme_font_size_override("font_size", 12)
+	var scale_line := _label(TownScale3D.describe(get_tree()) + " · 규모가 오르면 주점에 고등급 정예가 더 자주 옵니다", squad_list)
+	scale_line.add_theme_font_size_override("font_size", 12)
 
 
 ## 낮: 용병을 부대장으로 넣거나 내린다(2026-11-17: 정예 5명 밖 용병이 부대장, 다른 용병으로 바꿀 수도 있다).
@@ -863,7 +879,19 @@ func _process(delta: float) -> void:
 		_refresh()
 
 
+## 2026-11-18 마을 규모 단계가 바뀌면 알린다(-1 = 아직 모름, 첫 확인은 조용히).
+var _town_tier := -1
+
+
+func _check_town_tier() -> void:
+	var t := TownScale3D.tier(get_tree())
+	if _town_tier >= 0 and t != _town_tier:
+		_event("마을 규모: %s %s" % [TownScale3D.tier_name(t), "· 주점에 고등급 정예가 더 자주 옵니다" if t > _town_tier else "(민가가 무너져 줄었습니다)"], t < _town_tier)
+	_town_tier = t
+
+
 func _refresh() -> void:
+	_check_town_tier()
 	var night := GameTime.get_phase() == GameTime.Phase.NIGHT
 	clock_label.text = "%d일차" % GameTime.get_day_number()
 	clock_label.tooltip_text = "%s · %d초 남음" % ["밤" if night else "낮", int(GameTime.get_phase_duration() - GameTime.get_phase_elapsed())]
@@ -1016,6 +1044,8 @@ func _building_selected(target: Node) -> void:
 ## 지원되지 않는 기능 버튼은 두지 않는다.
 func _refresh_context() -> void:
 	context_key = _context_signature()
+	# 창 내용이 바뀌면 높이도 바뀐다: 다음 프레임에 위치를 다시 잡는다(독 위로).
+	call_deferred("_layout")
 	context_info = null
 	context_bar = null
 	context_title = null
@@ -1046,6 +1076,7 @@ func _refresh_context() -> void:
 				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_section("방어 위치")
 		_zone_compass(merc.defense_zone)
+		_rune_section(merc)
 	elif is_instance_valid(selected_building) and selected_building is WatchTower3D:
 		context_panel.visible = true
 		_tower_window(selected_building)
@@ -1080,9 +1111,15 @@ func _refresh_context() -> void:
 	elif is_instance_valid(selected_building) and selected_building is Farm3D:
 		context_panel.visible = true
 		_farm_window(selected_building)
+	elif TrainingGround3D.is_ground(selected_building):
+		context_panel.visible = true
+		_training_window(selected_building)
 	elif EngineerWorks3D.is_engineer(selected_building):
 		context_panel.visible = true
 		_engineer_window(selected_building)
+	elif Runes3D.is_smith(selected_building):
+		context_panel.visible = true
+		_runesmith_window(selected_building)
 	elif is_instance_valid(selected_building) and (SiegeTarget3D.is_target(selected_building) or SiegeTarget3D.is_destroyed(selected_building)):
 		# 생산 건물 등: 상태와 수리
 		context_panel.visible = true
@@ -1136,6 +1173,179 @@ func _engineer_window(works: Node3D) -> void:
 	up.tooltip_text = block
 	up.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_repair_section()
+
+
+## 훈련장(2026-11-18): 부대당 인원 업그레이드.
+func _training_window(ground: Node3D) -> void:
+	var level := TrainingGround3D.level_of(ground)
+	_window_header(TrainingGround3D.NAME, "무너짐" if SiegeTarget3D.is_destroyed(ground) else "Lv.%d" % level, null)
+	var now := _label("부대당 %d명 · 최대 %d개 부대 · 일반병 최대 %d" % [TrainingGround3D.squad_size(get_tree()), TrainingGround3D.MAX_SQUADS, TrainingGround3D.soldier_limit(get_tree())], context)
+	now.add_theme_font_size_override("font_size", 12)
+	_section("업그레이드")
+	var cost := TrainingGround3D.next_cost(ground)
+	if not cost.is_empty():
+		var effect := _label("부대당 %d명 → %d명" % [TrainingGround3D.SQUAD_SIZES[level], TrainingGround3D.SQUAD_SIZES[level + 1]], context)
+		effect.add_theme_font_size_override("font_size", 12)
+	var block := TrainingGround3D.upgrade_block(ground)
+	if block == "" and GameTime.get_phase() != GameTime.Phase.DAY:
+		block = "낮에만 업그레이드"
+	var up := _button("최고 레벨" if cost.is_empty() else "Lv.%d로  ·  %s" % [level + 1, TownBuilder3D.cost_text(cost)], context, _upgrade_training_selected)
+	up.name = "TrainingUpgradeButton"
+	up.disabled = block != ""
+	up.tooltip_text = block
+	up.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_repair_section()
+
+
+## 2026-11-18 룬: 용병 창의 룬 슬롯. 낀 룬을 누르면 뺀다, 빈 슬롯엔 가진 룬을 고른다. 정예 2칸(에픽·레전더리 3칸), 부대장 1칸.
+func _rune_section(merc: MercenaryData) -> void:
+	var squads := _squads()
+	var is_leader: bool = squads != null and squads.role_of(merc.id) == "leader"
+	var slots := Runes3D.slot_count(merc, is_leader)
+	var list := Runes3D.equipped(merc)
+	_section("룬 (%d/%d칸%s)" % [list.size(), slots, " · 부대원에게 절반 세기로 퍼짐" if is_leader else ""])
+	var row := _row(context)
+	row.name = "RuneSlots"
+	row.add_theme_constant_override("separation", 4)
+	for i in slots:
+		var b: Button
+		if i < list.size():
+			b = _button(Runes3D.name_of(list[i]), row, _unequip_rune.bind(i))
+			b.add_theme_color_override("font_color", Runes3D.color_of(list[i]))
+			b.tooltip_text = "눌러서 빼기 · " + str(Runes3D.DEFS[list[i]].desc)
+		else:
+			b = _button("빈 칸", row, Callable())
+			b.disabled = true
+		b.name = "RuneSlot%d" % i
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if not list.is_empty():
+		var fx := _label(Runes3D.describe(list), context)
+		fx.name = "RuneEffects"
+		fx.add_theme_font_size_override("font_size", 11)
+		fx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if list.size() >= slots:
+		return
+	var stock := Runes3D.stock(get_tree())
+	if stock.is_empty():
+		var none := _label("가진 룬 없음 (던전 · 룬 공방 · 망령)", context)
+		none.add_theme_font_size_override("font_size", 11)
+		return
+	var grid := GridContainer.new()
+	grid.name = "RuneStock"
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 4)
+	context.add_child(grid)
+	for id in stock:
+		var b := _button("+ %s ×%d" % [Runes3D.name_of(id), stock[id]], grid, _equip_rune.bind(id))
+		b.name = "RuneEquip_" + id
+		b.add_theme_color_override("font_color", Runes3D.color_of(id))
+		b.tooltip_text = str(Runes3D.DEFS[id].desc)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+func _equip_rune(id: String) -> void:
+	var merc: MercenaryData = roster.get_mercenary(selected_id) if is_instance_valid(roster) else null
+	var squads := _squads()
+	var result := Runes3D.equip(get_tree(), merc, id, squads != null and squads.role_of(selected_id) == "leader")
+	if result.get("ok", false) and str(result.get("discovered", "")) != "":
+		_event("룬 반응 발견! %s — 룬 공방에서 합성할 수 있습니다" % Runes3D.name_of(result.discovered), false)
+	_refresh_context()
+
+
+func _unequip_rune(index: int) -> void:
+	var merc: MercenaryData = roster.get_mercenary(selected_id) if is_instance_valid(roster) else null
+	Runes3D.unequip(get_tree(), merc, index)
+	_refresh_context()
+
+
+## 룬 공방(2026-11-18): 보관 중인 룬, 새기기(Lv.1), 합성(Lv.2, 도감에 오른 반응), 상위 합성(Lv.3), 업그레이드.
+func _runesmith_window(smith: Node3D) -> void:
+	var tree := get_tree()
+	var level := Runes3D.smith_level(tree)
+	_window_header(Runes3D.SMITH_NAME, "무너짐" if SiegeTarget3D.is_destroyed(smith) else "Lv.%d" % level, null)
+	var stock := Runes3D.stock(tree)
+	var parts: Array = []
+	for id in stock:
+		parts.append("%s ×%d" % [Runes3D.name_of(id), stock[id]])
+	var have := _label("보관: " + (", ".join(PackedStringArray(parts)) if not parts.is_empty() else "없음"), context)
+	have.name = "RuneStockLine"
+	have.add_theme_font_size_override("font_size", 12)
+	have.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var known := Runes3D.known_reactions(tree)
+	var known_names := PackedStringArray(known.map(func(r): return Runes3D.name_of(r)))
+	var codex := _label("룬 도감: " + (", ".join(known_names) if not known.is_empty() else "아직 발견한 반응 없음 (상반되는 룬을 함께 껴 보세요)"), context)
+	codex.name = "RuneCodexLine"
+	codex.add_theme_font_size_override("font_size", 11)
+	codex.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_section("룬 새기기  ·  %s" % TownBuilder3D.cost_text(Runes3D.CARVE_COST))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 4)
+	context.add_child(grid)
+	for id in Runes3D.BASE:
+		var b := _button(Runes3D.name_of(id), grid, _rune_craft.bind("carve", id))
+		b.name = "RuneCarve_" + id
+		var block := Runes3D.carve_block(tree, id)
+		b.disabled = block != ""
+		b.tooltip_text = block if block != "" else str(Runes3D.DEFS[id].desc)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_section("룬 합성 (Lv.2)  ·  %s" % TownBuilder3D.cost_text(Runes3D.FUSE_COST))
+	for rx in Runes3D.REACTIONS + Runes3D.UPPER:
+		var upper: bool = Runes3D.UPPER.has(rx)
+		var block := Runes3D.fuse_block(tree, rx[2])
+		var short := func(id: String) -> String: return Runes3D.name_of(id).trim_suffix("의 룬")
+		var text := "%s + %s → %s" % [short.call(rx[0]), short.call(rx[1]), short.call(rx[2])]
+		if upper:
+			text += " (Lv.3)"
+		elif not Runes3D.is_known(tree, rx[2]):
+			text = "??? (반응을 발견하세요)"
+		var b := _button(text, context, _rune_craft.bind("fuse", rx[2]))
+		b.name = "RuneFuse_" + rx[2]
+		b.disabled = block != ""
+		b.tooltip_text = (block + " · " if block != "" else "") + str(Runes3D.DEFS[rx[2]].desc) + (" · " + TownBuilder3D.cost_text(Runes3D.UPPER_COST) if upper else "")
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.clip_text = true
+	_section("업그레이드")
+	var cost := Runes3D.next_cost(tree)
+	if not cost.is_empty():
+		var effect := _label("Lv.%d: %s\n%s" % [level + 1, Runes3D.LEVEL_EFFECTS.get(level + 1, ""), TownBuilder3D.cost_text(cost)], context)
+		effect.add_theme_font_size_override("font_size", 12)
+		effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var ublock := Runes3D.upgrade_block(tree)
+	if ublock == "" and GameTime.get_phase() != GameTime.Phase.DAY:
+		ublock = "낮에만 업그레이드"
+	var up := _button("최고 레벨" if cost.is_empty() else "Lv.%d로 올리기" % (level + 1), context, _rune_craft.bind("upgrade", ""))
+	up.name = "RunesmithUpgradeButton"
+	up.disabled = ublock != ""
+	up.tooltip_text = ublock
+	up.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_repair_section()
+
+
+func _rune_craft(action: String, id: String) -> void:
+	var tree := get_tree()
+	match action:
+		"carve":
+			if Runes3D.carve(tree, id):
+				_event("%s을(를) 새겼다" % Runes3D.name_of(id), false)
+		"fuse":
+			if Runes3D.fuse(tree, id):
+				_event("%s 합성 완료" % Runes3D.name_of(id), false)
+		"upgrade":
+			if GameTime.get_phase() == GameTime.Phase.DAY and Runes3D.upgrade(tree):
+				_event("%s Lv.%d · %s" % [Runes3D.SMITH_NAME, Runes3D.smith_level(tree), Runes3D.LEVEL_EFFECTS.get(Runes3D.smith_level(tree), "")], false)
+	_refresh_context()
+
+
+func _upgrade_training_selected() -> void:
+	if is_instance_valid(selected_building) and GameTime.get_phase() == GameTime.Phase.DAY and TrainingGround3D.upgrade(selected_building):
+		_event("훈련장 Lv.%d · 부대당 %d명" % [TrainingGround3D.level_of(selected_building), TrainingGround3D.squad_size(get_tree())], false)
+		var roster := get_tree().get_first_node_in_group("squad_roster_3d")
+		if roster != null:
+			roster.muster()
+	_refresh_context()
 
 
 func _upgrade_engineer_selected() -> void:
@@ -1417,6 +1627,10 @@ func _context_signature() -> String:
 		gate_state += "/dmg%d" % SiegeTarget3D.current_hp(selected_building)
 	if EngineerWorks3D.is_engineer(selected_building):
 		gate_state += "eng%d" % EngineerWorks3D.level_of(selected_building)
+	if TrainingGround3D.is_ground(selected_building):
+		gate_state += "trn%d" % TrainingGround3D.level_of(selected_building)
+	if Runes3D.is_smith(selected_building) or merc != null:
+		gate_state += "rune%s/%s/%d" % [Runes3D.stock(get_tree()), Runes3D.equipped(merc), Runes3D.smith_level(get_tree())]
 	if is_instance_valid(selected_building) and selected_building is WatchTower3D:
 		gate_state += "tw%d/%s/%d" % [selected_building.soldiers, selected_building.elite_id, selected_building.spare_soldiers()]
 	if is_instance_valid(selected_building) and selected_building is Farm3D:

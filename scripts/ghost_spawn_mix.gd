@@ -150,6 +150,7 @@ func _try_spawn(record: DeathRecord, world: Node, spawn_point: Vector3, waypoint
 		record.record_id, record.source_uid)
 	ghost.merc_look = String(record.get_metadata().get("sprite_look", ""))
 	ghost.apply_living_attack(record.get_metadata())
+	ghost.apply_runes(String(record.get_metadata().get("runes", "")))
 	ghost.max_hp = maxi(1, record.max_hp)
 	ghost.current_hp = ghost.max_hp
 	ghost.attack_damage = record.attack_damage

@@ -32,6 +32,8 @@ func _ready() -> void:
 	super()
 	_apply_ghost_visual()
 	_apply_identity_feedback()
+	if not rune_ids.is_empty():
+		RuneAura3D.apply(self, Runes3D.resolve(rune_ids).active)
 
 
 ## 사망 시 ghosts_3d 그룹에서도 제거한다(부모 die()는 enemies_3d만 제거).
@@ -39,7 +41,39 @@ func die() -> void:
 	if not alive:
 		return
 	remove_from_group("ghosts_3d")
+	_drop_runes()
 	super()
+
+
+## 2026-11-18 룬: 살아 있을 때 낀 룬을 가지고 돌아온다(같은 효과·오오라). 잡히면 룬을 떨군다(마을 보관함으로).
+## add_child 전에 불린다(능력치 배율은 역할 tick이 기준값을 잡기 전에 곱한다).
+var rune_ids: Array = []
+
+
+func apply_runes(raw: String) -> void:
+	rune_ids = Array(raw.split(",", false)).filter(func(r): return Runes3D.is_rune(r))
+	rune_fx = Runes3D.effects_for(rune_ids)
+	if rune_fx.is_empty():
+		return
+	armor *= Runes3D.guard_multiplier(rune_fx)
+	attack_interval *= Runes3D.interval_multiplier(rune_fx)
+	move_speed *= Runes3D.move_multiplier(rune_fx)
+	if is_inside_tree():
+		RuneAura3D.apply(self, Runes3D.resolve(rune_ids).active)
+
+
+func _drop_runes() -> void:
+	if rune_ids.is_empty():
+		return
+	var res := get_node_or_null("/root/VillageResources")
+	if res != null:
+		for r in rune_ids:
+			res.add(Runes3D.res_key(r), 1)
+	var names := PackedStringArray(rune_ids.map(func(r): return Runes3D.name_of(r)))
+	var hud := get_tree().get_first_node_in_group("command_hud_3d")
+	if hud != null and hud.has_method("_event"):
+		hud._event("망령이 룬을 떨궜다: %s" % ", ".join(names), false)
+	rune_ids = []
 
 
 ## 일반 Enemy와 즉시 구분되도록 albedo tint + 발광을 적용한다(가독성을 해치지 않는

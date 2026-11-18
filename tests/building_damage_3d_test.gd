@@ -73,7 +73,8 @@ func _run() -> void:
 	# 2026-11-04: 생산·방어 5종 + 마을 건설(민가·흙길·돌길·옮기기)과 둘레 성벽 구간(TownBuilder3D).
 	# 2026-11-05: 감시탑 추가.
 	# 2026-11-13: 광산은 짓지 않는다(채석장을 눌러 운영) → 10종.
-	_check(catalog.size() == 10, "ten functional build entries exposed")
+	# 2026-11-17: 돌 성벽(건축 길드 Lv.3) 추가 → 11종.
+	_check(catalog.size() == 11, "eleven functional build entries exposed (%d)" % catalog.size())
 	_check(catalog.all(func(entry): return entry.complete), "every catalog entry has a working placement rule")
 	_check(catalog.filter(func(entry): return entry.asset_name in ["lumberyard", "quarry", "farm", "wall", "gate"]).all(func(entry): return not entry.cost.is_empty()), "production and defense costs come from actual placement rules")
 	_check(catalog.all(func(entry): return entry.asset_name not in ["Characters", "Castle_Roof_1"]), "test character and roof props absent")

@@ -14,6 +14,9 @@ const TARGETS := {
 	"svc_memorial": ["death_ledger_view", ""],
 	## 2026-11-17: 건축 길드(옛 공병소)는 별도 화면 없이 선택 창(레벨·업그레이드)만 띄운다.
 	"svc_engineer": ["", ""],
+	## 2026-11-18: 훈련장도 선택 창(레벨·업그레이드)만 띄운다.
+	"svc_training": ["", ""],
+	"svc_runesmith": ["", ""],
 }
 
 var service_type := ""

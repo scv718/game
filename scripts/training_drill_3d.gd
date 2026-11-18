@@ -1,0 +1,88 @@
+extends Node3D
+class_name TrainingDrill3D
+
+## 훈련장 연습(2026-11-18, 사용자: "허수아비에 병사들이 목재창 휘두르거나 활쏘기"). 낮에 훈련장 마당에서
+## 창병이 허수아비를 찌르고, 궁병이 사선에서 과녁에 활을 쏜다. 장식용(충돌 없음, 실제 병력과 무관).
+## 일반병이 한 명도 없으면 비워 두고, 밤에는 숨긴다(병사들이 출전).
+## 자리는 Blender 모델(build_yard_market.training_yard) 좌표. Blender (x, y) = 모델 로컬 (x, 0, -y).
+
+## 2026-11-18 큰 마당(18 x 13): 허수아비 다섯(두 줄), 과녁 넷. Blender YARD_DUMMIES/YARD_TARGETS/YARD_SHOOT_Y와 같은 값.
+## 창병은 허수아비 옆에 서서 옆으로 찌른다(앞에 서면 위에서 볼 때 허수아비를 가린다). 궁수는 사선에 선다.
+const SPEAR_SPOTS := [Vector2(-8.1, 1.6), Vector2(-1.9, 1.6), Vector2(-6.1, -1.8)]
+const SPEAR_TARGETS := [Vector2(-7.0, 1.6), Vector2(-3.0, 1.6), Vector2(-5.0, -1.8)]
+const BOW_SPOTS := [Vector2(2.4, -3.2), Vector2(4.4, -3.2), Vector2(6.4, -3.2), Vector2(8.0, -3.2)]
+const BOW_TARGETS := [Vector2(2.4, 5.0), Vector2(4.4, 5.0), Vector2(6.4, 5.0), Vector2(8.0, 5.0)]
+const SWING_EVERY := 1.4
+const SHOOT_EVERY := 2.2
+const ARROW_COLOR := Color(0.85, 0.75, 0.45)
+
+var drillers: Array = []
+var _built := false
+var _night := false
+
+
+func _ready() -> void:
+	add_to_group("training_drill_3d")
+	var time := get_node_or_null("/root/GameTime")
+	if time != null:
+		time.phase_changed.connect(func(phase: int, _d: int): _night = phase == time.Phase.NIGHT; _apply_visible())
+		_night = time.get_phase() == time.Phase.NIGHT
+
+
+func _local_to_world(yard: Node3D, p: Vector2) -> Vector3:
+	return WorldCoords3D.flatten(yard.global_transform * Vector3(p.x, 0.0, -p.y))
+
+
+func _build() -> void:
+	var yard := TrainingGround3D.find(get_tree())
+	if yard == null or not yard.is_inside_tree():
+		return
+	_built = true
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2016
+	for i in SPEAR_SPOTS.size():
+		_add(yard, SPEAR_SPOTS[i], SPEAR_TARGETS[i], false, rng.randf() * SWING_EVERY)
+	for i in BOW_SPOTS.size():
+		_add(yard, BOW_SPOTS[i], BOW_TARGETS[i], true, rng.randf() * SHOOT_EVERY)
+	_apply_visible()
+
+
+func _add(yard: Node3D, spot: Vector2, target: Vector2, archer: bool, delay: float) -> void:
+	var node := Node3D.new()
+	node.name = "Archer" if archer else "Spearman"
+	node.add_to_group("training_drillers_3d")
+	add_child(node)
+	node.global_position = _local_to_world(yard, spot)
+	var visual := Node3D.new()
+	node.add_child(visual)
+	var sprite := MercSprite3D.attach(visual, null, SquadRoster3D.soldier_look(archer))
+	var aim := _local_to_world(yard, target)
+	drillers.append({"node": node, "sprite": sprite, "archer": archer, "aim": aim, "left": delay})
+	MercSprite3D.update(sprite, aim - node.global_position, 0.0)
+
+
+func _process(delta: float) -> void:
+	if not _built:
+		_build()
+		return
+	if _night or not visible:
+		return
+	for d in drillers:
+		d.left -= delta
+		if d.left > 0.0:
+			continue
+		d.left = (SHOOT_EVERY if d.archer else SWING_EVERY) * randf_range(0.85, 1.15)
+		var from: Vector3 = d.node.global_position
+		MercSprite3D.play_attack(d.sprite, d.aim - from)
+		if d.archer:
+			RangedSkills3D.shot(from + Vector3.UP * 1.2, d.aim + Vector3.UP * 1.1, self, ARROW_COLOR)
+
+
+## 일반병이 없거나 밤이면 숨긴다.
+func _apply_visible() -> void:
+	var roster := get_tree().get_first_node_in_group("squad_roster_3d") if is_inside_tree() else null
+	var has_soldiers: bool = roster == null or roster.available_soldiers() > 0
+	visible = not _night and has_soldiers
+	for d in drillers:
+		if not _night:
+			MercSprite3D.update(d.sprite, d.aim - d.node.global_position, 0.0)

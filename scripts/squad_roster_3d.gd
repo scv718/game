@@ -285,8 +285,15 @@ func total_soldiers() -> int:
 
 ## 지금 모일 수 있는 일반병 수 = 민가 상한(일꾼을 뺀 값) - 감시탑 병사.
 ## 일반병은 남는 자리를 쓰므로 일꾼 고용·감시탑 배치를 막지 않는다.
+## 2026-11-18: 최대 5개 부대 × 훈련장 부대 인원(TrainingGround3D.soldier_limit)을 넘지 않는다.
 func available_soldiers() -> int:
-	return maxi(0, SquadCapacity.soldier_cap(get_tree()) - WatchTower3D.total_soldiers(get_tree()))
+	var by_houses := maxi(0, SquadCapacity.soldier_cap(get_tree()) - WatchTower3D.total_soldiers(get_tree()))
+	return mini(by_houses, TrainingGround3D.soldier_limit(get_tree()))
+
+
+## 부대당 인원(훈련장 레벨).
+func squad_size() -> int:
+	return TrainingGround3D.squad_size(get_tree())
 
 
 ## 소집: 일반병을 SQUAD_SIZE명씩 부대로 나눈다. 정예 부대장이 있는 부대부터 채운다.
@@ -294,19 +301,25 @@ func available_soldiers() -> int:
 func muster() -> void:
 	_drop_dead_elites()
 	var available := available_soldiers()
+	var size := squad_size()
 	var led := squads.filter(func(s): return s.elite_id != "")
+	# 최대 부대 수를 넘는 부대장 부대는 부대장을 내린다(부대 수 상한 우선).
+	while led.size() > TrainingGround3D.MAX_SQUADS:
+		var extra: Dictionary = led.pop_back()
+		extra.elite_id = ""
 	var free := squads.filter(func(s): return s.elite_id == "")
 	for s in led:
-		s.soldiers = mini(SQUAD_SIZE, available)
+		s.soldiers = mini(size, available)
 		available -= int(s.soldiers)
-	var needed := ceili(float(available) / SQUAD_SIZE)
+	var needed := mini(ceili(float(available) / size), TrainingGround3D.MAX_SQUADS - led.size())
 	while free.size() < needed:
 		_serial += 1
 		var squad := {"id": "squad_%d" % _serial, "name": "", "zone": MercenaryData.DefenseZone.WEST, "soldiers": 0, "elite_id": ""}
 		squads.append(squad)
 		free.append(squad)
-	for s in free:
-		s.soldiers = mini(SQUAD_SIZE, available)
+	for k in free.size():
+		var s: Dictionary = free[k]
+		s.soldiers = mini(size, available) if k < needed else 0
 		available -= int(s.soldiers)
 	squads = squads.filter(func(s): return int(s.soldiers) > 0 or s.elite_id != "")
 	_fill_leaders()
@@ -331,7 +344,38 @@ func _available_key() -> int:
 
 
 ## 낮에 민가를 짓거나 일꾼·감시탑이 자리를 쓰면 곧바로 다시 소집한다(아침까지 기다리지 않는다).
+## 2026-11-18 부대 전술: 밤에 부대장이 있는 부대마다 쿨타임이 돌면 전술을 쓴다.
+const TACTIC_POLL := 0.5
+var _tactic_poll := 0.0
+var _tactic_cd := {}
+## 마지막으로 쓴 전술(부대 id → 전술 id). 테스트·HUD 확인용.
+var last_tactic := {}
+
+
+func _tick_tactics(delta: float) -> void:
+	for id in _tactic_cd.keys():
+		_tactic_cd[id] = float(_tactic_cd[id]) - delta
+	_tactic_poll -= delta
+	if _tactic_poll > 0.0:
+		return
+	_tactic_poll = TACTIC_POLL
+	for s in squads:
+		if float(_tactic_cd.get(s.id, 0.0)) > 0.0:
+			continue
+		var actors := get_actors(s.id)
+		var leaders := actors.filter(func(a): return a.get_meta("squad_leader", false))
+		if leaders.is_empty():
+			continue
+		var leader: Node3D = leaders.front()
+		var used := SquadTactics3D.tick(leader, actors.filter(func(a): return a != leader))
+		if used != "":
+			last_tactic[s.id] = used
+			_tactic_cd[s.id] = float(SquadTactics3D.tactic_for(leader.merc_data).cooldown)
+
+
 func _process(delta: float) -> void:
+	if not _actors.is_empty():
+		_tick_tactics(delta)
 	_muster_left -= delta
 	if _muster_left > 0.0:
 		return
@@ -426,6 +470,16 @@ func _link_elites() -> void:
 		_actors[s.id] = list
 		if not actor.died.is_connected(_on_elite_died):
 			actor.died.connect(_on_elite_died.bind(s.id))
+	refresh_squad_runes()
+
+
+## 2026-11-18 룬: 부대장의 룬이 부대원에게 절반 세기로 퍼진다(옅은 오오라). 부대장이 죽거나 룬을 바꾸면 다시 맞춘다.
+func refresh_squad_runes() -> void:
+	for s in squads:
+		var leader_runes := Runes3D.equipped(_elite_data(s.elite_id))
+		for a in get_actors(s.id):
+			if a.is_in_group("squad_actors_3d") and a.has_method("apply_squad_runes"):
+				a.apply_squad_runes(leader_runes)
 
 
 func _spawn(scene: PackedScene, world: Node, data: MercenaryData, look: String, pos: Vector3, squad_id: String) -> Node:
@@ -465,6 +519,7 @@ func _on_elite_died(actor: Node, squad_id: String) -> void:
 	var cmd := get_tree().get_first_node_in_group("unit_command_3d")
 	if cmd != null:
 		cmd.alive_selected()
+	refresh_squad_runes()
 	squads_changed.emit()
 
 

@@ -30,14 +30,17 @@ static func today(tree: SceneTree) -> Array:
 	for b in tree.get_nodes_in_group("core_buildings_3d"):
 		if b.get_core_type() == "tavern":
 			level = int(b.get_meta("upgrade_level", 1))
+	# 2026-11-18: 마을 규모(서 있는 민가 수) 단계가 오르면 고등급 확률이 오른다.
+	var town_tier := TownScale3D.tier(tree)
+	var weights: Array = TownScale3D.shift_weights(WEIGHTS.get(level, WEIGHTS[3]), town_tier)
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 7919 * day + 31 * level
+	rng.seed = 7919 * day + 31 * level + 977 * town_tier
 	var pools := {MercenaryData.MercClass.SWORDSMAN: MercSprite3D.LOOKS.filter(func(l): return not (l in CLASS_LOOKS[MercenaryData.MercClass.ARCHER] or l in CLASS_LOOKS[MercenaryData.MercClass.MAGE]))}
 	for c in CLASS_LOOKS:
 		pools[c] = CLASS_LOOKS[c].duplicate()
 	var out: Array = []
 	for i in 2 + level:
-		var grade := _roll(rng, WEIGHTS.get(level, WEIGHTS[3]))
+		var grade := _roll(rng, weights)
 		var stats: Array = GRADE_STATS[grade]
 		var merc_class := _roll_class(rng)
 		var pool: Array = pools[merc_class]

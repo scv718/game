@@ -53,6 +53,8 @@ var max_hp: int = 60
 var current_hp: int = 60
 var move_speed: float = 90.0 * WorldCoords3D.PX_TO_UNIT
 var attack_damage: int = 8
+## 2026-11-18 룬: 룬을 가진 적(룬을 가져온 망령)의 효과 세기. 비어 있으면 아무 일도 없다.
+var rune_fx := {}
 var attack_interval: float = 1.0
 var alive := true
 
@@ -209,6 +211,8 @@ func take_damage(amount: int) -> void:
 		return
 	if armor != 1.0:
 		amount = maxi(1, int(round(amount * armor)))
+	if not rune_fx.is_empty() and randf() < Runes3D.evade_chance(rune_fx):
+		return
 	current_hp = maxi(0, current_hp - amount)
 	_hit_recent = 1.5
 	_apply_hit_visual()
@@ -572,8 +576,10 @@ func _tick_attack(delta: float) -> void:
 	if _attack_cd <= 0.0:
 		if role == MonsterRoles3D.Role.RANGED:
 			RangedSkills3D.shot(global_position + Vector3.UP * 1.2, _target.global_position + Vector3.UP, get_parent(), shot_color)
-		if _target.has_method("take_damage"):
-			_target.take_damage(attack_damage)
+		var hit_target: Node = _target
+		if hit_target.has_method("take_damage"):
+			hit_target.take_damage(attack_damage)
+		Runes3D.on_hit(rune_fx, self, hit_target, attack_damage)
 		attack_performed.emit(_target)
 		_attack_cd = attack_interval
 

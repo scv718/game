@@ -35,8 +35,12 @@ const KINDS := {
 	"svc_kitchen": [SVC + "kitchen.glb", Vector2(17.7, 12.6), true, 1],
 	"svc_smithy": [HERO + "hero_smithy.glb", Vector2(17.4, 12.6), true, 1],
 	"svc_warehouse": [SVC + "warehouse.glb", Vector2(15.0, 12.75), true, 1],
-	"svc_trading": [SVC + "trading.glb", Vector2(15.6, 12.45), true, 1],
-	"svc_training": [SVC + "training.glb", Vector2(17.1, 14.1), true, 1],
+	# 2026-11-18: 교역소 회관 → 열린 장터(시장, Blender build_yard_market.market_square)
+	"svc_trading": [SVC + "market_square.glb", Vector2(20.4, 15.9), true, 1],  # 2026-11-18 집보다 큰 장터(14 x 11 × 1.5)
+	# 2026-11-18: 훈련 회관 → 허수아비·과녁 마당(Blender build_yard_market.training_yard), 병사 연습은 TrainingDrill3D
+	"svc_training": [SVC + "training_yard.glb", Vector2(27.0, 19.5), true, 1],  # 2026-11-18 집보다 큰 마당(18 x 13 × 1.5)
+	# 2026-11-18: 룬 공방(Blender build_runesmith.runesmith, 부지 8.75 x 8.94 × 1.5)
+	"svc_runesmith": [SVC + "runesmith.glb", Vector2(13.2, 13.5), true, 1],
 	"svc_expedition": [SVC + "expedition.glb", Vector2(15.3, 12.9), true, 1],
 	"svc_infirmary": [SVC + "infirmary.glb", Vector2(14.7, 12.75), true, 1],
 	"svc_memorial": [SVC + "memorial.glb", Vector2(13.5, 13.5), true, 2],
@@ -104,8 +108,9 @@ const LAYOUT := [
 	# 생산·지원 시설: 핵심 가게 바깥 블록에 큰길을 바라보게 선다(북쪽 줄 z -9.5, 남쪽 줄 z 11, 남쪽 골목 너머 z 42)
 	["svc_alchemy", -61.5, -14.25, S], ["svc_expedition", -80.25, -14.25, S],
 	["svc_kitchen", -49.5, 16.5, S], ["svc_infirmary", -71.25, 16.5, S],
+	["svc_runesmith", 31.5, -63.0, W],  # 2026-11-18 대장간·건축 길드 동쪽 장인 거리
 	# 옛 저택 자리(북쪽 중앙): 성이 동쪽으로 옮기며 비운 동쪽 시설 넷이 북쪽 흙길 양옆으로 옮겨 왔다
-	["svc_warehouse", -13.5, -52.0, E], ["svc_trading", -13.5, -71.5, E],
+	["svc_warehouse", -13.5, -52.0, E], ["svc_trading", -13.5, -75.0, E],
 	["svc_smithy", 13.5, -52.0, W], ["svc_engineer", 13.5, -71.5, W],
 	["svc_training", 45.0, 61.5, S], ["svc_memorial", -45.0, 61.5, S],
 	["svc_farm", 108.0, 123.0, S],
