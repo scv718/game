@@ -40,6 +40,7 @@ func _run() -> void:
 	_check(want > 0 and want == roster.total_soldiers(), "townsfolk count equals the mustered soldiers (%d)" % want)
 	_check(life.villagers.size() == want, "soldiers walk the town by day (%d/%d)" % [life.villagers.size(), want])
 	_check(get_nodes_in_group("villagers_3d").all(func(n): return n.find_child("*", true, false) != null and n.find_children("*", "AnimatedSprite3D", true, false).size() == 1), "every townsfolk soldier has a pixel sprite")
+	_check(VillagerLife3D.resident_look(0).begins_with("resident_") and VillagerLife3D.resident_look(5) != VillagerLife3D.resident_look(0), "townsfolk wear the PixelLab resident looks, not soldier armor")
 	var start := {}
 	for v in life.villagers:
 		start[v] = v.node.global_position

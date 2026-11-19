@@ -4,7 +4,10 @@ class_name VillagerLife3D
 ## 낮 마을 주민 = 일반병(2026-11-17, 사용자 결정: "주민들은 병사들로"). 민가가 늘면 일반병이 늘고, 그 일반병이
 ## 낮에는 창병·궁병 차림 그대로 광장·핵심 건물·민가 사이를 걸어 다닌다. 밤이 되면 집으로 돌아가 사라지고
 ## 실제 전투 병력(SquadRoster3D의 부대 출전)으로 나선다. 전투·클릭에 끼어들지 않는 장식용(충돌체 없음).
-## 인원 = 지금 소집된 일반병 수(SquadRoster3D.total_soldiers, MAX_COUNT 상한). 외형은 부대 출전과 같은 규칙(3명 중 1명 궁병).
+## 인원 = 지금 소집된 일반병 수(SquadRoster3D.total_soldiers, MAX_COUNT 상한).
+## 2026-11-19 외형을 일반 주민으로(사용자: "지금은 임시로 병사들만 움직이는데 일반 주민들도 있어야지").
+## PixelLab 주민 시트(RESIDENT_LOOKS, 걷기 8방향)를 돌아가며 쓴다. 시트가 하나도 없으면 예전처럼 병사 차림.
+## 가게 NPC·낮 성문 경비는 TownNpcs3D(이 노드의 자식)가 맡는다.
 
 const MAX_COUNT := 40
 const WALK_SPEED := 4.5
@@ -15,6 +18,7 @@ const CHECK_INTERVAL := 3.0
 ## 밤에 집까지 못 가도 이 시간이 지나면 사라진다.
 const HOME_TIMEOUT := 12.0
 const PLAZA_SPREAD := 9.0
+const RESIDENT_LOOKS := ["resident_farmer", "resident_housewife", "resident_elder", "resident_porter", "resident_redhair", "resident_granny"]
 
 var villagers: Array = []
 var _rng := RandomNumberGenerator.new()
@@ -37,6 +41,7 @@ class Villager:
 
 func _ready() -> void:
 	add_to_group("villager_life_3d")
+	add_child(TownNpcs3D.new())
 	_rng.randomize()
 	var time := get_node_or_null("/root/GameTime")
 	if time != null:
@@ -99,9 +104,17 @@ func _spawn(home: Vector3) -> void:
 	v.visual = Node3D.new()
 	v.visual.name = "Visual"
 	v.node.add_child(v.visual)
-	v.sprite = MercSprite3D.attach(v.visual, null, SquadRoster3D.soldier_look(SquadRoster3D.is_archer_slot(villagers.size())))
+	v.sprite = MercSprite3D.attach(v.visual, null, resident_look(villagers.size()))
 	v.pause = _rng.randf_range(0.0, PAUSE_MAX)
 	villagers.append(v)
+
+
+## i번째 주민 외형. 시트가 있는 주민 외형만 돌아가며 쓰고, 없으면 병사 차림.
+static func resident_look(i: int) -> String:
+	var looks := RESIDENT_LOOKS.filter(func(l): return ResourceLoader.exists(MercSprite3D.sheet_path(l)))
+	if looks.is_empty():
+		return SquadRoster3D.soldier_look(SquadRoster3D.is_archer_slot(i))
+	return looks[i % looks.size()]
 
 
 func _step(v: Villager, delta: float) -> void:
