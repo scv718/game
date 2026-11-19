@@ -45,6 +45,6 @@ func interact(_interactor: Node) -> Variant:
 			roster_ui.open()
 	elif core_type == "grocery":
 		var supply_ui := get_tree().get_first_node_in_group("village_supply_ui")
-		if supply_ui != null and supply_ui.has_method("open"):
-			supply_ui.open()
+		if supply_ui != null and supply_ui.has_method("open_section"):
+			supply_ui.open_section("grocery")
 	return {}

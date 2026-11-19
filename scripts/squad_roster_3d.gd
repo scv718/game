@@ -115,18 +115,31 @@ func squad_of_elite(merc_id: String) -> Dictionary:
 
 
 func set_zone(squad_id: String, zone: int) -> void:
+	set_post(squad_id, "", zone)
+
+
+## 2026-11-19 진지(DefensePosts3D): 방향 + 지키는 지점. post가 ""이면 방향의 집결 지점(예전 방식).
+func set_post(squad_id: String, post: String, zone := -1) -> void:
 	var squad := get_squad(squad_id)
 	if squad.is_empty():
 		return
+	if DefensePosts3D.POSTS.has(post):
+		zone = DefensePosts3D.zone_of(post)
+		squad["post"] = post
+	else:
+		squad.erase("post")
 	squad.zone = zone
-	var roster := get_tree().get_first_node_in_group("mercenary_roster_3d")
-	var rally: Vector3 = roster.get_rally_point_for_zone(zone) if roster != null else Vector3.ZERO
+	var rally: Vector3 = DefensePosts3D.rally(get_tree(), zone, post)
 	for actor in get_actors(squad_id):
 		if actor.has_method("set_defense_zone"):
 			actor.set_defense_zone(zone, rally)
 	var elite := _elite_data(squad.elite_id)
 	if elite != null:
 		elite.set_defense_zone(zone)
+		if squad.has("post"):
+			elite.set_meta("post", post)
+		else:
+			elite.remove_meta("post")
 	squads_changed.emit()
 
 
@@ -432,7 +445,7 @@ func spawn_night() -> int:
 		var elite := _elite_data(s.elite_id)
 		if elite != null:
 			elite.set_defense_zone(s.zone)
-		var rally: Vector3 = roster.get_rally_point_for_zone(s.zone, world)
+		var rally: Vector3 = DefensePosts3D.rally(get_tree(), int(s.zone), str(s.get("post", "")))
 		var list: Array = []
 		var stats := soldier_stats_for(s)
 		for i in int(s.soldiers):

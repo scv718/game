@@ -1,0 +1,89 @@
+extends Node
+class_name UnitSpacing3D
+
+## 유닛 간격(2026-11-19, 사용자: "기본적으로 모든 유닛들이 안겹치게해").
+## 용병·적은 서로 충돌하지 않는다(collision_mask에 유닛 층이 없고 길찾기 회피도 끔 — 좁은 성문에서 서로 끼이지 않게).
+## 대신 매 물리 프레임 겹친 유닛 쌍을 서로 반씩 밀어낸다. 미는 이동은 move_and_collide라 벽·건물은 뚫지 않는다.
+## - 같은 편끼리 SAME_GAP, 다른 편끼리 FOE_GAP(근접 사거리 3.25보다 짧아 붙어 싸울 수 있다).
+## - 감시탑 위(높이 0.5 초과)·죽은 유닛은 뺀다. 공간 격자(CELL)로 근처만 본다.
+
+const GROUP := "unit_spacing_3d"
+const SAME_GAP := 2.6
+const FOE_GAP := 2.2
+const PUSH := 0.5  # 프레임마다 겹친 거리의 몇 할을 푸는지(부드럽게)
+const MAX_STEP := 0.35  # 한 프레임 최대 밀림
+const CELL := 3.0
+const GROUPS := ["mercenaries_3d", "enemies_3d"]
+
+var enabled := true
+
+
+static func ensure(tree: SceneTree, parent: Node) -> UnitSpacing3D:
+	var existing := tree.get_first_node_in_group(GROUP)
+	if existing != null:
+		return existing
+	var node := UnitSpacing3D.new()
+	node.name = "UnitSpacing3D"
+	parent.add_child(node)
+	return node
+
+
+func _ready() -> void:
+	add_to_group(GROUP)
+
+
+func _physics_process(_delta: float) -> void:
+	if enabled:
+		separate()
+
+
+## 겹친 쌍을 한 번 밀어낸다. 민 쌍 수를 돌려준다(테스트용).
+func separate() -> int:
+	var units: Array = []
+	var side: Array = []
+	for g in GROUPS.size():
+		for u in get_tree().get_nodes_in_group(GROUPS[g]):
+			if not (u is CharacterBody3D) or not is_instance_valid(u) or not u.is_inside_tree():
+				continue
+			if u.get("alive") == false or (u as Node3D).global_position.y > 0.5:
+				continue
+			units.append(u)
+			side.append(g)
+	var grid := {}
+	for i in units.size():
+		var p: Vector3 = units[i].global_position
+		var key := Vector2i(floori(p.x / CELL), floori(p.z / CELL))
+		if not grid.has(key):
+			grid[key] = []
+		grid[key].append(i)
+	var push := {}
+	var pairs := 0
+	for i in units.size():
+		var a: Vector3 = units[i].global_position
+		var ka := Vector2i(floori(a.x / CELL), floori(a.z / CELL))
+		for dx in range(-1, 2):
+			for dz in range(-1, 2):
+				for j in grid.get(ka + Vector2i(dx, dz), []):
+					if j <= i:
+						continue
+					var gap := SAME_GAP if side[i] == side[j] else FOE_GAP
+					var b: Vector3 = units[j].global_position
+					var d := Vector2(b.x - a.x, b.z - a.z)
+					var dist := d.length()
+					if dist >= gap:
+						continue
+					if dist < 0.001:
+						# 완전히 같은 자리: id로 정한 방향으로 떼어 낸다
+						var ang := float((units[i].get_instance_id() * 7 + units[j].get_instance_id()) % 628) / 100.0
+						d = Vector2(cos(ang), sin(ang))
+						dist = 0.0
+					var n := d / maxf(dist, 0.001) if dist > 0.0 else d
+					var amount := (gap - dist) * PUSH * 0.5
+					push[i] = (push.get(i, Vector2.ZERO) as Vector2) - n * amount
+					push[j] = (push.get(j, Vector2.ZERO) as Vector2) + n * amount
+					pairs += 1
+	for i in push:
+		var v: Vector2 = (push[i] as Vector2).limit_length(MAX_STEP)
+		var body: CharacterBody3D = units[i]
+		body.move_and_collide(Vector3(v.x, 0.0, v.y))
+	return pairs

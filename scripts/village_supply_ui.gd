@@ -7,9 +7,32 @@ const EconomyScript := preload("res://scripts/village_economy.gd")
 const CookingScript := preload("res://scripts/cooking_production.gd")
 const PotionScript := preload("res://scripts/potion_craft_service.gd")
 const ItemIcons := preload("res://scripts/item_icons.gd")
-## 시설별 진입 구역: ""(전체, 식료품점) / "cooking"(주방) / "alchemy"(연금술 공방) / "trade"(교역소)
-const SECTION_TITLES := {"": "마을 물자 관리", "cooking": "주방 · 요리", "alchemy": "연금술 길드 · 포션 제조", "trade": "시장 · 자원 거래"}
+## 시설별 진입 구역: ""(전체) / grocery(식료품점) / "cooking"(주방) / "alchemy"(연금술 공방) / "trade"(교역소)
+const SECTION_TITLES := {"grocery": "식료품점", "": "마을 물자 관리", "cooking": "주방 · 요리", "alchemy": "연금술 길드 · 포션 제조", "trade": "시장 · 자원 거래"}
 const RESOURCE_NAMES := {"gold": "골드", "wood": "목재", "stone": "석재", "crop": "곡물", "meat": "고기", "carrot": "당근", "apple": "사과", "herb": "약초", "mooncap": "달빛버섯", "arcane_dust": "비전 가루", "ghost_essence": "유령 정수"}
+
+const FOOD_IDS := ["crop", "meat", "carrot", "apple", "herb", "mooncap"]
+const HOSTS := {"cooking": "svc_kitchen", "alchemy": "svc_alchemy", "trade": "svc_trading", "grocery": "svc_farm"}
+var _host: TextureRect
+var _shelf: HFlowContainer
+var _counter: PanelContainer
+var _guild_modes: HBoxContainer
+var _mode_buttons := {}
+var _guild_mode := "제조"
+
+## 2026-11-19 효과별 분류(사용자: "음식·연금술은 더 넣을 거라 분류가 필요"). 품목이 늘어도 분류 탭 하나에 몇 개씩만 보인다.
+## 분류는 데이터에서 자동으로 정한다: 정의에 "category"가 있으면 그것, 없으면 효과·등급·버프로 고른다.
+## 분류 순서(구역별). 여기 없는 분류는 뒤에 붙는다.
+const CATEGORY_ORDER := {
+	"alchemy": ["회복", "강화", "투척", "특수"],
+	"cooking": ["간식", "식사", "연회"],
+	"trade": ["식재료", "약재", "자재"],
+	"grocery": ["식재료", "약재"],
+}
+const RESOURCE_CATEGORIES := {"wood": "자재", "stone": "자재", "crop": "식재료", "meat": "식재료", "carrot": "식재료",
+	"apple": "식재료", "herb": "약재", "mooncap": "약재", "arcane_dust": "약재", "ghost_essence": "약재"}
+var _category_bar: HBoxContainer
+var _category := ""
 
 var _resources: Node = null
 var _economy: RefCounted
@@ -49,6 +72,7 @@ func configure(source: Node, prices: Dictionary = {}) -> bool:
 		_cooking.set_resource_source(source)
 		_connect_source()
 		_build_trade_rows()
+		_set_section(_section)
 		_refresh()
 	return true
 
@@ -88,24 +112,30 @@ func _build_ui() -> void:
 	shade.color = Color(0.025, 0.035, 0.05, 0.8)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
-	var margin := MarginContainer.new()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side in ["left", "top", "right", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 24)
-	add_child(margin)
-	var panel := PanelContainer.new()
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+	_counter = PanelContainer.new()
+	center.add_child(_counter)
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("17151f")
-	style.border_color = Color("b89b65")
-	style.set_border_width_all(1)
+	style.bg_color = Color("#25312f")
+	style.border_color = Color("#998157")
+	style.set_border_width_all(2)
 	style.set_content_margin_all(16)
-	panel.add_theme_stylebox_override("panel", style)
-	margin.add_child(panel)
+	_counter.add_theme_stylebox_override("panel", style)
+	resized.connect(_fit_counter)
+	_fit_counter()
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 12)
-	panel.add_child(content)
+	_counter.add_child(content)
 	var heading := HBoxContainer.new()
 	content.add_child(heading)
+	_host = TextureRect.new()
+	_host.custom_minimum_size = Vector2(58, 60)
+	_host.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_host.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_host.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	heading.add_child(_host)
 	_title = Label.new()
 	_title.text = SECTION_TITLES[""]
 	_title.add_theme_font_size_override("font_size", 22)
@@ -122,6 +152,20 @@ func _build_ui() -> void:
 	_stock_label.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_stock_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(_stock_label)
+	_guild_modes = HBoxContainer.new()
+	content.add_child(_guild_modes)
+	for mode in ["제조", "물약 판매", "길드 성장"]:
+		var button := Button.new()
+		button.text = mode
+		button.toggle_mode = true
+		button.pressed.connect(_set_guild_mode.bind(mode))
+		_guild_modes.add_child(button)
+		_mode_buttons[mode] = button
+	_category_bar = HBoxContainer.new()
+	_category_bar.name = "CategoryBar"
+	content.add_child(_category_bar)
+	_shelf = HFlowContainer.new()
+	content.add_child(_shelf)
 	var tabs := TabContainer.new()
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_child(tabs)
@@ -170,7 +214,7 @@ func _action_row(parent: VBoxContainer, item_id: String, title: String, action: 
 	parent.add_child(card)
 	var row := HBoxContainer.new()
 	card.add_child(row)
-	ItemIcons.add_icon(row, item_id, 40)
+	ItemIcons.add_icon(row, item_id, 56)
 	var label := RichTextLabel.new()
 	label.bbcode_enabled = true
 	label.fit_content = true
@@ -221,7 +265,7 @@ func _build_trade_rows() -> void:
 		sell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sell.pressed.connect(_on_trade.bind(resource_id, "sell"))
 		actions.add_child(sell)
-		_trade_rows[resource_id] = {"label": label, "quantity": quantity, "buy": buy, "sell": sell}
+		_trade_rows[resource_id] = {"row": row, "label": label, "quantity": quantity, "buy": buy, "sell": sell}
 		quantity.value_changed.connect(_on_quantity_changed)
 	_trade_hint.visible = _trade_rows.is_empty()
 
@@ -230,6 +274,8 @@ func _refresh() -> void:
 	var available := is_instance_valid(_resources)
 	var stocks: Array[String] = []
 	for resource_id in RESOURCE_NAMES:
+		if _section != "" and resource_id != "gold":
+			continue
 		stocks.append("%s%s %d" % [ItemIcons.inline_icon(resource_id), RESOURCE_NAMES[resource_id], _resources.get_amount(resource_id) if available else 0])
 	_stock_label.text = " · ".join(stocks)
 	for recipe_id in _recipe_rows:
@@ -251,9 +297,15 @@ func _refresh() -> void:
 		var stock: int = _potions.get_stock(potion_id)
 		var locked := AlchemyGuild3D.potion_block(tree, potion_id) if tree != null else ""
 		if locked != "":
+			var locked_choice := _shelf.get_node_or_null("Product_" + str(potion_id)) as Button
+			if locked_choice != null:
+				locked_choice.add_theme_color_override("icon_normal_color", Color("#606574"))
 			_potion_rows[potion_id].label.text = "%s — 잠김 · %s" % [potion.display_name, locked]
 			_potion_rows[potion_id].button.disabled = true
 			continue
+		var unlocked_choice := _shelf.get_node_or_null("Product_" + str(potion_id)) as Button
+		if unlocked_choice != null:
+			unlocked_choice.remove_theme_color_override("icon_normal_color")
 		_potion_rows[potion_id].label.text = "%s (보유 %d) — %s · %s" % [potion.display_name, stock, _requirements(potion.ingredients), potion.description]
 		_potion_rows[potion_id].button.disabled = _action_busy or not _can_exchange(potion.ingredients, {_potions.stock_key(potion_id): 1})
 	for i in _shop_rows.size():
@@ -288,7 +340,10 @@ func _refresh() -> void:
 func _requirements(inputs: Dictionary) -> String:
 	var result: Array[String] = []
 	for resource_id in inputs:
-		result.append("%s%s %d/%d" % [ItemIcons.inline_icon(resource_id), RESOURCE_NAMES.get(resource_id, resource_id), _resources.get_amount(resource_id) if is_instance_valid(_resources) else 0, inputs[resource_id]])
+		var owned: int = _resources.get_amount(resource_id) if is_instance_valid(_resources) else 0
+		var gap: int = maxi(0, int(inputs[resource_id]) - owned)
+		var shortage := " [color=#f4ac85](%d 부족)[/color]" % gap if gap > 0 else ""
+		result.append("%s%s %d/%d%s" % [ItemIcons.inline_icon(resource_id), RESOURCE_NAMES.get(resource_id, resource_id), owned, inputs[resource_id], shortage])
 	return " · ".join(result)
 
 func _recipe_name(recipe_id: String, fallback: String) -> String:
@@ -424,19 +479,182 @@ func get_section() -> String:
 func _set_section(section: String) -> void:
 	_section = section if SECTION_TITLES.has(section) else ""
 	_title.text = SECTION_TITLES[_section]
-	for row in _recipe_rows.values():
-		(row["row"] as Control).visible = _section in ["", "cooking"]
-	for row in _potion_rows.values():
-		(row["row"] as Control).visible = _section in ["", "alchemy"]
-	if _guild_row != null:
-		(_guild_row["row"] as Control).visible = _section == "alchemy"
-	for row in _shop_rows:
-		(row["row"] as Control).visible = _section == "alchemy"
-	_tabs.set_tab_hidden(0, _section == "trade")
-	_tabs.set_tab_hidden(1, _section in ["cooking", "alchemy"])
-	_tabs.current_tab = 1 if _section == "trade" else 0
+	_fit_counter()
+	_guild_mode = "제조"
+	_host.visible = HOSTS.has(_section)
+	if _host.visible:
+		_host.texture = load("res://assets/production/npcs/shop/%s.png" % HOSTS[_section])
+	_guild_modes.visible = _section == "alchemy"
+	_tabs.tabs_visible = _section == ""
+	var trading := _section in ["trade", "grocery"]
+	_tabs.set_tab_hidden(0, trading)
+	_tabs.set_tab_hidden(1, not trading and _section != "")
+	_tabs.current_tab = 1 if trading else 0
+	# 가게 창은 고른 상품 한 줄만 보이므로 스크롤 없이 내용만큼 늘린다(쓸데없는 스크롤바 방지).
+	for scroll in _tabs.get_children():
+		(scroll as ScrollContainer).vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if _section == "" else ScrollContainer.SCROLL_MODE_DISABLED
+	_category = ""
+	_build_shelf()
 	if is_instance_valid(_resources):
-		_feedback_label.text = "사고팔 자원과 수량을 고르세요." if _section == "trade" else "제작할 물자를 선택하세요."
+		_feedback_label.text = ""
+
+
+func _fit_counter() -> void:
+	_counter.custom_minimum_size = (size - Vector2(20, 20)).min(Vector2(690, 400 if _section == "alchemy" else 350))
+
+
+func _set_guild_mode(mode: String) -> void:
+	_guild_mode = mode
+	_category = ""
+	_feedback_label.text = ""
+	_build_shelf()
+	_refresh()
+
+
+func _set_category(category: String) -> void:
+	_category = category
+	_build_shelf()
+	_refresh()
+
+
+## 포션 분류: 정의의 "category" → 효과 종류(회복·강화) → 특수.
+static func potion_category(potion_id: String) -> String:
+	var def: Dictionary = PotionData.DEFINITIONS.get(potion_id, {})
+	if def.has("category"):
+		return str(def.category)
+	match int(def.get("effect_type", PotionData.EffectType.NONE)):
+		PotionData.EffectType.HEAL:
+			return "회복"
+		PotionData.EffectType.ATTACK_BUFF, PotionData.EffectType.ARMOR_BUFF:
+			return "강화"
+	return "특수"
+
+
+## 요리 분류: 정의의 "category" → 전투 버프가 있으면 연회(부대) → 희귀 이상은 식사 → 간식.
+static func recipe_category(recipe_id: String) -> String:
+	var def: Dictionary = CookingRecipes.RECIPE_DEFS.get(recipe_id, {})
+	if def.has("category"):
+		return str(def.category)
+	if not (def.get("buff", {}) as Dictionary).is_empty():
+		return "연회"
+	return "식사" if int(def.get("tier", RecipeData.Tier.COMMON)) >= RecipeData.Tier.RARE else "간식"
+
+
+## 누구에게 쓰는지: 포션은 정예 한 명, 버프 요리는 부대. 그 밖은 빈 문자열.
+static func target_of(section: String, id: String) -> String:
+	if section == "alchemy":
+		return "정예"
+	if section == "cooking" and recipe_category(id) == "연회":
+		return "부대"
+	return ""
+
+
+## 지금 구역의 상품 전체: id → [아이콘 id, 이름, 분류, 대상, 등급(별 수)].
+func _products() -> Dictionary:
+	var products := {}
+	match _section:
+		"cooking":
+			for id in _recipe_rows:
+				var recipe := CookingRecipes.get_recipe(id)
+				products[id] = [recipe.output, _recipe_name(id, recipe.display_name), recipe_category(id), target_of(_section, id), int(recipe.tier)]
+		"grocery", "trade":
+			for id in _trade_rows:
+				if _section == "trade" or id in FOOD_IDS:
+					products[id] = [id, RESOURCE_NAMES.get(id, id), str(RESOURCE_CATEGORIES.get(id, "기타")), "", 1]
+		"alchemy":
+			if _guild_mode == "제조":
+				for id in _potion_rows:
+					products[id] = [id, PotionData.get_definition(id).display_name, potion_category(id), "정예", PotionData.required_guild_level(id)]
+			elif _guild_mode == "물약 판매":
+				for i in _shop_rows.size():
+					var id := str(AlchemyGuild3D.SHOP[i].id)
+					var potion := id.trim_prefix("potion:")
+					products[str(i)] = [potion, AlchemyGuild3D.shop_name(id), potion_category(potion), "", int(AlchemyGuild3D.SHOP[i].level)]
+	return products
+
+
+## 상품이 있는 분류만, 정해 둔 순서대로.
+func _categories(products: Dictionary) -> Array:
+	var found: Array = []
+	for p in products.values():
+		if not found.has(p[2]):
+			found.append(p[2])
+	var order: Array = CATEGORY_ORDER.get(_section, [])
+	found.sort_custom(func(a, b):
+		var ia := order.find(a) if order.has(a) else 99
+		var ib := order.find(b) if order.has(b) else 99
+		return ia < ib if ia != ib else str(a) < str(b))
+	return found
+
+
+func _build_shelf() -> void:
+	for child in _shelf.get_children():
+		_shelf.remove_child(child)
+		child.queue_free()
+	for child in _category_bar.get_children():
+		_category_bar.remove_child(child)
+		child.queue_free()
+	var all := _products()
+	var categories := _categories(all)
+	if not categories.has(_category):
+		_category = str(categories[0]) if not categories.is_empty() else ""
+	# 분류가 둘 이상일 때만 분류 줄을 보인다.
+	_category_bar.visible = categories.size() > 1
+	for category in categories:
+		var count := all.values().filter(func(p): return p[2] == category).size()
+		var tab := Button.new()
+		tab.name = "Category_" + str(category)
+		tab.text = "%s %d" % [category, count]
+		tab.toggle_mode = true
+		tab.focus_mode = Control.FOCUS_NONE
+		tab.set_pressed_no_signal(category == _category)
+		tab.pressed.connect(_set_category.bind(str(category)))
+		_category_bar.add_child(tab)
+	var products := {}
+	for id in all:
+		if all[id][2] == _category:
+			products[id] = all[id]
+	for id in products:
+		var p: Array = products[id]
+		var button := Button.new()
+		button.name = "Product_" + str(id)
+		button.icon = ItemIcons.texture_for(p[0])
+		var stars := "★".repeat(clampi(int(p[4]), 1, 5)) if _section in ["alchemy", "cooking"] else ""
+		button.text = str(p[1]) + ("\n%s%s" % [stars, (" · " + str(p[3])) if str(p[3]) != "" else ""] if stars != "" or str(p[3]) != "" else "")
+		button.tooltip_text = "대상: %s" % p[3] if str(p[3]) != "" else ""
+		button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		# 작은 원본 아이콘도 같은 크기로 키워 상품 칸 높이를 맞춘다.
+		button.expand_icon = true
+		button.custom_minimum_size = Vector2(92, 96)
+		button.add_theme_constant_override("icon_max_width", 40)
+		button.add_theme_font_size_override("font_size", 13)
+		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		button.toggle_mode = true
+		button.focus_mode = Control.FOCUS_NONE
+		button.pressed.connect(_pick_product.bind(str(id)))
+		_shelf.add_child(button)
+	_shelf.visible = not products.is_empty()
+	_pick_product(str(products.keys()[0]) if not products.is_empty() else "")
+
+
+func _pick_product(id: String) -> void:
+	if is_instance_valid(_resources) and _feedback_label != null:
+		_feedback_label.text = ""
+	for button in _shelf.get_children():
+		button.set_pressed_no_signal(button.name == "Product_" + id)
+	for mode in _mode_buttons:
+		_mode_buttons[mode].set_pressed_no_signal(mode == _guild_mode)
+	for key in _recipe_rows:
+		_recipe_rows[key].row.visible = _section == "" or (_section == "cooking" and key == id)
+	for key in _potion_rows:
+		_potion_rows[key].row.visible = _section == "" or (_section == "alchemy" and _guild_mode == "제조" and key == id)
+	_guild_row.row.visible = _section == "alchemy" and _guild_mode == "길드 성장"
+	for i in _shop_rows.size():
+		_shop_rows[i].row.visible = _section == "alchemy" and _guild_mode == "물약 판매" and str(i) == id
+	for key in _trade_rows:
+		_trade_rows[key].row.visible = _section == "" or (_section in ["trade", "grocery"] and key == id)
+	_trade_hint.visible = _trade_rows.is_empty() or (_section == "grocery" and id == "")
 
 
 func _show_panel() -> void:

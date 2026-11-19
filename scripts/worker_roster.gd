@@ -122,6 +122,28 @@ func assign(worker: WorkerData, workplace: Object) -> bool:
 	return true
 
 
+## Transfer between production sites. Keep the old assignment until the new actor has a slot.
+func move_to_site(worker: WorkerData, site: Workplace3D) -> bool:
+	if not _workers.has(worker) or not is_instance_valid(site) or not site.has_meta("work_site"):
+		return false
+	var previous := worker.get_workplace() as Workplace3D
+	if previous == site or not site.has_available_slot():
+		return false
+	var old_actor := get_actor(worker)
+	if previous != null and not previous.has_meta("work_site"):
+		return false
+	var actor := site.spawn_worker_actor(worker)
+	if not is_instance_valid(actor):
+		return false
+	worker._set_assignment(site)
+	worker.job = WorkerData.Job.MINER if site is Quarry3D else WorkerData.Job.LUMBERJACK
+	_actors[worker.id] = actor
+	if previous != null and is_instance_valid(old_actor):
+		previous.despawn_worker_actor(worker, old_actor, old_actor.queue_free)
+	workers_changed.emit()
+	return true
+
+
 func unassign(worker: WorkerData) -> bool:
 	if worker == null or not _workers.has(worker):
 		return false
@@ -170,19 +192,19 @@ func _spawn_actor(worker: WorkerData, workplace: Object) -> bool:
 func _begin_actor_despawn(worker: WorkerData, actor: Node, workplace: Object) -> void:
 	if workplace != null and is_instance_valid(workplace) \
 			and workplace.has_method("despawn_worker_actor"):
-		workplace.despawn_worker_actor(worker, actor, _on_actor_despawned.bind(worker.id))
+		workplace.despawn_worker_actor(worker, actor, _on_actor_despawned.bind(worker.id, actor))
 	elif actor.has_method("begin_despawn"):
-		actor.begin_despawn(_on_actor_despawned.bind(worker.id))
+		actor.begin_despawn(_on_actor_despawned.bind(worker.id, actor))
 	else:
 		_remove_actor_now(worker.id, actor)
 
 
-func _on_actor_despawned(worker_id: String) -> void:
-	var actor = _actors.get(worker_id)
-	if actor != null and is_instance_valid(actor):
-		_remove_actor_now(worker_id, actor)
-	else:
+func _on_actor_despawned(worker_id: String, retiring: Node) -> void:
+	# A worker can take a new site job while the old actor returns its last load.
+	if _actors.get(worker_id) == retiring:
 		_actors.erase(worker_id)
+	if is_instance_valid(retiring):
+		retiring.queue_free()
 	workers_changed.emit()
 
 

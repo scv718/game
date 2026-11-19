@@ -89,6 +89,7 @@ func _ready() -> void:
 	_ensure_squad_roster()
 	_ensure_villager_life()
 	_ensure_training_drill()
+	_ensure_unit_spacing()
 	_ensure_save_game()
 	_ensure_unit_command()
 	_adopt_build_catalog.call_deferred()
@@ -233,6 +234,23 @@ func _ensure_training_drill() -> void:
 	if get_tree().get_first_node_in_group("training_drill_3d") != null or hud.get_parent() == null:
 		return
 	hud.get_parent().add_child.call_deferred(TrainingDrill3D.new())
+
+
+## 작전판(2026-11-19): O 키·독 '작전'. 처음 열 때 만든다.
+func toggle_operations_board() -> void:
+	var board := OperationsBoard3D.find(get_tree())
+	if board == null:
+		board = OperationsBoard3D.new()
+		board.name = "OperationsBoard3D"
+		add_child(board)
+	board.toggle()
+
+
+## 유닛 간격(2026-11-19): 용병·적이 서로 겹치지 않게 밀어낸다.
+func _ensure_unit_spacing() -> void:
+	if get_tree().get_first_node_in_group(UnitSpacing3D.GROUP) != null or hud.get_parent() == null:
+		return
+	hud.get_parent().add_child.call_deferred(UnitSpacing3D.new())
 
 
 ## 낮 마을 주민(2026-11-17).
@@ -733,6 +751,7 @@ func _build_navigation() -> void:
 		["기록", "L", "ledger", _send_action.bind("death_ledger")],
 		["용병", "Tab", "mercenary", toggle_elites],
 		["부대", "U", "squad", toggle_squad_window],
+		["작전", "O", "ops", toggle_operations_board],
 		["메뉴", "Esc", "menu", _send_action.bind("ui_cancel")],
 	]
 	for entry in entries:
@@ -1779,7 +1798,7 @@ func _draw_map_selection() -> void:
 
 
 func _modal_open() -> bool:
-	for group_name in ["recruitment_ui", "inn_roster_ui", "village_supply_ui", "world_map_overlay"]:
+	for group_name in ["recruitment_ui", "inn_roster_ui", "village_supply_ui", "world_map_overlay", OperationsBoard3D.GROUP]:
 		var window := get_tree().get_first_node_in_group(group_name)
 		if window is Control and window.visible:
 			return true
@@ -1804,6 +1823,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event.keycode == KEY_T and not _modal_open():
 		_begin_retreat_pick()
+		get_viewport().set_input_as_handled()
+	elif event.keycode == KEY_O and not _modal_open():
+		toggle_operations_board()
 		get_viewport().set_input_as_handled()
 	elif event.keycode == KEY_U and not _modal_open():
 		toggle_squad_window()

@@ -8,10 +8,14 @@ class_name RangedSkills3D
 
 const VFX = preload("res://scripts/vfx_player_3d.gd")
 
-## 땅에서의 사거리(유닛). 근접 사거리는 약 1.6.
-const RANGE := {MercenaryData.MercClass.ARCHER: 9.0, MercenaryData.MercClass.MAGE: 8.0}
-## 감시탑 위에서의 사거리(높이 덕분에 더 멀리 본다).
-const TOWER_RANGE := 16.0
+## 땅에서의 사거리(유닛). 근접 사거리는 3.25, 캐릭터 폭은 약 3.
+## 2026-11-19 사용자: "마법사랑 궁수 사거리가 너무 짧다, 창이랑 똑같아 보인다" → 9/8에서 20/17로.
+const RANGE := {MercenaryData.MercClass.ARCHER: 20.0, MercenaryData.MercClass.MAGE: 17.0}
+## 감시탑 위에서의 사거리(높이 덕분에 땅보다 더 멀리 본다).
+const TOWER_RANGE := 24.0
+## 투사체 속도(유닛/초). 2026-11-19: "화살 날아가는 게 너무 짧아 안 보인다" → 느리고 굵게(전엔 거리/40초, 최대 0.4초).
+const SHOT_SPEED := 28.0
+const ORB_SPEED := 22.0
 
 ## 등급별 스킬. kind: pierce(일직선 관통) / multi(가까운 N명) / rain(가장 붐비는 곳 범위) /
 ## single(한 명에게 큰 피해) / chain(튀는 번개) / nova(범위 피해 + 둔화) / meteor(큰 범위)
@@ -54,12 +58,13 @@ static func enemies_in_range(tree: SceneTree, origin: Vector3, reach: float) -> 
 
 
 ## 화살·마력탄이 쏜 곳에서 맞는 곳까지 날아가는 모습(피해는 쏘는 순간 들어간다).
-static func shot(from: Vector3, to: Vector3, parent: Node, color: Color) -> void:
+## 화살(가늘고 긴 빛 막대)이 날아간다. 날아가는 시간(초)을 돌려준다(맞는 순간에 피해를 주려면 이만큼 기다린다).
+static func shot(from: Vector3, to: Vector3, parent: Node, color: Color) -> float:
 	if not is_instance_valid(parent) or not parent.is_inside_tree():
-		return
+		return 0.0
 	var mesh := MeshInstance3D.new()
 	var box := BoxMesh.new()
-	box.size = Vector3(0.08, 0.08, 0.7)
+	box.size = Vector3(0.24, 0.24, 1.9)
 	mesh.mesh = box
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
@@ -73,9 +78,42 @@ static func shot(from: Vector3, to: Vector3, parent: Node, color: Color) -> void
 	mesh.global_position = from
 	if from.distance_to(to) > 0.01:
 		mesh.look_at_from_position(from, to, Vector3.UP if absf((to - from).normalized().y) < 0.99 else Vector3.RIGHT)
+	var flight := clampf(from.distance_to(to) / SHOT_SPEED, 0.12, 0.8)
 	var tween := mesh.create_tween()
-	tween.tween_property(mesh, "global_position", to, clampf(from.distance_to(to) / 40.0, 0.08, 0.4))
+	tween.tween_property(mesh, "global_position", to, flight)
 	tween.tween_callback(mesh.queue_free)
+	return flight
+
+
+## 마력 구슬(마법사 기본 공격): 빛나는 구슬이 천천히 날아가며 작게 맥동한다. 날아가는 시간(초)을 돌려준다.
+static func orb(from: Vector3, to: Vector3, parent: Node, color: Color) -> float:
+	if not is_instance_valid(parent) or not parent.is_inside_tree():
+		return 0.0
+	var mesh := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.6
+	sphere.height = 1.2
+	sphere.radial_segments = 10
+	sphere.rings = 6
+	mesh.mesh = sphere
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color.lightened(0.3)
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = 3.0
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mesh.material_override = mat
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mesh)
+	mesh.global_position = from
+	var flight := clampf(from.distance_to(to) / ORB_SPEED, 0.15, 1.0)
+	var tween := mesh.create_tween()
+	tween.tween_property(mesh, "global_position", to, flight).set_trans(Tween.TRANS_SINE)
+	var pulse := mesh.create_tween().set_loops(int(ceil(flight / 0.2)))
+	pulse.tween_property(mesh, "scale", Vector3.ONE * 1.25, 0.1)
+	pulse.tween_property(mesh, "scale", Vector3.ONE, 0.1)
+	tween.tween_callback(mesh.queue_free)
+	return flight
 
 
 ## 스킬을 쓴다. 맞은 적 수를 돌려준다(쓸 대상이 없으면 0, 쿨타임을 쓰지 않는다).

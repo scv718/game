@@ -722,6 +722,8 @@ func _apply_squads(data: Dictionary) -> void:
 		roster.squads.append({"id": String(e.get("id", "")), "name": String(e.get("name", "")),
 			"zone": int(e.get("zone", MercenaryData.DefenseZone.WEST)), "soldiers": int(e.get("soldiers", 0)),
 			"elite_id": String(e.get("elite_id", ""))})
+		if String(e.get("post", "")) != "":
+			roster.squads.back()["post"] = String(e.get("post", ""))
 	roster._serial = int(data.get("serial", roster.squads.size()))
 	roster._soldier_serial = int(data.get("soldier_serial", 0))
 	roster.muster()

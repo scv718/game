@@ -8,7 +8,7 @@ extends SceneTree
 ## - 기본 가격표가 주입되어 교역소에서 실제 판매가 VillageResources에 반영된다(목재 10 판매 → 골드 +20).
 
 const MAIN_SCENE := "res://scenes/main_3d.tscn"
-const EXPECTED := 20
+const EXPECTED := 21
 const MAX_FRAMES := 600
 
 var _frame := 0
@@ -77,7 +77,7 @@ func _run() -> void:
 	var kinds := {}
 	for n in get_nodes_in_group("service_buildings_3d"):
 		kinds[n.get_meta("service_type", "")] = true
-	_check(kinds.size() == 11, "TownFill3D raises 11 facility kinds (%d)" % kinds.size())
+	_check(kinds.size() == 12 and kinds.has("svc_runesmith"), "TownFill3D raises 12 facility kinds (%d)" % kinds.size())
 	for k in ["svc_kitchen", "svc_alchemy", "svc_trading", "svc_expedition", "svc_memorial"]:
 		_check(_service(k) != null and _service(k).get_node_or_null("Interact") is ServiceInteractable3D,
 			"%s has a click area" % k)
@@ -117,7 +117,14 @@ func _run() -> void:
 	panel.close()
 	panel.open()
 	_check(panel.get_section() == "" and _visible_rows(panel, "_recipe_rows") > 0 \
-			and _visible_rows(panel, "_potion_rows") > 0, "grocery open() restores the full panel")
+			and _visible_rows(panel, "_potion_rows") > 0, "management shortcut restores the full panel")
+	panel.close()
+
+	for building in get_nodes_in_group("core_buildings_3d"):
+		if building.get_core_type() == "grocery":
+			building.get_node("Interact").interact(null)
+			break
+	_check(panel.get_section() == "grocery" and panel._shelf.has_node("Product_meat") and not panel._shelf.has_node("Product_wood"), "grocery offers priced food ingredients")
 	panel.close()
 
 	var prep: Variant = _interact("svc_expedition")

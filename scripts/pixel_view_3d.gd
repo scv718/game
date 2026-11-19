@@ -61,6 +61,7 @@ func _build() -> void:
 	_sub.add_child(_cam)
 	var quad := MeshInstance3D.new()
 	quad.name = "OutlinePass"
+	quad.layers = 1 << 19 # Only the gameplay pixel camera needs the outline pass.
 	var qm := QuadMesh.new()
 	qm.size = Vector2(2, 2)
 	quad.mesh = qm

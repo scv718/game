@@ -88,8 +88,9 @@ func _draw() -> void:
 	draw_rect(Rect2(a, b - a), GROUND)
 	# 오염 지대(서쪽 고개 너머, 북쪽 고개 너머)
 	draw_rect(Rect2(a, _xz_to_map(Vector2(MapLayout3D.CORRUPTION_EDGE_X, VIEW.end.y)) - a), CORRUPT_WEST.darkened(0.7))
-	var na := _xz_to_map(Vector2(-90, VIEW.position.y))
-	draw_rect(Rect2(na, _xz_to_map(Vector2(90, MapLayout3D.CORRUPTION_EDGE_Z)) - na), CORRUPT_NORTH.darkened(0.7))
+	if preload("res://scripts/frontier_3d.gd").NORTH_PORTAL:
+		var na := _xz_to_map(Vector2(-90, VIEW.position.y))
+		draw_rect(Rect2(na, _xz_to_map(Vector2(90, MapLayout3D.CORRUPTION_EDGE_Z)) - na), CORRUPT_NORTH.darkened(0.7))
 	# 산맥(몸통 상자)
 	var s := _scale()
 	for m in FortressLayout3D.MOUNTAINS:
@@ -125,7 +126,7 @@ func _draw() -> void:
 			draw_rect(Rect2(_xz_to_map(g) - Vector2(2, 2), Vector2(4, 4)), GATE)
 	# 적 출현 지점(포탈/균열)
 	var spawns := MapLayout3D.outer_spawn_candidates()
-	for dir in ["west", "north"]:
+	for dir in (["west", "north"] if preload("res://scripts/frontier_3d.gd").NORTH_PORTAL else ["west"]):
 		var sp := _clamp_to_map(_world_to_map(WorldCoords3D.to_world_xz(spawns[dir])), 6.0)
 		draw_circle(sp, 5.0, (CORRUPT_WEST if dir == "west" else CORRUPT_NORTH).darkened(0.2))
 		draw_circle(sp, 2.5, Color(1, 0.85, 1, 1))

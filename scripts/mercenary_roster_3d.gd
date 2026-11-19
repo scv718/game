@@ -165,7 +165,8 @@ func _spawn_actor(m: MercenaryData, world: Node) -> bool:
 	if actor == null:
 		return false
 	actor.merc_data = m
-	var rally := get_rally_point_for_zone(m.defense_zone, world)
+	# 2026-11-19 진지(DefensePosts3D): 맡은 진지가 있으면 그 지점에서 나선다.
+	var rally := DefensePosts3D.rally(get_tree(), m.defense_zone, str(m.get_meta("post", ""))) if is_inside_tree() else get_rally_point_for_zone(m.defense_zone, world)
 	actor.position = rally
 	actor.defense_point = rally
 	world.add_child(actor)
@@ -369,6 +370,7 @@ func set_defense_zone(mercenary_id: String, zone: int, world: Node = null) -> bo
 	if m.defense_zone == zone:
 		return true
 	m.set_defense_zone(zone)
+	m.remove_meta("post")
 	if world == null:
 		world = get_tree().get_first_node_in_group("world3d")
 	var actor: Node = get_actor(mercenary_id)

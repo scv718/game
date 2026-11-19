@@ -234,8 +234,9 @@ func _abyss() -> void:
 	var rift_offset := Vector3(WEST_RIFT_X, 0.0, side_h * PORTAL_LIFT / tan(deg_to_rad(CAM_PITCH)))
 	make_vortex(portal, "AbyssCore", rift_offset, side_h, PORTAL_ART)
 	_west_rift_base = portal.position + rift_offset
-	var north := WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["north"])
-	make_vortex(self, "NorthVortex", north, 420.0, PORTAL_ART_NORTH)
+	if preload("res://scripts/frontier_3d.gd").NORTH_PORTAL:
+		var north := WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["north"])
+		make_vortex(self, "NorthVortex", north, 420.0, PORTAL_ART_NORTH)
 
 ## ── 포탈에서 넘어오기(2026-11-16 사용자: "포탈에서 넘어오는 것 같은 방식") ─────────────
 ## 서쪽 균열 그림(빌보드)이 화면에서 덮는 땅 줄마다, 균열 오른쪽 가장자리 바로 바깥의 땅 위치를 돌려준다.
@@ -335,6 +336,7 @@ func _ground() -> void:
 	uniform float north_end = 340.0;
 	uniform vec2 portal_w;
 	uniform vec2 portal_n;
+	uniform float north_corrupt = 1.0;
 	vec3 ground_tex(sampler2D s, vec2 xz){
 		vec2 cell = floor(xz / tex_units);
 		vec2 f = fract(xz / tex_units);
@@ -358,7 +360,7 @@ func _ground() -> void:
 	// 전선: 바깥 관문에서 마을까지 이어지는 밟힌 흙 띠(서쪽·북쪽)와 관문 길
 	float wn=(n-.5)*90.0;
 	float front=max(smoothstep(-640.0,-760.0,world.x+wn*.6),smoothstep(-300.0,-440.0,world.x+wn)*(1.0-smoothstep(110.0,230.0,abs(world.z-18.0)+wn)));
-	float nfront=max(smoothstep(-560.0,-640.0,world.z+wn*.6)*(1.0-smoothstep(north_end-40.0,north_end,world.x)),smoothstep(-330.0,-440.0,world.z+wn)*(1.0-smoothstep(80.0,160.0,abs(world.x+18.0)+wn)));
+	float nfront=max(smoothstep(-560.0,-640.0,world.z+wn*.6)*(1.0-smoothstep(north_end-40.0,north_end,world.x))*north_corrupt,smoothstep(-330.0,-440.0,world.z+wn)*(1.0-smoothstep(80.0,160.0,abs(world.x+18.0)+wn)));
 	grass=mix(grass,dirt,max(front,nfront)*.8);
 	float road_w=(world.x<-300.0)?1.0-smoothstep(4.0,5.5,abs(world.z-18.0)+(fine-.5)*2.0):0.0;
 	float road_n=(world.z<-300.0)?1.0-smoothstep(3.5,5.0,abs(world.x+18.0)+(fine-.5)*2.0):0.0;
@@ -368,9 +370,9 @@ func _ground() -> void:
 	grass=mix(grass,dirt*1.05,dry);
 	// 성벽 너머 = 오염지대(잿빛 땅, 포탈 쪽으로 갈수록 보랏빛, 빛나는 균열)
 	float cw=1.0-smoothstep(wall_x-8.0,wall_x+1.0,world.x+(fine-.5)*5.0);
-	float cnz=(1.0-smoothstep(wall_z-8.0,wall_z+1.0,world.z+(fine-.5)*5.0))*(1.0-smoothstep(north_end-6.0,north_end+6.0,world.x));
+	float cnz=(1.0-smoothstep(wall_z-8.0,wall_z+1.0,world.z+(fine-.5)*5.0))*(1.0-smoothstep(north_end-6.0,north_end+6.0,world.x))*north_corrupt;
 	float dead=max(cw,cnz);
-	dead=max(dead,(1.0-smoothstep(28.0,62.0,length(world.xz-vec2(501.0,-614.0))+wn*.4))*.8);
+	dead=max(dead,(1.0-smoothstep(28.0,62.0,length(world.xz-vec2(501.0,-614.0))+wn*.4))*.8*north_corrupt);
 	float near_p=1.0-smoothstep(50.0,320.0,length(world.xz-portal_w));
 	float near_n=1.0-smoothstep(35.0,220.0,length(world.xz-portal_n));
 	float near=max(near_p,near_n);
@@ -435,7 +437,10 @@ func _ground() -> void:
 	var pw := WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["west"]) + Vector3(-240, 0, 0)
 	var pn := WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["north"])
 	material.set_shader_parameter("portal_w", Vector2(pw.x, pw.z))
-	material.set_shader_parameter("portal_n", Vector2(pn.x, pn.z))
+	# 북쪽 포탈이 없으면 포탈 자리를 멀리 보내 보랏빛·그을림·웅덩이가 생기지 않게 하고, 북쪽 오염 땅도 끈다.
+	var north_on: bool = FRONTIER.NORTH_PORTAL
+	material.set_shader_parameter("portal_n", Vector2(pn.x, pn.z) if north_on else Vector2(1.0e6, 1.0e6))
+	material.set_shader_parameter("north_corrupt", 1.0 if north_on else 0.0)
 	material.set_shader_parameter("stream", FortressLayout3D.STREAM)
 	material.set_shader_parameter("stream_half", FortressLayout3D.STREAM_HALF)
 	material.set_shader_parameter("stream_water", GroundTiles3D.WATER)
@@ -599,8 +604,10 @@ func _outer_forests() -> void:
 			var pt := Vector2(x, z) + Vector2(local_rng.randf_range(-5, 5), local_rng.randf_range(-5, 5))
 			if FRONTIER.is_corrupt(pt, north_end) or plains.has_point(pt):
 				continue
-			if pt.y < FRONTIER.WALL_Z + 18.0 and pt.x < north_end:
+			if FRONTIER.NORTH_PORTAL and pt.y < FRONTIER.WALL_Z + 18.0 and pt.x < north_end:
 				continue
+			if not FRONTIER.NORTH_PORTAL and absf(pt.y - FRONTIER.WALL_Z) < 22.0:
+				continue  # 북쪽 성벽 바로 앞뒤는 비운다
 			if absf(pt.x - FRONTIER.NORTH_GATE_X) < 120.0 and pt.y < -330.0:
 				continue
 			if pt.x < -300.0 and absf(pt.y - FRONTIER.WEST_GATE_Z) < 200.0:

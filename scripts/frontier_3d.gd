@@ -6,6 +6,9 @@ extends Node3D
 ## 시각 전용 소품은 충돌이 없고, 성벽과 망루만 RESOURCE 충돌 상자로 길찾기에서 막는다.
 
 const WALL_X := -850.0
+## 2026-11-19 사용자: "전장을 서쪽 한 곳으로, 북쪽 포탈은 없애고 … 북쪽은 다른 나라 침략·기습 이벤트로 가끔".
+## false면 북쪽에서 적이 나오지 않고, 북쪽 균열·포탈 둘레·보랏빛·북쪽 오염 땅이 사라진다(북쪽은 보통 숲과 들판).
+const NORTH_PORTAL := false
 const WALL_Z := -660.0
 const WALL_S := 2.4
 const GATE_HALF := 26.0
@@ -47,7 +50,7 @@ func _ready() -> void:
 
 
 static func is_corrupt(p: Vector2, north_end := 360.0) -> bool:
-	return p.x < WALL_X or (p.y < WALL_Z and p.x < north_end)
+	return p.x < WALL_X or (NORTH_PORTAL and p.y < WALL_Z and p.x < north_end)
 
 
 func _north_wall_end() -> float:
@@ -280,7 +283,7 @@ func _dead_lands(north_end: float) -> void:
 	for id in spires:
 		_draw_batch(id, spires[id])
 	# 포탈 둘레: 바위 첨탑이 둥글게 둘러선다(구덩이 가장자리).
-	for c in [[portal, 135.0, 36], [north_portal, 84.0, 24]]:
+	for c in ([[portal, 135.0, 36], [north_portal, 84.0, 24]] if NORTH_PORTAL else [[portal, 135.0, 36]]):
 		var ring := {"rock_spire_a": [], "rock_spire_b": [], "corrupt_crystal_a": [], "corrupt_crystal_b": []}
 		for i in int(c[2]):
 			var a := TAU * i / float(c[2]) + rng.randf_range(-0.12, 0.12)
@@ -291,7 +294,8 @@ func _dead_lands(north_end: float) -> void:
 		for id in ring:
 			_draw_batch(id, ring[id])
 	_light(Vector3(portal.x, 30, portal.y), Color(0.65, 0.25, 1.0), 4.0, 320.0)
-	_light(Vector3(north_portal.x, 16, north_portal.y), Color(0.65, 0.25, 1.0), 3.0, 140.0)
+	if NORTH_PORTAL:
+		_light(Vector3(north_portal.x, 16, north_portal.y), Color(0.65, 0.25, 1.0), 3.0, 140.0)
 
 
 # ── 전선(성벽 안쪽 길목) ─────────────────────────────────

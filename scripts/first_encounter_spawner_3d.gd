@@ -445,7 +445,8 @@ func wave_plan(wave: int) -> Array:
 	var total := mini(WAVE_MAX, WAVE_BASE + WAVE_STEP * (wave - 1)) if scaling else count
 	var elites := 0 if not scaling or wave < 3 else 1 + (wave - 3) / 3
 	var bosses := 1 if scaling and wave >= 10 and wave % 10 == 0 else 0
-	var north := int(round(total * 0.3)) if scaling and wave >= 5 else 0
+	# 2026-11-19: 북쪽 포탈 제거(FRONTIER.NORTH_PORTAL) → 모두 서쪽에서 온다.
+	var north := int(round(total * 0.3)) if scaling and wave >= 5 and FRONTIER.NORTH_PORTAL else 0
 	var tiers: Array = []
 	for i in bosses:
 		tiers.append("boss")
