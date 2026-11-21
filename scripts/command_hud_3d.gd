@@ -11,7 +11,7 @@ extends Control
 
 const DESIGN := preload("res://scripts/command_theme.gd")
 const ItemIcons := preload("res://scripts/item_icons.gd")
-const STATES := ["대기", "적 탐색", "접근", "교전", "방어선 복귀", "집결", "퇴각", "사망", "징집"]
+const STATES := ["대기", "적 탐색", "접근", "교전", "방어선 복귀", "집결", "퇴각", "사망", "징집", "성벽 위"]
 const SUN := preload("res://ui/icons/sun.png")
 const MOON := preload("res://ui/icons/moon.png")
 const WOOD_FRAME := Color("7a5a33")
@@ -79,6 +79,13 @@ func _ready() -> void:
 	for child in hud.get_children():
 		if child is Control:
 			child.theme = theme
+	# 성벽·목책·성문 체력 바와 마우스 설명(2026-11-22)
+	if hud.get_node_or_null("StructureHealth") == null:
+		var health := StructureHealth3D.new()
+		hud.add_child(health)
+		var hover := hud.get_node_or_null("BuildingHoverInfo")
+		if hover != null:
+			hud.move_child(health, hover.get_index())
 	for path in ["StatusPanel", "BottomBar", "MoraleUI"]:
 		hud.get_node(path).hide()
 	hud.get_node("TacticalCommandUI3D/TacticalPanel").hide()
@@ -957,16 +964,32 @@ func _refresh() -> void:
 
 func _refresh_battle(night: bool) -> void:
 	var gates := get_tree().get_nodes_in_group("gates_3d")
+	if not night:
+		gate_warnings.clear()
 	var weakest: Node = null
 	for gate in gates:
 		if not gate.breached.is_connected(_gate_breached):
 			gate.breached.connect(_gate_breached)
-		if gate.current_hp < gate.max_hp * 0.3 and not gate_warnings.has(gate.get_instance_id()):
-			gate_warnings[gate.get_instance_id()] = true
-			_event(_gate_name(gate.get_direction()) + " 위험", true)
+		# 2026-11-21 긴박감: 성문 체력이 75·50·25%를 지날 때마다 알린다(전에는 30% 한 번).
+		var ratio := float(gate.current_hp) / maxf(gate.max_hp, 1)
+		var band := 3 if ratio < 0.25 else (2 if ratio < 0.5 else (1 if ratio < 0.75 else 0))
+		if band > int(gate_warnings.get(gate.get_instance_id(), 0)):
+			gate_warnings[gate.get_instance_id()] = band
+			_event("%s %s (%d%%)" % [_gate_name(gate.get_direction()), ["", "공격받는 중", "흔들린다", "곧 뚫린다!"][band], int(ratio * 100.0)], true)
 		if weakest == null or float(gate.current_hp) / maxf(gate.max_hp, 1) < float(weakest.current_hp) / maxf(weakest.max_hp, 1):
 			weakest = gate
 	var parts: Array[String] = ["%d웨이브" % maxi(1, WaveManager.get_wave_index()), "적 %d" % get_tree().get_nodes_in_group("enemies_3d").size()]
+	# 2026-11-21 고비·새벽: "2/3차 · 다음 습격 0:12(대기 14)" / "새벽까지 1:05"
+	var spawner := get_tree().get_first_node_in_group("first_encounter_spawner_3d")
+	if night and spawner != null and spawner.has_method("surge_status"):
+		var ss: Dictionary = spawner.surge_status()
+		if int(ss.total) > 0:
+			parts.append("%d/%d차" % [int(ss.surge), int(ss.total)])
+			if float(ss.next_in) >= 0.0:
+				parts.append("다음 습격 %d:%02d (대기 %d)" % [int(ss.next_in) / 60, int(ss.next_in) % 60, int(ss.waiting)])
+	if night:
+		var left := maxf(0.0, GameTime.get_phase_duration() - GameTime.get_phase_elapsed())
+		parts.append("새벽까지 %d:%02d" % [int(left) / 60, int(left) % 60])
 	if weakest != null and weakest.current_hp < weakest.max_hp:
 		parts.append("%s %d%%" % [_gate_name(weakest.get_direction()), int(100.0 * weakest.current_hp / maxf(weakest.max_hp, 1))])
 	var core := _defense_core()
@@ -1051,6 +1074,15 @@ func _select_slot(index: int) -> void:
 	var actor: Node = roster.get_actor(selected_id) if is_instance_valid(roster) else null
 	if unit_command != null and is_instance_valid(actor) and GameTime.get_phase() == GameTime.Phase.NIGHT:
 		unit_command.select([actor])
+
+
+## 2026-11-22 성벽·목책 클릭(StructureHealth3D): 수리·업그레이드 창을 연다.
+func select_structure(node: Node3D) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	selected_id = ""
+	selected_building = node
+	_refresh_context()
 
 
 func _building_selected(target: Node) -> void:

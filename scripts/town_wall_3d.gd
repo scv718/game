@@ -269,6 +269,8 @@ static func _dress_segment(piece: StaticBody3D, style_name: String, s: float, le
 	if st["shadow"]:
 		for mi in visual.find_children("*", "MeshInstance3D", true, false):
 			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if style_name == "palisade" and not broken:
+		_palisade_extras(piece, visual, st, s, length)
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(length, float(st["wall_h"]) * s, float(st["thick"]) * s)
 	var cs := CollisionShape3D.new()
@@ -277,12 +279,106 @@ static func _dress_segment(piece: StaticBody3D, style_name: String, s: float, le
 	piece.add_child(cs)
 
 
+## 2026-11-22 사용자: "목책이 뚜렷해 보이지 않는다(가시성)". 말뚝 한 줄이 가늘어 밤에 거의 안 보였다.
+## 말뚝을 두 줄(엇갈리게)로 세우고, 바깥쪽 가로대 두 개와 밝은 흙둑을 깐다. 충돌 크기는 그대로다.
+const PALISADE_WOOD := Color(0.70, 0.50, 0.29)
+const PALISADE_BERM := Color(0.60, 0.48, 0.31)
+## 위에서 내려다보면 말뚝 끝만 보인다 → 꼭대기에 밝은 나무 덮개 줄(밤에도 보이게 약하게 빛난다).
+const PALISADE_CAP := Color(0.86, 0.68, 0.42)
+
+
+static func _palisade_extras(piece: StaticBody3D, front: Node3D, st: Dictionary, s: float, length: float) -> void:
+	var thick := float(st["thick"]) * s
+	var h := float(st["wall_h"]) * s
+	front.position.z = -thick * 0.22
+	var back := (load(st["straight"]) as PackedScene).instantiate() as Node3D
+	back.set_meta("wall_visual", true)
+	back.scale = front.scale
+	back.position = Vector3(float(st["seg_len"]) * 0.12 * front.scale.x, 0.0, thick * 0.22)
+	piece.add_child(back)
+	BuildingDressing3D._toon_no_shadow(back)
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = PALISADE_WOOD
+	wood.roughness = 1.0
+	for y in [h * 0.32, h * 0.62]:
+		_box(piece, Vector3(length, 0.26, 0.26), Vector3(0, y, -thick * 0.5), wood)
+	var dirt := StandardMaterial3D.new()
+	dirt.albedo_color = PALISADE_BERM
+	dirt.roughness = 1.0
+	_box(piece, Vector3(length + 0.4, 0.22, thick * 2.6), Vector3(0, 0.11, 0), dirt)
+	var cap := StandardMaterial3D.new()
+	cap.albedo_color = PALISADE_CAP
+	cap.roughness = 1.0
+	cap.emission_enabled = true
+	cap.emission = PALISADE_CAP
+	cap.emission_energy_multiplier = 0.22
+	# 두 줄(앞·뒤) 말뚝 끝을 엇갈리게 하나씩 — 이어진 판자처럼 보이지 않게
+	var step := 1.05
+	var n := int(floor(length / step))
+	for row in 2:
+		var z := (-1.0 if row == 0 else 1.0) * thick * 0.22
+		for i in n:
+			var x := -length / 2.0 + step * (i + 0.5 + 0.5 * row)
+			if x > length / 2.0 - 0.3:
+				continue
+			_box(piece, Vector3(0.62, 0.42, 0.62), Vector3(x, h * (0.88 if (i + row) % 2 == 0 else 0.8), z), cap)
+
+
+static func _box(piece: Node3D, size: Vector3, pos: Vector3, mat: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	mi.mesh = box
+	mi.material_override = mat
+	mi.position = pos
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta("wall_visual", true)
+	piece.add_child(mi)
+
+
+## 2026-11-22 사용자: "목책이 부서지는 그런 게 없음". 피해 연출:
+## - 맞을 때마다 짧게 흔들리고 나뭇조각(hit_spark)이 튄다.
+## - 체력이 줄수록 바깥으로 기울고 내려앉는다(남은 체력이 눈에 보이게).
+## - 무너지면 크게 쓰러진다(SiegeTarget3D가 높이도 줄인다). 수리하면 ratio 1로 되돌린다.
+const MAX_LEAN := 0.22
+const MAX_SINK := 0.5
+const FALLEN_LEAN := 0.9
+
+
+static func show_damage(piece: Node3D, ratio: float, hit := false) -> void:
+	if piece == null or not is_instance_valid(piece):
+		return
+	var lean := FALLEN_LEAN if ratio <= 0.0 else (1.0 - clampf(ratio, 0.0, 1.0)) * MAX_LEAN
+	var sink := (1.0 - clampf(ratio, 0.0, 1.0)) * MAX_SINK
+	for child in piece.get_children():
+		if not child.has_meta("wall_visual") or not child is Node3D:
+			continue
+		var n := child as Node3D
+		if not n.has_meta("base_xf"):
+			n.set_meta("base_xf", n.transform)
+		var base: Transform3D = n.get_meta("base_xf")
+		# 바깥(-Z)으로 기운다: X축 회전(음수 = 꼭대기가 -Z로)
+		n.transform = Transform3D(base.basis.rotated(Vector3.RIGHT, -lean), base.origin - Vector3(0, sink, 0))
+		if hit and ratio > 0.0 and n.is_inside_tree():
+			var t := n.create_tween()
+			var p := n.position
+			t.tween_property(n, "position", p + Vector3(0.18, 0, -0.12), 0.04)
+			t.tween_property(n, "position", p + Vector3(-0.14, 0, 0.08), 0.05)
+			t.tween_property(n, "position", p, 0.05)
+	if hit and piece.is_inside_tree():
+		var vfx := load("res://scripts/vfx_player_3d.gd")
+		vfx.play("hit_spark" if ratio > 0.0 else "ground_slam", piece.global_position + Vector3.UP * 1.6, piece.get_parent())
+
+
 ## 강화 목책 외형: 말뚝을 조금 더 높이 세운다(같은 모델, 높이 ×1.25).
 static func mark_reinforced(piece: StaticBody3D) -> void:
 	for child in piece.get_children():
 		if child.has_meta("wall_visual") and not child.has_meta("reinforced_look"):
 			(child as Node3D).scale.y *= 1.25
 			child.set_meta("reinforced_look", true)
+			if child.has_meta("base_xf"):
+				var b: Transform3D = child.get_meta("base_xf")
+				child.set_meta("base_xf", Transform3D(b.basis.scaled_local(Vector3(1, 1.25, 1)), b.origin))
 
 
 ## 목책을 돌 성벽으로 바꿔 입힌다(외형·충돌). 체력은 SiegeTarget3D.upgrade_wall이 맡는다.

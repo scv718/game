@@ -48,9 +48,12 @@ enum MercState {
 	DEAD,
 	## 2026-11-06 림월드식 징집: 플레이어 명령을 따르는 상태(DEAD 뒤에 둬 기존 상태 번호를 지킨다).
 	DRAFTED,
+	## 2026-11-21 성벽 위(WallRampart3D): 자리에 서서 쏜다. 움직이지 않는다.
+	ON_WALL,
 }
 
-const ATTACK_RANGE := 26.0 * WorldCoords3D.PX_TO_UNIT
+## 2026-11-21: 26px(3.25) → 32px(4.0). 아군 간격 2.6·적과 간격 2.2 때문에 3.25 안에는 2~3명만 들어가 나머지가 맴돌기만 했다.
+const ATTACK_RANGE := 32.0 * WorldCoords3D.PX_TO_UNIT
 const CHASE_RETURN_DISTANCE := 180.0 * WorldCoords3D.PX_TO_UNIT
 ## 나를 노리는 적에게는 방어 구역 한계를 이만큼 더 늘려 반격한다(원거리 적이 한계 밖에서 일방적으로 쏘지 않게).
 const RETALIATE_EXTRA := 10.0
@@ -124,6 +127,10 @@ var _has_nav_dest := false
 var drafted := false
 ## 징집 이동의 도착 정밀도(유닛).
 const DRAFT_PRECISION := 0.4
+## 2026-11-21 사용자: '근처에 적이 있어도 잘 안 때린다'. 지킴(징집) 중인 근접 유닛은 자리에서 이 거리 안에 들어온 적에게
+## 나가 싸우고, 적이 없으면 자리로 돌아온다(전에는 3.25 안에 붙은 적만 쳐서 대형 뒷줄은 구경만 했다).
+const DRAFT_ENGAGE := 9.0
+var _draft_arrived := true
 var fire_at_will := true
 var _order_target: Node = null
 var _zone_point := Vector3.ZERO
@@ -182,6 +189,9 @@ func _physics_process(delta: float) -> void:
 	_attack_cd = maxf(0.0, _attack_cd - delta)
 	_unreachable_cooldown = maxf(0.0, _unreachable_cooldown - delta)
 	_tick_hit_flash(delta)
+	if on_wall:
+		_tick_wall(delta)
+		return
 	if drafted:
 		_tick_drafted(delta)
 		return
@@ -236,6 +246,8 @@ func _resolve_priority_target() -> Node:
 		if e.get("alive") == false:
 			continue
 		if e == _unreachable_target and _unreachable_cooldown > 0.0:
+			continue
+		if not _can_reach(e):
 			continue
 		var dist_from_zone: float = WorldCoords3D.distance_xz(e.global_position, defense_point)
 		# 나를 공격하는 적(원거리 몬스터 등)은 방어 구역 한계보다 조금 멀어도 상대한다(2026-11-05).
@@ -325,11 +337,17 @@ func _land_hit(hit_target: Node, dmg: int, attack_effect: String, attack_directi
 
 
 func _tick_return(delta: float) -> void:
-	if NavigationPolicy3D.reached_xz(global_position, defense_point, REACH_DISTANCE):
+	if _arrived_near(defense_point, delta):
 		_acquire_target()
 		return
+	if _threat_near():
+		_acquire_target()
+		if _target != null:
+			return
+		_state_to(MercState.RETURN_TO_DEFENSE_ZONE)
 	if not _move_towards(defense_point, delta):
 		velocity = Vector3.ZERO
+		_acquire_target()
 
 
 ## REGROUP 상태. 현재 방어 구역 rally(anchor)로 복귀한다. 이동 중에는 새 target을
@@ -343,10 +361,16 @@ func _tick_regroup(delta: float) -> void:
 				attack_moving = false
 				_acquire_target()
 				return
-	if NavigationPolicy3D.reached_xz(global_position, defense_point, REACH_DISTANCE):
+	if _arrived_near(defense_point, delta):
 		attack_moving = false
 		_acquire_target()
 		return
+	# 맞고 있거나 바로 옆에 적이 있으면 집결 중에도 반격한다(공격 이동이 아니면 집결 지점은 그대로).
+	if _threat_near():
+		_acquire_target()
+		if _target != null:
+			return
+		_state_to(MercState.REGROUP)
 	if not _move_towards(defense_point, delta):
 		_acquire_target()
 
@@ -522,8 +546,122 @@ func _in_attack_range() -> bool:
 ## 궁수·마법사는 멀리서 쏜다(RangedSkills3D.RANGE). 그 외는 근접 사거리.
 func _attack_range() -> float:
 	if merc_data != null and merc_data.is_ranged():
-		return RangedSkills3D.range_for(merc_data.merc_class)
+		return RangedSkills3D.range_for(merc_data.merc_class) + (WallRampart3D.RANGE_BONUS if on_wall else 0.0)
 	return ATTACK_RANGE
+
+
+# ── 성벽 위(2026-11-21) ──────────────────────────────────────
+var on_wall := false
+var _wall_segment: Node3D = null
+var _wall_saved_layers := Vector2i.ZERO
+
+
+## 성벽 위 자리에 오른다(원거리만). 충돌을 끄고 그 자리에 선 채로 쏜다.
+func mount_wall(pos: Vector3, segment: Node3D) -> void:
+	if not alive:
+		return
+	if drafted:
+		set_drafted(false)
+	if not on_wall:
+		_wall_saved_layers = Vector2i(collision_layer, collision_mask)
+	on_wall = true
+	_wall_segment = segment
+	collision_layer = 0
+	collision_mask = 0
+	velocity = Vector3.ZERO
+	_target = null
+	_has_nav_dest = false
+	global_position = pos
+	_wall_slot = pos
+	defense_point = Vector3(pos.x, 0.0, pos.z)
+	add_to_group(WallRampart3D.GROUP)
+	_state_to(MercState.ON_WALL)
+
+
+## 성벽에서 내려와 안쪽 땅에 선다(구간이 무너졌거나 다른 명령을 받았을 때).
+func leave_wall() -> void:
+	if not on_wall:
+		return
+	on_wall = false
+	remove_from_group(WallRampart3D.GROUP)
+	collision_layer = _wall_saved_layers.x
+	collision_mask = _wall_saved_layers.y
+	var down := Vector3(global_position.x, 0.0, global_position.z)
+	if _wall_segment != null and is_instance_valid(_wall_segment):
+		# 안쪽(구간의 +Z)으로 성벽 두께만큼 내려선다.
+		var inward := _wall_segment.global_transform.basis.z.normalized()
+		down += Vector3(inward.x, 0.0, inward.z) * 4.0
+	global_position = down
+	defense_point = down
+	_wall_segment = null
+	_target = null
+	_has_nav_dest = false
+	_acquire_target()
+
+
+## 성벽 위 근접이 자리를 떠나 막으러 가는 거리(성벽을 따라).
+const WALL_GUARD := 12.0
+var _wall_slot := Vector3.ZERO
+
+
+func _tick_wall(delta: float) -> void:
+	velocity = Vector3.ZERO
+	if not WallRampart3D.can_climb(_wall_segment):
+		leave_wall()
+		return
+	if _target_invalid() or not _wall_target_ok(_target):
+		_target = _wall_auto_target()
+	if _target == null:
+		# 근접은 싸우러 나갔다가 자리로 돌아온다(성벽 위 직선 이동)
+		_wall_walk(_wall_slot, delta)
+		return
+	if _in_attack_range():
+		_face_towards(_target.global_position, delta)
+		_attack_step()
+		return
+	if merc_data != null and merc_data.is_ranged():
+		return
+	_wall_walk(_target.global_position, delta)
+
+
+func _wall_walk(dest: Vector3, delta: float) -> void:
+	var step := Vector3(dest.x - global_position.x, 0.0, dest.z - global_position.z)
+	if step.length() <= 0.15:
+		return
+	var move := step.normalized() * minf(step.length(), _get_move_speed() * delta)
+	global_position += move
+	velocity = move / maxf(delta, 0.001)
+	_face_velocity(delta)
+
+
+func _wall_target_ok(e: Node) -> bool:
+	if e == null or not is_instance_valid(e) or e.get("alive") == false:
+		return false
+	if merc_data != null and merc_data.is_ranged():
+		return WorldCoords3D.distance_xz(global_position, e.global_position) <= _attack_range()
+	return e.get("on_wall") == true and WorldCoords3D.distance_xz(_wall_slot, e.global_position) <= WALL_GUARD
+
+
+## 성벽 위 표적: 성벽에 올라온 적이 먼저. 원거리는 그다음 사거리 안의 땅 적, 근접은 성벽 위 적만(WALL_GUARD 안).
+func _wall_auto_target() -> Node:
+	var ranged := merc_data != null and merc_data.is_ranged()
+	var best: Node = null
+	var best_score := INF
+	for e in get_tree().get_nodes_in_group("enemies_3d"):
+		if not is_instance_valid(e) or e.get("alive") == false:
+			continue
+		var climbing: bool = e.get("on_wall") == true or (e as Node3D).global_position.y > 2.0
+		var d := WorldCoords3D.distance_xz(global_position, e.global_position)
+		if ranged:
+			if d > _attack_range():
+				continue
+		elif not (e.get("on_wall") == true and WorldCoords3D.distance_xz(_wall_slot, e.global_position) <= WALL_GUARD):
+			continue
+		var score := d - (100.0 if climbing else 0.0)
+		if score < best_score:
+			best_score = score
+			best = e
+	return best
 
 
 ## TASK-021-3: 전투 중 살아 있는 상태에서 Potion 자동 소비를 시도한다(2D 계약 동일).
@@ -560,7 +698,17 @@ func _target_invalid() -> bool:
 		return true
 	if _target.get("alive") == false:
 		return true
-	return false
+	return not _can_reach(_target)
+
+
+## 2026-11-21 성벽 기어오르기: 벽을 오르는 중이거나 성벽 위에 있는 적은 원거리나 성벽 위 근접만 닿는다.
+func _can_reach(e: Node) -> bool:
+	if merc_data != null and merc_data.is_ranged():
+		return true
+	var high: bool = e.get("on_wall") == true or (e as Node3D).global_position.y > 2.0
+	if not high:
+		return not on_wall
+	return on_wall and e.get("on_wall") == true
 
 
 func _focus_target_invalid() -> bool:
@@ -666,6 +814,43 @@ func _apply_death_visual() -> void:
 func _state_to(new_state: MercState) -> void:
 	if state != new_state:
 		state = new_state
+		_approach_best = INF
+		_approach_timer = 0.0
+
+
+## 2026-11-21 사용자: "원거리만 남으면 아예 인식 못 한다"(스크린샷: 한 점에 뭉친 병사들이 맞기만 함).
+## 원인: 부대원 모두 같은 집결 지점을 받으면 간격 유지(UnitSpacing3D) 때문에 한 명만 도착하고 나머지는
+## RETURN/REGROUP 상태로 영영 '가는 중'이라 적을 찾지 않았다.
+## - 복귀·집결 중에도 나를 때리는 적(SIGHT_RANGE 안)이나 CLOSE_THREAT 안의 적이 있으면 싸운다(공격 이동이 아닌 집결 포함).
+## - 지점 RETURN_LOOSE 안에서 APPROACH_PATIENCE초 동안 더 다가가지 못하면(자리 다툼) 도착한 것으로 본다.
+const CLOSE_THREAT := 8.0
+const RETURN_LOOSE := 5.0
+const APPROACH_PATIENCE := 1.2
+var _approach_best := INF
+var _approach_timer := 0.0
+
+
+func _threat_near() -> bool:
+	for e in get_tree().get_nodes_in_group("enemies_3d"):
+		if not is_instance_valid(e) or e.get("alive") == false:
+			continue
+		var d := WorldCoords3D.distance_xz(e.global_position, global_position)
+		if d <= CLOSE_THREAT or (d <= SIGHT_RANGE and e.get("_target") == self):
+			return true
+	return false
+
+
+## 지점에 (거의) 닿았는가: 정확히 닿았거나, 가까이서 더 못 다가가는 중(다른 유닛이 자리를 차지).
+func _arrived_near(point: Vector3, delta: float) -> bool:
+	var d := WorldCoords3D.distance_xz(global_position, point)
+	if d <= REACH_DISTANCE:
+		return true
+	if d < _approach_best - 0.3:
+		_approach_best = d
+		_approach_timer = 0.0
+		return false
+	_approach_timer += delta
+	return d <= RETURN_LOOSE and _approach_timer >= APPROACH_PATIENCE
 
 
 func _get_attack_damage() -> int:
@@ -758,6 +943,7 @@ func get_defense_zone() -> int:
 func regroup() -> void:
 	if not alive or state == MercState.DEAD:
 		return
+	leave_wall()
 	_target = null
 	_state_to(MercState.REGROUP)
 
@@ -776,6 +962,7 @@ func attack_move_to(point: Vector3) -> void:
 func move_to_point(point: Vector3) -> void:
 	if not alive or state == MercState.DEAD:
 		return
+	leave_wall()
 	attack_moving = false
 	set_drafted(false)
 	defense_point = Vector3(point.x, global_position.y, point.z)
@@ -788,6 +975,7 @@ func move_to_point(point: Vector3) -> void:
 func retreat(safe_point: Vector3) -> void:
 	if not alive or state == MercState.DEAD:
 		return
+	leave_wall()
 	set_drafted(false)
 	attack_moving = false
 	_retreat_point = safe_point
@@ -802,6 +990,7 @@ func retreat(safe_point: Vector3) -> void:
 func set_defense_zone(zone: int, new_rally: Vector3) -> void:
 	if merc_data != null:
 		merc_data.set_defense_zone(zone)
+	leave_wall()
 	defense_point = new_rally
 	if not alive or state == MercState.DEAD:
 		return
@@ -883,6 +1072,8 @@ func get_retreat_point() -> Vector3:
 func set_drafted(on: bool) -> void:
 	if on == drafted or not alive:
 		return
+	if on:
+		leave_wall()
 	drafted = on
 	_order_target = null
 	_target = null
@@ -890,6 +1081,7 @@ func set_drafted(on: bool) -> void:
 	if on:
 		_zone_point = defense_point
 		defense_point = global_position
+		_draft_arrived = true
 		_state_to(MercState.DRAFTED)
 	else:
 		defense_point = _zone_point
@@ -906,6 +1098,7 @@ func order_move(point: Vector3) -> void:
 		return
 	set_drafted(true)
 	defense_point = Vector3(point.x, global_position.y, point.z)
+	_draft_arrived = false
 	_order_target = null
 	_target = null
 	_has_nav_dest = false
@@ -956,7 +1149,27 @@ func _tick_drafted(delta: float) -> void:
 				_order_target = null
 				defense_point = global_position
 			return
-	# 2) 이동 명령: 자리로 간다. 가는 동안은 쏘지 않는다(림월드처럼 서서 쏜다).
+	# 2) 이동 명령: 자리로 간다. 가는 동안은 싸우지 않는다(림월드처럼 도착해서 싸운다).
+	if not _draft_arrived:
+		if not NavigationPolicy3D.reached_xz(global_position, defense_point, REACH_DISTANCE):
+			if _move_towards(defense_point, delta):
+				return
+			defense_point = global_position
+		_draft_arrived = true
+	# 3) 자리 지키기: 원거리는 사거리 안 자유 사격, 근접은 자리 둘레(DRAFT_ENGAGE)에 들어온 적에게 나가 싸운다.
+	if _target_invalid() or not _drafted_target_ok(_target):
+		_target = _drafted_auto_target()
+	if _target != null:
+		if _in_attack_range():
+			velocity = Vector3.ZERO
+			_face_towards(_target.global_position, delta)
+			_attack_step()
+			return
+		if _move_towards(_target.global_position, delta):
+			return
+		_mark_target_unreachable()
+		_target = null
+	# 4) 싸울 적이 없으면 자리로 돌아가 정확히 선다.
 	if not NavigationPolicy3D.reached_xz(global_position, defense_point, REACH_DISTANCE):
 		if _move_towards(defense_point, delta):
 			return
@@ -970,14 +1183,15 @@ func _tick_drafted(delta: float) -> void:
 		move_and_slide()
 		return
 	velocity = Vector3.ZERO
-	# 3) 자리 지키기: 원거리는 자유 사격, 근접은 붙은 적만. 쫓아가지 않는다.
-	if _target_invalid() or WorldCoords3D.distance_xz(global_position, _target.global_position) > _attack_range() \
-			or (not fire_at_will and merc_data != null and merc_data.is_ranged()):
-		_target = _drafted_auto_target()
-	if _target == null:
-		return
-	_face_towards(_target.global_position, delta)
-	_attack_step()
+
+
+## 지킴 중에 계속 상대해도 되는 적인가(원거리: 사거리 안, 근접: 자리 둘레 안).
+func _drafted_target_ok(e: Node) -> bool:
+	if e == null or not is_instance_valid(e) or e.get("alive") == false:
+		return false
+	if merc_data != null and merc_data.is_ranged():
+		return fire_at_will and WorldCoords3D.distance_xz(global_position, e.global_position) <= _attack_range()
+	return WorldCoords3D.distance_xz(defense_point, e.global_position) <= DRAFT_ENGAGE + _attack_range()
 
 
 ## 징집 상태에서 서서 칠 수 있는 적: 공격 거리 안에서 가장 가까운 적. 원거리는 자유 사격이 꺼져 있으면 쏘지 않는다.
@@ -987,12 +1201,17 @@ func _drafted_auto_target() -> Node:
 		return null
 	var reach := _attack_range()
 	var best: Node = null
-	var best_d := reach
+	var best_d := INF
 	for e in get_tree().get_nodes_in_group("enemies_3d"):
 		if not is_instance_valid(e) or e.get("alive") == false:
 			continue
+		if e == _unreachable_target and _unreachable_cooldown > 0.0:
+			continue
+		if not _can_reach(e):
+			continue
 		var d := WorldCoords3D.distance_xz(global_position, e.global_position)
-		if d <= best_d:
+		var ok := d <= reach if ranged else WorldCoords3D.distance_xz(defense_point, e.global_position) <= DRAFT_ENGAGE
+		if ok and d < best_d:
 			best_d = d
 			best = e
 	return best

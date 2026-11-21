@@ -61,11 +61,14 @@ func open() -> void:
 	get_tree().paused = true
 	_refresh_controls()
 	_refresh_save()
+	_refresh_audio()
 	resume_button.grab_focus()
 
 
 func close() -> void:
 	visible = false
+	if _audio() != null and mute_check != null:
+		_audio().save_volumes()
 	get_tree().paused = _was_paused or GameTime.get_time_scale() == GameTime.TIME_SCALE_PAUSE
 	closed.emit()
 
@@ -171,8 +174,92 @@ func _build_display(column: Node, index: int) -> void:
 	column.move_child(minimap_check, index + 2)
 	GameSettings.display_changed.connect(_refresh_display)
 	_refresh_display()
+	var next := _build_audio(column, index + 3)
 	if not from_title:
-		_build_save(column, index + 3)
+		_build_save(column, next)
+
+
+## 2026-11-21 소리: 전체 끄기 + 전체·음악·효과음·환경음 크기(0~100%). AudioManager가 user://audio_settings.cfg에 저장한다.
+## 효과음 슬라이더는 SFX와 UI 버스를 함께 움직인다.
+const AUDIO_ROWS := [["Master", "전체 음량"], ["Music", "음악"], ["SFX", "효과음"], ["Ambient", "환경음"]]
+var mute_check: CheckBox
+var volume_sliders := {}
+var volume_values := {}
+
+
+func _audio() -> Node:
+	return get_node_or_null("/root/AudioManager")
+
+
+func _build_audio(column: Node, index: int) -> int:
+	var audio := _audio()
+	if audio == null:
+		return index
+	mute_check = CheckBox.new()
+	mute_check.name = "MuteAll"
+	mute_check.text = "소리 끄기"
+	mute_check.focus_mode = Control.FOCUS_NONE
+	mute_check.toggled.connect(func(on: bool):
+		audio.set_muted(on)
+		_refresh_audio())
+	column.add_child(mute_check)
+	column.move_child(mute_check, index)
+	index += 1
+	for row_def in AUDIO_ROWS:
+		var bus: String = row_def[0]
+		var row := HBoxContainer.new()
+		row.name = "Volume_%s" % bus
+		row.add_theme_constant_override("separation", 8)
+		var label := Label.new()
+		label.text = row_def[1]
+		label.custom_minimum_size.x = 120
+		row.add_child(label)
+		var slider := HSlider.new()
+		slider.name = "Slider"
+		slider.min_value = 0
+		slider.max_value = 100
+		slider.step = 5
+		slider.focus_mode = Control.FOCUS_NONE
+		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		slider.value_changed.connect(_on_volume_changed.bind(bus))
+		slider.drag_ended.connect(func(_changed: bool): audio.save_volumes())
+		row.add_child(slider)
+		var value := Label.new()
+		value.custom_minimum_size.x = 48
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(value)
+		column.add_child(row)
+		column.move_child(row, index)
+		index += 1
+		volume_sliders[bus] = slider
+		volume_values[bus] = value
+	_refresh_audio()
+	return index
+
+
+func _on_volume_changed(value: float, bus: String) -> void:
+	var audio := _audio()
+	if audio == null:
+		return
+	audio.set_volume_linear(bus, value / 100.0)
+	if bus == "SFX":
+		audio.set_volume_linear("UI", value / 100.0)
+	volume_values[bus].text = "%d%%" % int(value)
+
+
+## 슬라이더를 끌다 놓지 않고 클릭·키로 바꾼 경우에도 저장되도록 메뉴를 닫을 때 한 번 더 저장한다.
+func _refresh_audio() -> void:
+	var audio := _audio()
+	if audio == null or mute_check == null:
+		return
+	var muted: bool = audio.is_muted()
+	mute_check.set_pressed_no_signal(muted)
+	for bus in volume_sliders:
+		var v := int(round(clampf(audio.get_volume_linear(bus), 0.0, 1.0) * 100.0))
+		volume_sliders[bus].set_value_no_signal(v)
+		volume_sliders[bus].editable = not muted
+		volume_values[bus].text = "꺼짐" if muted else "%d%%" % v
 
 
 ## 저장/불러오기. 저장은 낮에만, 불러오기는 게임을 다시 띄워 저장 시점으로 돌아간다.

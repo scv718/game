@@ -36,6 +36,8 @@ const SETTINGS_SECTION := "audio"
 
 ## volume_changed: set_volume_db()/set_volume_linear() 호출마다 emit.
 signal volume_changed(bus_name: String, volume_db: float)
+## 2026-11-21 옵션 '소리 끄기': Master 버스 음소거(볼륨 값은 그대로 두어 다시 켜면 원래 크기).
+signal mute_changed(muted: bool)
 
 ## one-shot(완료 시 자동 free) 재생 중인 player.
 var _one_shots: Array[AudioStreamPlayer] = []
@@ -137,10 +139,24 @@ func reset_volumes() -> void:
 		set_volume_db(bus_name, DEFAULT_VOLUME_DB)
 
 
+func is_muted() -> bool:
+	return AudioServer.is_bus_mute(0)
+
+
+func set_muted(muted: bool, persist := true) -> void:
+	if muted == is_muted():
+		return
+	AudioServer.set_bus_mute(0, muted)
+	mute_changed.emit(muted)
+	if persist:
+		save_volumes()
+
+
 func save_volumes() -> void:
 	var cfg := ConfigFile.new()
 	for bus_name in BUS_ORDER:
 		cfg.set_value(SETTINGS_SECTION, bus_name, get_volume_db(bus_name))
+	cfg.set_value(SETTINGS_SECTION, "muted", is_muted())
 	var err := cfg.save(SETTINGS_PATH)
 	if err != OK:
 		push_error("AudioManager: failed to save volume settings (%s)" % error_string(err))
@@ -153,6 +169,7 @@ func load_volumes() -> void:
 	for bus_name in BUS_ORDER:
 		if cfg.has_section_key(SETTINGS_SECTION, bus_name):
 			set_volume_db(bus_name, float(cfg.get_value(SETTINGS_SECTION, bus_name)))
+	set_muted(bool(cfg.get_value(SETTINGS_SECTION, "muted", false)), false)
 
 
 ## -- playback foundation --

@@ -12,6 +12,8 @@ const WEST := MercenaryData.DefenseZone.WEST
 const POSTS := {
 	"front": ["전방 목책", MercenaryData.DefenseZone.WEST, Vector2(-214.0, 2.0), true],
 	"camp": ["군사 구역", MercenaryData.DefenseZone.WEST, Vector2(-126.0, 2.0), true],
+	## 2026-11-21 성벽 수비: 서문 둘레 성벽 위(WallRampart3D). 원거리는 성 밖을 쏘고 근접은 기어오른 적을 막는다. 자리가 모자라면 성문 안쪽.
+	"west_wall": ["서쪽 성벽", MercenaryData.DefenseZone.WEST, null, true],
 	"west_gate": ["서문", MercenaryData.DefenseZone.WEST, null, true],
 	"square": ["광장", MercenaryData.DefenseZone.WEST, Vector2(-16.0, 4.0), true],
 	"north_gate": ["북문", MercenaryData.DefenseZone.NORTH, null, false],
@@ -80,4 +82,6 @@ static func assign_merc(tree: SceneTree, merc_id: String, post: String) -> bool:
 	var actor: Node = roster.get_actor(merc_id)
 	if actor != null and is_instance_valid(actor) and actor.has_method("set_defense_zone"):
 		actor.set_defense_zone(zone_of(post), point_of(tree, post))
+		if post == WallRampart3D.POST:
+			WallRampart3D.deploy(tree, [actor])
 	return true

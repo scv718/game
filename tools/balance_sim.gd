@@ -75,6 +75,9 @@ func _run() -> void:
 		var north_tonight: bool = spawner.wave_plan(root.get_node("WaveManager").get_wave_index() + 1).any(func(e): return e.dir == "north")
 		for i in squads.squads.size():
 			squads.set_zone(squads.squads[i].id, MercenaryData.DefenseZone.NORTH if north_tonight and i % 2 == 1 else MercenaryData.DefenseZone.WEST)
+			# --wall: 첫 부대는 서쪽 성벽 위, 나머지는 서문(2026-11-21 성벽 수비)
+			if "--wall" in OS.get_cmdline_user_args():
+				squads.set_post(squads.squads[i].id, WallRampart3D.POST if i == 0 else "west_gate")
 		var squad_men := squads.total_soldiers() + squads.squads.size()
 		# ── 밤 ──
 		var deaths_before: int = root.get_node("DeathLedger").get_death_count()
@@ -88,6 +91,11 @@ func _run() -> void:
 			tiers[e.get_meta("tier", "?")] = tiers.get(e.get_meta("tier", "?"), 0) + 1
 		var allies_start := get_nodes_in_group("mercenaries_3d").size()
 		var frames := 0
+		var gate_min := 1.0
+		var hp_start := 0
+		var max_sum := 0
+		for m in get_nodes_in_group("mercenaries_3d"):
+			hp_start += int(m.current_hp)
 		while time.get_phase() == time.Phase.NIGHT and keep.alive and frames < 12000:
 			await physics_frame
 			frames += 1
@@ -103,9 +111,21 @@ func _run() -> void:
 				for e in spawner.get_enemies():
 					if is_instance_valid(e) and e.alive:
 						print("BALANCE_LATE night=%d look=%s role=%s state=%d pos=%s hp=%d/%d target=%s struct=%s" % [night, e.sprite_look, e.role, e.state, e.global_position.round(), e.current_hp, e.max_hp, e._target, e.get_structure_target()])
+			if frames % 10 == 0:
+				for g in get_nodes_in_group("gates_3d"):
+					gate_min = minf(gate_min, float(g.current_hp) / maxf(g.max_hp, 1))
+				var cur := 0
+				for m in get_nodes_in_group("mercenaries_3d"):
+					cur += int(m.current_hp)
+				max_sum = maxi(max_sum, hp_start - cur)
 			if spawner.get_enemy_count() == 0 and frames > 600:
 				break
 		var allies_end := get_nodes_in_group("mercenaries_3d").size()
+		var breached := 0
+		for e in enemies:
+			if is_instance_valid(e) and e.has_meta("breached_wall"):
+				breached += 1
+		print("BALANCE_TENSION night=%d gate_min=%d%% ally_hp_dip=%d/%d climbers_in=%d" % [night, int(gate_min * 100.0), max_sum, hp_start, breached])
 		var recs: Array = root.get_node("DeathLedger").get_all_records().slice(deaths_before)
 		print("BALANCE_DEATHS night=%d ally=%d enemy=%d frames=%d phase=%d" % [night, recs.filter(func(r): return r.source_kind != DeathRecord.SourceKind.ENEMY).size(), recs.filter(func(r): return r.source_kind == DeathRecord.SourceKind.ENEMY).size(), frames, time.get_phase()])
 		var alive_roles := {}

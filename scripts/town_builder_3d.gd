@@ -22,9 +22,19 @@ const HOUSE_VARIANTS := ["house", "stonehouse", "shack", "house", "longhouse"]
 const WALL_STYLE := "palisade"
 const WALL_LENGTH := 12.0
 const MOVE_SNAP := 0.5
+## 옮길 때 겹침 판정에서 충돌 상자 가로·세로를 이만큼 줄인다(성벽 이음매·모퉁이 탑과 맞닿는 정도는 허용).
+const MOVE_SHRINK := 1.0
+## 2026-11-21 성벽 자석: 끝이 다른 성벽 끝에서 이 거리 안이면 끝끼리 딱 붙이고, 방향 차이가 SNAP_ANGLE 안이면 같은 줄로 맞춘다.
+const WALL_SNAP := 4.0
+const WALL_SNAP_ANGLE := deg_to_rad(30.0)
+## 붙었을 때 미리보기 색(밝은 하늘색)
+const SNAPPED := Color(0.45, 0.92, 1.0)
 const PICK_MASK := CollisionLayers3D.BUILDING | CollisionLayers3D.WALL
-const VALID := Color(0.3, 0.9, 0.4, 0.45)
-const INVALID := Color(0.95, 0.3, 0.3, 0.45)
+## 2026-11-21 미리보기(청사진): 파란 줄무늬 모델 + 발자국 바닥 격자(파랑=가능 / 빨강=불가).
+## 반투명은 지형 패스에 가려 안 보이므로 셰이더가 줄무늬·격자 밖 픽셀을 discard한다.
+const VALID := Color(0.32, 0.62, 1.0)
+const INVALID := Color(1.0, 0.3, 0.26)
+const BLUEPRINT := preload("res://shaders/build_blueprint.gdshader")
 
 signal feedback(text: String)
 signal mode_changed(mode: String)
@@ -32,13 +42,20 @@ signal mode_changed(mode: String)
 var mode := ""
 var _mouse := Vector2.ZERO
 var _rotation := 0.0
-var _ghost: MeshInstance3D
-var _ghost_mat: StandardMaterial3D
+var _ghost: Node3D
+var _ghost_mat: ShaderMaterial
+var _model_mat: ShaderMaterial
+var _ghost_frame: MeshInstance3D
+var _ghost_size := Vector3.ZERO
+var _ghost_model: Node3D
+var _ghost_model_key := ""
 var _road_start := Vector3.INF
 var _lifted: Node3D = null
 var _lift_origin := Transform3D.IDENTITY
 var _lift_offset := Vector3.ZERO
 var _valid := false
+var _wall_snapped := false
+var _wall_xf := Transform3D.IDENTITY
 var _house_variant := 0
 
 
@@ -69,16 +86,25 @@ func begin(new_mode: String) -> bool:
 		placement._set_active(false)
 	mode = new_mode
 	_rotation = 0.0
-	_ghost_mat = StandardMaterial3D.new()
-	_ghost_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_ghost_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_ghost_mat.no_depth_test = true
-	_ghost = MeshInstance3D.new()
-	_ghost.mesh = BoxMesh.new()
-	_ghost.material_override = _ghost_mat
+	_ghost_mat = ShaderMaterial.new()
+	_ghost_mat.shader = BLUEPRINT
+	_ghost_mat.set_shader_parameter("grid", true)
+	_model_mat = ShaderMaterial.new()
+	_model_mat.shader = BLUEPRINT
+	_ghost = Node3D.new()
+	_ghost.name = "BuildPreview"
+	_ghost_frame = MeshInstance3D.new()
+	_ghost_frame.name = "Grid"
+	_ghost_frame.mesh = PlaneMesh.new()
+	_ghost_frame.material_override = _ghost_mat
+	_ghost_frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ghost.add_child(_ghost_frame)
+	_ghost_size = Vector3.ZERO
+	_ghost_model = null
+	_ghost_model_key = ""
 	_ghost.visible = false
 	_world().add_child(_ghost)
-	feedback.emit("%s · 좌클릭 %s · 우클릭/Esc 취소%s" % [LABELS[mode], "집기/놓기" if mode == "move" else "짓기", " · R 회전" if mode in ["town_wall", "stone_wall", "move"] else ""])
+	feedback.emit("%s · 좌클릭 %s · 우클릭/Esc 취소%s" % [LABELS[mode], "집기/놓기" if mode == "move" else "짓기", " · R 회전" if mode in ["town_wall", "stone_wall", "house", "watchtower", "move"] else ""])
 	mode_changed.emit(mode)
 	return true
 
@@ -154,6 +180,7 @@ func ground_point(screen: Vector2) -> Vector3:
 func update_preview(point: Vector3) -> void:
 	if not point.is_finite() or _ghost == null:
 		return
+	_wall_snapped = false
 	match mode:
 		"house":
 			var foot: Vector2 = TownFill3D.house_footprint(house_kind())
@@ -170,8 +197,12 @@ func update_preview(point: Vector3) -> void:
 		"town_wall", "stone_wall":
 			var st: Dictionary = TownWall3D.STYLES[_wall_style()]
 			var size := Vector3(WALL_LENGTH, float(st["wall_h"]) * FortressLayout3D.BUILDING_SCALE, float(st["thick"]) * FortressLayout3D.BUILDING_SCALE)
-			var xf := Transform3D(Basis(Vector3.UP, _rotation), _snap(point) + Vector3(0, size.y / 2.0, 0))
-			_valid = _affordable(COSTS[mode]) and _area_free(xf, size, []) \
+			var snapped := wall_snap(_snap(point), _rotation, WALL_LENGTH)
+			_wall_snapped = snapped[2]
+			_wall_xf = Transform3D(Basis(Vector3.UP, snapped[1]), snapped[0])
+			var xf := Transform3D(_wall_xf.basis, _wall_xf.origin + Vector3(0, size.y / 2.0, 0))
+			# 끝끼리 맞닿는 이음매는 겹침으로 치지 않는다(길이만 살짝 줄여 잰다).
+			_valid = _affordable(COSTS[mode]) and _area_free(xf, size - Vector3(MOVE_SHRINK, 0, 0), _wall_join_excludes()) \
 				and (mode != "stone_wall" or EngineerWorks3D.stone_unlocked(get_tree()))
 			_show_ghost(xf, size)
 		"road_dirt", "road_stone":
@@ -189,10 +220,28 @@ func update_preview(point: Vector3) -> void:
 			if _lifted != null:
 				var p := _snap(point) + _lift_offset
 				_lifted.global_position = Vector3(p.x, _lift_origin.origin.y, p.z)
+				_wall_snapped = false
+				if _lifted.is_in_group("town_wall_segments_3d"):
+					var snapped := wall_snap(Vector3(p.x, 0, p.z), _lifted.global_rotation.y, float(_lifted.get_meta("wall_length", WALL_LENGTH)), _lifted)
+					_wall_snapped = snapped[2]
+					_lifted.global_transform = Transform3D(Basis(Vector3.UP, snapped[1]), Vector3(snapped[0].x, _lift_origin.origin.y, snapped[0].z))
 				var b := global_bounds(_lifted)
-				_valid = _area_free(Transform3D(Basis.IDENTITY, b.get_center()), b.size - Vector3(0.6, 0, 0.6), _bodies_of(_lifted)) \
-					and WorldCoords3D.world_bounds_aabb().grow(1.0).encloses(AABB(Vector3(b.position.x, WorldCoords3D.GROUND_Y, b.position.z), Vector3(b.size.x, 0, b.size.z)))
-				_show_ghost(Transform3D(Basis.IDENTITY, b.get_center()), b.size + Vector3(0.4, 0.4, 0.4))
+				# 2026-11-21: 비스듬한 성벽 구간(꺾인 곳)은 축 정렬 상자로 재면 이웃 구간·모퉁이 탑과 겹쳐 제자리에도 못 놓였다.
+				# 실제 회전된 충돌 상자로 잰다.
+				var shapes := lift_shapes(_lifted)
+				var exclude := _bodies_of(_lifted)
+				if _lifted.is_in_group("town_wall_segments_3d"):
+					exclude.append_array(_wall_join_excludes())
+				_valid = WorldCoords3D.world_bounds_aabb().grow(1.0).encloses(AABB(Vector3(b.position.x, WorldCoords3D.GROUND_Y, b.position.z), Vector3(b.size.x, 0, b.size.z)))
+				for sh in shapes:
+					if _valid and not _area_free(sh[0], sh[1] - Vector3(MOVE_SHRINK, 0, MOVE_SHRINK), exclude):
+						_valid = false
+				if shapes.is_empty():
+					_valid = _valid and _area_free(Transform3D(Basis.IDENTITY, b.get_center()), b.size - Vector3(0.6, 0, 0.6), exclude)
+				if shapes.size() == 1:
+					_show_ghost(shapes[0][0], shapes[0][1] + Vector3(0.4, 0.4, 0.4))
+				else:
+					_show_ghost(Transform3D(Basis.IDENTITY, b.get_center()), b.size + Vector3(0.4, 0.4, 0.4))
 			else:
 				var hover := pick_movable(_mouse)
 				_valid = hover != null
@@ -204,10 +253,70 @@ func update_preview(point: Vector3) -> void:
 
 
 func _show_ghost(xf: Transform3D, size: Vector3) -> void:
-	(_ghost.mesh as BoxMesh).size = size
+	if not size.is_equal_approx(_ghost_size):
+		_build_frame(size)
 	_ghost.global_transform = xf
-	_ghost_mat.albedo_color = VALID if _valid else INVALID
+	var tint := (SNAPPED if _wall_snapped else VALID) if _valid else INVALID
+	_ghost_mat.set_shader_parameter("tint", tint)
+	_model_mat.set_shader_parameter("tint", tint)
+	_sync_model(xf, size)
 	_ghost.visible = true
+
+
+## 발자국 바닥 격자: 건물이 땅에 닿을 자리를 파란 격자·사선·굵은 테두리로 칠한다.
+func _build_frame(size: Vector3) -> void:
+	_ghost_size = size
+	(_ghost_frame.mesh as PlaneMesh).size = Vector2(size.x, size.z)
+	_ghost_frame.position = Vector3(0, -size.y / 2.0 + 0.08, 0)
+	_ghost_mat.set_shader_parameter("half_size", Vector2(size.x, size.z) / 2.0)
+
+
+## 지을 건물의 실제 모델을 미리보기 자리에 세운다(충돌체 없음). 길·옮기기는 모델 없이 테두리만.
+func _sync_model(xf: Transform3D, size: Vector3) -> void:
+	var key := ""
+	var path := ""
+	var scale := Vector3.ONE
+	match mode:
+		"house":
+			key = house_kind()
+			path = String(TownFill3D.KINDS[key][0])
+			scale = Vector3.ONE * FortressLayout3D.BUILDING_SCALE
+		"watchtower":
+			key = "watchtower"
+			path = String(TownFill3D.KINDS[key][0])
+			scale = Vector3.ONE * WatchTower3D.MODEL_SCALE
+		"town_wall", "stone_wall":
+			key = _wall_style()
+			var st: Dictionary = TownWall3D.STYLES[key]
+			path = String(st["straight"])
+			var s := FortressLayout3D.BUILDING_SCALE
+			scale = Vector3(WALL_LENGTH / float(st["seg_len"]), s, s)
+	if key != _ghost_model_key:
+		_ghost_model_key = key
+		if _ghost_model != null and is_instance_valid(_ghost_model):
+			_ghost_model.queue_free()
+		_ghost_model = null
+		if path != "" and ResourceLoader.exists(path):
+			_ghost_model = (load(path) as PackedScene).instantiate() as Node3D
+			_ghost_model.name = "Model"
+			_ghost_model.scale = scale
+			_ghost.add_child(_ghost_model)
+			for mi in _ghost_model.find_children("*", "MeshInstance3D", true, false):
+				(mi as MeshInstance3D).material_override = _model_mat
+				(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if _ghost_model != null:
+		# 뿌리(_ghost)는 상자 가운데 높이에 있으므로 모델은 바닥으로 내린다.
+		_ghost_model.position = Vector3(0, -size.y / 2.0, 0)
+		_ghost_model.visible = true
+
+
+## 테스트·HUD용: 미리보기가 떠 있는지, 가능한 자리인지.
+func preview_state() -> Dictionary:
+	if _ghost == null or not is_instance_valid(_ghost):
+		return {"visible": false}
+	return {"visible": _ghost.visible, "valid": _valid, "position": _ghost.global_position, "size": _ghost_size,
+		"model": _ghost_model != null and _ghost_model.visible, "grid": _ghost_frame.visible, "snapped": _wall_snapped,
+		"tint": _ghost_mat.get_shader_parameter("tint")}
 
 
 func _snap(p: Vector3) -> Vector3:
@@ -294,7 +403,7 @@ func _build_wall(point: Vector3) -> bool:
 	piece.set_meta(SiegeTarget3D.META_PLAYER_WALL, true)
 	var parent := _world().find_child("TownWall3D", true, false)
 	(parent if parent != null else _world()).add_child(piece)
-	piece.global_transform = Transform3D(Basis(Vector3.UP, _rotation), _snap(point))
+	piece.global_transform = _wall_xf
 	NavigationPolicy3D.request_rebuild_debounced(get_tree())
 	feedback.emit("%s을 지었습니다" % LABELS[mode])
 	return true
@@ -408,6 +517,86 @@ static func global_bounds(node: Node3D) -> AABB:
 			b = box if not found else b.merge(box)
 			found = true
 	return b
+
+
+## 성벽 자석: 성벽 구간(가운데 center, 방향 yaw, 길이 length)의 끝이 다른 성벽 끝 근처면 끝끼리 붙인 자리를 돌려준다.
+## 방향이 비슷하면(WALL_SNAP_ANGLE) 이웃과 같은 줄로 맞춘다. 반환 [가운데(지면), yaw, 붙었는지].
+func wall_snap(center: Vector3, yaw: float, length: float, ignore: Node = null) -> Array:
+	var dir := Vector3(cos(yaw), 0, -sin(yaw))
+	var best_d := WALL_SNAP
+	var best := [Vector3(center.x, WorldCoords3D.GROUND_Y, center.z), yaw, false]
+	# 1) 빈틈 맞추기: 길이가 맞는 두 성벽 끝 사이(꺾인 곳 포함)면 양 끝을 모두 붙인다.
+	var ends := []
+	for seg in get_tree().get_nodes_in_group("town_wall_segments_3d"):
+		var n := seg as Node3D
+		if n == null or n == ignore or not n.is_inside_tree() or SiegeTarget3D.is_destroyed(n):
+			continue
+		var sx := n.global_transform
+		var sd := Vector3(sx.basis.x.x, 0, sx.basis.x.z).normalized() * float(n.get_meta("wall_length", WALL_LENGTH)) / 2.0
+		for e in [sx.origin + sd, sx.origin - sd]:
+			if Vector2(e.x - center.x, e.z - center.z).length() < length / 2.0 + WALL_SNAP:
+				ends.append([Vector3(e.x, 0, e.z), n])
+	var gap_d := WALL_SNAP
+	for i in ends.size():
+		for j in range(i + 1, ends.size()):
+			if ends[i][1] == ends[j][1]:
+				continue
+			var a: Vector3 = ends[i][0]
+			var b: Vector3 = ends[j][0]
+			if absf(a.distance_to(b) - length) > 0.8:
+				continue
+			var mid := (a + b) / 2.0
+			var d := Vector2(mid.x - center.x, mid.z - center.z).length()
+			if d < gap_d:
+				gap_d = d
+				var v := b - a
+				var y := atan2(-v.z, v.x)
+				# 지금 방향과 가까운 쪽(180° 뒤집힘 방지)
+				if absf(wrapf(y - yaw, -PI, PI)) > PI / 2.0:
+					y = wrapf(y + PI, -PI, PI)
+				best = [Vector3(mid.x, WorldCoords3D.GROUND_Y, mid.z), y, true]
+	if best[2]:
+		return best
+	# 2) 한쪽 끝 붙이기
+	for seg in get_tree().get_nodes_in_group("town_wall_segments_3d"):
+		var n := seg as Node3D
+		if n == null or n == ignore or not n.is_inside_tree() or SiegeTarget3D.is_destroyed(n):
+			continue
+		var sxf := n.global_transform
+		var sdir := Vector3(sxf.basis.x.x, 0, sxf.basis.x.z).normalized()
+		var half := float(n.get_meta("wall_length", WALL_LENGTH)) / 2.0
+		var turn := wrapf(atan2(-sdir.z, sdir.x) - yaw, -PI / 2.0, PI / 2.0)
+		var yaw2 := yaw + turn if absf(turn) < WALL_SNAP_ANGLE else yaw
+		var dir2 := Vector3(cos(yaw2), 0, -sin(yaw2))
+		for end in [sxf.origin + sdir * half, sxf.origin - sdir * half]:
+			for sign in [1.0, -1.0]:
+				var own: Vector3 = center + dir * sign * length / 2.0
+				var d := Vector2(own.x - end.x, own.z - end.z).length()
+				if d < best_d:
+					best_d = d
+					var c: Vector3 = end - dir2 * sign * length / 2.0
+					best = [Vector3(c.x, WorldCoords3D.GROUND_Y, c.z), yaw2, true]
+	return best
+
+
+## 옮기는 건물의 충돌 상자들([전역 변환(크기 제외), 크기]). 회전을 그대로 둔다.
+static func lift_shapes(node: Node3D) -> Array:
+	var out := []
+	for child in node.find_children("*", "CollisionShape3D", true, false):
+		var cs := child as CollisionShape3D
+		if cs.disabled or cs.shape == null or not cs.shape is BoxShape3D:
+			continue
+		var xf := cs.global_transform
+		out.append([Transform3D(xf.basis.orthonormalized(), xf.origin), (cs.shape as BoxShape3D).size * xf.basis.get_scale()])
+	return out
+
+
+## 성벽 구간은 둘레 모퉁이 탑(TownWallBody)에 끝이 파묻히게 이어지므로, 성벽을 놓고 옮길 때는 탑과의 겹침을 허용한다.
+func _wall_join_excludes() -> Array[RID]:
+	var rids: Array[RID] = []
+	for body in _world().find_children("TownWallBody", "CollisionObject3D", true, false):
+		rids.append((body as CollisionObject3D).get_rid())
+	return rids
 
 
 func _bodies_of(node: Node) -> Array[RID]:

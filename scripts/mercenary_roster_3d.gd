@@ -174,7 +174,14 @@ func _spawn_actor(m: MercenaryData, world: Node) -> bool:
 	# roster에 남아 재조회/despawn 시 오류 나지 않게 한다(2D 계약 동일).
 	actor.died.connect(_on_actor_died.bind(m.id))
 	_actors[m.id] = actor
+	if str(m.get_meta("post", "")) == WallRampart3D.POST:
+		_deploy_wall.call_deferred(actor)
 	return true
+
+
+func _deploy_wall(actor: Node) -> void:
+	if actor != null and is_instance_valid(actor) and actor.is_inside_tree():
+		WallRampart3D.deploy(get_tree(), [actor])
 
 
 func _on_actor_died(_mercenary: Node, mercenary_id: String) -> void:

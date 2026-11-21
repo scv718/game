@@ -46,6 +46,7 @@ signal encounter_changed(direction: String, count: int)
 
 
 func _ready() -> void:
+	add_to_group("first_encounter_spawner_3d")
 	GameTime.phase_changed.connect(_on_phase_changed)
 
 
@@ -151,8 +152,24 @@ func spawn_encounter() -> int:
 			for k in mini(ghost_count, tiers.size()):
 				tiers.pop_back()
 		var dir_enemies: Array = []
+		# 실제 웨이브(규모 늘리기 켜짐)에서만 고비·벽타기를 쓴다. 고정 수 테스트 웨이브는 그대로(한 번에 모두).
+		var real_wave: bool = dir == direction and (force_wave_scaling or (wave_scaling and get_tree().get_script() == null))
+		var surge_of: Array = surge_plan(tiers) if real_wave else []
+		var climbers_left: int = climber_count(maxi(1, wave)) if real_wave else 0
+		# 벽타기는 뒤 고비부터 채운다(첫 고비는 성문으로 오는 무리).
+		var climb_order: Array = range(tiers.size())
+		if real_wave:
+			climb_order.sort_custom(func(a, b): return int(surge_of[a]) > int(surge_of[b]) or (int(surge_of[a]) == int(surge_of[b]) and a < b))
+		var made := {}
 		for i in tiers.size():
-			var enemy := _make_enemy(scene, String(tiers[i]), dir, i)
+			made[i] = _make_enemy(scene, String(tiers[i]), dir, i)
+		for i in climb_order:
+			var cand: EnemyActor3D = made[i]
+			if climbers_left > 0 and cand != null and String(tiers[i]) == "common" and (not roles_enabled or int(cand.role) == MonsterRoles3D.Role.CHARGER):
+				make_climber(cand)
+				climbers_left -= 1
+		for i in tiers.size():
+			var enemy: EnemyActor3D = made[i]
 			if enemy == null:
 				continue
 			var slot := mob_slot(i, tiers.size(), dir)
@@ -174,9 +191,137 @@ func spawn_encounter() -> int:
 			_enemies.append(enemy)
 			dir_enemies.append(enemy)
 			spawned += 1
-		_form_pack(dir_enemies)
+			if real_wave:
+				enemy.set_meta("surge", int(surge_of[i]))
+				if int(surge_of[i]) > 0:
+					_hold_for_surge(enemy, int(surge_of[i]))
+		# 무리(지휘관)는 같은 고비 안에서만 묶는다(포탈 안에서 기다리는 지휘관을 따라 멈춰 서지 않게).
+		var by_surge := {}
+		for k in dir_enemies.size():
+			var sg: int = int(dir_enemies[k].get_meta("surge", 0))
+			if not by_surge.has(sg):
+				by_surge[sg] = []
+			by_surge[sg].append(dir_enemies[k])
+		for sg in by_surge:
+			_form_pack(by_surge[sg])
 	_night_active = true
+	_surge_clock = 0.0
+	_surge_released = 1 if not _surge_wait.is_empty() else 0
+	_surge_warned = {}
 	return spawned + ghost_count
+
+
+# ── 고비(2026-11-21 사용자: "긴박한 느낌이 안 듦") ─────────────────
+## 실제 웨이브는 한 번에 몰려오지 않고 세 번의 고비로 나뉜다. 고비 2·3은 포탈 안에서 기다리다
+## SURGE_TIMES에 쏟아져 나오고, SURGE_WARN초 전에 뿔나팔과 경고가 울린다. 마지막 고비에 정예·보스가 온다.
+const SURGE_TIMES := [0.0, 45.0, 90.0]
+const SURGE_SHARE := [0.3, 0.3, 0.4]
+const SURGE_WARN := 8.0
+var _surge_clock := 0.0
+## 고비 번호 → 기다리는 적들
+var _surge_wait := {}
+var _surge_released := 0
+var _surge_warned := {}
+signal surge_released(index: int, count: int)
+
+
+## tiers(앞쪽이 보스·정예)의 각 적이 몇 번째 고비(0~2)에 나오는가. 정예·보스는 마지막 고비.
+func surge_plan(tiers: Array) -> Array:
+	var commons: Array = []
+	for i in tiers.size():
+		if String(tiers[i]) == "common":
+			commons.append(i)
+	var out: Array = []
+	out.resize(tiers.size())
+	for i in tiers.size():
+		out[i] = SURGE_TIMES.size() - 1
+	var edges: Array = []
+	var acc := 0.0
+	for k in SURGE_SHARE.size():
+		acc += float(SURGE_SHARE[k])
+		edges.append(int(round(acc * commons.size())))
+	for c in commons.size():
+		var k := 0
+		while k < edges.size() - 1 and c >= int(edges[k]):
+			k += 1
+		out[commons[c]] = k
+	return out
+
+
+func _hold_for_surge(enemy: EnemyActor3D, surge: int) -> void:
+	if not _surge_wait.has(surge):
+		_surge_wait[surge] = []
+	_surge_wait[surge].append(enemy)
+	enemy.visible = false
+	enemy.set_physics_process(false)
+	enemy.set_meta("surge_layers", Vector2i(enemy.collision_layer, enemy.collision_mask))
+	enemy.collision_layer = 0
+	enemy.collision_mask = 0
+	enemy.remove_from_group("enemies_3d")
+
+
+func _release_surge(surge: int) -> int:
+	var n := 0
+	for e in _surge_wait.get(surge, []):
+		if not is_instance_valid(e) or not e.alive:
+			continue
+		var layers: Vector2i = e.get_meta("surge_layers", Vector2i(e.collision_layer, e.collision_mask))
+		e.collision_layer = layers.x
+		e.collision_mask = layers.y
+		e.add_to_group("enemies_3d")
+		e.visible = true
+		e.set_physics_process(true)
+		if e.has_method("emerge"):
+			e.emerge()
+		n += 1
+	_surge_wait.erase(surge)
+	_surge_released = maxi(_surge_released, surge + 1)
+	surge_released.emit(surge, n)
+	_hud_event("%d차 습격! 적 %d" % [surge + 1, n], true)
+	return n
+
+
+func _physics_process(delta: float) -> void:
+	if not _night_active or _surge_wait.is_empty():
+		return
+	_surge_clock += delta
+	for surge in _surge_wait.keys():
+		var t := float(SURGE_TIMES[surge])
+		if _surge_clock >= t - SURGE_WARN and not _surge_warned.has(surge):
+			_surge_warned[surge] = true
+			_hud_event("뿔나팔 — %d초 뒤 %d차 습격 (적 %d)" % [int(SURGE_WARN), surge + 1, _surge_wait[surge].size()], true)
+			var snd := get_tree().get_first_node_in_group("sound_events_3d")
+			if snd != null and snd.has_method("_play"):
+				snd._play("event_wave_horn")
+		if _surge_clock >= t:
+			_release_surge(surge)
+
+
+## 기다리는 고비를 지금 바로 내보낸다(테스트·시뮬레이션용).
+func release_next_surge() -> int:
+	var keys := _surge_wait.keys()
+	if keys.is_empty():
+		return 0
+	keys.sort()
+	return _release_surge(int(keys[0]))
+
+
+## HUD용: {surge: 지금까지 나온 고비 수, total, waiting: 아직 포탈 안의 적 수, next_in: 다음 고비까지 초(-1 = 없음)}
+func surge_status() -> Dictionary:
+	var waiting := 0
+	var next_in := -1.0
+	for surge in _surge_wait:
+		waiting += (_surge_wait[surge] as Array).filter(func(e): return is_instance_valid(e) and e.alive).size()
+		var left := float(SURGE_TIMES[surge]) - _surge_clock
+		if next_in < 0.0 or left < next_in:
+			next_in = maxf(0.0, left)
+	return {"surge": _surge_released, "total": SURGE_TIMES.size() if _surge_released > 0 else 0, "waiting": waiting, "next_in": next_in}
+
+
+func _hud_event(text: String, urgent: bool) -> void:
+	var hud := get_tree().get_first_node_in_group("command_hud_3d")
+	if hud != null and hud.has_method("_event"):
+		hud._event(text, urgent)
 
 
 ## 집단 전술(MonsterPack3D): 이 방향에 지휘관(정예 트롤)이 있으면 같은 방향 몬스터를 무리로 묶는다.
@@ -208,6 +353,8 @@ func despawn_encounter() -> int:
 			e.queue_free()
 			removed += 1
 	_enemies.clear()
+	_surge_wait.clear()
+	_surge_released = 0
 	_night_active = false
 	return removed
 
@@ -422,7 +569,8 @@ const TIER_STATS := {
 	# 웨이브가 20마리로 늘면서 일반 몬스터를 떼로 몰려오는 약한 적으로 바꿨다(이전 hp 60 · 공격 8).
 	# 2026-11-16 사용자: "처음부터 저 정도만 나오니 김빠진다" → 1웨이브 20→40마리, 대신 hp 20→10(전체 체력 합 400 유지).
 	# 마릿수가 2배라 웨이브 전체 공격량(마리 × 피해 ÷ 공격 간격)도 옛 수준(20×3=60)에 맞춘다: 40×2÷1.3 ≈ 62.
-	"common": {"hp": 10, "damage": 2, "interval": 1.3, "speed": 1.0, "name": "Raider"},
+	# 2026-11-21 긴박감 조정: 시뮬레이션에서 1~3웨이브 아군 피해 0 → hp 10→22, 공격 2→3(고비로 나뉘어 한꺼번에 오지 않으므로).
+	"common": {"hp": 22, "damage": 3, "interval": 1.3, "speed": 1.0, "name": "Raider"},
 	"elite": {"hp": 260, "damage": 15, "speed": 0.8, "name": "Elite"},
 	"boss": {"hp": 1000, "damage": 30, "speed": 0.7, "name": "Boss"},
 }
@@ -436,6 +584,29 @@ const TIER_STATS := {
 const WAVE_BASE := 40
 const WAVE_STEP := 5
 const WAVE_MAX := 120
+
+
+## 2026-11-21 성벽을 기어오르는 몬스터(WallClimber3D, 방향 B 2단계): 1웨이브 CLIMBER_BASE마리, 웨이브마다 +1(최대 CLIMBER_MAX).
+## 일반 돌격병 중에서 고르고, 외형은 거미(CLIMBER_LOOK). 벽을 오르는 동안 화살에 맞으므로 체력은 CLIMBER_HP배.
+const CLIMBER_BASE := 3
+const CLIMBER_MAX := 12
+const CLIMBER_LOOK := "giant_spider"
+const CLIMBER_HP := 3.0
+
+
+func climber_count(wave: int) -> int:
+	return mini(CLIMBER_MAX, CLIMBER_BASE + maxi(0, wave - 1))
+
+
+func make_climber(enemy: EnemyActor3D) -> void:
+	enemy.can_climb = true
+	if MonsterSprite3D.has_look(CLIMBER_LOOK):
+		enemy.sprite_look = CLIMBER_LOOK
+		enemy.model_id = ""
+	enemy.max_hp = int(round(enemy.max_hp * CLIMBER_HP))
+	enemy.current_hp = enemy.max_hp
+	enemy.display_name = "벽타기 거미"
+	enemy.set_meta("climber", true)
 
 
 ## [{dir, tier}] 이번 웨이브의 적 구성. 1웨이브 40마리, 웨이브마다 +5(최대 120), 3웨이브부터 정예,

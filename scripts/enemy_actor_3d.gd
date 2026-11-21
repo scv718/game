@@ -102,6 +102,11 @@ var armor := 1.0
 var siege_multiplier := 1.0
 ## 용병·거점 공격 거리(원거리는 멀리서 쏜다).
 var attack_range := ATTACK_RANGE
+## 2026-11-21 성벽을 기어오르는 몬스터(WallClimber3D). 스포너가 add_child 전에 켠다.
+var can_climb := false
+## 성벽 위에 올라와 있는가(WallClimber3D가 켜고 끈다). 땅의 근접 용병은 닿지 못한다.
+var on_wall := false
+var _climber: WallClimber3D = null
 ## 원거리 공격 탄 색(망령은 살아 있을 때의 화살·마력탄 색을 쓴다).
 var shot_color := Color(0.85, 0.75, 0.45)
 var _base_speed := -1.0
@@ -162,6 +167,9 @@ func _ready() -> void:
 	else:
 		ActorModel3D.attach(_visual, _body_mesh, ActorModel3D.RAIDER)
 	NavigationServer3D.map_changed.connect(_on_navigation_map_changed)
+	if can_climb:
+		_climber = WallClimber3D.new(self)
+		add_child(_climber)
 
 
 ## 도트 외형 붙이기. 망령(GhostActor3D)은 죽은 아군의 망령 시트로 바꾼다.
@@ -314,6 +322,9 @@ func _physics_process(delta: float) -> void:
 	_attack_cd = maxf(0.0, _attack_cd - delta)
 	_tick_hit_flash(delta)
 	_tick_role(delta)
+	if _climber != null and (_climber.phase in [WallClimber3D.Phase.CLIMB, WallClimber3D.Phase.TOP] or state != EnemyState.ATTACK) and _climber.tick(delta):
+		_update_visual_motion()
+		return
 	if _tick_pack(delta):
 		_update_visual_motion()
 		return
@@ -424,6 +435,7 @@ var _nav_query_ms := 0
 
 
 const CALM_RADIUS := 40.0
+const MARCH_BOOST := 2.2
 const CALM_SCAN := 0.25
 var _calm_left := 0.0
 var _calm_check_left := 0.0
@@ -465,7 +477,9 @@ func _move_towards(dest: Vector3, delta: float) -> bool:
 	if _check_stuck(delta):
 		velocity = Vector3.ZERO
 		return false
-	velocity = NavigationPolicy3D.path_follow_velocity_xz(global_position, _nav_agent, move_speed)
+	# 2026-11-21 행군: 둘레에 용병·성문이 없는 한가한 행군 중에는 MARCH_BOOST배로 달려온다(포탈→성벽 85초 → 약 35초).
+	var speed := move_speed * (MARCH_BOOST if _calm_left > 0.0 and _hit_recent <= 0.0 and pack == null else 1.0)
+	velocity = NavigationPolicy3D.path_follow_velocity_xz(global_position, _nav_agent, speed)
 	_face_velocity(delta)
 	move_and_slide()
 	return true
@@ -528,7 +542,7 @@ func _find_nearby_mercenary() -> Node:
 	for m in get_tree().get_nodes_in_group("mercenaries_3d"):
 		if not is_instance_valid(m):
 			continue
-		if m.get("alive") == false:
+		if m.get("alive") == false or not _can_hit(m):
 			continue
 		var d := WorldCoords3D.distance_xz(global_position, m.global_position)
 		if d <= best_dist:
@@ -538,6 +552,11 @@ func _find_nearby_mercenary() -> Node:
 			best_dist = d
 			best = m
 	return best
+
+
+## 2026-11-21 성벽 위 유닛(on_wall)은 원거리 적만 노린다. 근접은 닿지 못한다(사다리병은 나중).
+func _can_hit(m: Node) -> bool:
+	return attack_range > ATTACK_RANGE or m.get("on_wall") != true
 
 
 ## 원거리 사선: 성벽·건물·성문이 가로막지 않는가.
@@ -589,7 +608,7 @@ func _target_invalid() -> bool:
 		return true
 	if _target.get("alive") == false:
 		return true
-	return false
+	return not _can_hit(_target)
 
 func _tick_core_attack(delta: float) -> void:
 	if not is_instance_valid(_core_target) or not _core_target.is_defense_target():
@@ -934,7 +953,7 @@ func _pick_merc_target() -> Node:
 			var best: Node = null
 			var best_score := -INF
 			for m in get_tree().get_nodes_in_group("mercenaries_3d"):
-				if not is_instance_valid(m) or m.get("alive") == false:
+				if not is_instance_valid(m) or m.get("alive") == false or not _can_hit(m):
 					continue
 				if WorldCoords3D.distance_xz(global_position, m.global_position) > MonsterRoles3D.HUNT_RANGE:
 					continue
@@ -950,7 +969,7 @@ func _pick_merc_target() -> Node:
 				var threat: Node = null
 				var threat_dist := MonsterRoles3D.GUARD_INTERCEPT
 				for m in get_tree().get_nodes_in_group("mercenaries_3d"):
-					if not is_instance_valid(m) or m.get("alive") == false:
+					if not is_instance_valid(m) or m.get("alive") == false or not _can_hit(m):
 						continue
 					var d := WorldCoords3D.distance_xz(ward.global_position, m.global_position)
 					if d <= threat_dist:

@@ -130,9 +130,14 @@ func set_post(squad_id: String, post: String, zone := -1) -> void:
 		squad.erase("post")
 	squad.zone = zone
 	var rally: Vector3 = DefensePosts3D.rally(get_tree(), zone, post)
-	for actor in get_actors(squad_id):
+	# 2026-11-21: 부대원마다 집결 지점 둘레의 제 자리(한 점에 몰리면 도착 못 한 병사가 싸우지 않았다)
+	var members := get_actors(squad_id)
+	for i in members.size():
+		var actor = members[i]
 		if actor.has_method("set_defense_zone"):
-			actor.set_defense_zone(zone, rally)
+			actor.set_defense_zone(zone, rally + _spot_offset(i, members.size()))
+	if post == WallRampart3D.POST:
+		WallRampart3D.deploy(get_tree(), members)
 	var elite := _elite_data(squad.elite_id)
 	if elite != null:
 		elite.set_defense_zone(zone)
@@ -461,7 +466,15 @@ func spawn_night() -> int:
 		_actors[s.id] = list
 		spawned += list.size()
 	_link_elites.call_deferred()
+	_deploy_walls.call_deferred()
 	return spawned
+
+
+## 진지가 '서쪽 성벽'인 부대의 원거리 병사를 성벽 위로 올린다(밤 출전 직후).
+func _deploy_walls() -> void:
+	for s in squads:
+		if str(s.get("post", "")) == WallRampart3D.POST:
+			WallRampart3D.deploy(get_tree(), get_actors(s.id))
 
 
 ## 정예 부대장 Actor(MercenaryRoster3D가 만든 것)를 부대에 묶는다: 부대 선택·명령이 정예까지 함께 간다.
@@ -493,6 +506,17 @@ func refresh_squad_runes() -> void:
 		for a in get_actors(s.id):
 			if a.is_in_group("squad_actors_3d") and a.has_method("apply_squad_runes"):
 				a.apply_squad_runes(leader_runes)
+
+
+## 부대원 i의 집결 자리 오프셋: 0번(부대장)은 가운데, 나머지는 2.6 간격 원형(사람이 많으면 두 겹).
+static func _spot_offset(i: int, count: int) -> Vector3:
+	if i == 0:
+		return Vector3.ZERO
+	var ring := 1 if i <= 6 else 2
+	var in_ring := mini(6, count - 1) if ring == 1 else maxi(1, count - 7)
+	var k := (i - 1) if ring == 1 else (i - 7)
+	var a := TAU * float(k) / float(in_ring)
+	return Vector3(cos(a), 0, sin(a)) * (2.8 * ring)
 
 
 func _spawn(scene: PackedScene, world: Node, data: MercenaryData, look: String, pos: Vector3, squad_id: String) -> Node:

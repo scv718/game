@@ -12,6 +12,8 @@ const SAME_GAP := 2.6
 const FOE_GAP := 2.2
 const PUSH := 0.5  # 프레임마다 겹친 거리의 몇 할을 푸는지(부드럽게)
 const MAX_STEP := 0.35  # 한 프레임 최대 밀림
+## 아군·적이 겹쳤을 때 적이 떠밀리는 몫(나머지는 아군이 비켜 선다).
+const FOE_ENEMY_SHARE := 0.15
 const CELL := 3.0
 const GROUPS := ["mercenaries_3d", "enemies_3d"]
 
@@ -78,9 +80,14 @@ func separate() -> int:
 						d = Vector2(cos(ang), sin(ang))
 						dist = 0.0
 					var n := d / maxf(dist, 0.001) if dist > 0.0 else d
-					var amount := (gap - dist) * PUSH * 0.5
-					push[i] = (push.get(i, Vector2.ZERO) as Vector2) - n * amount
-					push[j] = (push.get(j, Vector2.ZERO) as Vector2) + n * amount
+					var amount := (gap - dist) * PUSH
+					# 2026-11-21: 아군·적 사이는 아군이 FOE_ENEMY_SHARE를 뺀 나머지만큼 비켜 선다.
+					# 반반 밀면 여럿이 둘러싼 적이 떠밀려 다녀서 쫓는 아군이 계속 헛걸음했다.
+					var share_i := 0.5
+					if side[i] != side[j]:
+						share_i = FOE_ENEMY_SHARE if side[i] == 1 else 1.0 - FOE_ENEMY_SHARE
+					push[i] = (push.get(i, Vector2.ZERO) as Vector2) - n * amount * share_i
+					push[j] = (push.get(j, Vector2.ZERO) as Vector2) + n * amount * (1.0 - share_i)
 					pairs += 1
 	for i in push:
 		var v: Vector2 = (push[i] as Vector2).limit_length(MAX_STEP)

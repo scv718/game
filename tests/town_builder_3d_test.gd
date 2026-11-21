@@ -60,6 +60,9 @@ func _run() -> void:
 	_check(builder.begin("house"), "house mode starts by day")
 	builder.update_preview(Vector3(0, 0, 0))
 	_check(not builder._valid and not builder.click_at(Vector3(0, 0, 0)), "cannot build a house on the fountain plaza props")
+	# 2026-11-21 미리보기(청사진): 파란/빨간 줄무늬 모델 + 발자국 격자
+	var pv: Dictionary = builder.preview_state()
+	_check(pv.visible and pv.model and pv.grid and not pv.valid and (pv.tint as Color).is_equal_approx(TownBuilder3D.INVALID), "blocked house shows a red blueprint (striped model + footprint grid) (%s)" % pv)
 	var house_spot := _find_valid(Vector3(-60, 0, 60), 40)
 	_check(house_spot.is_finite() and builder.click_at(house_spot), "house is built at a free spot of the player's choice")
 	await _frames(2)
@@ -127,14 +130,63 @@ func _run() -> void:
 	_check(spot.is_finite() and builder.drop(), "a wall segment can be moved")
 	_check(seg.global_position.distance_to(seg_before) > 3.0, "wall segment actually moved")
 	builder.cancel()
+	# 2026-11-21: 꺾인 곳(비스듬한 구간)도 빼냈다가 제자리에 다시 붙일 수 있다(모퉁이 탑·이웃 구간과 맞닿아도 됨)
+	var stuck := []
+	for s in get_nodes_in_group("town_wall_segments_3d"):
+		builder.begin("move")
+		builder.lift(s)
+		builder.update_preview(s.global_position)
+		if not builder._valid:
+			stuck.append("%.0f°" % rad_to_deg(s.global_rotation.y))
+		builder.cancel()
+	_check(stuck.is_empty(), "every town wall segment, including the bends, can be put back in place (stuck: %s)" % [stuck])
+	var bend: Node3D = null
+	for s in get_nodes_in_group("town_wall_segments_3d"):
+		var yaw := fposmod(rad_to_deg(s.global_rotation.y), 90.0)
+		if s != seg and yaw > 20.0 and yaw < 70.0:
+			bend = s
+			break
+	if bend != null:
+		var bend_xf := bend.global_transform
+		builder.begin("move")
+		builder.lift(bend)
+		spot = _find_valid(bend_xf.origin + Vector3(0, 0, 25), 30)
+		var moved_off := spot.is_finite() and builder.drop()
+		builder.begin("move")
+		builder.lift(bend)
+		bend.global_transform = bend_xf
+		builder.update_preview(bend_xf.origin + Vector3(1.6, 0, -1.1))
+		_check(builder.preview_state().snapped and Vector2(bend.global_position.x - bend_xf.origin.x, bend.global_position.z - bend_xf.origin.z).length() < 0.1, "dragging a wall piece roughly back snaps it into its old bend (%.2f off)" % Vector2(bend.global_position.x - bend_xf.origin.x, bend.global_position.z - bend_xf.origin.z).length())
+		bend.global_transform = bend_xf
+		builder.update_preview(bend_xf.origin)
+		var back := builder._valid and builder.drop()
+		_check(moved_off and back and bend.global_position.distance_to(bend_xf.origin) < 0.6, "a diagonal wall piece moved away can be re-attached at its bend")
+		builder.cancel()
+	else:
+		_check(false, "found a diagonal wall piece")
 
 	# 성벽 구간 짓기
 	var seg_count := get_nodes_in_group("town_wall_segments_3d").size()
 	wood = resources.get_amount("wood")
 	builder.begin("town_wall")
 	spot = _find_valid(Vector3(-130, 0, 110), 40)
+	pv = builder.preview_state()
+	_check(pv.visible and pv.valid and pv.model and pv.grid and (pv.tint as Color).is_equal_approx(TownBuilder3D.VALID) and is_equal_approx(pv.size.x, TownBuilder3D.WALL_LENGTH), "a free wall spot shows a blue blueprint of the palisade")
 	_check(spot.is_finite() and builder.click_at(spot), "player builds a town wall segment")
 	_check(get_nodes_in_group("town_wall_segments_3d").size() == seg_count + 1 and resources.get_amount("wood") == wood - 10, "new wall segment exists and cost 10 wood")
+	# 2026-11-21 성벽 자석: 방금 지은 목책 끝 근처를 가리키면 끝끼리 딱 붙고 같은 줄로 맞춰진다
+	var first: Node3D = get_nodes_in_group("town_wall_segments_3d").back()
+	var fdir := Vector3(first.global_transform.basis.x.x, 0, first.global_transform.basis.x.z).normalized()
+	var far_end := first.global_position + fdir * TownBuilder3D.WALL_LENGTH / 2.0
+	builder._rotation = first.global_rotation.y + deg_to_rad(10.0)
+	var aim := far_end + fdir * (TownBuilder3D.WALL_LENGTH / 2.0 + 1.5) + fdir.cross(Vector3.UP) * 1.2
+	builder.update_preview(aim)
+	var pv2: Dictionary = builder.preview_state()
+	var next_start: Vector3 = builder._wall_xf.origin - Vector3(cos(builder._wall_xf.basis.get_euler().y), 0, -sin(builder._wall_xf.basis.get_euler().y)) * TownBuilder3D.WALL_LENGTH / 2.0
+	_check(pv2.snapped and Vector2(next_start.x - far_end.x, next_start.z - far_end.z).length() < 0.2 and absf(wrapf(builder._wall_xf.basis.get_euler().y - first.global_rotation.y, -PI, PI)) < 0.01, "a new wall near an existing end snaps end-to-end in line (gap %.2f)" % Vector2(next_start.x - far_end.x, next_start.z - far_end.z).length())
+	_check(builder.click_at(aim) and get_nodes_in_group("town_wall_segments_3d").back().global_transform.origin.distance_to(builder._wall_xf.origin) < 0.01, "the snapped wall is built exactly where the preview showed")
+	builder.update_preview(far_end + Vector3(0, 0, 40))
+	_check(not builder.preview_state().snapped, "far from any wall end there is no snapping")
 	builder.cancel()
 
 	# 흙길·돌길

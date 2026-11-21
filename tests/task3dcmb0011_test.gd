@@ -228,8 +228,9 @@ func _structure() -> void:
 		_check(has_visual, "%s separates the visual into a Visual child" % setup[1])
 		instance.free()
 
-	_check(_near(MercenaryActor3D.ATTACK_RANGE, 26.0 * WorldCoords3D.PX_TO_UNIT),
-		"mercenary attack range preserves legacy 26px scaled by PX_TO_UNIT")
+	# 2026-11-21 사용자 결정: 아군 근접 사거리 26px → 32px(간격 유지 때문에 둘러싼 병사 절반이 못 때렸다).
+	_check(_near(MercenaryActor3D.ATTACK_RANGE, 32.0 * WorldCoords3D.PX_TO_UNIT),
+		"mercenary melee range is 32px scaled by PX_TO_UNIT (2026-11-21)")
 	_check(_near(MercenaryActor3D.CHASE_RETURN_DISTANCE,
 		180.0 * WorldCoords3D.PX_TO_UNIT),
 		"chase return limit preserves legacy 180px ratio")

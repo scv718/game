@@ -153,6 +153,8 @@ static func damage(node: Node3D, amount: int) -> bool:
 	var has_states := node.has_method("set_visual_integrity") and node.get_node_or_null("DamagePresentation") != null
 	if has_states:
 		node.set_visual_integrity(ratio)
+	if node.is_in_group(WALL_SEGMENT_GROUP):
+		TownWall3D.show_damage(node, ratio, true)
 	if hp > 0:
 		return false
 	node.set_meta(META_DOWN, true)
@@ -307,6 +309,8 @@ static func repair(node: Node3D) -> bool:
 		set_wall_solid(node, true)
 	if node.has_method("set_visual_integrity"):
 		node.set_visual_integrity(float(hp) / maxf(max_hp(node), 1))
+	if node.is_in_group(WALL_SEGMENT_GROUP):
+		TownWall3D.show_damage(node, float(hp) / maxf(max_hp(node), 1))
 	return true
 
 
