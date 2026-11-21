@@ -212,6 +212,7 @@ func _parse_world(nav_mesh: NavigationMesh, root_node: Node) -> NavigationMeshSo
 	# 파싱은 기준 노드 좌표계로 저장되므로, 지형이 월드 기준과 같은 좌표계일 때만 캐시를 쓴다.
 	if _static_node == null or not _static_node.is_node_ready() or not root_node.is_ancestor_of(_static_node) 			or not (_static_node as Node3D).global_transform.is_equal_approx((root_node as Node3D).global_transform):
 		NavigationServer3D.parse_source_geometry_data(nav_mesh, out, root_node)
+		_carve_buildings(out, root_node)
 		return out
 	if _static_cache == null:
 		_static_cache = NavigationMeshSourceGeometryData3D.new()
@@ -223,7 +224,43 @@ func _parse_world(nav_mesh: NavigationMesh, root_node: Node) -> NavigationMeshSo
 	dynamic_mesh.geometry_source_group_name = DYNAMIC_PARSE_GROUP
 	NavigationServer3D.parse_source_geometry_data(dynamic_mesh, out, root_node)
 	out.merge(_static_cache)
+	_carve_buildings(out, root_node)
 	return out
+
+
+## 2026-11-22 사용자: "건물을 뚫고 NPC들이 지나간다 → 건물 자체를 못 지나가게".
+## 일부 시설(훈련장·시장·대장간·장비점)은 충돌 상자가 있어도 길찾기 면이 바닥에 남아 길이 건물을 가로질렀다.
+## 건물(마을 건물·핵심 건물·시설)의 충돌 상자 발자국을 길찾기 면에서 확실히 도려낸다(물리 충돌과 같은 크기).
+const CARVE_GROUPS := ["town_buildings_3d", "core_buildings_3d", "service_buildings_3d"]
+## 길·마당처럼 걸어 다녀야 하는 낮은 것은 도려내지 않는다(이 높이보다 낮은 상자는 건너뜀).
+const CARVE_MIN_HEIGHT := 1.5
+
+
+func _carve_buildings(out: NavigationMeshSourceGeometryData3D, root_node: Node) -> void:
+	if not out.has_method("add_projected_obstruction") or root_node == null or not root_node.is_inside_tree():
+		return
+	var to_local := (root_node as Node3D).global_transform.affine_inverse() if root_node is Node3D else Transform3D.IDENTITY
+	var seen := {}
+	for group in CARVE_GROUPS:
+		for b in get_tree().get_nodes_in_group(group):
+			if not b is Node3D or seen.has(b) or not (b as Node3D).is_inside_tree():
+				continue
+			seen[b] = true
+			for child in (b as Node).find_children("*", "CollisionShape3D", true, false):
+				var cs := child as CollisionShape3D
+				if cs.disabled or not cs.shape is BoxShape3D or not cs.get_parent() is StaticBody3D:
+					continue
+				var size: Vector3 = (cs.shape as BoxShape3D).size * cs.global_transform.basis.get_scale()
+				if size.y < CARVE_MIN_HEIGHT:
+					continue
+				var xf := to_local * Transform3D(cs.global_transform.basis.orthonormalized(), cs.global_transform.origin)
+				var hx := size.x / 2.0
+				var hz := size.z / 2.0
+				var pts := PackedVector3Array()
+				for c in [Vector3(-hx, 0, -hz), Vector3(hx, 0, -hz), Vector3(hx, 0, hz), Vector3(-hx, 0, hz)]:
+					var w: Vector3 = xf * c
+					pts.append(Vector3(w.x, 0.0, w.z))
+				out.add_projected_obstruction(pts, -1.0, size.y + 2.0, true)
 
 
 func _on_tree_node_changed(node: Node) -> void:

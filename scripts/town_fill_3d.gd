@@ -100,7 +100,6 @@ const LAYOUT := [
 	["fountain", 0.0, 0.0, S],
 	["stall", -12.0, 10.5, E], ["stall", 12.0, 10.5, W], ["stall", -12.0, -10.5, E], ["stall", 12.0, -10.5, W],
 	["lamp", -8.55, -8.55, S], ["lamp", 8.55, 8.55, S], ["lamp", -8.55, 8.55, S], ["lamp", 8.55, -8.55, S],
-	["crates", -15.0, 6.0, S], ["barrels", 15.75, 6.0, S],
 	# 성 앞마당(동쪽 끝, 2026-11-04 이동): 서쪽 정문 안 등주, 성 뒤 생울타리. 선대 영주 석상 둘은 정문 밖 큰길 양옆
 	["lamp", 53.55, -4.2, S], ["lamp", 53.55, 4.2, S],
 	["hedge", 62.0, -16.8, S], ["hedge", 80.8, -16.8, S],
@@ -120,16 +119,13 @@ const LAYOUT := [
 	["dummies", -115.5, 23.1, E], ["dummies", -115.5, 35.7, E], ["targets", -117.6, 54.6, E],
 	["weaponrack", -111.3, 13.65, E], ["brazier", -110.25, 27.3, S], ["brazier", -110.25, 46.2, S],
 	["tent", -140.7, 90.3, S], ["tent", -128.1, 88.2, S], ["tent", -113.4, 79.8, S],
-	["crates", -115.5, -16.8, S], ["barrels", -113.4, -54.6, S], ["ballista", -149.1, -10.5, W], ["ballista", -149.1, 12.6, W],
+	["ballista", -149.1, -10.5, W], ["ballista", -149.1, 12.6, W],
 	["graves", -140.7, -88.2, S], ["graves", -111.3, -88.2, S], ["memorial", -126.0, -85.05, S],
-	# 서쪽 전선(군사 구역 바깥): 목책 두 줄(가운데 길은 비움)·화톳불·방책. 고개 방벽과 그 망루는 산맥과 함께 뺐다.
-	["palisade", -193.2, -17.85, E], ["palisade", -193.2, 17.85, E], ["palisade", -231.0, -18.9, E],
-	["palisade", -231.0, 18.9, E], ["brazier", -218.4, -8.4, S], ["brazier", -218.4, 9.45, S],
-	["barricade", -207.9, -14.7, E], ["barricade", -207.9, 16.8, E],
+	# (2026-11-22 사용자: 서쪽 전선의 말뚝 목책·방책·화톳불은 "게임과 안 맞는다"며 지움. 목책은 플레이어가 짓는다)
 	# (2026-11-08 사용자: 서쪽·북쪽 수정·고사목·균열 모델은 "이질감만 만든다"며 지움)
 	# 남쪽 농장: 풍차·농가·울타리·수레
-	["windmill", 98.7, 193.2, S], ["longhouse", 109.2, 147.0, W], ["house", -71.4, 201.6, E],
-	["cart", 92.4, 121.8, E], ["crates", 109.2, 172.2, S],
+	# (2026-11-22 사용자: 숲속에 홀로 선 집 둘(장옥·민가)은 지움)
+	["windmill", 98.7, 193.2, S],
 	# 동쪽 개울 돌다리(왕도), 동남쪽 채석장
 	["bridge", 152.4, 22.05, S],
 ]
@@ -219,6 +215,9 @@ func get_district_house_count() -> int:
 
 
 func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bool, hand: bool, force := false) -> bool:
+	# 2026-11-22 사용자: 나무 상자·통·수레 소품은 "우리 게임이랑 하나도 안 맞는다" → 어디에도 두지 않는다(마당 소품 포함).
+	if kind in REMOVED_PROPS:
+		return false
 	var spec: Array = KINDS[kind]
 	var rect := _footprint(kind, pos, yaw)
 	if not force:
@@ -306,6 +305,7 @@ func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bo
 
 ## 민가 종류(길가 자동 배치). 길가 민가만 부대 인원(houses_3d)에 센다.
 const HOUSE_KINDS := ["house", "stonehouse", "shack", "longhouse"]
+const REMOVED_PROPS := ["crates", "barrels", "cart"]
 ## 새 게임 시작 민가 수(광장에서 가까운 순). 나머지 길가 자리는 풀밭으로 비워 플레이어가 자유롭게 짓는다.
 const STARTING_HOUSES := 6
 

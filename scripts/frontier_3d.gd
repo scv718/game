@@ -42,8 +42,7 @@ func _ready() -> void:
 	_gate(Vector3(WALL_X, 0, WEST_GATE_Z), true)
 	_gate(Vector3(NORTH_GATE_X, 0, WALL_Z), false)
 	_dead_lands(north_end)
-	_front_line_west()
-	_front_line_north()
+	# 2026-11-22 사용자: 전선의 깃발·화톳불·말뚝 줄·천막 야영지는 "게임과 안 맞는다" → 세우지 않는다(함수는 남김).
 	# 들판의 도트 바위(natural_world·map_zones가 모아 둔 것)
 	for id in world.rock_sprites:
 		_draw_batch(id, world.rock_sprites[id])
