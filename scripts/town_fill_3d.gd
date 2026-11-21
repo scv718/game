@@ -112,20 +112,14 @@ const LAYOUT := [
 	["svc_warehouse", -13.5, -52.0, E], ["svc_trading", -13.5, -75.0, E],
 	["svc_smithy", 13.5, -52.0, W], ["svc_engineer", 13.5, -71.5, W],
 	["svc_training", 45.0, 61.5, S], ["svc_memorial", -45.0, 61.5, S],
-	["svc_farm", 108.0, 123.0, S],
 	# 서쪽 군사 구역(마을 성벽과 서쪽 방벽 사이): 막사·망루·훈련장·천막촌·묘지
-	["barracks", -140.7, -33.6, E], ["barracks", -140.7, 37.8, E],
 	["watchtower", -144.9, -67.2, E], ["watchtower", -144.9, 71.4, E],
-	["dummies", -115.5, 23.1, E], ["dummies", -115.5, 35.7, E], ["targets", -117.6, 54.6, E],
-	["weaponrack", -111.3, 13.65, E], ["brazier", -110.25, 27.3, S], ["brazier", -110.25, 46.2, S],
-	["tent", -140.7, 90.3, S], ["tent", -128.1, 88.2, S], ["tent", -113.4, 79.8, S],
-	["ballista", -149.1, -10.5, W], ["ballista", -149.1, 12.6, W],
-	["graves", -140.7, -88.2, S], ["graves", -111.3, -88.2, S], ["memorial", -126.0, -85.05, S],
+	# (2026-11-22 사용자: 막사·발리스타·훈련 허수아비·과녁·무기걸이·화톳불·천막·묘지는 "안 맞는다"며 지움. 감시탑만 남김)
 	# (2026-11-22 사용자: 서쪽 전선의 말뚝 목책·방책·화톳불은 "게임과 안 맞는다"며 지움. 목책은 플레이어가 짓는다)
 	# (2026-11-08 사용자: 서쪽·북쪽 수정·고사목·균열 모델은 "이질감만 만든다"며 지움)
 	# 남쪽 농장: 풍차·농가·울타리·수레
 	# (2026-11-22 사용자: 숲속에 홀로 선 집 둘(장옥·민가)은 지움)
-	["windmill", 98.7, 193.2, S],
+	# (2026-11-22 사용자: 남쪽 농가·풍차·논밭은 지움)
 	# 동쪽 개울 돌다리(왕도), 동남쪽 채석장
 	["bridge", 152.4, 22.05, S],
 ]
@@ -305,7 +299,8 @@ func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bo
 
 ## 민가 종류(길가 자동 배치). 길가 민가만 부대 인원(houses_3d)에 센다.
 const HOUSE_KINDS := ["house", "stonehouse", "shack", "longhouse"]
-const REMOVED_PROPS := ["crates", "barrels", "cart"]
+## 2026-11-22: 텃밭(bed)도 밭과 함께 뺀다.
+const REMOVED_PROPS := ["crates", "barrels", "cart", "bed"]
 ## 새 게임 시작 민가 수(광장에서 가까운 순). 나머지 길가 자리는 풀밭으로 비워 플레이어가 자유롭게 짓는다.
 const STARTING_HOUSES := 6
 

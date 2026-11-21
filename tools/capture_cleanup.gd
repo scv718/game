@@ -26,7 +26,7 @@ func _run() -> void:
 	for i in 60:
 		await process_frame
 	var camera := main.get_node("CameraController3D")
-	for spot in [["plaza", Vector3(0, 0, 0)], ["north_gate", Vector3(-42, 0, -80)], ["farm", Vector3(105, 0, 150)], ["front", Vector3(-215, 0, 0)], ["frontline", Vector3(-420, 0, 30)]]:
+	for spot in [["plaza", Vector3(0, 0, 0)], ["north_gate", Vector3(-42, 0, -80)], ["farm", Vector3(105, 0, 150)], ["front", Vector3(-215, 0, 0)], ["frontline", Vector3(-420, 0, 30)], ["camp", Vector3(-128, 0, 0)], ["camp_south", Vector3(-128, 0, 70)], ["north_gate2", Vector3(0, 0, -100)], ["royal_road", Vector3(220, 0, 15)], ["farm2", Vector3(30, 0, 170)], ["north_rocks", Vector3(138, 0, -640)]]:
 		camera.focus_area(spot[1], Vector2(90, 50))
 		await _shot(spot[0])
 	var left := {}

@@ -735,8 +735,8 @@ func add_rock_sprite(index: int, pos: Vector3, size: float) -> bool:
 	return true
 
 func _rocklands() -> void:
-	for center in [Vector3(-78,0,-95),Vector3(46,0,-218),Vector3(228,0,128),
-		Vector3(-90,0,245),Vector3(-248,0,-90),Vector3(-255,0,105)]:
+	# 2026-11-22 사용자: 들판의 큰 바위(광석) 무더기는 지움. 먼 능선만 남긴다.
+	for center in []:
 		for i in range(20):
 			var pos: Vector3 = center*3.0+Vector3(rng.randf_range(-25,25),0,rng.randf_range(-20,20))
 			if CLEARING.has_point(Vector2(pos.x, pos.z)):

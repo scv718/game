@@ -156,8 +156,8 @@ func _royal_road() -> void:
 			var p := a + dir * t
 			for s in [-1.0, 1.0]:
 				var q: Vector2 = p + side * s * 7.5
-				if absf(q.x - world.river_x(q.y)) > world.river_width(q.y) * 0.5 + 4.0 and not FortressLayout3D.in_stream(q, 3.0):
-					_lay("royal_banner", Vector3(q.x, 0, q.y), 1.5, 0.0, 0.1)
+				# 2026-11-22 사용자: 왕도 양옆 파란 깃발은 지움(이정석·다리·이정표는 둔다).
+				pass
 			t += 40.0
 		d += length
 	for x in [200.0, 300.0, 400.0]:
@@ -222,6 +222,8 @@ func _model(path: String, pos: Vector3, yaw: float, s: float) -> Node3D:
 # ── 남쪽 생산 지대 ────────────────────────────────────────
 
 func _production_belt() -> void:
+	# 2026-11-22 사용자: 남쪽 약초밭·건초 더미·상자 더미는 논밭과 함께 지움.
+	return
 	# 밭 둘레: 약초밭(남동쪽), 건초·물자 더미(밭 사이 길가)
 	for p in [Vector2(105, 150), Vector2(112, 178), Vector2(-100, 170), Vector2(-96, 198)]:
 		if free_ground(p, 2.0):
