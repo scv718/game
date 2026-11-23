@@ -36,9 +36,10 @@ const LOOK_ROLE := {
 }
 
 ## 능력치 배율과 행동 수치. range는 용병·거점 공격 거리(유닛, 0 = 기본 근접).
+## 2026-11-23: 원거리 7 → 13(성벽 위 궁수 사거리 24와 너무 벌어져 성벽 위를 거의 못 노렸다).
 const STATS := {
 	Role.CHARGER: {"hp": 1.0, "damage": 1.0, "speed": 1.0, "range": 0.0, "interval": 1.0, "armor": 1.0, "siege": 1.0},
-	Role.RANGED: {"hp": 0.7, "damage": 0.7, "speed": 0.95, "range": 7.0, "interval": 1.4, "armor": 1.0, "siege": 1.0},
+	Role.RANGED: {"hp": 0.7, "damage": 0.7, "speed": 0.95, "range": 13.0, "interval": 1.4, "armor": 1.0, "siege": 1.0},
 	Role.ASSASSIN: {"hp": 0.75, "damage": 1.25, "speed": 1.4, "range": 0.0, "interval": 0.9, "armor": 1.0, "siege": 0.5},
 	Role.BERSERKER: {"hp": 1.15, "damage": 1.0, "speed": 1.0, "range": 0.0, "interval": 1.0, "armor": 1.0, "siege": 1.0},
 	Role.SIEGE: {"hp": 1.25, "damage": 1.0, "speed": 0.85, "range": 0.0, "interval": 1.1, "armor": 1.0, "siege": 2.5},

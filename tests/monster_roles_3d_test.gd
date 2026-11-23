@@ -66,7 +66,7 @@ func _run() -> void:
 	probe.max_hp = 60
 	probe.attack_damage = 8
 	MonsterRoles3D.apply(probe, MonsterRoles3D.Role.RANGED)
-	_check(probe.max_hp == 42 and probe.attack_range == 7.0 and probe.role == MonsterRoles3D.Role.RANGED, "ranged role: 0.7 HP, shoots from 7 units")
+	_check(probe.max_hp == 42 and probe.attack_range == 13.0 and probe.role == MonsterRoles3D.Role.RANGED, "ranged role: 0.7 HP, shoots from 13 units (2026-11-23)")
 	probe.free()
 
 	# ── 스포너: 웨이브마다 역할이 풀린다 ──

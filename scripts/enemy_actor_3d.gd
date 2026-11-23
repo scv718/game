@@ -386,6 +386,13 @@ func _tick_move(delta: float) -> void:
 		_gate_target = gate
 		state = EnemyState.GATE_ATTACK
 		return
+	var spill := _overflow_target(delta)
+	if spill != null:
+		_structure_target = spill
+		_has_nav_dest = false
+		state = EnemyState.STRUCTURE_ATTACK
+		_show_intent("!", Color(1.0, 0.6, 0.15))
+		return
 	_tick_move_route(delta)
 
 
@@ -478,7 +485,10 @@ func _move_towards(dest: Vector3, delta: float) -> bool:
 		velocity = Vector3.ZERO
 		return false
 	# 2026-11-21 행군: 둘레에 용병·성문이 없는 한가한 행군 중에는 MARCH_BOOST배로 달려온다(포탈→성벽 85초 → 약 35초).
-	var speed := move_speed * (MARCH_BOOST if _calm_left > 0.0 and _hit_recent <= 0.0 and pack == null else 1.0)
+	# 무리(지휘관 pack)는 지휘관의 한가함을 함께 따른다(지휘관·무리원이 같이 빨라져 대열이 흩어지지 않는다).
+	# 2026-11-23: 전에는 무리를 빼서, 마지막 고비의 트롤 무리가 새벽까지 전장에 닿지 못했다.
+	var calm_lead: Node = pack.leader if pack != null and is_instance_valid(pack.leader) else self
+	var speed := move_speed * (MARCH_BOOST if calm_lead.get("_calm_left") > 0.0 and calm_lead.get("_hit_recent") <= 0.0 else 1.0)
 	velocity = NavigationPolicy3D.path_follow_velocity_xz(global_position, _nav_agent, speed)
 	_face_velocity(delta)
 	move_and_slide()
@@ -545,6 +555,12 @@ func _find_nearby_mercenary() -> Node:
 		if m.get("alive") == false or not _can_hit(m):
 			continue
 		var d := WorldCoords3D.distance_xz(global_position, m.global_position)
+		# 2026-11-23: 원거리는 성벽 위 용병을 먼저 노린다(같은 사거리 안이면 RANGED_WALL_BIAS만큼 가깝게 친다).
+		if attack_range > ATTACK_RANGE and m.get("on_wall") == true:
+			d = maxf(0.0, d - RANGED_WALL_BIAS)
+		# 2026-11-23 사용자: 자기를 노리고 달려드는 용병은 무엇보다 먼저 쏜다(성 밖에 근접을 내보낼 이유).
+		if attack_range > ATTACK_RANGE and _is_hunting_me(m):
+			d = -1.0
 		if d <= best_dist:
 			# 원거리는 성벽·건물·성문 너머로 쏘지 않고, 대치 끝에 놓아준 표적은 잠시 다시 고르지 않는다.
 			if attack_range > ATTACK_RANGE and (_ignored.has(m.get_instance_id()) or not _has_line_of_fire(m)):
@@ -566,20 +582,27 @@ func _has_line_of_fire(target: Node3D) -> bool:
 	var space := get_world_3d().direct_space_state
 	var query := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.2, target.global_position + Vector3.UP * 1.2,
 		CollisionLayers3D.BUILDING | CollisionLayers3D.WALL | CollisionLayers3D.GATE)
+	# 2026-11-23: 성벽 위 표적은 서 있는 구간 자체가 사선을 막지 않는다(성가퀴 위로 쏜다).
+	var seg = target.get("_wall_segment")
+	if target.get("on_wall") == true and seg != null and is_instance_valid(seg) and seg is CollisionObject3D:
+		query.exclude = [(seg as CollisionObject3D).get_rid()]
 	return space.intersect_ray(query).is_empty()
 
 
 ## 정지 상태에서 interval 단위로 target(Mercenary)을 공격한다. target이 죽거나
 ## attack range 밖으로 멀어지면 기존 접근(route)으로 복귀한다.
 func _tick_attack(delta: float) -> void:
+	if role == MonsterRoles3D.Role.RANGED:
+		_ranged_self_defense(delta)
 	if _target_invalid():
 		_target = null
+		_aggro = false
 		state = EnemyState.MOVE
 		return
 	var dist := WorldCoords3D.distance_xz(global_position, _target.global_position)
 	if dist > attack_range:
 		# 암살자·호위병은 표적을 쫓아간다(너무 멀어지면 포기). 나머지는 기존처럼 조금만 버틴다.
-		if _chases() and dist <= MonsterRoles3D.HUNT_GIVE_UP:
+		if (_chases() and dist <= MonsterRoles3D.HUNT_GIVE_UP) or (_aggro and dist <= AGGRO_GIVE_UP):
 			if not _move_towards(_target.global_position, delta):
 				_target = null
 				state = EnemyState.MOVE
@@ -977,7 +1000,112 @@ func _pick_merc_target() -> Node:
 						threat = m
 				if threat != null:
 					return threat
-	return _find_nearby_mercenary()
+	var close := _find_nearby_mercenary()
+	if close != null:
+		return close
+	return _aggro_mercenary()
+
+
+## ── 2026-11-23 적 AI 개선(사용자: "적 AI 먼저") ─────────────────────
+## 관찰(tools/ai_audit.gd): 적은 시간의 95%+를 행군만 하고 용병 공격은 0~2%. 붙어 있는 용병만 쳐서 성 밖 아군을 지나쳤다.
+## - 근접(공성병·벽타기 제외)은 AGGRO_RADIUS 안에서 시야가 트인(성벽·성문·건물 너머가 아닌) 용병에게 달려든다.
+##   쫓다가 AGGRO_GIVE_UP보다 멀어지면 놓는다.
+const AGGRO_RADIUS := 8.0
+## 성문 앞이 붐비면(OVERFLOW_CROWD마리 이상) 성문에 못 붙은 적은 가까운 성벽·목책 구간(OVERFLOW_SCAN 안, 바깥쪽)을 부순다.
+## 성문 한 곳만 막으면 되던 것을 성벽 전체로 압박을 넓힌다.
+const OVERFLOW_GATE_NEAR := 18.0
+const OVERFLOW_CROWD_RADIUS := 10.0
+const OVERFLOW_CROWD := 8
+const OVERFLOW_SCAN := 30.0
+const OVERFLOW_CHECK := 1.0
+var _overflow_cd := 0.0
+const RANGED_WALL_BIAS := 4.0
+const AGGRO_GIVE_UP := 14.0
+var _aggro := false
+
+
+func _overflow_target(delta: float) -> Node3D:
+	_overflow_cd -= delta
+	if _overflow_cd > 0.0 or not siege_enabled or can_climb:
+		return null
+	_overflow_cd = OVERFLOW_CHECK * randf_range(0.7, 1.3)
+	var gate: Node3D = null
+	for g in get_tree().get_nodes_in_group("gates_3d"):
+		if is_instance_valid(g) and g.has_method("is_closed") and g.is_closed() 				and WorldCoords3D.distance_xz(global_position, g.global_position) <= OVERFLOW_GATE_NEAR:
+			gate = g
+			break
+	if gate == null:
+		return null
+	var crowd := 0
+	for e in get_tree().get_nodes_in_group("enemies_3d"):
+		if is_instance_valid(e) and e.get("alive") != false and WorldCoords3D.distance_xz(e.global_position, gate.global_position) <= OVERFLOW_CROWD_RADIUS:
+			crowd += 1
+	if crowd < OVERFLOW_CROWD:
+		return null
+	var cands := []
+	for seg in get_tree().get_nodes_in_group(SiegeTarget3D.WALL_SEGMENT_GROUP):
+		var n := seg as Node3D
+		if n == null or not n.is_inside_tree() or not SiegeTarget3D.is_target(n):
+			continue
+		var d := WorldCoords3D.distance_xz(global_position, n.global_position)
+		if d > OVERFLOW_SCAN:
+			continue
+		var out := -n.global_transform.basis.z
+		if (global_position - n.global_position).dot(out) < 0.5:
+			continue
+		cands.append([d, n])
+	if cands.is_empty():
+		return null
+	cands.sort_custom(func(a, b): return a[0] < b[0])
+	return cands[randi() % mini(3, cands.size())][1]
+
+
+## 나를 표적으로 잡은 용병인가(쫓아오거나 때리는 중).
+func _is_hunting_me(m: Node) -> bool:
+	return m.has_method("get_target") and m.get_target() == self
+
+
+## 원거리: 다른 표적을 쏘는 중에도 나를 노리고 달려드는 용병이 사거리에 들어오면 그쪽으로 바꾼다.
+const SELF_DEFENSE_CHECK := 0.4
+var _self_defense_cd := 0.0
+
+
+func _ranged_self_defense(delta: float) -> void:
+	_self_defense_cd -= delta
+	if _self_defense_cd > 0.0:
+		return
+	_self_defense_cd = SELF_DEFENSE_CHECK
+	if not _target_invalid() and _is_hunting_me(_target):
+		return
+	var best: Node = null
+	var best_d := attack_range
+	for m in get_tree().get_nodes_in_group("mercenaries_3d"):
+		if not is_instance_valid(m) or m.get("alive") == false or not _is_hunting_me(m):
+			continue
+		var d := WorldCoords3D.distance_xz(global_position, m.global_position)
+		if d <= best_d:
+			best_d = d
+			best = m
+	if best != null:
+		_target = best
+		_ignored.erase(best.get_instance_id())
+		_standoff_target = null
+
+
+func _aggro_mercenary() -> Node:
+	if attack_range > ATTACK_RANGE or role == MonsterRoles3D.Role.SIEGE or can_climb:
+		return null
+	var best: Node = null
+	var best_d := AGGRO_RADIUS
+	for m in get_tree().get_nodes_in_group("mercenaries_3d"):
+		if not is_instance_valid(m) or m.get("alive") == false or not _can_hit(m):
+			continue
+		var d := WorldCoords3D.distance_xz(global_position, m.global_position)
+		if d < best_d and _has_line_of_fire(m):
+			best_d = d
+			best = m
+	_aggro = best != null
+	return best
 
 
 ## 호위병이 지킬 동료: GUARD_WARD_RANGE 안의 가장 가까운 공성병·원거리.

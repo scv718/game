@@ -199,6 +199,9 @@ func _physics_process(delta: float) -> void:
 		MercState.IDLE:
 			velocity = Vector3.ZERO
 			_acquire_target()
+			# 2026-11-23: 싸울 적이 없는데 자리에서 멀리 나와 있으면 자리로 돌아간다(전에는 그 자리에 멈춰 섰다).
+			if state == MercState.IDLE and WorldCoords3D.distance_xz(global_position, defense_point) > RETURN_CROWDED:
+				_state_to(MercState.RETURN_TO_DEFENSE_ZONE)
 		MercState.ACQUIRE_TARGET:
 			_acquire_target()
 		MercState.MOVE_TO_TARGET:
@@ -255,18 +258,96 @@ func _resolve_priority_target() -> Node:
 		var dist_from_me: float = WorldCoords3D.distance_xz(e.global_position, global_position)
 		# 2026-11-15: 구역 밖이라도 내 둘레(SIGHT_RANGE)에 들어온 적은 상대한다(구역에서 SIGHT_LEASH까지).
 		var near_me := dist_from_me <= SIGHT_RANGE and dist_from_zone <= SIGHT_LEASH
-		if dist_from_zone > leash and not near_me:
+		# 2026-11-23: 나를 때리고 있는 적은 구역 한계와 상관없이 맞선다(멀리 끌려 나가 맞기만 하던 문제).
+		var hitting_me: bool = e.get("_target") == self and dist_from_me <= SIGHT_RANGE
+		if dist_from_zone > leash and not near_me and not hitting_me:
 			continue
-		var score := minf(dist_from_zone, dist_from_me)
+		var score := _target_score(e, minf(dist_from_zone, dist_from_me))
 		if score < best_score:
 			best_score = score
 			best = e
 	return best
 
 
+## ── 2026-11-23 아군 AI: 표적 나누기·위협 우선 ─────────────────────────
+## 관찰(tools/ai_audit.gd): 거의 죽은 적 하나에 4명 이상이 몰리는 낭비가 웨이브당 14~30회.
+## 표적 점수(낮을수록 먼저) = 거리 + 몰림 벌점 − 위협 가점.
+## - 몰림: 이미 그 적을 노리는 아군의 한 방 피해 합이 남은 체력 이상이면 OVERKILL_PENALTY(다른 적으로 간다).
+## - 위협: 성문·성벽·거점을 치는 적, 성벽을 오르거나 올라온 적, 아군을 노리는 적, 적 원거리.
+const OVERKILL_PENALTY := 14.0
+const THREAT_SIEGE := 6.0
+const THREAT_CLIMB := 8.0
+const THREAT_HUNTING := 4.0
+const THREAT_RANGED := 2.0
+static var _claim_frame := -1
+static var _claims := {}
+
+
+## 지금 표적을 다른 아군이 이미 끝낼 만큼 노리고 있으면(나를 노리는 적은 빼고) RETARGET_CHECK마다 더 나은 표적으로 바꾼다.
+const RETARGET_CHECK := 0.5
+var _retarget_cd := 0.0
+
+
+func _retarget_if_covered(delta: float) -> bool:
+	_retarget_cd -= delta
+	if _retarget_cd > 0.0 or _target == _focus_target:
+		return false
+	_retarget_cd = RETARGET_CHECK
+	if _target.get("_target") == self:
+		return false
+	var others := int(_claimed_damage().get(_target, 0)) - _get_attack_damage()
+	if others < int(_target.get("current_hp")):
+		return false
+	var better := _resolve_priority_target()
+	if better != null and better != _target:
+		_target = better
+		_state_to(MercState.MOVE_TO_TARGET)
+		return true
+	return false
+
+
+## 이번 물리 프레임에 아군이 노리는 적별 한 방 피해 합(프레임마다 한 번만 센다).
+func _claimed_damage() -> Dictionary:
+	var frame := Engine.get_physics_frames()
+	if frame != _claim_frame:
+		_claim_frame = frame
+		_claims = {}
+		for m in get_tree().get_nodes_in_group("mercenaries_3d"):
+			if not is_instance_valid(m) or m.get("alive") == false:
+				continue
+			var t = m.get("_target")
+			if t != null and is_instance_valid(t):
+				_claims[t] = int(_claims.get(t, 0)) + int(m._get_attack_damage())
+	return _claims
+
+
+func _target_score(e: Node, base: float) -> float:
+	var score := base
+	var claimed := int(_claimed_damage().get(e, 0))
+	if e == _target:
+		claimed -= _get_attack_damage()
+	var hp = e.get("current_hp")
+	if hp != null and claimed >= int(hp):
+		score += OVERKILL_PENALTY
+	var st = e.get("state")
+	if st == EnemyActor3D.EnemyState.GATE_ATTACK or st == EnemyActor3D.EnemyState.STRUCTURE_ATTACK or st == EnemyActor3D.EnemyState.CORE_ATTACK:
+		score -= THREAT_SIEGE
+	if e.get("on_wall") == true or (e as Node3D).global_position.y > 2.0:
+		score -= THREAT_CLIMB
+	var et = e.get("_target")
+	if et != null and is_instance_valid(et) and et.is_in_group("mercenaries_3d"):
+		score -= THREAT_HUNTING
+	var er = e.get("attack_range")
+	if er != null and float(er) > EnemyActor3D.ATTACK_RANGE:
+		score -= THREAT_RANGED
+	return score
+
+
 func _tick_chase(delta: float) -> void:
 	if _target_invalid():
 		_acquire_target()
+		return
+	if _retarget_if_covered(delta):
 		return
 	if _in_attack_range():
 		_state_to(MercState.ATTACK)
@@ -291,6 +372,8 @@ func _tick_chase(delta: float) -> void:
 func _tick_attack(delta: float) -> void:
 	if _target_invalid():
 		_acquire_target()
+		return
+	if _retarget_if_covered(delta):
 		return
 	if not _in_attack_range():
 		_state_to(MercState.MOVE_TO_TARGET)
@@ -611,6 +694,15 @@ func _tick_wall(delta: float) -> void:
 		return
 	if _target_invalid() or not _wall_target_ok(_target):
 		_target = _wall_auto_target()
+	elif merc_data != null and merc_data.is_ranged():
+		# 표적 나누기: 이미 다른 아군이 끝낼 적이면 성벽 위에서도 다른 적으로 바꾼다.
+		_retarget_cd -= delta
+		if _retarget_cd <= 0.0:
+			_retarget_cd = RETARGET_CHECK
+			if _target.get("_target") != self and int(_claimed_damage().get(_target, 0)) - _get_attack_damage() >= int(_target.get("current_hp")):
+				var alt := _wall_auto_target()
+				if alt != null:
+					_target = alt
 	if _target == null:
 		# 근접은 싸우러 나갔다가 자리로 돌아온다(성벽 위 직선 이동)
 		_wall_walk(_wall_slot, delta)
@@ -657,7 +749,7 @@ func _wall_auto_target() -> Node:
 				continue
 		elif not (e.get("on_wall") == true and WorldCoords3D.distance_xz(_wall_slot, e.global_position) <= WALL_GUARD):
 			continue
-		var score := d - (100.0 if climbing else 0.0)
+		var score := _target_score(e, d) - (100.0 if climbing else 0.0)
 		if score < best_score:
 			best_score = score
 			best = e
@@ -825,6 +917,8 @@ func _state_to(new_state: MercState) -> void:
 ## - 지점 RETURN_LOOSE 안에서 APPROACH_PATIENCE초 동안 더 다가가지 못하면(자리 다툼) 도착한 것으로 본다.
 const CLOSE_THREAT := 8.0
 const RETURN_LOOSE := 5.0
+## 자리 근처가 붐벼(아군·성문 앞 혼잡) 더 못 다가가면 이 거리 안이면 도착으로 본다.
+const RETURN_CROWDED := 12.0
 const APPROACH_PATIENCE := 1.2
 var _approach_best := INF
 var _approach_timer := 0.0
@@ -850,7 +944,7 @@ func _arrived_near(point: Vector3, delta: float) -> bool:
 		_approach_timer = 0.0
 		return false
 	_approach_timer += delta
-	return d <= RETURN_LOOSE and _approach_timer >= APPROACH_PATIENCE
+	return (d <= RETURN_LOOSE and _approach_timer >= APPROACH_PATIENCE) or (d <= RETURN_CROWDED and _approach_timer >= APPROACH_PATIENCE * 2.0)
 
 
 func _get_attack_damage() -> int:
@@ -1211,7 +1305,8 @@ func _drafted_auto_target() -> Node:
 			continue
 		var d := WorldCoords3D.distance_xz(global_position, e.global_position)
 		var ok := d <= reach if ranged else WorldCoords3D.distance_xz(defense_point, e.global_position) <= DRAFT_ENGAGE
-		if ok and d < best_d:
-			best_d = d
+		var sc := _target_score(e, d)
+		if ok and sc < best_d:
+			best_d = sc
 			best = e
 	return best
