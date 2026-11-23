@@ -158,6 +158,9 @@ func _ready() -> void:
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	if merc_data != null:
 		current_hp = merc_data.max_hp
+		# 2026-11-23 원정 패널티 1: 던전에서 깎인 체력 그대로 밤을 맞는다(DungeonExpedition).
+		if merc_data.has_meta("night_hp"):
+			current_hp = clampi(int(merc_data.get_meta("night_hp")), 1, merc_data.max_hp)
 	if defense_point == Vector3.ZERO:
 		defense_point = global_position
 	NavigationPolicy3D.configure_agent(_nav_agent)
@@ -1054,13 +1057,20 @@ func get_morale_multiplier() -> float:
 
 
 func _get_attack_interval() -> float:
-	return (merc_data.attack_interval if merc_data != null else 1.0) * Runes3D.interval_multiplier(rune_fx)
+	return (merc_data.attack_interval if merc_data != null else 1.0) * Runes3D.interval_multiplier(rune_fx) / _fatigue()
+
+
+## 2026-11-23 원정 패널티 2: 피로(노드 3개 넘게 탐험하면 그날 밤 공격·이동 속도가 느려진다).
+func _fatigue() -> float:
+	if merc_data == null or not merc_data.has_meta("night_fatigue"):
+		return 1.0
+	return clampf(float(merc_data.get_meta("night_fatigue")), 0.3, 1.0)
 
 
 func _get_move_speed() -> float:
 	# MercenaryData.move_speed는 logical px/s(2D 데이터 계약). 3D world에서는
 	# PX_TO_UNIT 환산값만 사용한다(비율 불변 = 밸런스 불변).
-	return (merc_data.move_speed if merc_data != null else 0.0) * WorldCoords3D.PX_TO_UNIT * tactic_speed_multiplier * Runes3D.move_multiplier(rune_fx)
+	return (merc_data.move_speed if merc_data != null else 0.0) * WorldCoords3D.PX_TO_UNIT * tactic_speed_multiplier * Runes3D.move_multiplier(rune_fx) * _fatigue()
 
 
 func get_mercenary_id() -> String:

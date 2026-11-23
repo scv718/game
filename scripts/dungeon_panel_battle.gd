@@ -1,0 +1,226 @@
+extends RefCounted
+class_name DungeonPanelBattle
+
+## 던전 노드 전투를 화면 패널에서 요약으로 진행한다 (2026-11-23 사용자 결정: "패널 요약").
+## 3D 아레나 없이 체력·공격 간격으로 시간을 흘려 싸우고, 전투 기록을 남긴다.
+## - 원정대: 앞줄이 먼저 맞는다. 뒷줄은 앞줄이 다 쓰러지면 맞는다(적 궁수는 아무나 쏜다).
+## - 힐러는 체력 60% 아래 동료가 있으면 치유한다.
+## - 포션: 치유 포션은 체력 30% 이하에서 자동 사용, 힘·철갑 물약은 전투 시작에 마신다.
+## - 같은 seed면 같은 결과(테스트용).
+
+enum Result { RUNNING, VICTORY, DEFEAT }
+
+const MAX_TIME := 45.0
+const HEAL_BELOW := 0.6
+const LOG_LIMIT := 60
+
+var party: Array = []
+var enemies: Array = []
+var elapsed := 0.0
+var result: Result = Result.RUNNING
+var log_lines: Array = []
+var _rng := RandomNumberGenerator.new()
+## 이번 전투에서 쓰러진 용병 id(호출자가 사망 처리).
+var fallen: Array = []
+var potions_used := 0
+## 화면 속도: 전투 1초를 실제 몇 초에 보여 주는지의 역수(DungeonExpedition이 노드 길이에 맞춘다).
+## 기록의 시각은 실제 시간(elapsed / pace)으로 적는다.
+var pace := 1.0
+
+
+## party_units: [{merc_id, name, hp, max_hp, dmg, interval, ranged, healer, front, potions:Array}]
+## enemy_units: [{name, hp, dmg, interval, ranged}]
+func setup(party_units: Array, enemy_units: Array, p_seed: int) -> void:
+	_rng.seed = p_seed
+	party.clear()
+	enemies.clear()
+	for u in party_units:
+		var unit: Dictionary = u.duplicate(true)
+		unit["alive"] = int(unit.hp) > 0
+		unit["cd"] = _rng.randf_range(0.2, float(unit.interval))
+		unit["armor"] = 1.0
+		unit["side"] = "party"
+		party.append(unit)
+	for u in enemy_units:
+		var unit: Dictionary = u.duplicate(true)
+		unit["max_hp"] = int(unit.hp)
+		unit["alive"] = true
+		unit["cd"] = _rng.randf_range(0.4, float(unit.interval) + 0.4)
+		unit["armor"] = 1.0
+		unit["side"] = "enemy"
+		enemies.append(unit)
+	_battle_start_potions()
+	_check_end()
+
+
+func _battle_start_potions() -> void:
+	for u in party:
+		if not u.alive:
+			continue
+		var kept: Array = []
+		for pid in u.potions:
+			var data := PotionData.get_definition(str(pid))
+			if data != null and data.trigger_type == PotionData.TriggerType.BATTLE_START:
+				if data.effect_type == PotionData.EffectType.ATTACK_BUFF:
+					u.dmg = roundi(float(u.dmg) * (1.0 + data.effect_amount / 100.0))
+				elif data.effect_type == PotionData.EffectType.ARMOR_BUFF:
+					u.armor = 1.0 - data.effect_amount / 100.0
+				potions_used += 1
+				_log("%s %s 마심" % [u.name, data.display_name], "potion")
+			else:
+				kept.append(pid)
+		u.potions = kept
+
+
+func is_over() -> bool:
+	return result != Result.RUNNING
+
+
+func step(dt: float) -> void:
+	if is_over() or dt <= 0.0:
+		return
+	var left := dt
+	# 큰 dt도 같은 결과가 나오게 0.1초씩 나눠 진행한다.
+	while left > 0.0 and not is_over():
+		var d := minf(0.1, left)
+		left -= d
+		elapsed += d
+		for u in party:
+			_tick(u, d)
+		for u in enemies:
+			_tick(u, d)
+		_check_end()
+		if not is_over() and elapsed >= MAX_TIME:
+			# 너무 오래 걸리면 남은 적이 물러난다(승리로 친다).
+			result = Result.VICTORY
+			_log("남은 적이 물러났다", "end")
+
+
+func _tick(u: Dictionary, d: float) -> void:
+	if not u.alive:
+		return
+	u.cd = float(u.cd) - d
+	if float(u.cd) > 0.0:
+		return
+	u.cd = float(u.interval)
+	if u.side == "party":
+		_party_act(u)
+	else:
+		_enemy_act(u)
+
+
+func _party_act(u: Dictionary) -> void:
+	if u.get("healer", false):
+		var hurt := _most_hurt()
+		if not hurt.is_empty() and float(hurt.hp) / float(hurt.max_hp) < HEAL_BELOW:
+			var amount := roundi(float(u.dmg) * MercenaryData.HEAL_POWER)
+			hurt.hp = mini(int(hurt.max_hp), int(hurt.hp) + amount)
+			_log("%s → %s 치유 +%d" % [u.name, hurt.name, amount], "heal")
+			return
+	var target := _enemy_target(bool(u.get("ranged", false)))
+	if target.is_empty():
+		return
+	_hit(u, target)
+
+
+func _enemy_act(u: Dictionary) -> void:
+	var target := _party_target(bool(u.get("ranged", false)))
+	if target.is_empty():
+		return
+	_hit(u, target)
+
+
+func _hit(attacker: Dictionary, target: Dictionary) -> void:
+	var amount := maxi(1, roundi(float(attacker.dmg) * float(target.armor)))
+	target.hp = maxi(0, int(target.hp) - amount)
+	if int(target.hp) <= 0:
+		target.alive = false
+		if target.side == "party":
+			fallen.append(str(target.merc_id))
+			_log("%s 쓰러짐 (%s의 공격)" % [target.name, attacker.name], "death")
+		else:
+			_log("%s → %s 쓰러뜨림" % [attacker.name, target.name], "kill")
+		return
+	if target.side == "party":
+		_try_heal_potion(target)
+
+
+func _try_heal_potion(u: Dictionary) -> void:
+	for i in u.potions.size():
+		var data := PotionData.get_definition(str(u.potions[i]))
+		if data == null or data.effect_type != PotionData.EffectType.HEAL:
+			continue
+		if float(u.hp) / float(u.max_hp) > data.trigger_value:
+			return
+		var before := roundi(100.0 * float(u.hp) / float(u.max_hp))
+		u.hp = mini(int(u.max_hp), int(u.hp) + int(data.effect_amount))
+		u.potions.remove_at(i)
+		potions_used += 1
+		_log("%s 체력 %d%% → %s 자동 사용" % [u.name, before, data.display_name], "potion")
+		return
+
+
+func _most_hurt() -> Dictionary:
+	var best := {}
+	for u in party:
+		if u.alive and (best.is_empty() or float(u.hp) / float(u.max_hp) < float(best.hp) / float(best.max_hp)):
+			best = u
+	return best
+
+
+func _enemy_target(ranged: bool) -> Dictionary:
+	var alive := enemies.filter(func(e): return e.alive)
+	if alive.is_empty():
+		return {}
+	if ranged:
+		# 원거리는 가장 약한 적을 노린다.
+		alive.sort_custom(func(a, b): return int(a.hp) < int(b.hp))
+	return alive[0]
+
+
+func _party_target(ranged: bool) -> Dictionary:
+	var alive := party.filter(func(p): return p.alive)
+	if alive.is_empty():
+		return {}
+	if ranged:
+		return alive[_rng.randi_range(0, alive.size() - 1)]
+	var front := alive.filter(func(p): return p.front)
+	var pool: Array = front if not front.is_empty() else alive
+	return pool[_rng.randi_range(0, pool.size() - 1)]
+
+
+func _check_end() -> void:
+	if result != Result.RUNNING:
+		return
+	if party.filter(func(p): return p.alive).is_empty():
+		result = Result.DEFEAT
+		_log("원정대가 모두 쓰러졌다", "end")
+	elif enemies.filter(func(e): return e.alive).is_empty():
+		result = Result.VICTORY
+		_log("승리", "end")
+
+
+func _log(text: String, kind: String) -> void:
+	var t := int(shown_elapsed())
+	log_lines.append({"time": "%d:%02d" % [t / 60, t % 60], "text": text, "kind": kind})
+	if log_lines.size() > LOG_LIMIT:
+		log_lines.pop_front()
+
+
+## 화면에 보이는(실제) 경과 시간.
+func shown_elapsed() -> float:
+	return elapsed / maxf(pace, 0.001)
+
+
+func party_hp(merc_id: String) -> int:
+	for u in party:
+		if str(u.merc_id) == merc_id:
+			return int(u.hp)
+	return 0
+
+
+func party_potions(merc_id: String) -> Array:
+	for u in party:
+		if str(u.merc_id) == merc_id:
+			return (u.potions as Array).duplicate()
+	return []

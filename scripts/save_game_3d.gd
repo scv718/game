@@ -108,6 +108,9 @@ func save_block_reason() -> String:
 	var expedition := get_tree().get_first_node_in_group("dungeon_runtime")
 	if expedition != null and expedition.is_run_active():
 		return "원정대가 귀환하면 저장할 수 있습니다"
+	var node_expedition := get_node_or_null("/root/DungeonExpedition")
+	if node_expedition != null and node_expedition.is_active():
+		return "원정대가 귀환하면 저장할 수 있습니다"
 	var keep := _keep()
 	if keep != null and not keep.alive:
 		return "성이 무너졌습니다"

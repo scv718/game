@@ -44,8 +44,12 @@ func _run() -> void:
 			press.pressed = true
 			Input.parse_input_event(press)
 			await process_frame
-			if not prep_ui.is_open():
-				failures.append("P input did not open DungeonPreparationUI")
+			# 2026-11-23: P키는 노드 지도 원정 창(ExpeditionUI3D)이 연다. 옛 준비 창은 키로 열리지 않는다.
+			var expedition_ui := main.get_node_or_null("ExpeditionUI")
+			if expedition_ui == null or not expedition_ui.is_open():
+				failures.append("P input did not open ExpeditionUI")
+			if prep_ui.is_open():
+				failures.append("P input still opens the old DungeonPreparationUI")
 			var release := InputEventKey.new()
 			release.physical_keycode = KEY_P
 			release.unicode = 112

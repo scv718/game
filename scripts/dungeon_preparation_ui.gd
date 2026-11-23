@@ -342,10 +342,7 @@ func _build() -> void:
 # ── 열기·닫기 ──────────────────────────────────────────────
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("dungeon_prep"):
-		toggle()
-		get_viewport().set_input_as_handled()
-		return
+	# 2026-11-23: P키·원정대 회관은 노드 지도 원정 창(ExpeditionUI3D)이 맡는다. 이 옛 창은 키로 열지 않는다.
 	if _is_open and event.is_action_pressed("ui_cancel"):
 		close()
 		get_viewport().set_input_as_handled()

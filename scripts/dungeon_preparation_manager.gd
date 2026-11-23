@@ -234,6 +234,10 @@ func get_unavailable_member_ids() -> Dictionary:
 			continue
 		for member_id in prep.get_member_ids():
 			out[member_id] = dungeon_id
+	# 2026-11-23 노드 지도 원정(DungeonExpedition): 원정 중인 용병도 마을에 없다.
+	var expedition := get_node_or_null("/root/DungeonExpedition")
+	if expedition != null:
+		out.merge(expedition.away_ids())
 	return out
 
 
