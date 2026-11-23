@@ -146,6 +146,44 @@ func _run() -> void:
 	var kill_times := []
 	var spawn_seen := {}
 	var alive_prev := {}
+	# 2026-11-23 사용자: "계속 부르르르 떨면서 아군 용병 ai 고장". 매 물리 프레임 아군의 이동 방향이
+	# 확 뒤집히는 횟수(flip)와 상태가 1초 안에 왔다 갔다 하는 횟수(bounce)를 센다.
+	var jit := {"flip": {}, "bounce": {}, "why": {}, "prev_v": {}, "prev_st": {}, "st_time": {}, "frames": 0}
+	var jitter_probe := func() -> void:
+		jit.frames += 1
+		for m in get_nodes_in_group("mercenaries_3d"):
+			if not is_instance_valid(m) or not m.alive:
+				continue
+			var k = m.get_instance_id()
+			var v: Vector3 = m.velocity
+			v.y = 0.0
+			var st: String = MercenaryActor3D.MercState.keys()[m.state] if m.state < MercenaryActor3D.MercState.size() else str(m.state)
+			if m.get("drafted"):
+				st = "DRAFTED"
+			if m.get("on_wall"):
+				st = "WALL"
+			var pv: Vector3 = jit.prev_v.get(k, Vector3.ZERO)
+			if v.length() > 0.5 and pv.length() > 0.5 and v.normalized().dot(pv.normalized()) < -0.3:
+				jit.flip[k] = int(jit.flip.get(k, 0)) + 1
+				var ft = m.get_target()
+				var fd: float = WorldCoords3D.distance_xz(m.global_position, ft.global_position) if ft != null and is_instance_valid(ft) else -1.0
+				var tag := "flip:%s %s d%.0f" % [st, "ranged" if m.merc_data.is_ranged() else "melee", fd]
+				jit.why[tag] = int(jit.why.get(tag, 0)) + 1
+			jit.prev_v[k] = v
+			var ps: String = jit.prev_st.get(k, st)
+			if ps != st:
+				var since: int = jit.frames - int(jit.st_time.get(k, 0))
+				if since < 60:
+					jit.bounce[k] = int(jit.bounce.get(k, 0)) + 1
+					var tgt = m.get_target()
+					var same: bool = tgt != null and jit.get("tgt_" + str(k)) == tgt
+					var dist: float = WorldCoords3D.distance_xz(m.global_position, tgt.global_position) - m._attack_range(tgt) if tgt != null and is_instance_valid(tgt) else -99.0
+					var tag2 := "bounce:%s>%s %s d%+.0f" % [ps, st, "same" if same else "new", dist]
+					jit.why[tag2] = int(jit.why.get(tag2, 0)) + 1
+				jit.st_time[k] = jit.frames
+			jit.prev_st[k] = st
+			jit["tgt_" + str(k)] = m.get_target()
+	physics_frame.connect(jitter_probe)
 	while time.get_phase() == time.Phase.NIGHT and clock < 174.0:
 		await create_timer(SAMPLE).timeout
 		clock += SAMPLE
@@ -263,6 +301,19 @@ func _run() -> void:
 			print("AI_SURVIVOR look=%s role=%s state=%s pos=%s hp=%d/%d visible=%s in_group=%s climber=%s" % [e.sprite_look, e.role, EnemyActor3D.EnemyState.keys()[e.state], e.global_position.round(), e.current_hp, e.max_hp, e.visible, e.is_in_group("enemies_3d"), e.get("can_climb")])
 	print("AI_ALLY states: ", pct.call(ally_state, ally_samples))
 	print("AI_ALLY idle_with_enemy_near=%d%% wall_idle_with_target_in_range=%d stuck_samples=%d overkill_samples=%d deaths=%d" % [int(100.0 * idle_near / maxi(ally_samples, 1)), wall_idle, stuck_ally, overkill, ally_deaths])
+	var flips := 0
+	var bounces := 0
+	var jittery := 0
+	for k in jit.flip:
+		flips += int(jit.flip[k])
+	for k in jit.bounce:
+		bounces += int(jit.bounce[k])
+	for k in jit.prev_v:
+		if int(jit.flip.get(k, 0)) + int(jit.bounce.get(k, 0)) >= 60:
+			jittery += 1
+	var whys: Array = jit.why.keys()
+	whys.sort_custom(func(a, b): return jit.why[a] > jit.why[b])
+	print("AI_JITTER flips=%d bounces=%d jittery_allies=%d/%d top=%s" % [flips, bounces, jittery, jit.prev_v.size(), whys.slice(0, 14).map(func(w): return "%s:%d" % [w, jit.why[w]])])
 	print("AI_ENEMY states: ", pct.call(enemy_state, enemy_samples))
 	var spots := stuck_spots.keys()
 	spots.sort_custom(func(a, b): return stuck_spots[a] > stuck_spots[b])

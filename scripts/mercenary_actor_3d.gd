@@ -659,11 +659,25 @@ func _current_death_phase() -> int:
 	return DeathRecord.DeathPhase.DAY
 
 
+## 2026-11-23 사용자: "계속 부르르르 떨면서 아군 용병 ai 고장".
+## 적이 사거리 경계에서 조금씩 움직이면 공격(멈춤) ↔ 추격(한 걸음)이 매 프레임 바뀌어 떨었다
+## (ai_audit 3웨이브 성문: 아군 16명 중 9명, 1초 안 상태 왕복 약 1,170회).
+## 한 번 사거리에 들어온 표적은 ATTACK_HOLD_MARGIN만큼 더 멀어질 때까지 계속 공격 거리로 본다.
+const ATTACK_HOLD_MARGIN := 1.2
+const ATTACK_HOLD_MARGIN_RANGED := 2.0
+var _in_range_target: Node = null
+
+
 func _in_attack_range() -> bool:
 	if _target == null or not is_instance_valid(_target):
+		_in_range_target = null
 		return false
-	return WorldCoords3D.distance_xz(global_position, _target.global_position) \
-		<= _attack_range(_target)
+	var reach := _attack_range(_target)
+	if _target == _in_range_target:
+		reach += ATTACK_HOLD_MARGIN_RANGED if merc_data != null and merc_data.is_ranged() else ATTACK_HOLD_MARGIN
+	var ok := WorldCoords3D.distance_xz(global_position, _target.global_position) <= reach
+	_in_range_target = _target if ok else null
+	return ok
 
 
 ## 궁수·마법사는 멀리서 쏜다(RangedSkills3D.RANGE). 그 외는 근접 사거리.
@@ -1241,6 +1255,8 @@ func order_move(point: Vector3) -> void:
 		return
 	set_drafted(true)
 	defense_point = Vector3(point.x, global_position.y, point.z)
+	_settle_best = INF
+	_settle_timer = 0.0
 	_draft_arrived = false
 	_order_target = null
 	_target = null
@@ -1321,11 +1337,29 @@ func _tick_drafted(delta: float) -> void:
 	var rest := defense_point - global_position
 	rest.y = 0.0
 	if rest.length() > DRAFT_PRECISION:
+		# 2026-11-23: 자리를 다른 유닛이 차지해 더 못 다가가면(같은 지점으로 여럿을 보냄 등) 서로 밀며
+		# 제자리걸음으로 떨었다. DRAFT_SETTLE초 동안 가까워지지 않으면 지금 선 곳을 제 자리로 삼는다.
+		if rest.length() < _settle_best - 0.05:
+			_settle_best = rest.length()
+			_settle_timer = 0.0
+		else:
+			_settle_timer += delta
+		if _settle_timer >= DRAFT_SETTLE:
+			defense_point = Vector3(global_position.x, defense_point.y, global_position.z)
+			_settle_best = INF
+			_settle_timer = 0.0
+			velocity = Vector3.ZERO
+			return
 		velocity = rest.normalized() * minf(_get_move_speed(), rest.length() / maxf(delta, 0.001))
 		_face_velocity(delta)
 		move_and_slide()
 		return
 	velocity = Vector3.ZERO
+
+
+const DRAFT_SETTLE := 0.5
+var _settle_best := INF
+var _settle_timer := 0.0
 
 
 ## 지킴 중에 계속 상대해도 되는 적인가(원거리: 사거리 안, 근접: 자리 둘레 안).
