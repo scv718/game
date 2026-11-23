@@ -19,6 +19,8 @@ class_name CameraController3D
 ## - DAY/NIGHT zoom policy(phase_changed 구독)를 유지해 Tactical Migration(CMB-001-2)에서
 ##   재사용 가능하다.
 
+signal view_pitch_changed
+
 const GROUND_Y := WorldCoords3D.GROUND_Y
 
 ## 카메라 pivot과 Camera3D의 거리(unit). orthographic 투영에서 거리는 화면 크기에
@@ -27,6 +29,7 @@ const CAMERA_DISTANCE := 1400.0   # 2026-11-15: 서쪽 거대 포탈 판(출현 
 
 ## focus_area가 영역 세로에 더하는 여유 배율.
 const FOCUS_MARGIN := 1.2
+var _previous_west_limit := -INF
 
 ## 고정 Top-down 사선 각도(deg). 북(-Z)이 화면 위쪽으로 읽히는 기본값이며
 ## HUMAN_CHECK 결과에 따라 export 튜닝으로만 조정한다. 런타임 회전 입력 없음.
@@ -97,6 +100,11 @@ func _apply_fixed_orientation() -> void:
 	var basis := Basis(Vector3.UP, deg_to_rad(yaw_degrees)) \
 		* Basis(Vector3.RIGHT, deg_to_rad(pitch_degrees))
 	_camera.basis = basis
+	if not _focus_active:
+		var extent_per_unit := _ground_half_extent_per_unit()
+		var view_size := _world_view_rect().size
+		var max_size := (view_size * 0.5) / extent_per_unit
+		_camera.size = minf(_camera.size, minf(max_size.x, max_size.y))
 	var distance := maxf(CAMERA_DISTANCE, _camera.size / maxf(tan(deg_to_rad(absf(pitch_degrees))), 0.2))
 	_camera.position = basis * Vector3(0.0, 0.0, distance)
 
@@ -118,11 +126,45 @@ func _process(delta: float) -> void:
 		pitch_degrees = lerpf(pitch_degrees, _pitch_target, clampf(pitch_transition_speed * delta, 0.0, 1.0))
 		if absf(pitch_degrees - _pitch_target) <= 0.05:
 			pitch_degrees = _pitch_target
-		_apply_fixed_orientation()
+		view_pitch_changed.emit()
 	var target_size := _ortho_size_for_zoom(_zoom_target)
 	_camera.size = lerpf(_camera.size, target_size,
 		clampf(zoom_transition_speed * delta, 0.0, 1.0))
 	_apply_fixed_orientation()
+
+	if _focus_active:
+		_previous_west_limit = -INF
+		return
+	var bounds := _world_pan_rect()
+	if is_finite(_previous_west_limit) and is_equal_approx(position.x, _previous_west_limit):
+		position.x = bounds.position.x
+	_clamp_position(position, bounds)
+	_previous_west_limit = bounds.position.x
+
+
+func _ground_half_extent_per_unit() -> Vector2:
+	var basis := _camera.basis
+	var right_on_ground := basis.x - basis.z * (basis.x.y / basis.z.y)
+	var up_on_ground := basis.y - basis.z * (basis.y.y / basis.z.y)
+	var aspect := get_viewport().get_visible_rect().size.aspect()
+	var horizontal := Vector2(right_on_ground.x, right_on_ground.z).abs() * aspect
+	var vertical := Vector2(up_on_ground.x, up_on_ground.z).abs()
+	var half_extent := (horizontal + vertical) * 0.5
+	if _camera.keep_aspect == Camera3D.KEEP_WIDTH:
+		return half_extent / aspect
+	return half_extent
+
+
+func _world_view_rect() -> Rect2:
+	var bounds := WorldCoords3D.world_bounds_aabb()
+	var corner := Vector2(WorldCoords3D.WEST_VIEW_EDGE_X, bounds.position.z)
+	return Rect2(corner, Vector2(bounds.end.x, bounds.end.z) - corner)
+
+
+func _world_pan_rect() -> Rect2:
+	var view := _world_view_rect()
+	var half_extent := (_ground_half_extent_per_unit() * _camera.size).min(view.size * 0.5)
+	return Rect2(view.position + half_extent, view.size - half_extent * 2.0)
 
 
 ## WASD로 XZ camera pan. DAY/NIGHT는 속도만 다르고 방향 축 의미는 동일하다
@@ -179,15 +221,18 @@ func edge_scroll_direction_for_position(mouse: Vector2, viewport_size: Vector2) 
 
 
 ## 지정 offset(XZ)만큼 camera pivot을 이동하고 월드 경계로 clamp한다.
-## Y는 GROUND_Y 고정(자유 높이 이동 금지). 기존 2D pan_camera의 center-point clamp
-## 규약과 동일하게 pivot 위치 기준으로 제한한다.
 func pan_camera(offset: Vector3) -> void:
-	var bounds := get_world_bounds_aabb()
-	var desired := position + offset
+	var bounds := _world_pan_rect() if not _focus_active else Rect2(
+		Vector2(_focus_bounds.position.x, _focus_bounds.position.z),
+		Vector2(_focus_bounds.size.x, _focus_bounds.size.z))
+	_clamp_position(position + offset, bounds)
+
+
+func _clamp_position(desired: Vector3, bounds: Rect2) -> void:
 	position = Vector3(
 		clampf(desired.x, bounds.position.x, bounds.end.x),
 		GROUND_Y,
-		clampf(desired.z, bounds.position.z, bounds.end.z),
+		clampf(desired.z, bounds.position.y, bounds.end.y),
 	)
 
 

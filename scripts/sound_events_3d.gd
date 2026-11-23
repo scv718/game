@@ -376,7 +376,7 @@ static func merc_attack_id(merc: Node) -> String:
 	match int(data.merc_class):
 		MercenaryData.MercClass.ARCHER:
 			return "merc_bow_shot"
-		MercenaryData.MercClass.MAGE:
+		MercenaryData.MercClass.MAGE, MercenaryData.MercClass.HEALER:
 			return "merc_magic_cast"
 	return "merc_sword_swing"
 

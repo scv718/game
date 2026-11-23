@@ -1,6 +1,9 @@
 extends RefCounted
 
 const DIRECTORY := "res://assets/production/map_trees/"
+## 2026-11-20 외부 고퀄 시안: PixelLab generate-with-style 나무(내부 그림 질감 참고). 끄면 예전 나무.
+const HQ_DIRECTORY := "res://assets/production/map_trees_hq/"
+static var use_hq := true
 const FILES := [
 	"tree_small_pine_01", "tree_medium_pine_01", "tree_large_pine_01",
 	"tree_small_broadleaf_01", "tree_medium_broadleaf_01", "tree_large_broadleaf_01",
@@ -13,18 +16,15 @@ static func species_at(world_z: float) -> int:
 static func mesh_for(variant: int, ash := false) -> QuadMesh:
 	var key := variant + (FILES.size() if ash else 0)
 	if not _meshes.has(key):
-		var material := StandardMaterial3D.new()
-		material.albedo_texture = load(DIRECTORY + FILES[variant] + ".png")
-		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-		material.alpha_scissor_threshold = 0.5
-		material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-		material.billboard_keep_scale = true
-		material.roughness = 1.0
-		material.cull_mode = BaseMaterial3D.CULL_DISABLED
-		material.albedo_color = Color(0.80, 0.80, 0.76) if variant < 3 else Color(0.77, 0.68, 0.76)
-		if ash:
-			material.albedo_color = Color(0.46, 0.36, 0.56)
+		var material := ShaderMaterial.new()
+		material.shader = preload("res://shaders/village_tree_wind.gdshader")
+		var hq: String = HQ_DIRECTORY + FILES[variant] + ".png"
+		var high_detail := use_hq and ResourceLoader.exists(hq)
+		material.set_shader_parameter("foliage", load(hq if high_detail else DIRECTORY + FILES[variant] + ".png"))
+		var tint := Color(0.80, 0.80, 0.76) if variant < 3 else Color(0.77, 0.68, 0.76)
+		if high_detail:
+			tint = Color(0.86, 0.86, 0.84) if variant < 3 else Color(0.9, 0.88, 0.9)
+		material.set_shader_parameter("tint", Color(0.46, 0.36, 0.56) if ash else tint)
 		var quad := QuadMesh.new()
 		quad.size = Vector2.ONE
 		quad.center_offset.y = 0.45

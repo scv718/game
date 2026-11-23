@@ -144,16 +144,23 @@ func _check_ui_entry() -> int:
 	_check(supply != null and not supply.visible, "supply panel exists and starts closed")
 	_check(not selection._has_open_modal_ui(), "no modal UI open at start")
 	_interact_core("grocery")
-	_check(supply != null and supply.visible, "grocery interact opens the supply panel")
+	# 2026-11-20: 식료품점은 가게 내부로 들어가고, 점원을 누르면 물자 창이 열린다.
+	var grocery_shop := ShopInteriorUI.find(self)
+	_check(grocery_shop != null and grocery_shop.visible and grocery_shop.kind == "grocery", "grocery interact enters the shop interior")
+	grocery_shop.talk_to_keeper()
+	_check(supply != null and supply.visible, "the grocery clerk opens the supply panel")
 	_check(selection._has_open_modal_ui(), "open supply panel blocks world clicks")
 	_check(supply.get_parent() is CanvasLayer and (supply.get_parent() as CanvasLayer).layer > 10,
 		"supply panel draws above the HUD layer")
 	supply.close()
+	grocery_shop.close()
 	_check(not selection._has_open_modal_ui(), "closing the supply panel releases world clicks")
 	_interact_core("tavern")
-	var recruit := get_first_node_in_group("recruitment_ui") as Control
-	_check(recruit != null and recruit.visible, "tavern interact opens recruitment UI")
-	recruit.close()
+	# 2026-11-20: 주점에 들어가면 주점 내부 화면이 열린다(고용 게시판은 그 안의 버튼).
+	var tavern_ui := get_first_node_in_group("tavern_interior_ui") as Control
+	_check(tavern_ui != null and tavern_ui.visible, "tavern interact enters the tavern interior")
+	_check(selection._has_open_modal_ui(), "the tavern interior blocks world clicks")
+	tavern_ui.close()
 	_interact_core("inn")
 	var inn_ui := get_first_node_in_group("inn_roster_ui") as Control
 	_check(inn_ui != null and inn_ui.visible, "inn interact opens inn roster UI")

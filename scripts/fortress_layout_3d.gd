@@ -69,6 +69,9 @@ const MOUNTAINS := []
 
 ## 길 [시작, 끝, 반폭, 포장 여부]. 마을 안 큰길·골목은 흙길, 자갈은 광장·저택 진입로뿐.
 const ROADS := [
+	# The workshops share a delivery lane between the smithy and builders guild.
+	[Vector2(0.0, -62.7), Vector2(17.0, -62.7), 1.0, false],
+	[Vector2(17.0, -62.7), Vector2(23.0, -63.0), 1.0, false],
 	# 동서 큰길: 서쪽 고개 → 군사 구역 → 서문 → 광장 → 동문 → 돌다리 → 왕도
 	[Vector2(-322.5, 18.0), Vector2(-252.0, 4.2), 2.7, false], [Vector2(-252.0, 4.2), Vector2(-159.6, 0.0), 3.0, false],
 	[Vector2(-159.6, 0.0), Vector2(-96.6, 0.0), 3.0, false], [Vector2(-96.6, 0.0), Vector2(-10.5, 0.0), 3.0, false],

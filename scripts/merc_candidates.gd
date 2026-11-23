@@ -14,13 +14,93 @@ const GRADE_STATS := {"common": [100, 10, 20], "rare": [130, 13, 40], "unique": 
 const WEIGHTS := {1: [60, 30, 9, 1, 0], 2: [40, 35, 18, 6, 1], 3: [25, 33, 25, 13, 4]}
 ## 직업(2026-11-05): 검사 50% · 궁수 25% · 마법사 25%. 외형은 직업에 맞는 것만 쓴다.
 ## 원거리(궁수·마법사)는 체력이 낮고(×0.75) 멀리서 쏜다. 감시탑에 올릴 수 있다.
-const CLASS_WEIGHTS := [50, 25, 25]
+## 2026-11-21 사용자: "에린·이브는 힐러, 유나·하람은 마법사, 루카는 도적, 로웬은 창병, 제나는 전사(도끼)".
+## 직업 확률(합 100). 외형이 다 나간 직업은 건너뛰고 남은 직업에서 고른다.
+const CLASS_WEIGHTS := {
+	MercenaryData.MercClass.SWORDSMAN: 34, MercenaryData.MercClass.WARRIOR: 8, MercenaryData.MercClass.LANCER: 8,
+	MercenaryData.MercClass.ROGUE: 8, MercenaryData.MercClass.ARCHER: 16, MercenaryData.MercClass.MAGE: 16,
+	MercenaryData.MercClass.HEALER: 10,
+}
+## 검사 외 직업의 외형. 여기 없는 외형은 모두 검사다.
 const CLASS_LOOKS := {
 	MercenaryData.MercClass.ARCHER: ["beastkin_archer", "crossbow_ranger"],
-	MercenaryData.MercClass.MAGE: ["greatstaff_mage", "shortwand_elven_mage", "dusk_cartographer", "mothbound_scholar", "rune_artificer", "field_alchemist"],
+	MercenaryData.MercClass.MAGE: ["greatstaff_mage", "dusk_cartographer", "mothbound_scholar", "rune_artificer", "temple_healer", "battle_medic"],
+	MercenaryData.MercClass.HEALER: ["grove_herbalist", "field_alchemist"],
+	MercenaryData.MercClass.ROGUE: ["dagger_shadow_scout"],
+	MercenaryData.MercClass.LANCER: ["polearm_lancer"],
+	MercenaryData.MercClass.WARRIOR: ["shortwand_elven_mage"],
 }
+
+
+## 이 직업의 외형들(검사 = 다른 직업에 들지 않은 나머지).
+static func looks_for_class(c: int) -> Array:
+	if CLASS_LOOKS.has(c):
+		return (CLASS_LOOKS[c] as Array).duplicate()
+	var taken := []
+	for k in CLASS_LOOKS:
+		taken.append_array(CLASS_LOOKS[k])
+	return MercSprite3D.LOOKS.filter(func(l): return not taken.has(l))
+
+
+## 외형의 직업.
+static func class_of_look(look: String) -> int:
+	for k in CLASS_LOOKS:
+		if look in CLASS_LOOKS[k]:
+			return k
+	return MercenaryData.MercClass.SWORDSMAN
 const RANGED_HP := 0.75
 const NAMES := ["아린", "세오", "루카", "미렐", "다온", "카일", "에린", "하준", "노엘", "시아", "레온", "유나", "테오", "비앙", "로웬", "하람", "이브", "칼렌", "제나", "도윤"]
+## 2026-11-19 사용자: "용병은 더 뽑을 거라 이름은 고정, 중복 캐릭터 안 나오게".
+## 외형(캐릭터) = 고정 이름. 새 외형을 추가하면 여기에 이름을 붙인다(없으면 NAMES에서 외형 순서로).
+const LOOK_NAMES := {
+	"dusk_cartographer": "노엘", "rustcloak_swordsman": "카일", "mothbound_scholar": "미렐", "rose_sash_duelist": "시아",
+	"night_courier": "다온", "beastkin_archer": "비앙", "mountain_warder": "도윤", "field_alchemist": "이브",
+	"rune_artificer": "테오", "crimson_berserker": "레온", "temple_healer": "유나", "battle_medic": "하람",
+	"grove_herbalist": "에린", "fortress_guardian": "하준", "iron_vanguard": "칼렌", "greatstaff_mage": "아린",
+	"shortwand_elven_mage": "제나", "crossbow_ranger": "세오", "dagger_shadow_scout": "루카", "polearm_lancer": "로웬",
+}
+## 게임마다 다른 후보(2026-11-19): 새 게임 시작 때 정하고 저장에 실린다. 0이면(테스트) 날짜만으로 정해진다.
+static var game_seed := 0
+
+
+static func name_of_look(look: String) -> String:
+	if LOOK_NAMES.has(look):
+		return str(LOOK_NAMES[look])
+	var i := MercSprite3D.LOOKS.find(look)
+	return str(NAMES[i % NAMES.size()]) if i >= 0 else look
+
+
+## 고용한 용병의 등급(id → 등급). 죽어서 로스터에서 빠진 뒤에도 등급을 알기 위해 저장에 싣는다.
+static var hired_grades := {}
+## 죽은 캐릭터 중 이 등급들은 다시 후보로 나올 수 있다(2026-11-20 사용자: "일반이랑 그 위 단계까지는 나오고 나머지는 안 나오게").
+const RETURNING_GRADES := ["common", "rare"]
+
+
+## 후보에서 뺄 캐릭터(외형):
+## - 지금 데리고 있는(살아 있는) 용병의 캐릭터 → 중복 없음
+## - 죽은 용병 중 유니크 이상이던 캐릭터 → 다시 안 나옴(일반·레어는 다시 나올 수 있음)
+## 고용 기록은 MercSprite3D.assigned_looks(용병 id → 외형, 저장에 실림).
+## except_prefix로 시작하는 id(오늘 후보에서 고용한 용병)는 뺀다. 그래야 고용해도 오늘 후보 목록이 바뀌지 않는다.
+static func owned_looks(tree: SceneTree, except_prefix := "") -> Dictionary:
+	var alive := {}
+	var roster := tree.root.get_node_or_null("MercenaryRoster")
+	if roster != null:
+		for m in roster.get_mercenaries():
+			if m.alive:
+				alive[String(m.id)] = true
+				hired_grades[String(m.id)] = str(m.get_meta("grade", hired_grades.get(String(m.id), "common")))
+	var out := {}
+	for merc_id in MercSprite3D.assigned_looks:
+		if except_prefix != "" and String(merc_id).begins_with(except_prefix):
+			continue
+		if alive.has(String(merc_id)) or not (str(hired_grades.get(String(merc_id), "common")) in RETURNING_GRADES):
+			out[MercSprite3D.assigned_looks[merc_id]] = true
+	return out
+	for m in roster.get_mercenaries():
+		if not m.alive or (except_prefix != "" and String(m.id).begins_with(except_prefix)):
+			continue
+		out[MercSprite3D.look_for(m.id)] = true
+	return out
 
 
 static func today(tree: SceneTree) -> Array:
@@ -34,27 +114,34 @@ static func today(tree: SceneTree) -> Array:
 	var town_tier := TownScale3D.tier(tree)
 	var weights: Array = TownScale3D.shift_weights(WEIGHTS.get(level, WEIGHTS[3]), town_tier)
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 7919 * day + 31 * level + 977 * town_tier
-	var pools := {MercenaryData.MercClass.SWORDSMAN: MercSprite3D.LOOKS.filter(func(l): return not (l in CLASS_LOOKS[MercenaryData.MercClass.ARCHER] or l in CLASS_LOOKS[MercenaryData.MercClass.MAGE]))}
-	for c in CLASS_LOOKS:
-		pools[c] = CLASS_LOOKS[c].duplicate()
+	rng.seed = 7919 * day + 31 * level + 977 * town_tier + 104729 * game_seed
+	# 같은 캐릭터(외형)는 한 번에 한 명만: 이미 데리고 있는 용병과 오늘 다른 후보의 외형은 뺀다.
+	var owned := owned_looks(tree, "merc_d%d_" % day)
+	var pools := {}
+	for c in CLASS_WEIGHTS:
+		pools[c] = looks_for_class(c)
+	for c in pools:
+		pools[c] = pools[c].filter(func(l): return not owned.has(l))
 	var out: Array = []
 	for i in 2 + level:
 		var grade := _roll(rng, weights)
 		var stats: Array = GRADE_STATS[grade]
 		var merc_class := _roll_class(rng)
+		# 뽑은 직업의 캐릭터가 다 나와 있으면 남은 직업에서, 아무도 없으면 후보가 줄어든다.
+		if (pools[merc_class] as Array).is_empty():
+			var left: Array = pools.keys().filter(func(c): return not (pools[c] as Array).is_empty())
+			if left.is_empty():
+				break
+			merc_class = left[rng.randi() % left.size()]
 		var pool: Array = pools[merc_class]
-		if pool.is_empty():
-			pool.append_array(CLASS_LOOKS.get(merc_class, MercSprite3D.LOOKS))
 		var look: String = pool.pop_at(rng.randi() % pool.size())
-		var ranged := merc_class != MercenaryData.MercClass.SWORDSMAN
 		out.append({
 			"id": "merc_d%d_%d" % [day, i],
-			"name": NAMES[rng.randi() % NAMES.size()],
+			"name": name_of_look(look),
 			"grade": grade,
 			"merc_class": merc_class,
 			"look": look,
-			"max_hp": roundi(stats[0] * RANGED_HP) if ranged else stats[0],
+			"max_hp": MercenaryData.class_hp(merc_class, stats[0], RANGED_HP),
 			"attack_damage": stats[1],
 			"cost": stats[2],
 		})
@@ -62,12 +149,15 @@ static func today(tree: SceneTree) -> Array:
 
 
 static func _roll_class(rng: RandomNumberGenerator) -> int:
-	var r := rng.randi() % 100
-	if r < CLASS_WEIGHTS[0]:
-		return MercenaryData.MercClass.SWORDSMAN
-	if r < CLASS_WEIGHTS[0] + CLASS_WEIGHTS[1]:
-		return MercenaryData.MercClass.ARCHER
-	return MercenaryData.MercClass.MAGE
+	var total := 0
+	for c in CLASS_WEIGHTS:
+		total += int(CLASS_WEIGHTS[c])
+	var r := rng.randi() % maxi(1, total)
+	for c in CLASS_WEIGHTS:
+		r -= int(CLASS_WEIGHTS[c])
+		if r < 0:
+			return c
+	return MercenaryData.MercClass.SWORDSMAN
 
 
 static func _roll(rng: RandomNumberGenerator, weights: Array) -> String:
@@ -88,4 +178,5 @@ static func to_mercenary(c: Dictionary) -> MercenaryData:
 	m.max_hp = int(c.max_hp)
 	m.attack_damage = int(c.attack_damage)
 	MercSprite3D.assign_look(m.id, String(c.look))
+	hired_grades[m.id] = str(c.get("grade", "common"))
 	return m

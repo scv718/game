@@ -1,40 +1,28 @@
 extends Node3D
 
-# 2026-11-09 v3: 집과 같은 Blender 키트(상자·돌 줄눈)로 만든 계단식 채석장. D:/game-art/pipeline/build_quarry_pit.py
-const ART := preload("res://assets/production/quarry/quarry_pit.glb")
+const ART := preload("res://assets/production/quarry/gallery_quarry.glb")
 
 
 func _ready() -> void:
-	# 2026-11-13: 입구가 서쪽(저택과 같은 방향)을 보게 돌린다. 모델 앞(+Z)이 -X로 간다.
-	rotation.y = -PI / 2.0
 	var model := ART.instantiate() as Node3D
 	BuildingDressing3D._toon_no_shadow(model)
 	add_child(model)
-	_ground_grass(model)
 	var blockers := StaticBody3D.new()
 	blockers.name = "QuarryObstacles"
 	blockers.collision_layer = CollisionLayers3D.BUILDING
 	blockers.collision_mask = 0
 	add_child(blockers)
-	# 계단 테라스와 바깥 풀 둔덕 모두 지형 충돌을 만든다(그림자는 끔: 둔덕 뒤로 띠 모양 그늘이 생김).
-	for part in ["Terraces_Mesh", "Berm"]:
+	# Bake the rock banks and gallery into the same navigation obstacles seen in the village.
+	for part in ["SlateBanks", "Gallery"]:
 		var mesh_node := model.find_child(part, true, false) as MeshInstance3D
-		if mesh_node == null:
-			continue
-		var rock_shape := mesh_node.mesh.create_trimesh_shape()
-		if rock_shape != null:
-			rock_shape.backface_collision = true
-			var collider := CollisionShape3D.new()
-			collider.name = "Terrain_" + part
-			collider.shape = rock_shape
-			collider.transform = blockers.global_transform.affine_inverse() * mesh_node.global_transform
-			blockers.add_child(collider)
-	_add_box(blockers, "PalletW", Vector3(-6.0, 0.9, 9.5), Vector3(3.4, 1.8, 2.4))
-	_add_box(blockers, "PalletC", Vector3(-1.6, 0.7, 10.4), Vector3(3.4, 1.4, 2.4))
-	_add_box(blockers, "PalletE", Vector3(8.0, 0.7, 3.0), Vector3(3.4, 1.4, 2.4))
-	_add_box(blockers, "Shed", Vector3(8.6, 1.5, 9.0), Vector3(5.2, 3.0, 3.6))
-	_add_box(blockers, "Cart", Vector3(-7.0, 0.8, 15.5), Vector3(2.4, 1.6, 3.4))
-	_add_box(blockers, "HalfCutBlocks", Vector3(-2.5, 0.4, -5.5), Vector3(7.2, 0.8, 2.8))
+		var shape := mesh_node.mesh.create_trimesh_shape()
+		shape.backface_collision = true
+		var collider := CollisionShape3D.new()
+		collider.name = part
+		collider.shape = shape
+		collider.transform = blockers.global_transform.affine_inverse() * mesh_node.global_transform
+		blockers.add_child(collider)
+	_add_box(blockers, "OreCart", Vector3(0, 2, -5.1), Vector3(4.6, 3.8, 4.2))
 	_add_access_road()
 
 
@@ -60,46 +48,6 @@ func _add_access_road() -> void:
 	ground.set_quarry_floor(origin)
 	for i in range(road.size() - 1):
 		ground.add_road(origin + road[i], origin + road[i + 1], 1.95, false)
-
-
-## 둔덕·테두리 풀 면은 단색이면 지면과 따로 놀아서 지면과 같은 풀 그림(월드 좌표 UV)으로 덮는다.
-const GRASS_SHADER := """
-shader_type spatial;
-render_mode specular_disabled;
-uniform sampler2D tex_grass : source_color, filter_nearest, repeat_enable;
-uniform float tex_units = 4.0;
-uniform vec3 grass_tint;
-varying vec3 wp;
-void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
-void fragment() {
-	vec2 xz = wp.xz;
-	vec2 cell = floor(xz / tex_units);
-	vec2 f = fract(xz / tex_units);
-	float h = fract(sin(dot(cell, vec2(41.3, 289.1))) * 15731.7);
-	if (h > 0.5) f.x = 1.0 - f.x;
-	if (fract(h * 7.0) > 0.5) f.y = 1.0 - f.y;
-	ALBEDO = texture(tex_grass, f).rgb * grass_tint * 0.98;
-	ROUGHNESS = 1.0;
-	// 둔덕 모서리 부채꼴 면의 명암 줄무늬를 없애려고 법선을 지면과 같은 위쪽으로 둔다(지면과 똑같이 보이게).
-	NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 1.0));
-}
-"""
-
-
-func _ground_grass(node: Node) -> void:
-	var shader := Shader.new()
-	shader.code = GRASS_SHADER
-	var mat := ShaderMaterial.new()
-	mat.shader = shader
-	mat.set_shader_parameter("tex_grass", load(GroundTiles3D.GROUND_TEXTURES["tex_grass"]))
-	mat.set_shader_parameter("tex_units", GroundTiles3D.TEXTURE_UNITS)
-	mat.set_shader_parameter("grass_tint", GroundTiles3D.GRASS_TINT)
-	for mi in node.find_children("*", "MeshInstance3D", true, false):
-		var m := (mi as MeshInstance3D).mesh
-		for s in m.get_surface_count():
-			var base := m.surface_get_material(s)
-			if base != null and base.resource_name.begins_with("pal_quarry_grass"):
-				(mi as MeshInstance3D).set_surface_override_material(s, mat)
 
 
 # ── 채석장 = 누르는 시설(2026-11-13 사용자 결정) ─────────────────────
@@ -130,7 +78,7 @@ static func make_workplace(parent: Node3D, deposit: Node3D) -> Quarry3D:
 	q.max_workers = LEVEL_WORKERS[0]
 	# 작업 지점: 바닥 가운데 광맥 둘레. 서쪽 입구로 드나든다.
 	var spots := {"MiningPoint": Vector3(0, 0, 3.5), "WorkPoint": Vector3(-3.5, 0, 3.0), "WorkPoint2": Vector3(-4.0, 0, -3.0),
-		"WorkPoint3": Vector3(3.5, 0, 3.5), "WorkPoint4": Vector3(-1.0, 0, -4.5), "WorkPoint5": Vector3(-6.5, 0, 0.5),
+		"WorkPoint3": Vector3(3.5, 0, 3.5), "WorkPoint4": Vector3(-3.6, 0, -2.0), "WorkPoint5": Vector3(-6.5, 0, 0.5),
 		"WorkPoint6": Vector3(0.5, 0, 5.5), "SpawnPoint": Vector3(-17.0, 0, 0.0)}
 	for label in spots:
 		var m := q.get_node_or_null(label) as Marker3D
@@ -224,6 +172,24 @@ static func hire(q: Workplace3D) -> bool:
 	var res := q.get_node("/root/VillageResources")
 	for id in HIRE_COST:
 		res.spend(id, int(HIRE_COST[id]))
+	return true
+
+
+## 새 게임 기본 일꾼(2026-11-19): 비용·낮·민가 조건 없이 시설에 한 명을 넣는다.
+static func grant_starter(q: Workplace3D) -> bool:
+	if q == null or not q.has_available_slot():
+		return false
+	var info := info_of(q)
+	var roster := q.get_node("/root/WorkerRoster")
+	var id := "%s_1" % info.prefix
+	if roster.get_worker(id) != null:
+		return false
+	var worker := WorkerData.new(id, "%s 1" % info.worker, info.job)
+	if not roster.add_worker(worker):
+		return false
+	if not roster.assign(worker, q):
+		roster.remove_worker(worker)
+		return false
 	return true
 
 

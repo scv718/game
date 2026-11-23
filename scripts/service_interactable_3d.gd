@@ -17,7 +17,11 @@ const TARGETS := {
 	## 2026-11-18: 훈련장도 선택 창(레벨·업그레이드)만 띄운다.
 	"svc_training": ["", ""],
 	"svc_runesmith": ["", ""],
+	## 2026-11-20: 대장간 = 가게 내부(모루 강화·점원 업그레이드).
+	"svc_smithy": ["", ""],
 }
+## 2026-11-20 가게 내부 화면으로 들어가는 시설(ShopInteriorUI: 가운데 작업대 + 점원).
+const INTERIOR := ["svc_alchemy", "svc_smithy", "svc_runesmith", "svc_kitchen", "svc_trading"]
 
 var service_type := ""
 
@@ -33,6 +37,8 @@ func can_interact() -> bool:
 func interact(_interactor: Node) -> Variant:
 	if not TARGETS.has(service_type):
 		return null
+	if service_type in INTERIOR and ShopInteriorUI.has_shop(service_type):
+		return ShopInteriorUI.open_in(get_tree(), service_type)
 	var target: Array = TARGETS[service_type]
 	if String(target[0]) == "":
 		return null

@@ -397,6 +397,8 @@ func _attack_step() -> void:
 		var dmg := _get_attack_damage()
 		_attack_cd = _get_attack_interval()
 		attack_performed.emit(_target)
+		if merc_data != null and merc_data.merc_class == MercenaryData.MercClass.HEALER and _try_heal(dmg):
+			return
 		if merc_data != null and merc_data.is_ranged():
 			# 2026-11-19: 화살·마력 구슬이 눈에 보이게 날아가고, 맞는 순간에 피해가 들어간다.
 			var color: Color = RangedSkills3D.SHOT_COLORS.get(merc_data.merc_class, Color.WHITE)
@@ -409,6 +411,37 @@ func _attack_step() -> void:
 			hit_target.take_damage(dmg)
 		Runes3D.on_hit(rune_fx, self, hit_target, dmg)
 		VFX.play(attack_effect, impact_position, get_parent(), 1, attack_direction)
+
+
+## 힐러(2026-11-21): 사거리 안에서 체력 비율이 가장 낮은 다친 아군을 공격력 x HEAL_POWER만큼 치료한다.
+## 치료할 아군이 없으면 false(그때는 약한 마력탄으로 적을 친다).
+func _try_heal(power: int) -> bool:
+	var reach := _attack_range()
+	var best: Node = null
+	var best_ratio := 1.0
+	for m in get_tree().get_nodes_in_group("mercenaries_3d"):
+		if not is_instance_valid(m) or not m.get("alive") or m.get("merc_data") == null:
+			continue
+		var max_hp: int = int(m.merc_data.max_hp)
+		var ratio := float(m.current_hp) / float(maxi(1, max_hp))
+		if ratio < best_ratio and WorldCoords3D.distance_xz(global_position, m.global_position) <= reach:
+			best_ratio = ratio
+			best = m
+	if best == null:
+		return false
+	var amount := maxi(1, roundi(power * MercenaryData.HEAL_POWER))
+	var color: Color = RangedSkills3D.SHOT_COLORS.get(MercenaryData.MercClass.HEALER, Color.GREEN)
+	var flight := RangedSkills3D.orb(global_position + Vector3.UP * 1.2, best.global_position + Vector3.UP * 1.0, get_parent(), color)
+	get_tree().create_timer(flight).timeout.connect(_land_heal.bind(best, amount))
+	return true
+
+
+func _land_heal(ally: Node, amount: int) -> void:
+	if not is_instance_valid(ally) or not ally.get("alive") or ally.get("merc_data") == null:
+		return
+	ally.current_hp = mini(int(ally.merc_data.max_hp), int(ally.current_hp) + amount)
+	if ally.has_signal("healed"):
+		ally.emit_signal("healed", amount)
 
 
 ## 원거리 투사체가 닿았을 때: 대상이 아직 살아 있으면 피해·룬 효과·타격 이펙트.

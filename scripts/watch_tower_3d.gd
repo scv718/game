@@ -148,7 +148,7 @@ func eligible_elites() -> Array:
 	var prep := get_node_or_null("/root/DungeonPreparationManager")
 	if prep != null:
 		away = prep.get_unavailable_member_ids()
-	return _roster().get_alive().filter(func(m): return m.is_ranged() and not away.has(m.id) \
+	return _roster().get_alive().filter(func(m): return m.is_shooter() and not away.has(m.id) \
 		and (not taken.has(m.id) or taken[m.id] == self))
 
 
@@ -158,7 +158,7 @@ func station_block_reason(merc_id: String) -> String:
 	var merc: MercenaryData = _roster().get_mercenary(merc_id)
 	if merc == null or not merc.alive:
 		return "없는 용병입니다"
-	if not merc.is_ranged():
+	if not merc.is_shooter():
 		return "궁수·마법사만 오를 수 있습니다"
 	if not merc in eligible_elites():
 		return "다른 탑이나 원정에 나가 있습니다"

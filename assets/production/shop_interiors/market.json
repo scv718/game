@@ -1,0 +1,11 @@
+{
+ "kind": "market",
+ "person_height": 0.1528,
+ "keeper": {
+  "x": 0.7461,
+  "y": 0.6424,
+  "counter_y": 0.5208,
+  "stand": true
+ },
+ "note": "2026-11-20 배경 v3: generate-image-v2 512x288 원본 해상도(렌더 배치 + pro 스타일). 좌표는 그림에서 직접 잼."
+}

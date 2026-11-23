@@ -45,6 +45,51 @@ func _run() -> void:
 	_check(merc.max_hp == int(today[0].max_hp) and MercSprite3D.look_for(merc.id) == today[0].look, "hired mercenary keeps grade stats and look")
 	_check(merc.defense_zone == MercenaryData.DefenseZone.WEST, "hired mercenary defends the west by default")
 	_check(not ui.hire_candidate(today[0].id), "same candidate cannot be hired twice")
+	# 2026-11-19 고정 이름·중복 캐릭터 없음·게임마다 다른 후보
+	_check(today.all(func(c): return c.name == MercCandidates.name_of_look(c.look)), "each character has a fixed name")
+	_check(MercSprite3D.LOOKS.all(func(l): return MercCandidates.LOOK_NAMES.has(l)) and MercCandidates.LOOK_NAMES.values().size() == MercCandidates.LOOK_NAMES.size(), "every look has its own name")
+	var names_seen := {}
+	for l in MercCandidates.LOOK_NAMES:
+		names_seen[MercCandidates.LOOK_NAMES[l]] = true
+	_check(names_seen.size() == MercCandidates.LOOK_NAMES.size(), "no two characters share a name")
+	_check(MercCandidates.today(self).map(func(c): return c.id) == today.map(func(c): return c.id), "hiring today's candidate keeps today's list")
+	var looks_today := {}
+	for c in today:
+		looks_today[c.look] = true
+	_check(looks_today.size() == today.size(), "no duplicate characters among today's candidates")
+	var hired_look := String(today[0].look)
+	var found_dupe := false
+	for d in range(2, 40):
+		time._day_number = d
+		if MercCandidates.today(self).any(func(c): return c.look == hired_look):
+			found_dupe = true
+	time._day_number = 1
+	_check(not found_dupe, "a hired character never shows up again as a candidate")
+	# 죽은 캐릭터: 일반·레어는 다시 나올 수 있고, 유니크 이상은 다시 안 나온다(2026-11-20)
+	merc.alive = false
+	root.get_node("MercenaryRoster").remove_mercenary(merc)
+	MercCandidates.hired_grades[merc.id] = "epic"
+	_check(MercCandidates.owned_looks(self).has(hired_look), "a dead epic character never returns")
+	MercCandidates.hired_grades[merc.id] = "unique"
+	_check(MercCandidates.owned_looks(self).has(hired_look), "a dead unique character never returns")
+	MercCandidates.hired_grades[merc.id] = "rare"
+	_check(not MercCandidates.owned_looks(self).has(hired_look), "a dead rare character can return")
+	MercCandidates.hired_grades[merc.id] = "common"
+	var returned := false
+	for d in range(2, 60):
+		time._day_number = d
+		if MercCandidates.today(self).any(func(c): return c.look == hired_look):
+			returned = true
+	time._day_number = 1
+	_check(returned, "a dead common character shows up again later")
+	var base_ids := MercCandidates.today(self).map(func(c): return c.look)
+	var changed := false
+	for seed in [11, 222, 3333, 44444]:
+		MercCandidates.game_seed = seed
+		if MercCandidates.today(self).map(func(c): return c.look) != base_ids:
+			changed = true
+	MercCandidates.game_seed = 0
+	_check(changed, "a different game rolls different candidates")
 	ui.close()
 	time.advance(time.get_phase_duration() + 0.1)
 	for i in 3:

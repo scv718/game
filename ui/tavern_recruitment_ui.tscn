@@ -68,5 +68,5 @@ theme_override_constants/separation = 12
 
 [node name="Hint" type="Label" parent="Margin/Panel/Content"]
 layout_mode = 2
-text = "고용한 용병은 여관에서 방어 위치를 정합니다. 부대장은 부대 창(U)에서 고용합니다. 후보는 매일 아침 바뀝니다."
+text = "후보는 매일 아침 바뀝니다. 같은 캐릭터는 한 명만 데리고 있을 수 있습니다. 정예 5명을 넘는 용병은 부대 창(U)에서 부대장으로 들어갑니다."
 autowrap_mode = 2

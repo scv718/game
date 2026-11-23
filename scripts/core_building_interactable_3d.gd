@@ -36,15 +36,18 @@ func interact(_interactor: Node) -> Variant:
 		return {}
 	var core_type := _building.get_core_type()
 	if core_type == "tavern":
-		var ui := get_tree().get_first_node_in_group("recruitment_ui")
-		if ui != null and ui.has_method("open"):
-			ui.open()
+		# 2026-11-20: 주점에 들어가면 주점 내부 화면(용병이 바·테이블에 있고 눌러서 정보·고용).
+		TavernInteriorUI.open_in(get_tree())
 	elif core_type == "inn":
 		var roster_ui := get_tree().get_first_node_in_group("inn_roster_ui")
 		if roster_ui != null and roster_ui.has_method("open"):
 			roster_ui.open()
 	elif core_type == "grocery":
-		var supply_ui := get_tree().get_first_node_in_group("village_supply_ui")
-		if supply_ui != null and supply_ui.has_method("open_section"):
-			supply_ui.open_section("grocery")
+		# 2026-11-20: 식료품점도 가게 내부(점원을 누르면 식재료 사고팔기).
+		if ShopInteriorUI.has_shop("grocery"):
+			ShopInteriorUI.open_in(get_tree(), "grocery")
+		else:
+			var supply_ui := get_tree().get_first_node_in_group("village_supply_ui")
+			if supply_ui != null and supply_ui.has_method("open_section"):
+				supply_ui.open_section("grocery")
 	return {}

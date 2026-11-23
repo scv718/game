@@ -10,7 +10,7 @@ const VFX = preload("res://scripts/vfx_player_3d.gd")
 
 ## 땅에서의 사거리(유닛). 근접 사거리는 3.25, 캐릭터 폭은 약 3.
 ## 2026-11-19 사용자: "마법사랑 궁수 사거리가 너무 짧다, 창이랑 똑같아 보인다" → 9/8에서 20/17로.
-const RANGE := {MercenaryData.MercClass.ARCHER: 20.0, MercenaryData.MercClass.MAGE: 17.0}
+const RANGE := {MercenaryData.MercClass.ARCHER: 20.0, MercenaryData.MercClass.MAGE: 17.0, MercenaryData.MercClass.HEALER: 14.0}
 ## 감시탑 위에서의 사거리(높이 덕분에 땅보다 더 멀리 본다).
 const TOWER_RANGE := 24.0
 ## 투사체 속도(유닛/초). 2026-11-19: "화살 날아가는 게 너무 짧아 안 보인다" → 느리고 굵게(전엔 거리/40초, 최대 0.4초).
@@ -33,7 +33,7 @@ const SKILLS := {
 		"legendary": {"name": "유성우", "kind": "meteor", "power": 3.0, "radius": 6.0, "cooldown": 16.0, "vfx": "meteor_shower_legendary"},
 	},
 }
-const SHOT_COLORS := {MercenaryData.MercClass.ARCHER: Color("e8d9a8"), MercenaryData.MercClass.MAGE: Color("8fc8ff")}
+const SHOT_COLORS := {MercenaryData.MercClass.ARCHER: Color("e8d9a8"), MercenaryData.MercClass.MAGE: Color("8fc8ff"), MercenaryData.MercClass.HEALER: Color("9ff0a8")}
 
 
 static func range_for(merc_class: int) -> float:
@@ -41,7 +41,7 @@ static func range_for(merc_class: int) -> float:
 
 
 static func skill_for(merc: MercenaryData) -> Dictionary:
-	if merc == null or not merc.is_ranged():
+	if merc == null or not merc.is_shooter():
 		return {}
 	var grade := str(merc.get_meta("grade", "common"))
 	return (SKILLS.get(merc.merc_class, {}) as Dictionary).get(grade, {})

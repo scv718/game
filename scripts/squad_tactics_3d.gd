@@ -22,7 +22,13 @@ const VOLLEY_COLOR := Color("e8d9a8")
 static func tactic_for(leader: MercenaryData) -> Dictionary:
 	if leader == null:
 		return {}
-	return TACTICS.get(leader.merc_class, {})
+	# 2026-11-21: 전사·창병·도적은 검사처럼 돌격, 힐러는 마법사처럼 보호막.
+	var c := leader.merc_class
+	if c == MercenaryData.MercClass.HEALER:
+		c = MercenaryData.MercClass.MAGE
+	elif not leader.is_ranged():
+		c = MercenaryData.MercClass.SWORDSMAN
+	return TACTICS.get(c, {})
 
 
 ## 부대 전술 한 줄 설명(부대 창).

@@ -8,7 +8,7 @@ extends SceneTree
 ## - 기본 가격표가 주입되어 교역소에서 실제 판매가 VillageResources에 반영된다(목재 10 판매 → 골드 +20).
 
 const MAIN_SCENE := "res://scenes/main_3d.tscn"
-const EXPECTED := 21
+const EXPECTED := 24
 const MAX_FRAMES := 600
 
 var _frame := 0
@@ -81,22 +81,32 @@ func _run() -> void:
 	for k in ["svc_kitchen", "svc_alchemy", "svc_trading", "svc_expedition", "svc_memorial"]:
 		_check(_service(k) != null and _service(k).get_node_or_null("Interact") is ServiceInteractable3D,
 			"%s has a click area" % k)
+	# 2026-11-20: 대장간도 가게 내부로 들어간다(모루 강화·점원 업그레이드).
 	var smithy := _service("svc_smithy")
-	_check(smithy != null and smithy.get_node_or_null("Interact") == null,
-		"facility without a screen (smithy) stays non-interactive")
+	_check(smithy != null and smithy.get_node_or_null("Interact") is ServiceInteractable3D, "the smithy now has a click area")
+	var shop: Variant = _interact("svc_smithy")
+	_check(shop is ShopInteriorUI and shop.visible and shop.kind == "svc_smithy", "clicking the smithy enters its interior")
+	shop.close()
 
 	var panel := get_first_node_in_group("village_supply_ui")
-	_interact("svc_kitchen")
+	# 2026-11-20 가게 내부: 시설을 누르면 내부 화면, 작업대(솥·플라스크)나 점원을 누르면 물자 창
+	_interact("svc_kitchen").use_station()
 	_check(panel.visible and panel.get_section() == "cooking", "kitchen opens the supply panel at cooking")
 	_check(_visible_rows(panel, "_recipe_rows") > 0 and _visible_rows(panel, "_potion_rows") == 0,
 		"kitchen shows recipes only")
 	panel.close()
-	_interact("svc_alchemy")
+	var alchemy_shop: ShopInteriorUI = _interact("svc_alchemy")
+	alchemy_shop.use_station()
 	_check(panel.visible and panel.get_section() == "alchemy", "alchemy workshop opens the potion section")
 	_check(_visible_rows(panel, "_potion_rows") > 0 and _visible_rows(panel, "_recipe_rows") == 0,
 		"alchemy workshop shows potions only")
+	_check(panel._mode_buttons["제조"].visible and not panel._mode_buttons["길드 성장"].visible, "the flask opens crafting only")
 	panel.close()
-	_interact("svc_trading")
+	alchemy_shop.talk_to_keeper()
+	_check(panel.visible and not panel._mode_buttons["제조"].visible and panel._mode_buttons["길드 성장"].visible and panel._mode_buttons["물약 판매"].visible, "the clerk opens selling and guild growth")
+	panel.close()
+	alchemy_shop.close()
+	_interact("svc_trading").talk_to_keeper()
 	var tabs: TabContainer = panel.get("_tabs")
 	_check(panel.visible and panel.get_section() == "trade" and tabs.current_tab == 1,
 		"trading post opens the trade tab")
@@ -123,10 +133,13 @@ func _run() -> void:
 	for building in get_nodes_in_group("core_buildings_3d"):
 		if building.get_core_type() == "grocery":
 			building.get_node("Interact").interact(null)
+			ShopInteriorUI.find(self).talk_to_keeper()
 			break
 	_check(panel.get_section() == "grocery" and panel._shelf.has_node("Product_meat") and not panel._shelf.has_node("Product_wood"), "grocery offers priced food ingredients")
 	panel.close()
 
+	if ShopInteriorUI.find(self) != null:
+		ShopInteriorUI.find(self).close()
 	var prep: Variant = _interact("svc_expedition")
 	_check(prep != null and prep.is_in_group("dungeon_preparation_ui"), "expedition hall opens expedition prep")
 	if prep != null and prep.has_method("close"):

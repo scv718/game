@@ -1,0 +1,180 @@
+<title>Mercs Dev Roster</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: 개발자용 도감 — 위에 탭·검색, 카드 격자, 카드를 누르면 오른쪽(좁으면 아래) 상세 패널 */
+:root {
+  --bg: #eef0ec; --panel: #ffffff; --ink: #1f2420; --muted: #5d665f; --line: #d5dad3;
+  --accent: #2f6f5e; --accent-ink: #ffffff; --check-a: #e3e6e1; --check-b: #f4f5f2;
+  --sans: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #161a18; --panel: #1f2421; --ink: #e5e9e4; --muted: #9aa49c; --line: #323a35;
+  --accent: #7cc4ad; --accent-ink: #0f1513; --check-a: #262c29; --check-b: #2d3430; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #161a18; --panel: #1f2421; --ink: #e5e9e4; --muted: #9aa49c; --line: #323a35;
+  --accent: #7cc4ad; --accent-ink: #0f1513; --check-a: #262c29; --check-b: #2d3430; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); }
+.wrap { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 40px; max-width: 1280px; margin: 0 auto; display: grid; gap: 16px }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px }
+h1 { font-size: 22px; margin: 0; font-weight: 700; text-wrap: balance }
+.sub { color: var(--muted); font-size: 13px }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.tab { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px; padding: 6px 14px; font: inherit; cursor: pointer }
+.tab[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent) }
+.tab .n { font-family: var(--mono); font-size: 12px; opacity: .75; margin-left: 4px }
+#q { flex: 1 1 200px; min-width: 0; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 8px; padding: 7px 10px; font: inherit }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start }
+.main.open { grid-template-columns: minmax(0, 1fr) minmax(0, 420px) }
+.note { color: var(--muted); font-size: 13px; margin: 0 }
+.grades { display: flex; flex-wrap: wrap; gap: 6px }
+.chip { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; font-size: 12px; background: var(--panel) }
+.dot { width: 8px; height: 8px; border-radius: 50% }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px }
+.card { border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 8px; display: grid; gap: 6px; cursor: pointer; text-align: left; font: inherit; color: inherit }
+.card[aria-selected="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) }
+.stage { background: repeating-conic-gradient(var(--check-a) 0 25%, var(--check-b) 0 50%) 0 0 / 16px 16px; border-radius: 6px; display: grid; place-items: center; height: 132px; overflow: hidden }
+.px { image-rendering: pixelated; display: block }
+.cname { font-weight: 700; font-size: 14px; line-height: 1.3 }
+.ckind { color: var(--muted); font-size: 12px }
+.cid { font-family: var(--mono); font-size: 11px; color: var(--muted); overflow-wrap: anywhere }
+.detail { border: 1px solid var(--line); background: var(--panel); border-radius: 12px; padding: 14px; display: grid; gap: 12px; position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px) }
+.detail h2 { margin: 0; font-size: 18px }
+.dhead { display: flex; justify-content: space-between; gap: 8px; align-items: start }
+.close { border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 8px; padding: 4px 10px; cursor: pointer; font: inherit }
+.dirs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px }
+.dir { display: grid; gap: 2px; justify-items: center; font-size: 11px; color: var(--muted) }
+.dir .stage { height: auto; aspect-ratio: 1; width: 100%; max-width: 100% }
+.anims { display: flex; flex-wrap: wrap; gap: 10px }
+.anim { display: grid; gap: 4px; justify-items: center; font-size: 12px; color: var(--muted) }
+.anim .stage { width: 132px; height: 132px }
+.strip { background-repeat: no-repeat; image-rendering: pixelated; animation: play var(--dur) steps(var(--frames)) infinite }
+@keyframes play { to { background-position: var(--end) 0 } }
+@media (prefers-reduced-motion: reduce) { .strip { animation: none } }
+table { border-collapse: collapse; width: 100%; font-size: 13px }
+td { border-top: 1px solid var(--line); padding: 5px 4px; vertical-align: top }
+td:first-child { color: var(--muted); width: 38%; white-space: nowrap }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums }
+.tags { display: flex; flex-wrap: wrap; gap: 4px }
+.path { font-family: var(--mono); font-size: 11px; color: var(--muted); overflow-wrap: anywhere; user-select: all }
+.empty { color: var(--muted); padding: 24px 0 }
+@media (max-width: 860px) { .main.open { grid-template-columns: minmax(0, 1fr) } .detail { position: static; order: -1 } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Mercs Dev Roster</h1>
+    <span class="sub" id="sum"></span>
+  </header>
+  <div class="bar" role="toolbar" aria-label="분류">
+    <span id="tabs" class="bar"></span>
+    <input id="q" type="search" placeholder="이름·ID 검색" aria-label="이름이나 ID로 찾기">
+  </div>
+  <p class="note" id="hint"></p>
+  <div class="main" id="main">
+    <div class="grid" id="grid"></div>
+    <aside class="detail" id="detail" hidden></aside>
+  </div>
+</div>
+
+<script>
+const DATA = /*__DATA__*/null;
+const GROUPS = [
+  ["merc", "용병"], ["people", "병사·주민"], ["npc", "시설 NPC"], ["monster", "몬스터"],
+];
+const HINTS = {
+  merc: "고용 후보로 나오는 외형. 이름은 외형마다 고정이고, 등급은 고용할 때마다 정해진다.",
+  people: "부대 일반병과 마을을 걸어 다니는 주민.",
+  npc: "건물 앞에 서 있는 NPC와 가게 안 점원. 방향 없이 정면 한 장.",
+  monster: "습격·던전에 나오는 몬스터. 능력치는 역할 배율(기본값 대비).",
+};
+let group = "merc", sel = null;
+try { const g = localStorage.getItem("roster.group"); if (GROUPS.some(x => x[0] === g)) group = g; } catch (e) {}
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function scaleFor(cell, box) { return Math.max(1, Math.floor(box / cell)); }
+function idleImg(e, box) {
+  if (e.still) { const s = scaleFor(e.cell, box); return `<img class="px" src="${e.still}" width="${e.cell * s}" height="${e.cell * s}" alt="">`; }
+  const s = scaleFor(e.cell, box);
+  return `<div class="px" style="width:${e.cell * s}px;height:${e.cell * s}px;background:url(${e.dirs}) 0 0/${e.cell * 8 * s}px ${e.cell * s}px no-repeat;image-rendering:pixelated" role="img" aria-label="${esc(e.name)} 정면"></div>`;
+}
+function strip(url, cell, frames, box, fps) {
+  const s = scaleFor(cell, box), w = cell * s;
+  return `<div class="strip" style="width:${w}px;height:${w}px;background-image:url(${url});background-size:${w * frames}px ${w}px;--frames:${frames};--end:-${w * frames}px;--dur:${(frames / fps).toFixed(2)}s"></div>`;
+}
+
+function renderTabs() {
+  $("tabs").innerHTML = GROUPS.map(([id, label]) => {
+    const n = DATA.entries.filter(e => e.group === id).length;
+    return `<button class="tab" type="button" id="tab-${id}" aria-pressed="${id === group}" data-g="${id}">${label}<span class="n">${n}</span></button>`;
+  }).join("");
+  $("tabs").querySelectorAll(".tab").forEach(b => b.onclick = () => {
+    group = b.dataset.g; sel = null; try { localStorage.setItem("roster.group", group); } catch (e) {} render();
+  });
+}
+
+function renderHint() {
+  let h = esc(HINTS[group]);
+  if (group === "merc") {
+    h += `<span class="grades" style="margin-top:6px">` + DATA.meta.grades.map(g =>
+      `<span class="chip"><span class="dot" style="background:${g.color}"></span>${esc(g.name)} <span class="num">HP ${g.hp} · 공격 ${g.atk} · ${g.cost}골드</span></span>`).join("") +
+      `<span class="chip">궁수·마법사 HP ×${DATA.meta.rangedHp}</span></span>`;
+  }
+  $("hint").innerHTML = h;
+}
+
+function renderGrid() {
+  const q = $("q").value.trim().toLowerCase();
+  const list = DATA.entries.filter(e => e.group === group && (!q || (e.name + " " + e.id + " " + e.kind).toLowerCase().includes(q)));
+  $("grid").innerHTML = list.length ? list.map(e => `
+    <button class="card" type="button" data-id="${e.id}" aria-selected="${sel === e.id}">
+      <div class="stage">${idleImg(e, 128)}</div>
+      <div><div class="cname">${esc(e.name)}</div><div class="ckind">${esc(e.kind)}${e.role ? " · " + esc(e.role) : ""}</div></div>
+      <div class="cid">${esc(e.id)}</div>
+    </button>`).join("") : `<div class="empty">"${esc(q)}"에 맞는 캐릭터가 없습니다.</div>`;
+  $("grid").querySelectorAll(".card").forEach(c => c.onclick = () => { sel = sel === c.dataset.id ? null : c.dataset.id; render(); });
+}
+
+function renderDetail() {
+  const e = DATA.entries.find(x => x.id === sel);
+  $("main").classList.toggle("open", !!e);
+  $("detail").hidden = !e;
+  if (!e) return;
+  let body = "";
+  if (e.dirs) {
+    const s = scaleFor(e.cell, 80);
+    body += `<div class="dirs">` + DATA.meta.dirs.map((d, i) => `<div class="dir"><div class="stage"><div class="px" style="width:${e.cell * s}px;height:${e.cell * s}px;background:url(${e.dirs}) -${i * e.cell * s}px 0/${e.cell * 8 * s}px ${e.cell * s}px no-repeat;image-rendering:pixelated"></div></div>${d}</div>`).join("") + `</div>`;
+    body += `<div class="anims"><div class="anim"><div class="stage">${strip(e.walk, e.cell, e.walkFrames, 128, 10)}</div>걷기(남)</div>` +
+      (e.attack ? `<div class="anim"><div class="stage">${strip(e.attack, e.cell, e.attackFrames, 128, 12)}</div>공격(남)</div>` : "") + `</div>`;
+  } else {
+    body += `<div class="stage" style="height:200px">${idleImg(e, 192)}</div>`;
+  }
+  const rows = [["분류", esc(e.kind)], ["ID", `<span class="num">${esc(e.id)}</span>`]];
+  if (e.group === "merc") rows.push(["직업", esc(e.kind)]);
+  if (e.cell) rows.push(["칸 크기", `<span class="num">${e.cell}px</span>`]);
+  if (e.group === "monster") {
+    rows.push(["등급", esc(e.kind)], ["역할", esc(e.role) + (e.roleNote ? `<br><span class="sub">${esc(e.roleNote)}</span>` : "")]);
+    if (e.unlock) rows.push(["첫 등장", `<span class="num">${e.unlock}웨이브</span>`]);
+    const st = e.stats || {}, lab = { hp: "체력", damage: "공격", speed: "속도", range: "사거리", interval: "공격 간격", armor: "받는 피해", siege: "건물 피해" };
+    rows.push(["능력 배율", Object.keys(lab).filter(k => k in st).map(k => `${lab[k]} <span class="num">${k === "range" ? (st[k] || "근접") : "×" + st[k]}</span>`).join("<br>")]);
+  }
+  if (e.tags && e.tags.length) rows.push(["있는 그림", `<span class="tags">${e.tags.map(t => `<span class="chip">${esc(t)}</span>`).join("")}</span>`]);
+  rows.push(["파일", `<span class="path">${esc(e.sheet)}</span>`]);
+  $("detail").innerHTML = `<div class="dhead"><div><h2>${esc(e.name)}</h2><div class="sub">${esc(e.kind)}${e.role ? " · " + esc(e.role) : ""}</div></div>
+    <button class="close" type="button" id="close">닫기</button></div>${body}<table>${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("")}</table>`;
+  $("close").onclick = () => { sel = null; render(); };
+}
+
+function render() {
+  const counts = GROUPS.map(([id, l]) => `${l} ${DATA.entries.filter(e => e.group === id).length}`).join(" · ");
+  $("sum").textContent = counts;
+  renderTabs(); renderHint(); renderGrid(); renderDetail();
+}
+$("q").addEventListener("input", renderGrid);
+render();
+</script>

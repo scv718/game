@@ -155,6 +155,9 @@ void fragment(){
 	float t = floor(TIME * 6.0);
 	float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
 	vec3 col = c.rgb;
+	// 2026-11-21 사용자 참고 그림(검은 구멍 + 자홍 번개 테두리): 안쪽 보라는 거의 검게, 테두리는 더 진하고 밝게.
+	if (l < 0.42) col = mix(vec3(0.012, 0.004, 0.028), col * 0.45, smoothstep(0.06, 0.42, l) * 0.55);
+	else col = min(mix(col, vec3(1.0, 0.45, 1.0), 0.35) * 1.25, vec3(1.0));
 	// 밝은 에너지 픽셀은 한 단계씩 밝아졌다 어두워지며 일렁인다(픽셀 단위, 흐림 없음)
 	if (l > 0.55 && hash(cell + vec2(t * 0.37, t)) > 0.78) col = min(col * 1.25 + vec3(0.06), vec3(1.0));
 	// 어두운 심연에는 드물게 별 한 칸이 반짝인다
@@ -162,6 +165,78 @@ void fragment(){
 	ALBEDO = col;
 }
 """
+
+## 2026-11-21 사용자 참고 그림(밤하늘을 찢은 검은 구멍에서 사방으로 뻗는 자홍 번개): 균열 뒤에 겹치는 빛무리·번개 판.
+## 덧셈 합성이라 검은 곳은 아무것도 더하지 않는다. 균열 그림과 같은 도트 크기로 끊어 그린다.
+const RIFT_GLOW_SHADER := """
+shader_type spatial;
+// 이 월드는 반투명 물체가 그려지지 않으므로(2026-11-21 확인) 불투명 픽셀 + 디더링으로 빛무리를 낸다(도트 느낌에도 맞다).
+render_mode unshaded, cull_disabled;
+uniform vec2 cells = vec2(600.0, 600.0);
+uniform float rim = 0.30;       // 구멍 반지름(판 가운데에서 가장자리까지 1)
+uniform float seed = 0.0;
+uniform float bolts = 22.0;
+float h1(float n){ return fract(sin(n * 127.1 + seed * 311.7) * 43758.5453); }
+float bayer(vec2 c){
+	vec2 m = mod(c, 4.0);
+	float i = m.x + m.y * 4.0;
+	// 4x4 Bayer 행렬
+	float t[16] = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
+	return (t[int(i)] + 0.5) / 16.0;
+}
+void vertex(){
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+	MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);
+	// 균열 그림보다 살짝 뒤에 둬 구멍 가장자리 아래로 빛이 이어지게 한다
+	VERTEX.z -= 6.0;
+}
+void fragment(){
+	vec2 cell = floor(UV * cells);
+	vec2 p = ((cell + 0.5) / cells - 0.5) * 2.0;
+	float r = length(p);
+	if (r < rim * 0.55) discard;
+	float a = atan(p.y, p.x);
+	vec3 col = vec3(0.0);
+	bool hit = false;
+	// 사방으로 뻗는 번개: 갈래마다 잠깐 켜졌다 꺼지고, 켜질 때마다 각도·길이가 바뀐다
+	for (int i = 0; i < 24; i++) {
+		float fi = float(i);
+		if (fi >= bolts) break;
+		float rate = 1.4 + h1(fi) * 2.2;
+		float epoch = floor(TIME * rate + h1(fi + 3.0) * 10.0);
+		if (h1(epoch * 13.1 + fi * 7.7) < 0.5) continue;
+		if (r < rim * 0.95) continue;
+		float ang = h1(epoch * 3.7 + fi * 1.3) * 6.2832;
+		float len = rim * 1.3 + h1(epoch * 5.1 + fi) * (0.82 - rim * 1.3);
+		if (r > len) continue;
+		// 꺾인 선: 반지름을 마디로 나눠 마디마다 옆으로 튀고, 마디 안에서는 곧게 이어진다
+		float seg = floor(r * 28.0);
+		float k0 = (h1(seg * 1.7 + epoch * 0.9 + fi * 9.1) - 0.5);
+		float k1 = (h1((seg + 1.0) * 1.7 + epoch * 0.9 + fi * 9.1) - 0.5);
+		float jag = mix(k0, k1, fract(r * 28.0)) * 0.05 / max(r, 0.3);
+		float da = a - ang - jag;
+		float d = abs(atan(sin(da), cos(da))) * r;
+		float w = (0.8 + 1.0 * (1.0 - r)) * 2.0 / cells.x;   // 굵기: 1~2칸
+		float fade = 1.0 - smoothstep(len * 0.55, len, r);
+		if (d < w && fade > bayer(cell + 1.0) * 0.8) { col = vec3(1.0, 0.85, 1.0); hit = true; }
+		else if (!hit && d < w * 2.6 && fade * 0.7 > bayer(cell)) { col = vec3(0.80, 0.25, 0.98); hit = true; }
+	}
+	if (!hit) {
+		// 테두리 바깥으로 번지는 자홍 빛무리: 멀어질수록 디더 점이 성겨진다
+		// 가장자리는 각도마다 길이가 달라 불규칙하게 번진다
+		float reach = rim * (0.28 + 0.22 * h1(floor(a * 9.0) + 40.0) + 0.06 * sin(TIME * 1.7 + a * 5.0));
+		float halo = clamp(1.0 - (r - rim * 0.78) / (reach + rim * 0.22), 0.0, 1.0);
+		float pulse = 0.85 + 0.15 * sin(TIME * 2.3);
+		float v = halo * halo * halo * pulse;
+		if (v * 0.85 <= bayer(cell)) discard;
+		col = mix(vec3(0.30, 0.04, 0.42), vec3(0.85, 0.30, 1.0), smoothstep(0.55, 1.0, v));
+	}
+	ALBEDO = col;
+}
+"""
+## 빛무리·번개 판 크기(균열 높이 배)와 구멍 반지름(판 반폭 기준).
+const RIFT_GLOW_SCALE := 2.8
+const RIFT_GLOW_RIM := 0.30
 
 ## 포탈 판의 가로/세로 비율(세로로 긴 균열).
 const PORTAL_ASPECT := 0.95
@@ -219,76 +294,82 @@ static func _make_portal_sprite(parent: Node3D, label: String, pos: Vector3, hei
 	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	core.extra_cull_margin = height
 	parent.add_child(core)
+	_add_rift_glow(core, height, frame_size.y, quad.center_offset)
 	return core
+
+
+static func _add_rift_glow(core: MeshInstance3D, height: float, texel_rows: float, center: Vector3) -> void:
+	var shader := Shader.new()
+	shader.code = RIFT_GLOW_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	var side := height * RIFT_GLOW_SCALE
+	var cells := texel_rows * RIFT_GLOW_SCALE
+	mat.set_shader_parameter("cells", Vector2(cells, cells))
+	mat.set_shader_parameter("rim", RIFT_GLOW_RIM)
+	mat.set_shader_parameter("seed", fmod(absf(core.position.x) * 0.017 + absf(core.position.z) * 0.011, 1.0))
+	var quad := QuadMesh.new()
+	quad.size = Vector2(side, side)
+	quad.center_offset = center
+	var glow := MeshInstance3D.new()
+	glow.name = "RiftGlow"
+	glow.mesh = quad
+	glow.material_override = mat
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	glow.extra_cull_margin = side
+	core.add_child(glow)
 
 func _abyss() -> void:
 	var portal := get_parent().get_node("DistantPortal") as Node3D
 	for child in portal.get_children(): child.free()
 	portal.position = WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["west"]) + Vector3(-240, 0, 0)
-	# 2026-11-15 사용자 선택: 서쪽 균열은 맵 끝을 따라 세로로 길게 선다(화면 세로 띠를 채움).
-	# 판은 땅에서 화면 위로 서므로, 화면에서 출현 지점 높이에 가운데가 오도록 남쪽으로 (높이*0.45)/sin(38도) 옮긴다
-	# (카메라 거리 1400이라 근평면에 잘리지 않음). 판 오른쪽 끝은 출현 지점(포탈 +240)보다 서쪽에 둬 적을 가리지 않는다.
-	var side_h := WEST_RIFT_H
-	# 2026-11-16: 찢어진 구멍 그림. 화면에서 그림 가운데가 출현 줄 높이에 오도록 남쪽으로 (높이×LIFT)/tan(피치) 옮기고,
-	# 오른쪽 가장자리가 걸을 수 있는 땅(맵 서쪽 끝 x -1149) 근처에 걸치게 둔다(적이 그 가장자리에서 걸어 나온다).
-	var rift_offset := Vector3(WEST_RIFT_X, 0.0, side_h * PORTAL_LIFT / tan(deg_to_rad(CAM_PITCH)))
-	make_vortex(portal, "AbyssCore", rift_offset, side_h, PORTAL_ART)
-	_west_rift_base = portal.position + rift_offset
+	var tear := MeshInstance3D.new()
+	tear.name = "AbyssCore"
+	var surface := QuadMesh.new()
+	surface.size = Vector2(208, 148)
+	surface.center_offset = Vector3(0, 45, 0)
+	tear.mesh = surface
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/west_sky_rift.gdshader")
+	tear.material_override = mat
+	tear.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	portal.add_child(tear)
+	# The mouth leans back into the frontier and opens toward the southeast road.
+	tear.rotation = Vector3(deg_to_rad(-17.0), WEST_DAY_YAW, 0.0)
+	_west_threshold = Vector3(WorldCoords3D.WEST_GATE_THRESHOLD_X, 0.0, portal.global_position.z)
+	tear.global_position = _west_threshold
+	_west_tear = tear
+	_bind_rift_camera.call_deferred()
 	if preload("res://scripts/frontier_3d.gd").NORTH_PORTAL:
 		var north := WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["north"])
 		make_vortex(self, "NorthVortex", north, 420.0, PORTAL_ART_NORTH)
 
-## ── 포탈에서 넘어오기(2026-11-16 사용자: "포탈에서 넘어오는 것 같은 방식") ─────────────
-## 서쪽 균열 그림(빌보드)이 화면에서 덮는 땅 줄마다, 균열 오른쪽 가장자리 바로 바깥의 땅 위치를 돌려준다.
-## 적이 거기서 나타나면 화면에서는 균열 틈에서 걸어 나오는 것처럼 보인다.
-const WEST_RIFT_H := 520.0
-const WEST_RIFT_X := -50.0       # 포탈 노드(출현 지점 -240) 기준 그림 가운데 x
-## 걸을 수 있는 땅의 서쪽 끝(맵 반폭 1152 - 길찾기 여유). 이보다 서쪽에서 나타나면 길을 못 찾고 멈춘다.
 const WALKABLE_WEST_X := -WorldCoords3D.WORLD_HALF_UNITS + 8.0
-const CAM_PITCH := 38.0          # 낮 카메라 기울기(camera_controller_3d와 같음)
-const RIFT_GROUND_V := 0.5 + PORTAL_LIFT   # 그림 위에서부터 땅(y=0)까지 비율
-var _west_rift_base := Vector3.INF
-var _rift_right_edge: PackedFloat32Array = PackedFloat32Array()   # 줄(v)마다 불투명 픽셀의 오른쪽 끝(u, 0..1), 없으면 -1
+const WEST_DAY_YAW := deg_to_rad(85.0)
+const WEST_NIGHT_YAW := deg_to_rad(88.0)
+var _west_tear: MeshInstance3D
+var _west_threshold := Vector3.INF
 
 
-func _rift_edges() -> PackedFloat32Array:
-	if not _rift_right_edge.is_empty():
-		return _rift_right_edge
-	var tex := load(PORTAL_ART) as Texture2D
-	if tex == null:
-		return _rift_right_edge
-	var img := tex.get_image()
-	if img.is_compressed():
-		img.decompress()
-	var w := img.get_width()
-	_rift_right_edge.resize(img.get_height())
-	for y in img.get_height():
-		var edge := -1.0
-		for x in range(w - 1, -1, -1):
-			if img.get_pixel(x, y).a >= 0.5:
-				edge = float(x + 1) / float(w)
-				break
-		_rift_right_edge[y] = edge
-	return _rift_right_edge
+func _bind_rift_camera() -> void:
+	var camera := get_tree().get_first_node_in_group("camera_controller_3d") as CameraController3D
+	if camera:
+		camera.view_pitch_changed.connect(_align_west_rift.bind(camera))
+		_align_west_rift(camera)
 
 
-## 서쪽 균열 오른쪽 가장자리 바깥의 땅 점(높이 0). 땅 줄 z가 그림이 덮는 범위 밖이거나 그 줄에 균열이 없으면 INF.
+func _align_west_rift(camera: CameraController3D) -> void:
+	var span := camera.night_pitch_degrees - camera.day_pitch_degrees
+	var blend := 0.0 if is_zero_approx(span) else clampf((camera.pitch_degrees - camera.day_pitch_degrees) / span, 0.0, 1.0)
+	_west_tear.rotation.y = lerpf(WEST_DAY_YAW, WEST_NIGHT_YAW, blend)
+
+
 func west_rift_exit(z: float, margin := 2.0) -> Vector3:
-	if _west_rift_base == Vector3.INF:
+	if not _west_threshold.is_finite():
 		return Vector3.INF
-	var edges := _rift_edges()
-	if edges.is_empty():
-		return Vector3.INF
-	# 땅에서 북쪽으로 d만큼 떨어진 점은 화면에서 d·sin(피치)만큼 위, 그림 높이 y는 y·cos(피치)만큼 위에 보인다.
-	var y := (_west_rift_base.z - z) * tan(deg_to_rad(CAM_PITCH))
-	var v := (RIFT_GROUND_V * WEST_RIFT_H - y) / WEST_RIFT_H
-	if v < 0.0 or v >= 1.0:
-		return Vector3.INF
-	var u := edges[mini(edges.size() - 1, int(v * edges.size()))]
-	if u < 0.0:
-		return Vector3.INF
-	var width := WEST_RIFT_H * _rift_aspect()
-	return Vector3(maxf(WALKABLE_WEST_X, _west_rift_base.x + (u - 0.5) * width + margin), 0.0, z)
+	# Intersection of the fixed mouth plane and ground at this spawn lane.
+	var x := _west_threshold.x - (z - _west_threshold.z) / tan(_west_tear.rotation.y)
+	return Vector3(maxf(WALKABLE_WEST_X, x + margin), 0.0, z)
 
 
 func _rift_aspect() -> float:
@@ -335,6 +416,7 @@ func _ground() -> void:
 	uniform float wall_z = -660.0;
 	uniform float north_end = 340.0;
 	uniform vec2 portal_w;
+	uniform vec2 west_threshold;
 	uniform vec2 portal_n;
 	uniform float north_corrupt = 1.0;
 	vec3 ground_tex(sampler2D s, vec2 xz){
@@ -362,18 +444,20 @@ func _ground() -> void:
 	float front=max(smoothstep(-640.0,-760.0,world.x+wn*.6),smoothstep(-300.0,-440.0,world.x+wn)*(1.0-smoothstep(110.0,230.0,abs(world.z-18.0)+wn)));
 	float nfront=max(smoothstep(-560.0,-640.0,world.z+wn*.6)*(1.0-smoothstep(north_end-40.0,north_end,world.x))*north_corrupt,smoothstep(-330.0,-440.0,world.z+wn)*(1.0-smoothstep(80.0,160.0,abs(world.x+18.0)+wn)));
 	grass=mix(grass,dirt,max(front,nfront)*.8);
-	float road_w=(world.x<-300.0)?1.0-smoothstep(4.0,5.5,abs(world.z-18.0)+(fine-.5)*2.0):0.0;
+	float bend = sin((world.x-wall_x)*.027) * 3.4 * (1.0-smoothstep(wall_x-8.0,wall_x+4.0,world.x));
+	float road_w=(world.x<-300.0)?1.0-smoothstep(3.4,6.8,abs(world.z-18.0-bend)+(fine-.5)*3.4):0.0;
 	float road_n=(world.z<-300.0)?1.0-smoothstep(3.5,5.0,abs(world.x+18.0)+(fine-.5)*2.0):0.0;
 	grass=mix(grass,dirt*.78,max(road_w,road_n));
 	// 남쪽 끝: 마른 풀
 	float dry=smoothstep(600.0,820.0,world.z+wn)*.35;
 	grass=mix(grass,dirt*1.05,dry);
 	// 성벽 너머 = 오염지대(잿빛 땅, 포탈 쪽으로 갈수록 보랏빛, 빛나는 균열)
-	float cw=1.0-smoothstep(wall_x-8.0,wall_x+1.0,world.x+(fine-.5)*5.0);
+	float front_x=wall_x+68.0*cos((world.z-18.0)*.011)+38.0*sin(world.z*.024);
+	float cw=1.0-smoothstep(-84.0,75.0,world.x-front_x+wn*.77);
 	float cnz=(1.0-smoothstep(wall_z-8.0,wall_z+1.0,world.z+(fine-.5)*5.0))*(1.0-smoothstep(north_end-6.0,north_end+6.0,world.x))*north_corrupt;
 	float dead=max(cw,cnz);
 	dead=max(dead,(1.0-smoothstep(28.0,62.0,length(world.xz-vec2(501.0,-614.0))+wn*.4))*.8*north_corrupt);
-	float near_p=1.0-smoothstep(50.0,320.0,length(world.xz-portal_w));
+	float near_p=1.0-smoothstep(35.0,330.0,length(world.xz-west_threshold));
 	float near_n=1.0-smoothstep(35.0,220.0,length(world.xz-portal_n));
 	float near=max(near_p,near_n);
 	// 2026-11-13: 매끈한 그라데이션 + 네온 선이 다른 지형(픽셀 그림)과 따로 놀아서 다시 만듦.
@@ -393,16 +477,29 @@ func _ground() -> void:
 	float rw_=length(dpw); float rn_=length(dpn);
 	// 포탈 둘레: 그을린 검은 테두리 + 갈라진 굵은 맥(포탈에서 멀어지면 가늘어지고 꺼진다)
 	float scorch=max(1.0-smoothstep(150.0,210.0,rw_+(fine-.5)*10.0),1.0-smoothstep(90.0,130.0,rn_+(fine-.5)*8.0));
-	float vein=0.0;
+	// Broken shelves on the western rim, with narrow seams between exposed plates.
+	float shelf = noise(q * vec2(.025,.055)) + (fine-.5)*.12;
+	float shelf_mask = smoothstep(.42,.58,shelf) * near_p;
+	ash = mix(ash, ash * vec3(.69,.67,.77), shelf_mask);
+	// Parallel faults run out of the rift and taper into the ash plain.
+	vec2 fault_pos = q-west_threshold;
+	float trace = abs(abs(fault_pos.y+20.0*sin(fault_pos.x*.012)+wn*.18+(noise(q*.18)-.5)*8.0) - (26.0+max(fault_pos.x,0.0)*.31));
+	float fault = 1.0-smoothstep(1.0,9.0,trace);
+	ash=mix(ash,vec3(.14,.12,.15)*(dl+.3),fault*near_p*.80);
+	float vein=(1.0-smoothstep(.35,1.5,trace))*near_p*smoothstep(.5,.68,shelf)*.36;
 	vec3 terrain = mix(grass, ash, dead);
 	terrain=mix(terrain,terrain*.5,crack_edge*dead);
 	terrain=mix(terrain,vec3(.07,.05,.10),crack*dead);
 	terrain=mix(terrain,vec3(.09,.06,.12),scorch*.8*dead);
+	// Ash gathers at the shoulders of the old approach, leaving its worn bed visible.
+	float track = road_w * cw * (1.0-smoothstep(-325.0,-300.0,world.x));
+	terrain = mix(terrain, mix(ash,dirt*.63,.30),track*.72);
 	float lit=max(step(rw_+(fine-.5)*14.0,300.0),step(rn_+(fine-.5)*10.0,190.0));
 	// 서 있는 균열 발밑: 땅에 비친 보랏빛 웅덩이(2단계)
 	float pool=max(1.0-length(dpw*vec2(.12,1.0))/36.0,1.0-length(dpn*vec2(.12,1.0))/22.0)+(fine-.5)*.25;
-	terrain=mix(terrain,vec3(.30,.13,.48),step(.05,pool)*dead*.75);
-	terrain=mix(terrain,vec3(.46,.24,.72),step(.72,pool)*dead*.7);
+	terrain=mix(terrain,vec3(.30,.13,.48),step(.05,pool)*dead*.75*cnz);
+	terrain=mix(terrain,vec3(.46,.24,.72),step(.72,pool)*dead*.7*cnz);
+	lit *= mix(1.0,.16,cw);
 	vec3 glow=vec3(.55,.20,.85)*(crack*lit*.8+vein*.9)*dead;
 	terrain=mix(terrain,vec3(.50,.24,.74),clamp(crack*lit+vein,0.0,1.0)*dead*.9);
 	glow*=.35;
@@ -411,6 +508,27 @@ func _ground() -> void:
 		if (tributary < stream_half + 1.0) terrain = stream_bank;
 		if (tributary < stream_half) terrain = (tributary < stream_half * 0.35 && fine > 0.45) ? stream_light : stream_water;
 	}
+	vec2 foot = world.xz-west_threshold;
+	// Let the ash terrain continue behind the tear with dry, unlit rock.
+	float hinterland = 1.0-smoothstep(-44.0,0.0,foot.x+(n-.5)*16.0);
+	float strata = noise(vec2(q.x*.095+q.y*.04,q.y*.026));
+	float shale = dl * (.82+.22*n+.18*smoothstep(.36,.58,strata)) * (1.0-.20*crack_edge);
+	shale *= 1.0-.19*(1.0-smoothstep(.008,.05,abs(strata-.48)));
+	terrain=mix(terrain,shale*vec3(.65,.62,.60),hinterland);
+	glow*=1.0-hinterland;
+	float reflection = 1.0 - smoothstep(3.0, 34.0, length(foot * vec2(0.65,1.5)) + (n-.5)*6.0);
+	// A broad ash causeway tapers toward the occupied valley. Broken shoulders
+	// and dark wheel ruts make the approach legible at tactical zoom.
+	float lane_z = bend + 6.0*sin(max(foot.x,0.)*.024)*exp(-abs(foot.x)*.004);
+	float approach = 1.0-smoothstep(230.,390.,length(foot*vec2(1.,1.45)));
+	float width = mix(5.,11.,1.-smoothstep(10.,220.,abs(foot.x)));
+	float lateral = abs(foot.y-lane_z);
+	float road = (1.-smoothstep(width*.55,width+4.,lateral+(n-.5)*7.))*approach*smoothstep(-28.,-1.,foot.x);
+	vec3 ballast = mix(ash,dirt*vec3(.86,.79,.76),.66);
+	float ruts=1.-smoothstep(.35,1.35,abs(lateral-width*.31)+(fine-.5)*.7);
+	terrain=mix(terrain,ballast*(1.-ruts*.22),road*.76);
+	terrain=mix(terrain,dirt*vec3(.92,.78,.89),reflection*.43);
+	glow += reflection * vec3(.065,.012,.092);
 	ALBEDO=terrain;EMISSION=glow;ROUGHNESS=.95;
 	}
 	"""
@@ -437,6 +555,7 @@ func _ground() -> void:
 	var pw := WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["west"]) + Vector3(-240, 0, 0)
 	var pn := WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["north"])
 	material.set_shader_parameter("portal_w", Vector2(pw.x, pw.z))
+	material.set_shader_parameter("west_threshold", Vector2(WorldCoords3D.WEST_GATE_THRESHOLD_X, pw.z))
 	# 북쪽 포탈이 없으면 포탈 자리를 멀리 보내 보랏빛·그을림·웅덩이가 생기지 않게 하고, 북쪽 오염 땅도 끈다.
 	var north_on: bool = FRONTIER.NORTH_PORTAL
 	material.set_shader_parameter("portal_n", Vector2(pn.x, pn.z) if north_on else Vector2(1.0e6, 1.0e6))
@@ -756,7 +875,12 @@ func _rocklands() -> void:
 	for i in range(17):
 		var angle := TAU*float(i)/17
 		var pos := Vector3(cos(angle)*rng.randf_range(1280,1390),0,sin(angle)*rng.randf_range(1280,1390))
-		_hill(pos,rng.randf_range(130,170),rng.randf_range(30,50),i)
+		var hill_r := rng.randf_range(130,170)
+		var hill_h := rng.randf_range(30,50)
+		# 2026-11-21: 서쪽 끝 너머는 허공(WestVoid)이라 그쪽 능선은 세우지 않는다(허공 위로 솟아 보였다).
+		if pos.x < WALKABLE_WEST_X + 60.0:
+			continue
+		_hill(pos,hill_r,hill_h,i)
 
 func _hill(pos: Vector3, radius: float, height: float, variant: int) -> void:
 	var st:=SurfaceTool.new()

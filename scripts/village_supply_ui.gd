@@ -109,6 +109,7 @@ func _exit_tree() -> void:
 
 func _build_ui() -> void:
 	var shade := ColorRect.new()
+	shade.name = "Shade"
 	shade.color = Color(0.025, 0.035, 0.05, 0.8)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
@@ -467,8 +468,17 @@ func open() -> void:
 
 
 ## 시설 클릭 진입: 해당 시설이 다루는 행·탭만 보인다(주방=요리, 연금술 공방=포션, 교역소=거래).
-func open_section(section: String) -> void:
+func open_section(section: String, only_modes: Array = []) -> void:
 	_set_section(section)
+	# 2026-11-20 가게 내부: 연금술 길드 작업대(플라스크) = 제조만, 점원 = 물약 판매·길드 성장만.
+	for mode in _mode_buttons:
+		_mode_buttons[mode].visible = only_modes.is_empty() or only_modes.has(mode)
+	if not only_modes.is_empty() and _section == "alchemy":
+		_set_guild_mode(str(only_modes[0]))
+	# 가게 안에서 열면 내부 그림이 비치도록 바탕을 옅게
+	var shade := get_node_or_null("Shade") as ColorRect
+	if shade != null:
+		shade.color.a = 0.35 if ShopInteriorUI.is_open(get_tree()) else 0.8
 	_show_panel()
 
 

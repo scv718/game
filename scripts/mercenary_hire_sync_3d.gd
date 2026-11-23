@@ -34,7 +34,13 @@ func _ready() -> void:
 	# 실제 게임 실행(테스트 SceneTree 스크립트가 아닌 경우)의 새 게임에만 기본 병사를 준다.
 	# 저장 불러오기로 다시 띄운 경우에는 저장된 용병·골드를 쓰므로 주지 않는다.
 	if get_tree().get_script() == null and not SaveGame3D.has_pending_load():
+		# 새 게임마다 여관 후보가 달라지도록 게임 난수를 정한다(저장에 실림).
+		MercCandidates.game_seed = randi() % 1000000 + 1
+		# 이전 게임(같은 실행에서 타이틀로 돌아온 경우)의 고용 기록을 비운다.
+		MercSprite3D.assigned_looks.clear()
+		MercCandidates.hired_grades.clear()
 		grant_starting_soldiers.call_deferred()
+		_grant_starting_workers_when_ready.call_deferred()
 
 
 ## 새 게임 기본 병사: [id, 이름]. 여관 1레벨 용병 한도(4) 안에서 2명을 주고 2자리는 고용용으로 남긴다.
@@ -52,23 +58,20 @@ func grant_starting_soldiers() -> int:
 	# 2026-11-15: 시작 용병을 창병 고정에서 무작위(직업·외형·이름)로. 등급은 일반.
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
-	var names: Array = MercCandidates.NAMES.duplicate()
 	var used_looks := {}
 	for entry in STARTERS:
 		var merc_class: int = MercCandidates._roll_class(rng)
-		# 검사는 궁수·마법사 외형을 뺀 나머지에서 고른다(주점 후보와 같은 규칙)
-		var class_looks: Array = MercCandidates.CLASS_LOOKS.get(merc_class, MercSprite3D.LOOKS.filter(func(l):
-			return not (l in MercCandidates.CLASS_LOOKS[MercenaryData.MercClass.ARCHER] or l in MercCandidates.CLASS_LOOKS[MercenaryData.MercClass.MAGE])))
+		# 직업에 맞는 외형에서 고른다(주점 후보와 같은 규칙, 검사 = 다른 직업 외형을 뺀 나머지)
+		var class_looks: Array = MercCandidates.looks_for_class(merc_class)
 		var looks: Array = class_looks.filter(func(l): return not used_looks.has(l))
 		if looks.is_empty():
 			looks = class_looks
 		var look: String = looks[rng.randi() % looks.size()]
 		used_looks[look] = true
 		var stats: Array = MercCandidates.GRADE_STATS["common"]
-		var ranged := merc_class != MercenaryData.MercClass.SWORDSMAN
 		var soldier := MercCandidates.to_mercenary({
-			"id": entry[0], "name": names.pop_at(rng.randi() % names.size()), "merc_class": merc_class, "look": look,
-			"max_hp": roundi(stats[0] * MercCandidates.RANGED_HP) if ranged else stats[0], "attack_damage": stats[1]})
+			"id": entry[0], "name": MercCandidates.name_of_look(look), "merc_class": merc_class, "look": look,
+			"max_hp": MercenaryData.class_hp(merc_class, stats[0], MercCandidates.RANGED_HP), "attack_damage": stats[1]})
 		soldier.set_meta("grade", "common")
 		soldier.set_defense_zone(MercenaryData.DefenseZone.WEST)
 		if _source.add_mercenary(soldier):
@@ -78,6 +81,30 @@ func grant_starting_soldiers() -> int:
 		get_node("/root/VillageResources").add("gold", STARTING_GOLD)
 	_sync()
 	return added
+
+
+## 새 게임 기본 일꾼(2026-11-19, 사용자: "채광·벌목꾼은 하나씩 디폴트로"): 채석장에 광부 1, 벌목장에 벌목꾼 1.
+## 일꾼이 하나도 없을 때만 준다(불러오기·반복 호출에는 아무것도 안 함). 준 인원 수를 돌려준다.
+func grant_starting_workers() -> int:
+	var roster := get_node_or_null("/root/WorkerRoster")
+	if roster == null or roster.get_count() > 0 or GameTime.get_day_number() > 1:
+		return 0
+	var sites := preload("res://scripts/medieval_quarry_site_3d.gd")
+	var added := 0
+	for kind in ["quarry", "lumber"]:
+		if sites.grant_starter(sites.find_site(get_tree(), kind)):
+			added += 1
+	return added
+
+
+## 채석장·벌목장은 월드가 다 만들어진 뒤에 생기므로 잠깐 기다렸다가 준다.
+func _grant_starting_workers_when_ready() -> void:
+	var sites := preload("res://scripts/medieval_quarry_site_3d.gd")
+	for i in 300:
+		if sites.find_site(get_tree(), "quarry") != null and sites.find_site(get_tree(), "lumber") != null:
+			break
+		await get_tree().process_frame
+	grant_starting_workers()
 
 
 func _target_ready() -> void:

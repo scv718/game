@@ -1,5 +1,6 @@
 extends RefCounted
 
+## 2026-11-21 직업 변경에 맞춤: 제나(도끼 전사) = 베기, 하람·유나(마법사) = 마력탄, 이브(힐러) = 작은 불꽃.
 const ATTACKS := {
 	"dusk_cartographer": "arcane_bolt_rare",
 	"rustcloak_swordsman": "crescent_slash",
@@ -8,16 +9,16 @@ const ATTACKS := {
 	"night_courier": "shadow_strike_rare",
 	"beastkin_archer": "piercing_thrust",
 	"mountain_warder": "ground_slam",
-	"field_alchemist": "fireball_explosion",
+	"field_alchemist": "hit_spark",
 	"rune_artificer": "thunder_field_unique",
 	"crimson_berserker": "crimson_cleave_unique",
-	"temple_healer": "hit_spark",
-	"battle_medic": "piercing_thrust",
+	"temple_healer": "arcane_bolt_rare",
+	"battle_medic": "arcane_bolt_rare",
 	"grove_herbalist": "hit_spark",
 	"fortress_guardian": "ground_slam",
 	"iron_vanguard": "ground_slam",
 	"greatstaff_mage": "astral_collapse_legendary",
-	"shortwand_elven_mage": "frost_lance_rare",
+	"shortwand_elven_mage": "crescent_slash",
 	"crossbow_ranger": "piercing_thrust",
 	"dagger_shadow_scout": "shadow_strike_rare",
 	"polearm_lancer": "piercing_thrust",
@@ -28,6 +29,7 @@ const HEALS := {
 	"temple_healer": "holy_mend_rare",
 	"grove_herbalist": "holy_mend_rare",
 	"greatstaff_mage": "solar_sanctuary_legendary",
+	"field_alchemist": "holy_mend_rare",
 }
 const GROUND_ATTACKS := ["ground_slam", "arcane_vortex_unique", "thunder_field_unique"]
 

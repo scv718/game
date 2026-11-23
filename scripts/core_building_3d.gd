@@ -55,14 +55,14 @@ const FLAG_COLOR := Color(0.9, 0.82, 0.5)
 ## Cuteskull 조립 대신 쓴다. 원점 = 바닥 중앙, 정면 = 로컬 +Z(카메라 쪽).
 const LOWPOLY_ART := {
 	# 거점 = 변방 영주 저택(붉은 벽돌·대리석). 성 모양 keep.glb 대신 쓴다.
-	"keep": "res://assets/production/lowpoly_buildings/manor.glb",
+	"keep": "res://assets/production/hearth_village/keep.glb",
 	# 통합(2026-10-27): 건물 표준(캐릭터 1.8 기준 문 2.1·석조 1층 2.6·목골 2층 2.4·지붕 ~47도)으로
 	# 다시 만든 모델. 바닥 크기는 각 부지(게임 데이터) 안에 맞췄다.
-	"tavern": "res://assets/production/lowpoly_hero/hero_tavern.glb",
-	"inn": "res://assets/production/lowpoly_hero/hero_inn.glb",
-	"grocery": "res://assets/production/lowpoly_hero/hero_grocery.glb",
+	"tavern": "res://assets/production/lowpoly_hero/hearth_tavern.glb",
+	"inn": "res://assets/production/hearth_village/inn.glb",
+	"grocery": "res://assets/production/hearth_village/grocery.glb",
 	# 장비점 = 완제품 사고팔기(설계 17장). 제작·강화하는 대장간은 마을 시설(TownFill3D)로 따로 선다.
-	"equipment": "res://assets/production/lowpoly_services/armory.glb",
+	"equipment": "res://assets/production/hearth_village/equipment.glb",
 }
 
 ## 모델 배율: 영주 저택은 마을에서 가장 큰 건물이 되도록 키운다(넓어진 영지 담장 안 28 x 28).

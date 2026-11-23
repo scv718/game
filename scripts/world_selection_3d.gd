@@ -29,7 +29,7 @@ const SELECTION_RAY_LENGTH := 2000.0
 
 ## 열린 동안 월드 클릭을 차단하는 DAY 모달 UI 그룹.
 ## 기존 world_selection.MODAL_UI_GROUPS와 동일 목록(차원별 자기 파일 유지 원칙).
-const MODAL_UI_GROUPS := ["recruitment_ui", "inn_roster_ui", "world_map_overlay", "village_supply_ui"]
+const MODAL_UI_GROUPS := ["recruitment_ui", "inn_roster_ui", "world_map_overlay", "village_supply_ui", "tavern_interior_ui", "operations_board_3d", "shop_interior_ui"]
 
 var _selected: Interactable3D = null
 

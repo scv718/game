@@ -251,6 +251,21 @@ func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bo
 	node.scale = Vector3.ONE * (WatchTower3D.MODEL_SCALE if kind == "watchtower" else FortressLayout3D.BUILDING_SCALE)
 	holder.add_child(node)
 	BuildingDressing3D._toon_no_shadow(node)
+	if kind in ["fountain", "stall"]:
+		for mesh: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+			for surface in mesh.mesh.get_surface_count():
+				var base := mesh.mesh.surface_get_material(surface)
+				if base != null and base.resource_name == "pal_water":
+					var water := ShaderMaterial.new()
+					water.shader = preload("res://shaders/plaza_fountain.gdshader")
+					mesh.set_surface_override_material(surface, water)
+				elif kind == "stall" and base != null and base.resource_name == "pal_cloth_red":
+					var cloth := ShaderMaterial.new()
+					cloth.shader = preload("res://shaders/plaza_awning.gdshader")
+					var colors := [Color("#954d38"), Color("#506956"), Color("#616981"), Color("#a57a44")]
+					var quadrant := int(pos.x > 0.0) + 2 * int(pos.z > 0.0)
+					cloth.set_shader_parameter("dyed", colors[quadrant])
+					mesh.set_surface_override_material(surface, cloth)
 	if kind == "deadtree":
 		var art := preload("res://scripts/map_pixel_art_3d.gd")
 		if art.add_sprite(holder, "blighted_stump", node.position, Vector2(4.5, 4.5)) != null:
@@ -358,7 +373,17 @@ func _plant_forests(cores: Array[Rect2]) -> void:
 		var s := rng.randf_range(1.1, 1.6)
 		if not _tree_ok(p, cores, 3.0):
 			continue
-		oaks.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(p.x, 0, p.y)))
+		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s))
+		if FortressLayout3D.inside_town(p):
+			_plant_flower_patch(p, basis.get_euler().y)
+		else:
+			oaks.append(Transform3D(basis, Vector3(p.x, 0, p.y)))
+	# Keep the four approaches clear; plant along the outer corners of the square.
+	for x in [-6.0, 6.0]:
+		for z in [-14.0, 14.0]:
+			var corner := Vector2(x, z)
+			if _tree_ok(corner, cores, 3.0):
+				_plant_flower_patch(corner, signf(x) * 0.25)
 	const PIXEL_TREE := preload("res://scripts/pixel_tree_visual_3d.gd")
 	var batches := [[], [], [], [], [], []]
 	for trees in [pines, oaks]:
@@ -374,6 +399,25 @@ func _plant_forests(cores: Array[Rect2]) -> void:
 	for variant in batches.size():
 		PIXEL_TREE.add_batch(self, batches[variant], variant)
 	_forest_trees = pines.size() + oaks.size()
+
+
+## Three low clumps share the village ground-art palette and sit flush with the lawn.
+func _plant_flower_patch(center: Vector2, angle: float) -> void:
+	const FLOWERS := preload("res://assets/production/map_zones/flowers.png")
+	for offset in [Vector2(-0.95, 0.1), Vector2(0.15, -0.32), Vector2(1.05, 0.24)]:
+		var flower := Sprite3D.new()
+		flower.name = "VillageFlowers"
+		flower.texture = FLOWERS
+		flower.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		flower.pixel_size = 0.088 if offset.x < 1.0 else 0.072
+		flower.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		flower.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		flower.flip_h = offset.x < 0
+		flower.shaded = true
+		flower.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var at := center + Vector2(offset).rotated(angle)
+		flower.position = Vector3(at.x, 0.85 + (float(offset.x) + 1.0) * 0.08, at.y)
+		add_child(flower)
 
 
 func _add_field_fences() -> void:
@@ -456,8 +500,14 @@ func _place_yards(cores: Array[Rect2]) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED + 11
 	var homes: Array = _homes.duplicate()
+	var service_yards := {
+		"svc_kitchen": ["barrels", "crates"], "svc_alchemy": ["bed", "barrels"],
+		"svc_smithy": ["stonepile", "weaponrack"], "svc_trading": ["cart", "crates"],
+		"svc_farm": ["cart", "barrels"], "svc_warehouse": ["crates", "cart"],
+		"svc_engineer": ["stonepile", "crates"], "svc_runesmith": ["stonepile", "barrels"]
+	}
 	for entry in LAYOUT:
-		if entry[0] in ["house", "stonehouse", "longhouse", "shack", "barracks", "hero_townhouse", "hero_hall"]:
+		if service_yards.has(entry[0]) or entry[0] in ["house", "stonehouse", "longhouse", "shack", "barracks", "hero_townhouse", "hero_hall"]:
 			homes.append(entry)
 	for entry in homes:
 		var foot: Vector2 = KINDS[entry[0]][1]
@@ -467,15 +517,18 @@ func _place_yards(cores: Array[Rect2]) -> void:
 		var back := -Vector3(sin(yaw), 0, cos(yaw))
 		var spots := [right * (foot.x / 2.0 + 1.3), -right * (foot.x / 2.0 + 1.3),
 			back * (foot.y / 2.0 + 1.2) + right * rng.randf_range(-1.5, 1.5)]
-		var n := rng.randi_range(1, 3)
+		var props: Array = service_yards.get(entry[0], ["crates", "barrels", "bed"])
+		var n := mini(props.size(), spots.size())
 		# 마당 소품은 그 집에 붙여 둔다(집을 옮기면 함께 움직이고, 집이 없으면 남지 않는다).
 		var holder: Node3D = null
 		for h in get_children():
 			if h.is_in_group("town_buildings_3d") and is_equal_approx(h.position.x, pos.x) and is_equal_approx(h.position.z, pos.z):
 				holder = h
+		if holder == null:
+			continue
 		for i in n:
-			var kind: String = ["crates", "barrels", "barrels", "bed", "cart"][rng.randi() % 5]
-			var off: Vector3 = spots[(i + rng.randi()) % spots.size()]
+			var kind: String = props[i]
+			var off: Vector3 = spots[i]
 			if _place(kind, pos + off + right * rng.randf_range(-0.6, 0.6), yaw + (PI / 2.0 if kind == "cart" else 0.0),
 					cores, false, false) and holder != null:
 				get_child(get_child_count() - 1).reparent(holder)

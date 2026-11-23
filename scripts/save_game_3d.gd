@@ -190,6 +190,8 @@ func capture() -> Dictionary:
 		"wave": _node("WaveManager").to_snapshot(),
 		"mercs": _capture_mercs(),
 		"looks": MercSprite3D.assigned_looks.duplicate(),
+		"merc_seed": MercCandidates.game_seed,
+		"merc_grades": MercCandidates.hired_grades.duplicate(),
 		"ledger": _capture_ledger(),
 		"dungeons": _capture_dungeons(),
 		"exploration": _capture_exploration(),
@@ -404,6 +406,8 @@ func _capture_state(root: Node3D) -> Dictionary:
 			state["training_level"] = TrainingGround3D.level_of(node)
 		if Runes3D.is_smith(node):
 			state["runesmith_level"] = int(node.get_meta(Runes3D.META_LEVEL, 1))
+		if Smithy3D.is_smithy(node):
+			state["smithy_level"] = int(node.get_meta(Smithy3D.META_LEVEL, 1))
 	var tower := root.get_node_or_null("WatchTower")
 	if tower is WatchTower3D:
 		state["tower"] = tower.to_snapshot()
@@ -449,6 +453,8 @@ func apply(data: Dictionary) -> void:
 	_node("WaveManager").from_snapshot(data.get("wave", {}))
 
 	MercSprite3D.assigned_looks = (data.get("looks", {}) as Dictionary).duplicate()
+	MercCandidates.game_seed = int(data.get("merc_seed", 0))
+	MercCandidates.hired_grades = (data.get("merc_grades", {}) as Dictionary).duplicate()
 	_apply_mercs(data.get("mercs", []))
 	_apply_ledger(data.get("ledger", {}))
 	_apply_dungeons(data.get("dungeons", {}))
@@ -646,6 +652,10 @@ func _apply_state(root: Node3D, state: Dictionary) -> void:
 		for node in [root] + root.find_children("*", "Node3D", true, false):
 			if Runes3D.is_smith(node):
 				node.set_meta(Runes3D.META_LEVEL, int(state["runesmith_level"]))
+	if state.has("smithy_level"):
+		for node in [root] + root.find_children("*", "Node3D", true, false):
+			if Smithy3D.is_smithy(node):
+				node.set_meta(Smithy3D.META_LEVEL, int(state["smithy_level"]))
 	if state.has("alchemy_level"):
 		for node in [root] + root.find_children("*", "Node3D", true, false):
 			if AlchemyGuild3D.is_guild(node):

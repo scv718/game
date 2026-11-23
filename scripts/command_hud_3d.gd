@@ -752,7 +752,7 @@ func _build_navigation() -> void:
 	var entries := [
 		["건설", "B", "build", _send_action.bind("build")],
 		["옮기기", "G", "move", begin_move],
-		["고용", "", "recruit", _open_management.bind("recruitment_ui")],
+		["고용", "", "recruit", func(): TavernInteriorUI.open_in(get_tree())],
 		["여관", "", "inn", _open_management.bind("inn_roster_ui")],
 		["생산", "", "production", _open_management.bind("village_supply_ui")],
 		["원정", "P", "expedition", _send_action.bind("dungeon_prep")],
@@ -1835,7 +1835,7 @@ func _draw_map_selection() -> void:
 
 
 func _modal_open() -> bool:
-	for group_name in ["recruitment_ui", "inn_roster_ui", "village_supply_ui", "world_map_overlay", OperationsBoard3D.GROUP]:
+	for group_name in ["recruitment_ui", "inn_roster_ui", "village_supply_ui", "world_map_overlay", OperationsBoard3D.GROUP, TavernInteriorUI.GROUP, ShopInteriorUI.GROUP]:
 		var window := get_tree().get_first_node_in_group(group_name)
 		if window is Control and window.visible:
 			return true

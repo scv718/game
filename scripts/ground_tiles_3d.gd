@@ -68,6 +68,11 @@ const GROUND_TEXTURES := {"tex_grass": "res://assets/production/ground/grass.png
 const TEXTURE_UNITS := 4.0
 ## 2026-11-08 컨셉아트 색감: 풀 그림을 조금 밝고 싱그럽게(원경 지면과 같은 값).
 const GRASS_TINT := Vector3(1.1, 1.16, 0.96)
+## 2026-11-20 외부 고퀄 시안(사용자: "월드 잔디·나무도 내부처럼 고퀄로"): PixelLab tiles-pro 풀(이음새 없는 32px 한 장. 4장을 섞으면 색 차이로 바둑판이 보였다).
+## 끄면 예전 32px 풀.
+static var use_hq_grass := true
+const GRASS_HQ := "res://assets/production/ground/grass_hq.png"
+const GRASS_HQ_UNITS := 4.0
 
 const GROUND_SHADER := """
 shader_type spatial;
@@ -133,17 +138,20 @@ uniform sampler2D tex_grass : source_color, filter_nearest, repeat_enable;
 uniform sampler2D tex_dirt : source_color, filter_nearest, repeat_enable;
 uniform sampler2D tex_cobble : source_color, filter_nearest, repeat_enable;
 uniform float tex_units = 4.0;
+// 2026-11-20 고퀄 풀(64px = 32px 이음새 없는 타일 4장)은 한 장이 덮는 유닛을 따로 둔다.
+uniform float grass_units = 4.0;
 uniform float use_tex = 0.0;
 uniform vec3 grass_tint = vec3(1.0);
 // 칸마다 좌우·상하 뒤집어 같은 그림이 줄지어 반복되는 느낌을 줄인다.
-vec3 ground_tex(sampler2D s, vec2 xz){
-	vec2 cell = floor(xz / tex_units);
-	vec2 f = fract(xz / tex_units);
+vec3 ground_tex_u(sampler2D s, vec2 xz, float units){
+	vec2 cell = floor(xz / units);
+	vec2 f = fract(xz / units);
 	float h = fract(sin(dot(cell, vec2(41.3, 289.1))) * 15731.7);
 	if (h > 0.5) f.x = 1.0 - f.x;
 	if (fract(h * 7.0) > 0.5) f.y = 1.0 - f.y;
 	return texture(s, f).rgb;
 }
+vec3 ground_tex(sampler2D s, vec2 xz){ return ground_tex_u(s, xz, tex_units); }
 float hash(vec2 c){ return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
 vec3 stone_tone(float h){
 	if (h < 0.22) return c_cob_dark;
@@ -184,7 +192,7 @@ vec3 far_color(vec2 xz){
 	vec2 p = xz / 3.0;
 	float n = texture(far_noise, p * 0.045 * 0.025).r * 0.65 + texture(far_noise, p * 0.12 * 0.025).r * 0.35;
 	// 2026-11-08: 원경 지면이 같은 풀 그림을 쓰므로 같은 공식으로 섞는다.
-	vec3 g = ground_tex(tex_grass, xz) * grass_tint * mix(0.86, 1.1, n);
+	vec3 g = ground_tex_u(tex_grass, xz, grass_units) * grass_tint * mix(0.86, 1.1, n);
 	return mix(g, g * vec3(1.1, 1.06, 0.82), smoothstep(0.55, 0.8, n) * 0.5);
 }
 varying vec3 world;
@@ -199,7 +207,7 @@ void fragment(){
 	vec3 col = c_base;
 	if (use_tex > 0.5) {
 		// 그림 풀 + 아주 약한 큰 명암(얼룩무늬 대신 완만한 밝기 차이)
-		col = ground_tex(tex_grass, xz) * grass_tint * mix(0.9, 1.08, smoothstep(0.2, 0.8, t));
+		col = ground_tex_u(tex_grass, xz, grass_units) * grass_tint * mix(0.9, 1.08, smoothstep(0.2, 0.8, t));
 	} else if (t < 0.30) col = c_dark;
 	else if (t < 0.40) col = c_mid;
 	else if (t > 0.66) col = c_light;
@@ -211,7 +219,8 @@ void fragment(){
 	}
 	// 마을 공터: 밟혀 살짝 메마른 풀. 건물·동선이 먼저 읽히도록 얼룩 대비를 크게 줄인다.
 	float vill = 1.0 - smoothstep(village.z - 8.0, village.z + 4.0, length(xz - village.xy) + (mid - 0.5) * 12.0);
-	col = mix(col, mix(mix(col, c_base, 0.7), c_dirt, 0.14), vill);
+	vec3 lawn = mix(col, c_base, 0.46) * mix(0.86, 1.08, smoothstep(0.22, 0.74, mid));
+	col = mix(col, mix(lawn, c_dirt, 0.12), vill);
 	// 저택 담장 안: 손질한 잔디
 	if (abs(xz.x - estate.x) < estate.z && abs(xz.y - estate.y) < estate.w) {
 		col = (mid < 0.4) ? c_base : c_lawn;
@@ -297,8 +306,10 @@ void fragment(){
 	}
 	float wob = (edge - 0.5) * 0.9;
 	if (sx >= stream_half) {
-		float wob2 = (edge - 0.5) * 1.2;
-		if (min(ddirt + wob2, dapron + wob * 1.5) < 0.0) {
+		vec3 verge = col;
+		float wob2 = (edge - 0.5) * 1.6;
+		float yard_edge = min(ddirt + wob2, dapron + wob * 1.5);
+		if (yard_edge < 0.0) {
 			col = c_dirt;
 			// 마을 안 흙길은 고르게(얼룩 없이), 바깥 길만 얼룩진 흙
 			if (use_tex > 0.5) col = dirt_t * ((vill < 0.5 && mid < 0.30) ? 0.85 : 1.0);
@@ -311,13 +322,15 @@ void fragment(){
 			if (ddirt < -0.4 && rut < 0.11) col = mix(col, c_dirt_dark, (vill > 0.5) ? 0.22 : 0.55);
 			vec2 cell = floor(xz / 0.75);
 			if (vill < 0.5 && ddirt < -0.3 && hash(cell) > 0.965) col = (hash(cell + 3.1) > 0.5) ? c_bedrock : c_cob_light;
-		} else if (min(ddirt, dapron) + wob2 < 1.2) {
-			col = mix(col, c_dirt, 0.35);
+			col = mix(col, verge, smoothstep(-1.2, 0.0, yard_edge) * 0.54);
+		} else if (yard_edge < 1.4) {
+			col = mix(col, dirt_t, 0.46 * (1.0 - smoothstep(0.0, 1.4, yard_edge)));
 		}
 	}
 	if (min(dpave, dplaza) < 0.0) {
 		col = (use_tex > 0.5) ? ground_tex(tex_cobble, xz) : ((dplaza < 0.0) ? radial_cobble(xz, plaza.xy) : cobble(xz));
-		if (min(dpave, dplaza) > -0.3) col = c_cob_dark;
+		float lip = min(dpave, dplaza) + (edge - 0.5)*0.60;
+		col = mix(col, dirt_t * 0.89, 0.76*smoothstep(-0.85, 0.15, lip));
 	}
 	// 타원 가장자리를 노이즈로 들쭉날쭉하게 자른다.
 	vec2 d = (xz - center) / radius;
@@ -450,6 +463,10 @@ func _build_ground() -> void:
 		for k in GROUND_TEXTURES:
 			mat.set_shader_parameter(k, load(GROUND_TEXTURES[k]))
 		mat.set_shader_parameter("tex_units", TEXTURE_UNITS)
+		mat.set_shader_parameter("grass_units", TEXTURE_UNITS)
+		if use_hq_grass and ResourceLoader.exists(GRASS_HQ):
+			mat.set_shader_parameter("tex_grass", load(GRASS_HQ))
+			mat.set_shader_parameter("grass_units", GRASS_HQ_UNITS)
 		mat.set_shader_parameter("grass_tint", GRASS_TINT)
 		mat.set_shader_parameter("use_tex", 1.0)
 	_upload_roads(mat)
@@ -531,6 +548,10 @@ func _scatter_tufts() -> void:
 				clear = true
 				break
 		var in_town := FortressLayout3D.inside_town(p)
+		# Broad meadow patches leave quiet gaps between groves.
+		var patch := sin(p.x * 0.071 + sin(p.y * 0.055)) + cos(p.y * 0.092 - p.x * 0.031)
+		if patch < -0.45 and rng.randf() < 0.85:
+			continue
 		if in_town and rng.randf() < 0.75:
 			continue
 		if clear or road_distance(p) < (3.5 if in_town else 2.2) or _in_apron(p) or FortressLayout3D.wall_distance(p) < 3.0 \
@@ -548,7 +569,7 @@ func _scatter_tufts() -> void:
 		for k in int(perim * 1.6):
 			var t := rng.randf() * perim
 			var p := _rect_perimeter_point(r.grow(0.4), t) + Vector2(rng.randf_range(-0.5, 0.5), rng.randf_range(-0.5, 0.5))
-			if road_distance(p) < 0.8 or FortressLayout3D.in_field(p) or FortressLayout3D.in_stream(p, 1.0):
+			if sin(p.x * 0.65 + p.y * 0.38) < -0.15 or road_distance(p) < 1.3 or FortressLayout3D.in_field(p) or FortressLayout3D.in_stream(p, 1.0):
 				continue
 			var s := rng.randf_range(0.9, 1.5)
 			var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(p.x, Y, p.y))

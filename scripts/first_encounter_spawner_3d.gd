@@ -453,7 +453,7 @@ func _lateral(dir: String) -> Vector3:
 ## ── 포탈에서 넘어오기(2026-11-16) ──────────────────────────────
 ## 서쪽: 균열 그림이 화면에서 덮는 땅 줄(출현 줄 ±WEST_EXIT_BAND)에 고르게 흩어, 각 줄의 균열 오른쪽 가장자리
 ## 바로 바깥에서 나타난다(NaturalWorld3D.west_rift_exit). 북쪽: 균열 발밑 연못 앞. 그 외 방향·월드 없음은 INF(기존 출현).
-const WEST_EXIT_BAND := 150.0
+const WEST_EXIT_BAND := 19.0
 const EXIT_DEPTH := 28.0   # 균열 가장자리에서 바깥으로 흩는 폭(가장자리에 한 줄로 붙지 않게)
 
 
@@ -467,7 +467,7 @@ func portal_exit_point(dir: String, i: int, count: int, spawn: Vector3) -> Vecto
 	if dir == "west" and world.has_method("west_rift_exit"):
 		p = world.west_rift_exit(spawn.z + lerpf(-WEST_EXIT_BAND, WEST_EXIT_BAND, t))
 		if p != Vector3.INF:
-			p.x = maxf(p.x, world.WALKABLE_WEST_X) + (_mob_rng(i, 4) * 0.5 + 0.5) * EXIT_DEPTH
+			p.x = maxf(p.x, world.WALKABLE_WEST_X) + (_mob_rng(i, 4) * 0.5 + 0.5) * 4.0
 	elif dir == "north" and world.has_method("north_rift_exit"):
 		p = world.north_rift_exit(t)
 		p.z += (_mob_rng(i, 4) * 0.5 + 0.5) * EXIT_DEPTH
@@ -497,9 +497,7 @@ func _mob_waypoints(dir: String, start: Vector3, waypoints: Array) -> Array:
 	var out: Array = []
 	var axis: Vector3 = DIRECTION_AXIS_XZ.get(dir, Vector3.ZERO)
 	var gate := Vector3.INF
-	if dir == "west":
-		gate = Vector3(FRONTIER.WALL_X, 0.0, FRONTIER.WEST_GATE_Z)
-	elif dir == "north":
+	if dir == "north":
 		gate = Vector3(FRONTIER.NORTH_GATE_X, 0.0, FRONTIER.WALL_Z)
 	if gate != Vector3.INF and (gate - start).dot(axis) > 0.0:
 		out.append(gate)
@@ -513,7 +511,6 @@ func _mob_waypoints(dir: String, start: Vector3, waypoints: Array) -> Array:
 ## 관문 근처 레인 제한: [중심, 통로 반폭]. 레인이 통로보다 넓으면 벽을 겨누게 되므로 이 안쪽으로 줄인다.
 func gate_lane_caps() -> Array:
 	var caps: Array = [
-		[Vector3(FRONTIER.WALL_X, 0.0, FRONTIER.WEST_GATE_Z), FRONTIER.GATE_HALF],
 		[Vector3(FRONTIER.NORTH_GATE_X, 0.0, FRONTIER.WALL_Z), FRONTIER.GATE_HALF],
 	]
 	var ring: Dictionary = FortressLayout3D.RINGS[0]

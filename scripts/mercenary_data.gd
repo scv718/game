@@ -8,23 +8,56 @@ class_name MercenaryData
 ## level / combat stats는 prototype 값이며 영구 Save/Load는 구현하지 않는다.
 
 ## 2026-11-05: 궁수·마법사(원거리) 추가. 기존 값(SWORDSMAN=0)은 그대로 둔다.
-enum MercClass { SWORDSMAN, ARCHER, MAGE }
+## 2026-11-21 사용자: 외형에 맞는 직업으로 → 전사(도끼)·창병·도적·힐러 추가. 저장 값이 바뀌지 않게 뒤에 붙인다.
+enum MercClass { SWORDSMAN, ARCHER, MAGE, WARRIOR, LANCER, ROGUE, HEALER }
 enum DefenseZone { NONE, NORTH, EAST, SOUTH, WEST }
 
 const CLASS_NAMES := {
 	MercClass.SWORDSMAN: "SWORDSMAN",
 	MercClass.ARCHER: "ARCHER",
 	MercClass.MAGE: "MAGE",
+	MercClass.WARRIOR: "WARRIOR",
+	MercClass.LANCER: "LANCER",
+	MercClass.ROGUE: "ROGUE",
+	MercClass.HEALER: "HEALER",
 }
 const CLASS_NAMES_KO := {
 	MercClass.SWORDSMAN: "검사",
 	MercClass.ARCHER: "궁수",
 	MercClass.MAGE: "마법사",
+	MercClass.WARRIOR: "전사",
+	MercClass.LANCER: "창병",
+	MercClass.ROGUE: "도적",
+	MercClass.HEALER: "힐러",
 }
+## 직업별 체력·공격 간격 배율(검사 기준, 프로토타입 값). 원거리 체력 배율(MercCandidates.RANGED_HP)과 따로 곱한다.
+## 전사: 단단하고 느리게 크게 친다 / 창병: 조금 단단 / 도적: 약하지만 빠르게 친다.
+const CLASS_HP := {MercClass.WARRIOR: 1.15, MercClass.LANCER: 1.05, MercClass.ROGUE: 0.85}
+const CLASS_INTERVAL := {MercClass.WARRIOR: 1.2, MercClass.ROGUE: 0.75, MercClass.HEALER: 1.2}
+## 힐러: 공격 대신 사거리 안에서 가장 많이 다친 아군을 공격력 x HEAL_POWER만큼 치료한다(다친 아군이 없으면 약한 마력탄).
+const HEAL_POWER := 1.5
+
+
+## 멀리서 싸우는 직업(궁수·마법사·힐러): 뒤에 서고 사거리가 길다.
+static func class_is_ranged(c: int) -> bool:
+	return c == MercClass.ARCHER or c == MercClass.MAGE or c == MercClass.HEALER
+
+
+## 감시탑에 올려 쏠 수 있는 직업(궁수·마법사). 힐러는 탑에 올리지 않는다.
+static func class_is_shooter(c: int) -> bool:
+	return c == MercClass.ARCHER or c == MercClass.MAGE
+
+
+static func class_hp(c: int, base_hp: int, ranged_ratio: float) -> int:
+	return roundi(base_hp * float(CLASS_HP.get(c, 1.0)) * (ranged_ratio if class_is_ranged(c) else 1.0))
 
 
 func is_ranged() -> bool:
-	return merc_class == MercClass.ARCHER or merc_class == MercClass.MAGE
+	return class_is_ranged(merc_class)
+
+
+func is_shooter() -> bool:
+	return class_is_shooter(merc_class)
 
 
 func get_class_name_ko() -> String:
@@ -61,6 +94,7 @@ func _init(p_id: String = "", p_name: String = "", p_class: MercClass = MercClas
 	id = p_id
 	display_name = p_name
 	merc_class = p_class
+	attack_interval = 1.0 * float(CLASS_INTERVAL.get(p_class, 1.0))
 
 
 func get_class_name() -> String:

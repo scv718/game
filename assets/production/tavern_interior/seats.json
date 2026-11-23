@@ -1,0 +1,81 @@
+{
+ "size": [
+  1280,
+  720
+ ],
+ "seats": [
+  {
+   "name": "Seat_00_bar",
+   "kind": "bar",
+   "x": 0.3906,
+   "y": 0.5486
+  },
+  {
+   "name": "Seat_01_bar",
+   "kind": "bar",
+   "x": 0.4883,
+   "y": 0.5486
+  },
+  {
+   "name": "Seat_02_bar",
+   "kind": "bar",
+   "x": 0.5859,
+   "y": 0.5486
+  },
+  {
+   "name": "Seat_03_bar",
+   "kind": "bar",
+   "x": 0.6836,
+   "y": 0.5486
+  },
+  {
+   "name": "Seat_04_bar",
+   "kind": "bar",
+   "x": 0.7812,
+   "y": 0.5486
+  },
+  {
+   "name": "Seat_05_table",
+   "kind": "table",
+   "x": 0.1406,
+   "y": 0.7118
+  },
+  {
+   "name": "Seat_06_table",
+   "kind": "table",
+   "x": 0.293,
+   "y": 0.7118
+  },
+  {
+   "name": "Seat_07_table",
+   "kind": "table",
+   "x": 0.3809,
+   "y": 0.7847
+  },
+  {
+   "name": "Seat_08_table",
+   "kind": "table",
+   "x": 0.5391,
+   "y": 0.7847
+  },
+  {
+   "name": "Seat_09_table",
+   "kind": "table",
+   "x": 0.6562,
+   "y": 0.75
+  },
+  {
+   "name": "Seat_10_table",
+   "kind": "table",
+   "x": 0.8125,
+   "y": 0.75
+  }
+ ],
+ "person_height": 0.1528,
+ "barkeeper": {
+  "x": 0.5,
+  "y": 0.3611,
+  "counter_y": 0.3472
+ },
+ "note": "2026-11-20 배경 v2: generate-image-v2(Blender 렌더 배치 + Flash 변환 스타일)로 512x288 원본 해상도. 자리는 그림에서 직접 잼."
+}

@@ -36,10 +36,8 @@ func _ready() -> void:
 	name = "Frontier3D"
 	rng.seed = 90817
 	var north_end := _north_wall_end()
-	_wall_line(Vector2(WALL_X, WALL_Z), Vector2(WALL_X, WorldCoords3D.WORLD_HALF_UNITS + 10.0), WEST_GATE_Z, true)
 	_wall_line(Vector2(WALL_X, WALL_Z), Vector2(north_end, WALL_Z), NORTH_GATE_X, false)
-	_tower(Vector3(WALL_X, 0, WALL_Z), WALL_S * 1.25, true)
-	_gate(Vector3(WALL_X, 0, WEST_GATE_Z), true)
+	# 2026-11-21 사용자: "다시 평지로" → 서쪽 암붕(west_escarpments_3d.gd)은 세우지 않는다(파일은 되돌릴 때를 위해 남김).
 	_gate(Vector3(NORTH_GATE_X, 0, WALL_Z), false)
 	_dead_lands(north_end)
 	# 2026-11-22 사용자: 전선의 깃발·화톳불·말뚝 줄·천막 야영지는 "게임과 안 맞는다" → 세우지 않는다(함수는 남김).
@@ -49,7 +47,8 @@ func _ready() -> void:
 
 
 static func is_corrupt(p: Vector2, north_end := 360.0) -> bool:
-	return p.x < WALL_X or (NORTH_PORTAL and p.y < WALL_Z and p.x < north_end)
+	var front := WALL_X + 68.0 * cos((p.y - WEST_GATE_Z) * 0.011) + 38.0 * sin(p.y * 0.024)
+	return p.x < front or (NORTH_PORTAL and p.y < WALL_Z and p.x < north_end)
 
 
 func _north_wall_end() -> float:
@@ -232,22 +231,21 @@ func _dead_lands(north_end: float) -> void:
 	var north_portal := Vector2(north_spawn.x, north_spawn.z)
 	var half := WorldCoords3D.WORLD_HALF_UNITS + 120.0
 	# 2026-11-15: 포탈 뒤(맵 서쪽 끝 너머)가 비어 보여서 죽은 숲을 서쪽으로 훨씬 더 넓게 심는다(시각 전용)
-	var far_west := WorldCoords3D.WORLD_HALF_UNITS + 1000.0
+	var far_west := WorldCoords3D.WORLD_HALF_UNITS
 	var noise := FastNoiseLite.new()
 	noise.seed = 4411
-	noise.frequency = 0.012
+	noise.frequency = 0.009
 	var trees := {"dead_tree_large": [], "dead_tree_medium": [], "dead_tree_small": []}
 	var spires := {"rock_spire_a": [], "rock_spire_b": [], "corrupt_crystal_a": [], "corrupt_crystal_b": [], "corrupt_rock": [],
 		"corrupt_bones": [], "corrupt_stump": [], "corrupt_thorns": []}
-	var spacing := 14
+	var spacing := 20
 	for x in range(int(-far_west), int(north_end), spacing):
 		for z in range(int(-half), int(half), spacing):
 			var p := Vector2(x, z) + Vector2(rng.randf_range(-6, 6), rng.randf_range(-6, 6))
-			if not is_corrupt(p, north_end):
+			# 2026-11-21: 서쪽 끝 너머는 허공(NaturalWorld3D 서쪽 허공 판)이라 아무것도 두지 않는다.
+			if p.x < -WorldCoords3D.WORLD_HALF_UNITS + 5.0 or not is_corrupt(p, north_end):
 				continue
 			# 성벽 바로 바깥 띠, 포탈 둘레, 포탈→관문 길은 비운다.
-			if absf(p.x - WALL_X) < 14.0 and p.y > WALL_Z - 14.0:
-				continue
 			if absf(p.y - WALL_Z) < 14.0 and p.x > WALL_X - 14.0:
 				continue
 			if ((p - portal) * Vector2(1.0, 1.6)).length() < 190.0 or ((p - north_portal) * Vector2(1.0, 1.6)).length() < 120.0:
@@ -258,13 +256,13 @@ func _dead_lands(north_end: float) -> void:
 				continue
 			var n := noise.get_noise_2d(p.x, p.y)
 			var r := rng.randf()
-			if n > 0.28 and r < 0.30:
+			if n > 0.44 and r < 0.22:
 				# 2026-11-13: 첨탑만 반복되지 않게 수정 무리·균열 바위를 섞는다
 				var pick_s := rng.randf()
 				var id := "rock_spire_a" if pick_s < 0.3 else ("rock_spire_b" if pick_s < 0.55 else ("corrupt_crystal_a" if pick_s < 0.72 else ("corrupt_crystal_b" if pick_s < 0.86 else "corrupt_rock")))
 				var h := rng.randf_range(10.0, 22.0) if pick_s < 0.55 else rng.randf_range(11.0, 18.0)
 				spires[id].append(Transform3D(Basis.from_scale(Vector3.ONE * h), Vector3(p.x, 0, p.y)))
-			elif n > -0.35 and r < 0.62:
+			elif n < -0.18 and r < 0.53:
 				var pick := rng.randf()
 				var id2 := "dead_tree_large" if pick < 0.35 else ("dead_tree_medium" if pick < 0.8 else "dead_tree_small")
 				var h2 := rng.randf_range(13.0, 19.0) if id2 == "dead_tree_large" else rng.randf_range(9.0, 14.0)
@@ -282,7 +280,7 @@ func _dead_lands(north_end: float) -> void:
 	for id in spires:
 		_draw_batch(id, spires[id])
 	# 포탈 둘레: 바위 첨탑이 둥글게 둘러선다(구덩이 가장자리).
-	for c in ([[portal, 135.0, 36], [north_portal, 84.0, 24]] if NORTH_PORTAL else [[portal, 135.0, 36]]):
+	for c in ([[north_portal, 84.0, 24]] if NORTH_PORTAL else []):
 		var ring := {"rock_spire_a": [], "rock_spire_b": [], "corrupt_crystal_a": [], "corrupt_crystal_b": []}
 		for i in int(c[2]):
 			var a := TAU * i / float(c[2]) + rng.randf_range(-0.12, 0.12)
@@ -342,14 +340,12 @@ func _front_line_west() -> void:
 	var z0 := WEST_GATE_Z
 	var p := func(t: float, off: float) -> Vector3: return Vector3(t, 0, z0 + off)
 	# 성벽에서 마을 쪽으로: 방책 줄 → 목책 줄 → 망루 → 야영지
-	for row in [[-790.0, "frise", 14.0, 140.0], [-760.0, "frise", 30.0, 120.0], [-690.0, "stakes", 22.0, 170.0],
-			[-610.0, "frise", 16.0, 120.0], [-580.0, "frise", 34.0, 100.0], [-500.0, "stakes", 22.0, 150.0],
-			[-420.0, "frise", 16.0, 90.0]]:
+	for row in [[-515.0, "stakes", 29.0, 54.0], [-420.0, "frise", 19.0, 43.0]]:
 		_barrier_row(p, row[0], row[2], row[3], PI / 2.0, row[1])
-	for t in [-760.0, -640.0, -520.0, -380.0]:
+	for t in [-510.0, -380.0]:
 		for side in [-1.0, 1.0]:
 			_front_banner(p.call(t, side * 12.0), Vector3(-1, 0, 0))
-	for t in [-720.0, -560.0, -430.0]:
+	for t in [-520.0, -430.0]:
 		for side in [-1.0, 1.0]:
 			var fp: Vector3 = p.call(t, side * 26.0)
 			_prop(FORT + "fort_brazier.glb", fp, 0.0, 3.0)

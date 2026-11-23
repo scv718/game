@@ -51,11 +51,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _build_candidate_list() -> void:
-	var workers_title := Label.new()
-	workers_title.text = "주민 · 생산 인력"
-	workers_title.add_theme_color_override("font_color", Color("b89b65"))
-	_candidate_list.add_child(workers_title)
+	# 2026-11-19 사용자: "용병 고용 창의 무료 벌목꾼·광부는 테스트용이니 없애라".
+	# 일꾼은 채석장·벌목장에서 골드로 고용하고(새 게임엔 광부·벌목꾼 하나씩 기본 배치),
+	# 여관 창에는 정예 용병만 보인다. 예전 후보 버튼은 옛 테스트가 일꾼을 만드는 데만 쓰도록 숨겨 둔다.
 	var worker_grid := GridContainer.new()
+	worker_grid.name = "LegacyWorkerCandidates"
+	worker_grid.visible = false
 	worker_grid.columns = 2
 	worker_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_candidate_list.add_child(worker_grid)
@@ -88,7 +89,7 @@ func _build_candidate_list() -> void:
 func _refresh_candidate_states() -> void:
 	var caption := get_node_or_null("%Capacity") as Label
 	if caption != null:
-		caption.text = "주민 %d / %d   ·   용병 %d / %d   ·   골드 %d" % [WorkerRoster.get_count(), InnCapacity.get_worker_capacity(), MercenaryRoster.get_count(), InnCapacity.get_mercenary_capacity(), VillageResources.get_amount("gold")]
+		caption.text = "용병 %d / %d   ·   골드 %d" % [MercenaryRoster.get_count(), InnCapacity.get_mercenary_capacity(), VillageResources.get_amount("gold")]
 	for c in CANDIDATES:
 		var btn: Button = _hire_buttons.get(c.id)
 		if btn == null:
@@ -181,7 +182,7 @@ func _rebuild_merc_candidates() -> void:
 		var info := Label.new()
 		var merc_class := int(c.get("merc_class", MercenaryData.MercClass.SWORDSMAN))
 		info.text = "%s  ·  %s %s\n체력 %d · 공격 %d · 골드 %d%s" % [c.name, MercCandidates.GRADE_NAMES[c.grade], MercenaryData.CLASS_NAMES_KO.get(merc_class, "검사"),
-			c.max_hp, c.attack_damage, c.cost, " · 원거리 · 감시탑 가능" if merc_class != MercenaryData.MercClass.SWORDSMAN else ""]
+			c.max_hp, c.attack_damage, c.cost, (" · 원거리 · 감시탑 가능" if MercenaryData.class_is_shooter(merc_class) else (" · 후방 치료" if MercenaryData.class_is_ranged(merc_class) else ""))]
 		info.add_theme_color_override("font_color", Color(MercCandidates.GRADE_COLORS[c.grade]))
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(info)
