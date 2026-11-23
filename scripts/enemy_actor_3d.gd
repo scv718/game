@@ -423,7 +423,8 @@ func _tick_move_route(delta: float) -> void:
 	_route_gate_cache = route_gate
 	if route_gate != null:
 		dest = route_gate.global_position
-	elif _breach_check(dest, delta):
+	# 성문으로 가는 길이어도 목책이 막고 있으면 부술지 판단한다.
+	if _breach_check(dest, delta):
 		return
 	if not _move_towards(dest, delta):
 		# BLOCKED/stuck: 남은 waypoint가 있으면 다음 목표로 bounded skip하고,
@@ -851,23 +852,85 @@ func _breach_check(dest: Vector3, delta: float) -> bool:
 		return false
 	var straight := WorldCoords3D.distance_xz(global_position, dest)
 	var walk := _remaining_path_length(dest)
-	if walk - straight < BREACH_MIN_DETOUR:
+	var detour := walk - straight
+	if detour < FRONTAL_MIN_DETOUR:
 		return false
-	# 근처 동료가 이미 부수는 구간이 있으면 같은 곳을 함께 부순다(무리가 흩어져 여러 곳을 긁지 않게).
-	var wall := _ally_breach_target()
-	if wall == null:
-		wall = _blocking_wall(dest)
-	if wall == null:
-		return false
-	var detour_time := (walk - straight) / maxf(move_speed, 0.1)
-	var break_time := float(SiegeTarget3D.current_hp(wall)) / maxf(_group_siege_dps(), 0.1)
-	if break_time >= detour_time:
-		return false
+	var front := _blocking_wall(dest)
+	var wall: Node3D = null
+	# 규칙 1: 성향 있는 몬스터는 바로 앞을 막은 목책을 돌아가지 않고 부순다.
+	if front != null and _is_frontal_breaker() and SiegeTarget3D.is_palisade(front) and _last_block_dist <= FRONTAL_RANGE:
+		wall = front
+	else:
+		# 근처 동료가 이미 부수는 구간이 있으면 같은 곳을 함께 부순다(무리가 흩어져 여러 곳을 긁지 않게).
+		wall = _ally_breach_target()
+		if wall == null:
+			wall = front
+		if wall == null:
+			return false
+		# 규칙 2: 돌아가는 틈에 줄이 서 있으면 기다리는 시간도 돌아가는 비용에 더한다.
+		var queue_time := _gap_queue_time(wall)
+		if detour < BREACH_MIN_DETOUR and queue_time < QUEUE_MIN_WAIT:
+			return false
+		var detour_time := detour / maxf(move_speed, 0.1) + queue_time
+		var break_time := float(SiegeTarget3D.current_hp(wall)) / maxf(_group_siege_dps(), 0.1)
+		if break_time >= detour_time:
+			return false
 	_structure_target = wall
 	_has_nav_dest = false
 	state = EnemyState.STRUCTURE_ATTACK
 	_show_intent("!", Color(1.0, 0.6, 0.15))
 	return true
+
+
+## ── 2026-11-23 열린 목책도 부수는 선택지(사용자: 양쪽 길이 열려 있어도 "굳이" 부수는 적이 있어야 한다) ──
+## 규칙 1: 공성병·광전사·지휘관·보스는 FRONTAL_RANGE 안에서 앞길을 막은 목책을 돌아가지 않는다.
+## 규칙 2: 돌아가는 경로에서 목책에 가장 가까운 지점(=끝 틈)에 느리게 움직이는 적이 몰려 있으면
+##        한 마리당 QUEUE_SEC_PER초를 기다리는 시간으로 더해 부수기와 비교한다.
+const FRONTAL_RANGE := 10.0
+const FRONTAL_MIN_DETOUR := 2.0
+const QUEUE_RADIUS := 6.0
+const QUEUE_SEC_PER := 0.6
+const QUEUE_MIN_WAIT := 3.0
+const QUEUE_PATH_SCAN := 40.0
+var _last_block_dist := INF
+
+
+func _is_frontal_breaker() -> bool:
+	return role == MonsterRoles3D.Role.SIEGE or role == MonsterRoles3D.Role.BERSERKER \
+		or role == MonsterRoles3D.Role.COMMANDER or role == MonsterRoles3D.Role.BOSS
+
+
+## 돌아가는 틈 앞에서 기다려야 할 시간(초).
+func _gap_queue_time(wall: Node3D) -> float:
+	var path := _nav_agent.get_current_navigation_path()
+	if path.is_empty():
+		return 0.0
+	var center := WorldCoords3D.flatten(SiegeTarget3D.bounds(wall).get_center())
+	var i := clampi(_nav_agent.get_current_navigation_path_index(), 0, path.size() - 1)
+	var gap := Vector3.INF
+	var best := INF
+	var walked := WorldCoords3D.distance_xz(global_position, path[i])
+	for k in range(i, path.size()):
+		if k > i:
+			walked += WorldCoords3D.distance_xz(path[k - 1], path[k])
+		if walked > QUEUE_PATH_SCAN:
+			break
+		var d := WorldCoords3D.distance_xz(path[k], center)
+		if d < best:
+			best = d
+			gap = path[k]
+	if gap == Vector3.INF:
+		return 0.0
+	var n := 0
+	for e in get_tree().get_nodes_in_group("enemies_3d"):
+		if e == self or not is_instance_valid(e) or e.get("alive") == false:
+			continue
+		if WorldCoords3D.distance_xz(gap, e.global_position) > QUEUE_RADIUS:
+			continue
+		var v: Vector3 = e.velocity
+		if Vector2(v.x, v.z).length() < float(e.move_speed) * 0.4:
+			n += 1
+	return float(n) * QUEUE_SEC_PER
 
 
 ## 남은 길찾기 경로 길이. 목적지에 닿지 못하는 경로(완전히 막힘)면 INF.
@@ -907,6 +970,7 @@ func _blocking_wall(dest: Vector3) -> Node3D:
 	var hit := space.intersect_ray(query)
 	if hit.is_empty():
 		return null
+	_last_block_dist = WorldCoords3D.distance_xz(global_position, hit.position)
 	var node := hit.collider as Node3D
 	while node != null and not node.is_in_group(SiegeTarget3D.WALL_SEGMENT_GROUP):
 		node = node.get_parent() as Node3D

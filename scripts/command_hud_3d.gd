@@ -11,7 +11,7 @@ extends Control
 
 const DESIGN := preload("res://scripts/command_theme.gd")
 const ItemIcons := preload("res://scripts/item_icons.gd")
-const STATES := ["대기", "적 탐색", "접근", "교전", "방어선 복귀", "집결", "퇴각", "사망", "징집", "성벽 위"]
+const STATES := ["대기", "적 탐색", "접근", "교전", "방어선 복귀", "집결", "퇴각", "사망", "자리 지킴", "성벽 위"]
 const SUN := preload("res://ui/icons/sun.png")
 const MOON := preload("res://ui/icons/moon.png")
 const WOOD_FRAME := Color("7a5a33")
@@ -349,11 +349,13 @@ func _refresh_unit_panel() -> void:
 	var row := _row(unit_panel_box)
 	row.add_theme_constant_override("separation", 6)
 	var all_drafted := drafted == list.size()
-	var draft := _button("징집 해제 (R)" if all_drafted else "징집 (R)", row, unit_command.toggle_draft)
-	draft.tooltip_text = "징집하면 스스로 쫓아다니지 않고 명령한 자리를 지킵니다"
-	var fire := _button("자유 사격 끔 (F)" if holding_fire == 0 else "자유 사격 켬 (F)", row, unit_command.toggle_fire)
-	fire.tooltip_text = "징집한 궁수·마법사가 사거리 안의 적을 알아서 쏠지"
-	_button("정지 (H)", row, unit_command.order_hold)
+	var draft := _button("자동 전투로" if all_drafted else "자리 지키기", row, unit_command.toggle_draft)
+	draft.tooltip_text = "지금: 명령한 자리를 지킴 · 누르면 원래 방어 구역에서 알아서 싸웁니다" if all_drafted \
+		else "누르면 적을 쫓아다니지 않고 지금 자리(또는 명령한 곳)를 지킵니다"
+	var fire := _button("알아서 쏘기: 켬" if holding_fire == 0 else "알아서 쏘기: 끔", row, unit_command.toggle_fire)
+	fire.tooltip_text = "자리를 지키는 궁수·마법사가 사거리 안의 적을 스스로 쏠지 · 누르면 바뀝니다"
+	var stop := _button("멈춤", row, unit_command.order_hold)
+	stop.tooltip_text = "이동을 멈추고 그 자리를 지킵니다"
 	var back := _button("퇴각", row, func():
 		roster.retreat_actors(unit_command.alive_selected())
 		unit_command.selection_changed.emit())
