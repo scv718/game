@@ -11,10 +11,10 @@ class_name TownBuilder3D
 ## 마을 배치 스크립트(TownFill3D/TownWall3D/GroundTiles3D)의 공개 함수만 쓴다.
 
 ## 2026-11-17: town_wall = 목책(목재), stone_wall = 돌 성벽(건축 길드 Lv.3 + 채석장 광부, 석재 40).
-const MODES := ["house", "town_wall", "stone_wall", "watchtower", "road_dirt", "road_stone", "move"]
-const LABELS := {"house": "민가", "town_wall": "목책", "stone_wall": "돌 성벽", "watchtower": "감시탑", "road_dirt": "흙길", "road_stone": "돌길", "move": "건물 옮기기"}
+const MODES := ["house", "town_wall", "stone_wall", "watchtower", "torch", "road_dirt", "road_stone", "move"]
+const LABELS := {"house": "민가", "town_wall": "목책", "stone_wall": "돌 성벽", "watchtower": "감시탑", "torch": "횃불대", "road_dirt": "흙길", "road_stone": "돌길", "move": "건물 옮기기"}
 ## 비용(프로토타입). 돌길은 4u마다 석재 1.
-const COSTS := {"house": {"wood": 20}, "town_wall": {"wood": 10}, "stone_wall": {"stone": 40, "wood": 10}, "watchtower": {"wood": 30, "stone": 10}, "road_dirt": {}, "road_stone": {"stone": 1}}
+const COSTS := {"house": {"wood": 20}, "town_wall": {"wood": 10}, "stone_wall": {"stone": 40, "wood": 10}, "watchtower": {"wood": 30, "stone": 10}, "torch": {"wood": 5}, "road_dirt": {}, "road_stone": {"stone": 1}}
 const STONE_ROAD_STEP := 4.0
 const MAX_ROAD_LENGTH := 80.0
 const HOUSE_VARIANTS := ["house", "stonehouse", "shack", "house", "longhouse"]
@@ -194,6 +194,12 @@ func update_preview(point: Vector3) -> void:
 			var xf := Transform3D(Basis(Vector3.UP, _rotation), _snap(point) + Vector3(0, size.y / 2.0, 0))
 			_valid = _affordable(COSTS["watchtower"]) and _area_free(xf, size - Vector3(0.4, 0, 0.4), []) 				and WorldCoords3D.world_bounds_aabb().has_point(Vector3(point.x, WorldCoords3D.GROUND_Y, point.z))
 			_show_ghost(xf, size)
+		"torch":
+			var size := Vector3(1.4, 3.6, 1.4)
+			var xf := Transform3D(Basis.IDENTITY, _snap(point) + Vector3(0, size.y / 2.0, 0))
+			_valid = _affordable(COSTS["torch"]) and _area_free(xf, size - Vector3(0.2, 0, 0.2), []) 				and WorldCoords3D.world_bounds_aabb().has_point(Vector3(point.x, WorldCoords3D.GROUND_Y, point.z))
+			_show_ghost(xf, size)
+			_show_light_ring(xf.origin)
 		"town_wall", "stone_wall":
 			var st: Dictionary = TownWall3D.STYLES[_wall_style()]
 			var size := Vector3(WALL_LENGTH, float(st["wall_h"]) * FortressLayout3D.BUILDING_SCALE, float(st["thick"]) * FortressLayout3D.BUILDING_SCALE)
@@ -285,6 +291,10 @@ func _sync_model(xf: Transform3D, size: Vector3) -> void:
 			key = "watchtower"
 			path = String(TownFill3D.KINDS[key][0])
 			scale = Vector3.ONE * WatchTower3D.MODEL_SCALE
+		"torch":
+			key = "torch"
+			path = TorchPost3D.MODEL.resource_path
+			scale = Vector3.ONE * TorchPost3D.MODEL_SCALE
 		"town_wall", "stone_wall":
 			key = _wall_style()
 			var st: Dictionary = TownWall3D.STYLES[key]
@@ -336,6 +346,8 @@ func click_at(point: Vector3) -> bool:
 			return _build_wall(point)
 		"watchtower":
 			return _build_tower(point)
+		"torch":
+			return _build_torch(point)
 		"road_dirt", "road_stone":
 			if not _road_start.is_finite():
 				_road_start = Vector3(point.x, 0, point.z)
@@ -381,6 +393,46 @@ func _build_tower(point: Vector3) -> bool:
 	var tower: Node3D = fill.build_tower_at(_snap(point), _rotation)
 	feedback.emit("감시탑 완성 · 클릭해서 병사를 올리세요")
 	return tower != null
+
+
+## 횃불대(2026-11-23): 밤에 둘레를 밝혀 아군 궁수·마법사가 어둠 속 적을 제 사거리로 쏘게 한다.
+func _build_torch(point: Vector3) -> bool:
+	if not _valid:
+		feedback.emit("횃불대를 놓을 수 없는 자리입니다" if _affordable(COSTS["torch"]) else "%s이 필요합니다" % cost_text(COSTS["torch"]))
+		return false
+	_pay(COSTS["torch"])
+	var torch := TorchPost3D.new()
+	_world().add_child(torch)
+	torch.global_position = _snap(point)
+	NavigationPolicy3D.request_rebuild_debounced(get_tree())
+	feedback.emit("횃불대를 세웠습니다 · 밤에 둘레 %d칸을 밝힙니다" % int(TorchPost3D.LIGHT_RADIUS))
+	return true
+
+
+## 횃불대 미리보기: 밤에 밝힐 범위를 바닥에 고리로 보여 준다.
+var _ring: MeshInstance3D
+
+
+func _show_light_ring(center: Vector3) -> void:
+	if _ghost == null:
+		return
+	if _ring == null or not is_instance_valid(_ring) or _ring.get_parent() != _ghost:
+		_ring = MeshInstance3D.new()
+		_ring.name = "LightRing"
+		var torus := TorusMesh.new()
+		torus.inner_radius = TorchPost3D.LIGHT_RADIUS - 0.25
+		torus.outer_radius = TorchPost3D.LIGHT_RADIUS + 0.25
+		torus.rings = 48
+		torus.ring_segments = 4
+		_ring.mesh = torus
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Color(1.0, 0.78, 0.4)
+		_ring.material_override = mat
+		_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_ring.scale = Vector3(1.0, 0.1, 1.0)
+		_ghost.add_child(_ring)
+	_ring.global_position = Vector3(center.x, WorldCoords3D.GROUND_Y + 0.15, center.z)
 
 
 func _wall_style() -> String:

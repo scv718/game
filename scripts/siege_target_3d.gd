@@ -218,6 +218,8 @@ static func rebuild_cost(node: Node) -> Dictionary:
 		return {}
 	if node.is_in_group(WALL_SEGMENT_GROUP):
 		return (PALISADE_REBUILD if is_palisade(node) else STONE_WALL_REBUILD).duplicate()
+	if node.is_in_group(TorchPost3D.GROUP):
+		return TorchPost3D.REBUILD.duplicate()
 	return (GATE_REBUILD_COST if node is Gate3D else REBUILD_COST).duplicate()
 
 
@@ -236,6 +238,8 @@ static func repair_cost(node: Node) -> Dictionary:
 		for k in table:
 			wall_cost[k] = maxi(1, int(ceil(lost * int(table[k]))))
 		return wall_cost
+	if node.is_in_group(TorchPost3D.GROUP):
+		return {"wood": maxi(1, int(ceil(lost * TorchPost3D.REPAIR_WOOD)))}
 	var wood := int(ceil(lost * (GATE_REPAIR_WOOD if node is Gate3D else REPAIR_WOOD)))
 	var stone := int(ceil(maxf(0.0, lost - 0.5) * 2.0 * (GATE_REPAIR_STONE if node is Gate3D else REPAIR_STONE)))
 	var cost := {"wood": maxi(1, wood)}

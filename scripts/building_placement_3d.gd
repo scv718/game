@@ -854,7 +854,7 @@ func _discover_additional_catalog_assets() -> void:
 	_catalog_groups = {
 		"Village": ["house", "road_dirt", "road_stone", "move"],
 		"Production": ["lumberyard", "farm"],   # 2026-11-13: 광산은 짓지 않는다(채석장을 눌러 운영)
-		"Defense": ["town_wall", "stone_wall", "watchtower", "wall", "gate"],
+		"Defense": ["town_wall", "stone_wall", "watchtower", "torch", "wall", "gate"],
 	}
 
 
@@ -1093,7 +1093,7 @@ func _add_catalog_button(grid: GridContainer, asset_name: String, category: Stri
 		column.add_child(button)
 		var hint := Label.new()
 		hint.text = {"quarry": "광맥 위에 짓기 · 광부 2명", "wall": "연속 배치", "house": "원하는 곳에 짓기 · 일반병 +2 · R 회전",
-			"road_dirt": "두 번 클릭해 깔기", "road_stone": "두 번 클릭해 깔기", "town_wall": "R로 회전 · 체력 200", "stone_wall": "건축 길드 Lv.3 · 채석장 광부 · 체력 400", "watchtower": "일반병 1 또는 궁수·마법사 1 올리기",
+			"road_dirt": "두 번 클릭해 깔기", "road_stone": "두 번 클릭해 깔기", "town_wall": "R로 회전 · 체력 200", "stone_wall": "건축 길드 Lv.3 · 채석장 광부 · 체력 400", "watchtower": "일반병 1 또는 궁수·마법사 1 올리기", "torch": "밤에 둘레 10칸을 밝힘 · 어둠 속 적은 궁수 사거리 60%",
 			"move": "성 포함 모든 건물"}.get(asset_name, "위치 선택 후 배치")
 		hint.add_theme_font_size_override("font_size", 12)
 		hint.set_meta("catalog_hint_for", asset_name)

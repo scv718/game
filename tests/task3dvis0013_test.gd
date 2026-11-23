@@ -124,6 +124,7 @@ func _initialize() -> void:
 	root.add_child(cam_scene)
 	var env_scene: Node = (load("res://scenes/environment_3d.tscn") as PackedScene).instantiate()
 	env_scene.name = "EnvRoot"
+	env_scene.set("follow_time_of_day", false)   # 2026-11-23: 시간 따라 빛 바뀌기를 끄고 낮·밤 프리셋 계약만 본다
 	root.add_child(env_scene)
 
 

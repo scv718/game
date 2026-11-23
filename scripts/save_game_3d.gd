@@ -21,8 +21,8 @@ class_name SaveGame3D
 const DIR := "user://saves"
 const PENDING_PATH := "user://saves/pending_load.txt"
 const VERSION := 1
-const ROOT_GROUPS := ["core_buildings_3d", "movable_3d", "buildings_3d", "walls_3d", "houses_3d", "gates_3d"]
-const SIEGE_GROUPS := ["buildings_3d", "service_buildings_3d", "walls_3d", "houses_3d", "town_wall_segments_3d"]
+const ROOT_GROUPS := ["core_buildings_3d", "movable_3d", "buildings_3d", "walls_3d", "houses_3d", "gates_3d", "torch_posts_3d"]
+const SIEGE_GROUPS := ["buildings_3d", "service_buildings_3d", "walls_3d", "houses_3d", "town_wall_segments_3d", "torch_posts_3d"]
 
 signal saved(slot: String)
 signal loaded(slot: String)
@@ -374,6 +374,8 @@ func _built_spec(root: Node3D) -> Dictionary:
 		return {"type": "house", "kind": str(root.get_meta("town_kind"))}
 	if str(root.get_meta("town_kind", "")) == "watchtower":
 		return {"type": "tower"}
+	if root.is_in_group(TorchPost3D.GROUP):
+		return {"type": "torch"}
 	if root.is_in_group("town_wall_segments_3d"):
 		return {"type": "town_wall", "length": float(root.get_meta("wall_length", TownBuilder3D.WALL_LENGTH)), "style": str(root.get_meta("wall_style", TownBuilder3D.WALL_STYLE)), "reinforced": bool(root.get_meta(SiegeTarget3D.META_REINFORCED, false))}
 	if root.scene_file_path != "":
@@ -582,6 +584,11 @@ func _rebuild(entry: Dictionary) -> Node3D:
 			if tower != null:
 				tower.global_transform = xf
 			return tower
+		"torch":
+			var torch := TorchPost3D.new()
+			world.add_child(torch)
+			torch.global_transform = xf
+			return torch
 		"town_wall":
 			var style := str(entry.get("style", TownBuilder3D.WALL_STYLE))
 			var piece := TownWall3D.make_segment(style if TownWall3D.STYLES.has(style) else TownBuilder3D.WALL_STYLE, FortressLayout3D.BUILDING_SCALE, float(entry.get("length", TownBuilder3D.WALL_LENGTH)))

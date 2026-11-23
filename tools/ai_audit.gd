@@ -87,6 +87,21 @@ func _run() -> void:
 			NavigationPolicy3D.request_rebuild_debounced(self)
 			for i in 90:
 				await physics_frame
+	# --torches: 2026-11-23 서쪽 성벽 밖에 횃불대를 세운다(x=-108 줄 7개, x=-124 줄 5개).
+	var torches := []
+	if "--torches" in OS.get_cmdline_user_args():
+		var world3d := get_first_node_in_group("world3d")
+		for z in [-42.0, -28.0, -14.0, 0.0, 14.0, 28.0, 42.0]:
+			torches.append(Vector3(-108, 0, z))
+		for z in [-28.0, -14.0, 0.0, 14.0, 28.0]:
+			torches.append(Vector3(-124, 0, z))
+		for i in torches.size():
+			var t = load("res://scripts/torch_post_3d.gd").new()
+			world3d.add_child(t)
+			t.global_position = torches[i]
+			torches[i] = t
+	var dark_samples := 0
+	var near_samples := 0
 	var waves := root.get_node("WaveManager")
 	waves._wave_index = wave - 1
 	var spawner := main.find_child("FirstEncounterSpawner3D", true, false)
@@ -194,6 +209,10 @@ func _run() -> void:
 				overkill += 1
 		for e in enemies:
 			enemy_samples += 1
+			if e.global_position.x > -150.0 and e.global_position.x < -96.0:
+				near_samples += 1
+				if e.get("lit") == false:
+					dark_samples += 1
 			var st2: String = EnemyActor3D.EnemyState.keys()[e.state]
 			enemy_state[st2] = enemy_state.get(st2, 0) + 1
 			if e.state == EnemyActor3D.EnemyState.HOLD:
@@ -237,6 +256,7 @@ func _run() -> void:
 		for pc in palisades:
 			hp.append(SiegeTarget3D.current_hp(pc))
 		print("AI_PALISADE down=%d/%d hp=%s first_hit=%.0fs attackers=%d went_around_ends=%d" % [down, palisades.size(), hp, pal_first_hit, pal_attackers.size(), pal_around.size()])
+	print("AI_LIGHT dark_near_wall=%d%% torches_out=%d/%d" % [int(100.0 * dark_samples / maxi(near_samples, 1)), torches.filter(func(t): return is_instance_valid(t) and t.is_snuffed()).size(), torches.size()])
 	print("AI_TIME end=%.0fs first_contact=%.0fs killed=%d/%d alive_at_dawn=%d got_inside_town=%d never_engaged_by_allies=%d" % [clock, first_contact, killed, all_enemies.size(), alive_end, inside.size(), all_enemies.size() - engaged_enemy.size()])
 	for e in all_enemies:
 		if is_instance_valid(e) and e.alive:

@@ -1199,6 +1199,9 @@ func _refresh_context() -> void:
 				up.disabled = block != ""
 				up.tooltip_text = block
 				up.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		elif selected_building.is_in_group(TorchPost3D.GROUP):
+			_window_header("횃불대", "꺼짐 · 다시 세우면 밤에 켜집니다" if SiegeTarget3D.is_destroyed(selected_building) \
+				else "밤에 둘레 %d칸을 밝힘 · 체력 %d/%d" % [int(TorchPost3D.LIGHT_RADIUS), SiegeTarget3D.current_hp(selected_building), SiegeTarget3D.max_hp(selected_building)], null)
 		else:
 			_window_header(names.get(kind, String(selected_building.name)), "무너짐 · 생산 멈춤" if SiegeTarget3D.is_destroyed(selected_building) else "가동 중", null)
 		_repair_section()

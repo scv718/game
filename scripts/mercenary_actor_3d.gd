@@ -279,6 +279,7 @@ const THREAT_SIEGE := 6.0
 const THREAT_CLIMB := 8.0
 const THREAT_HUNTING := 4.0
 const THREAT_RANGED := 2.0
+const DARK_PENALTY := 3.0
 static var _claim_frame := -1
 static var _claims := {}
 
@@ -340,6 +341,9 @@ func _target_score(e: Node, base: float) -> float:
 	var er = e.get("attack_range")
 	if er != null and float(er) > EnemyActor3D.ATTACK_RANGE:
 		score -= THREAT_RANGED
+	# 2026-11-23: 밤에는 불빛 안의 적을 먼저 쏜다(어둠 속 적은 잘 안 보인다).
+	if NightLight3D.is_dark(e):
+		score += DARK_PENALTY
 	return score
 
 
@@ -623,13 +627,15 @@ func _in_attack_range() -> bool:
 	if _target == null or not is_instance_valid(_target):
 		return false
 	return WorldCoords3D.distance_xz(global_position, _target.global_position) \
-		<= _attack_range()
+		<= _attack_range(_target)
 
 
 ## 궁수·마법사는 멀리서 쏜다(RangedSkills3D.RANGE). 그 외는 근접 사거리.
-func _attack_range() -> float:
+## 2026-11-23: 밤에 불빛 밖(어둠 속)에 있는 적 e에게는 사거리가 NightLight3D.DARK_RANGE배로 준다.
+func _attack_range(e: Node = null) -> float:
 	if merc_data != null and merc_data.is_ranged():
-		return RangedSkills3D.range_for(merc_data.merc_class) + (WallRampart3D.RANGE_BONUS if on_wall else 0.0)
+		var r := RangedSkills3D.range_for(merc_data.merc_class) + (WallRampart3D.RANGE_BONUS if on_wall else 0.0)
+		return r * NightLight3D.DARK_RANGE if NightLight3D.is_dark(e) else r
 	return ATTACK_RANGE
 
 
@@ -730,7 +736,7 @@ func _wall_target_ok(e: Node) -> bool:
 	if e == null or not is_instance_valid(e) or e.get("alive") == false:
 		return false
 	if merc_data != null and merc_data.is_ranged():
-		return WorldCoords3D.distance_xz(global_position, e.global_position) <= _attack_range()
+		return WorldCoords3D.distance_xz(global_position, e.global_position) <= _attack_range(e)
 	return e.get("on_wall") == true and WorldCoords3D.distance_xz(_wall_slot, e.global_position) <= WALL_GUARD
 
 
@@ -745,7 +751,7 @@ func _wall_auto_target() -> Node:
 		var climbing: bool = e.get("on_wall") == true or (e as Node3D).global_position.y > 2.0
 		var d := WorldCoords3D.distance_xz(global_position, e.global_position)
 		if ranged:
-			if d > _attack_range():
+			if d > _attack_range(e):
 				continue
 		elif not (e.get("on_wall") == true and WorldCoords3D.distance_xz(_wall_slot, e.global_position) <= WALL_GUARD):
 			continue
@@ -1284,7 +1290,7 @@ func _drafted_target_ok(e: Node) -> bool:
 	if e == null or not is_instance_valid(e) or e.get("alive") == false:
 		return false
 	if merc_data != null and merc_data.is_ranged():
-		return fire_at_will and WorldCoords3D.distance_xz(global_position, e.global_position) <= _attack_range()
+		return fire_at_will and WorldCoords3D.distance_xz(global_position, e.global_position) <= _attack_range(e)
 	return WorldCoords3D.distance_xz(defense_point, e.global_position) <= DRAFT_ENGAGE + _attack_range()
 
 
@@ -1293,7 +1299,6 @@ func _drafted_auto_target() -> Node:
 	var ranged := merc_data != null and merc_data.is_ranged()
 	if ranged and not fire_at_will:
 		return null
-	var reach := _attack_range()
 	var best: Node = null
 	var best_d := INF
 	for e in get_tree().get_nodes_in_group("enemies_3d"):
@@ -1304,7 +1309,7 @@ func _drafted_auto_target() -> Node:
 		if not _can_reach(e):
 			continue
 		var d := WorldCoords3D.distance_xz(global_position, e.global_position)
-		var ok := d <= reach if ranged else WorldCoords3D.distance_xz(defense_point, e.global_position) <= DRAFT_ENGAGE
+		var ok := d <= _attack_range(e) if ranged else WorldCoords3D.distance_xz(defense_point, e.global_position) <= DRAFT_ENGAGE
 		var sc := _target_score(e, d)
 		if ok and sc < best_d:
 			best_d = sc

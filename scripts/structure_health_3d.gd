@@ -11,6 +11,8 @@ const BAR_H := 6.0
 const HOVER_PX := 14.0
 const GATE_TOP := 7.5
 const GATE_HOVER_PX := 34.0
+const TORCH_TOP := 4.4
+const TORCH_HOVER_PX := 18.0
 const OK := Color(0.42, 0.82, 0.38)
 const WARN := Color(0.95, 0.78, 0.3)
 const BAD := Color(0.92, 0.3, 0.24)
@@ -65,6 +67,8 @@ static func is_down(node: Node) -> bool:
 static func name_of(node: Node) -> String:
 	if node is Gate3D:
 		return {"north": "북문", "east": "동문", "south": "남문", "west": "서문"}.get((node as Gate3D).get_direction(), "성문")
+	if node.is_in_group(TorchPost3D.GROUP):
+		return "횃불대"
 	if SiegeTarget3D.can_upgrade_wall(node):
 		return "목책" if SiegeTarget3D.can_reinforce(node) else "강화 목책"
 	return "돌 성벽"
@@ -126,6 +130,24 @@ func scan(mouse: Vector2) -> Array:
 		var r := ratio_of(gate)
 		if r < 0.999 or gate.is_breached():
 			out.append([p, r, gate.is_breached()])
+	# 2026-11-23 횃불대: 마우스를 올리면 체력, 꺼지거나 다치면 막대.
+	for t in get_tree().get_nodes_in_group(TorchPost3D.GROUP):
+		var torch := t as Node3D
+		if torch == null or not torch.is_inside_tree():
+			continue
+		var top := torch.global_position + Vector3.UP * TORCH_TOP
+		if cam.is_position_behind(top):
+			continue
+		var p := cam.unproject_position(top)
+		if not screen.has_point(p):
+			continue
+		var d := mouse.distance_to(cam.unproject_position(torch.global_position + Vector3.UP * 1.6))
+		if d < TORCH_HOVER_PX and d < best:
+			best = d
+			hovered = torch
+		var r := ratio_of(torch)
+		if r < 0.999 or is_down(torch):
+			out.append([p, r, is_down(torch)])
 	return out
 
 
@@ -151,7 +173,7 @@ func _bar(center: Vector2, r: float, down: bool) -> void:
 func _tooltip(node: Node3D) -> void:
 	var font := get_theme_default_font()
 	var title := name_of(node)
-	var line := "무너짐" if is_down(node) and not node is Gate3D else ("뚫림" if is_down(node) else "")
+	var line := ("꺼짐" if node.is_in_group(TorchPost3D.GROUP) else "무너짐") if is_down(node) and not node is Gate3D else ("뚫림" if is_down(node) else "")
 	if line == "":
 		var hp: int = (node as Gate3D).current_hp if node is Gate3D else SiegeTarget3D.current_hp(node)
 		var mx: int = (node as Gate3D).max_hp if node is Gate3D else SiegeTarget3D.max_hp(node)

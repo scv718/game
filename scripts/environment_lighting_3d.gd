@@ -62,6 +62,25 @@ const PRESETS := {
 	},
 }
 
+## ── 2026-11-23 시간 따라 빛 바뀌기(사용자: 아침 → 점심 → 해질녘 → 저녁이 실시간으로 보이게) ──
+## 한 바퀴(낮 0~0.5, 밤 0.5~1) 위의 열쇠 지점 사이를 부드럽게 섞는다. 그림은 그대로, 해 각도·색·그늘·하늘색만 바뀐다.
+## 해는 동쪽 낮은 곳(긴 그림자)에서 떠 한낮에 높아지고(짧은 그림자) 서쪽 낮은 곳으로 진다.
+## 오후(0.375)는 기존 DAY 프리셋, 밤 한가운데(0.58~0.94)는 기존 NIGHT 프리셋 그대로라 가독성 기준은 같다.
+## [t, 해 각도(pitch,yaw,roll), 햇빛 세기, 햇빛 색, 그늘 색, 그늘 세기, 하늘색]
+const TIME_KEYS := [
+	[0.00, Vector3(-14.0, -78.0, 0.0), 0.92, Color(1.0, 0.74, 0.6), Color(0.62, 0.58, 0.70), 0.66, Color(0.86, 0.68, 0.64)],   # 새벽·아침놀
+	[0.09, Vector3(-30.0, -66.0, 0.0), 1.05, Color(1.0, 0.86, 0.72), Color(0.58, 0.62, 0.77), 0.68, Color(0.66, 0.74, 0.84)],  # 아침
+	[0.22, Vector3(-58.0, -52.0, 0.0), 1.18, Color(1.0, 0.97, 0.93), Color(0.60, 0.66, 0.79), 0.73, Color(0.60, 0.76, 0.90)],  # 한낮
+	[0.375, Vector3(-36.0, -38.0, 0.0), 1.15, Color(1.0, 0.9, 0.78), Color(0.58, 0.64, 0.78), 0.72, Color(0.58, 0.72, 0.84)],  # 오후(DAY 프리셋)
+	[0.47, Vector3(-13.0, -14.0, 0.0), 0.86, Color(1.0, 0.68, 0.46), Color(0.60, 0.54, 0.62), 0.66, Color(0.92, 0.56, 0.36)],  # 해질녘
+	[0.52, Vector3(-24.0, 6.0, 0.0), 0.48, Color(0.78, 0.60, 0.86), Color(0.42, 0.42, 0.62), 0.68, Color(0.26, 0.18, 0.32)],   # 저녁
+	[0.58, Vector3(-55.0, 25.0, 0.0), 0.3, Color(0.6, 0.7, 1.0), Color(0.34, 0.4, 0.58), 0.7, Color(0.05, 0.07, 0.12)],        # 밤(NIGHT 프리셋)
+	[0.94, Vector3(-55.0, 25.0, 0.0), 0.3, Color(0.6, 0.7, 1.0), Color(0.34, 0.4, 0.58), 0.7, Color(0.05, 0.07, 0.12)],
+	[1.00, Vector3(-14.0, -78.0, 0.0), 0.92, Color(1.0, 0.74, 0.6), Color(0.62, 0.58, 0.70), 0.66, Color(0.86, 0.68, 0.64)],   # 다음 새벽
+]
+## false면 낮·밤 두 프리셋만 쓴다(프리셋 고정 검사용).
+var follow_time_of_day := true
+
 @onready var _world_environment: WorldEnvironment = $WorldEnvironment
 @onready var _sun: DirectionalLight3D = $SunLight
 
@@ -72,6 +91,39 @@ func _ready() -> void:
 	_apply_postfx_budget()
 	_apply_shadow_config()
 	apply_phase(GameTime.get_phase())
+	if follow_time_of_day:
+		apply_time_of_day(_cycle_now())
+
+
+func _process(_delta: float) -> void:
+	if follow_time_of_day:
+		apply_time_of_day(_cycle_now())
+
+
+## 한 바퀴에서 지금 위치: 0 = 새벽, 0.5 = 해 진 순간, 1 = 다음 새벽.
+func _cycle_now() -> float:
+	var p := clampf(GameTime.get_phase_progress(), 0.0, 1.0)
+	return p * 0.5 if GameTime.get_phase() == GameTime.Phase.DAY else 0.5 + p * 0.5
+
+
+## 한 바퀴 위치 t(0~1)의 빛을 적용한다.
+func apply_time_of_day(t: float) -> void:
+	t = clampf(t, 0.0, 1.0)
+	var i := 0
+	while i < TIME_KEYS.size() - 2 and t > float(TIME_KEYS[i + 1][0]):
+		i += 1
+	var a: Array = TIME_KEYS[i]
+	var b: Array = TIME_KEYS[i + 1]
+	var span := maxf(float(b[0]) - float(a[0]), 0.0001)
+	var w := smoothstep(0.0, 1.0, clampf((t - float(a[0])) / span, 0.0, 1.0))
+	_sun.rotation_degrees = (a[1] as Vector3).lerp(b[1], w)
+	_sun.light_energy = lerpf(a[2], b[2], w)
+	_sun.light_color = (a[3] as Color).lerp(b[3], w)
+	var env := get_environment()
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = (a[4] as Color).lerp(b[4], w)
+	env.ambient_light_energy = lerpf(a[5], b[5], w)
+	env.background_color = (a[6] as Color).lerp(b[6], w)
 
 
 ## 그림자 설정. orthographic top-down 카메라에는 단일 분할 SHADOW_ORTHOGONAL이

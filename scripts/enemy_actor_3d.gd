@@ -155,7 +155,7 @@ func _ready() -> void:
 	_body_mesh.set_surface_override_material(
 		0, _body_mesh.mesh.surface_get_material(0).duplicate())
 	# 밤 전투 가독성: 어둠에서도 보이는 발밑 팀 색 원판(NIGHT에만 표시).
-	TeamMarker3D.attach(self, TeamMarker3D.ENEMY_COLOR)
+	_marker = TeamMarker3D.attach(self, TeamMarker3D.ENEMY_COLOR)
 	# 캡슐 placeholder 대신 캐릭터 모델(캡슐은 숨김, 계약 유지). Spawner가 sprite_look을 주면 도트 몬스터,
 	# model_id를 주면 AI 3D 몬스터 외형 + 걷기 동작, 아니면(또는 로드 실패 시) 기존 low-poly raider.
 	_sprite = _attach_sprite()
@@ -322,6 +322,7 @@ func _physics_process(delta: float) -> void:
 	_attack_cd = maxf(0.0, _attack_cd - delta)
 	_tick_hit_flash(delta)
 	_tick_role(delta)
+	_tick_light(delta)
 	if _climber != null and (_climber.phase in [WallClimber3D.Phase.CLIMB, WallClimber3D.Phase.TOP] or state != EnemyState.ATTACK) and _climber.tick(delta):
 		_update_visual_motion()
 		return
@@ -358,6 +359,15 @@ func _tick_move(delta: float) -> void:
 			_structure_target = first
 			state = EnemyState.STRUCTURE_ATTACK
 			_show_intent("!", Color(1.0, 0.6, 0.15))
+			return
+	# 2026-11-23: 암살자는 밤에 근처의 타는 횃불대를 먼저 꺼뜨린다(어둠 속으로 숨어 들어온다).
+	if role == MonsterRoles3D.Role.ASSASSIN:
+		var torch := _snuff_target(delta)
+		if torch != null:
+			_structure_target = torch
+			_has_nav_dest = false
+			state = EnemyState.STRUCTURE_ATTACK
+			_show_intent("!", Color(1.0, 0.8, 0.35))
 			return
 	# 2026-11-16 성능: 40유닛 안에 용병·닫힌 성문이 없는 '한가한 행군' 중에는 용병·성문 탐색을
 	# CALM_SCAN(0.25초)마다만 한다. 이 거리 밖에서는 0.25초 안에 교전·성문 거리로 들어올 수 없어 행동은 같다.
@@ -723,6 +733,8 @@ func _tick_structure_attack(delta: float) -> void:
 
 ## 공성 대상까지 걸어가도 되는 최대 거리. 부수기로 정한 성벽 구간은 멀리서도 찾아간다.
 func _structure_reach_limit() -> float:
+	if is_instance_valid(_structure_target) and _structure_target.is_in_group(TorchPost3D.GROUP):
+		return SNUFF_SCAN + 4.0
 	if is_instance_valid(_structure_target) and _structure_target.is_in_group(SiegeTarget3D.WALL_SEGMENT_GROUP):
 		return BREACH_SCAN + 6.0
 	return (MonsterRoles3D.SIEGE_SCAN if role == MonsterRoles3D.Role.SIEGE else SIEGE_SCAN_RANGE) * 2.0
@@ -931,6 +943,35 @@ func _gap_queue_time(wall: Node3D) -> float:
 		if Vector2(v.x, v.z).length() < float(e.move_speed) * 0.4:
 			n += 1
 	return float(n) * QUEUE_SEC_PER
+
+
+## ── 횃불 끄기 (2026-11-23) ──
+## 암살자는 밤에 SNUFF_SCAN 안의 타는 횃불대를 노린다(가장 가까운 것). 꺼지면 다시 원래 일로 돌아간다.
+const SNUFF_SCAN := 18.0
+const SNUFF_CHECK := 0.5
+var _snuff_cd := 0.0
+
+
+func _snuff_target(delta: float) -> Node3D:
+	if not siege_enabled or not is_instance_valid(_core_target):
+		return null
+	_snuff_cd -= delta
+	if _snuff_cd > 0.0:
+		return null
+	_snuff_cd = SNUFF_CHECK * randf_range(0.8, 1.2)
+	if not NightLight3D.is_night(get_tree()):
+		return null
+	var best: Node3D = null
+	var best_d := SNUFF_SCAN
+	for t in get_tree().get_nodes_in_group(TorchPost3D.GROUP):
+		var torch := t as TorchPost3D
+		if torch == null or not torch.is_burning() or _siege_skip.has(torch.get_instance_id()):
+			continue
+		var d := WorldCoords3D.distance_xz(global_position, torch.global_position)
+		if d < best_d:
+			best_d = d
+			best = torch
+	return best
 
 
 ## 남은 길찾기 경로 길이. 목적지에 닿지 못하는 경로(완전히 막힘)면 INF.
@@ -1336,11 +1377,39 @@ func _tick_role(delta: float) -> void:
 	attack_interval = _base_interval * mi
 	if _sprite != null and _hit_flash_left <= 0.0 and _emerge_left <= 0.0:
 		if _panic_left > 0.0:
-			_sprite.modulate = Color(0.7, 0.7, 0.85)
+			_sprite.modulate = Color(0.7, 0.7, 0.85) * _dark_tint()
 		elif _charge_left > 0.0:
-			_sprite.modulate = Color(1.0, 0.92, 0.7)
+			_sprite.modulate = Color(1.0, 0.92, 0.7) * _dark_tint()
 		else:
-			_sprite.modulate = Color(1.0, 1.0 - r * 0.55, 1.0 - r * 0.55)
+			_sprite.modulate = Color(1.0, 1.0 - r * 0.55, 1.0 - r * 0.55) * _dark_tint()
+
+
+## ── 밤 어둠 (2026-11-23, NightLight3D) ──
+## 불빛 밖의 적은 어둡게 흐려지고 발밑 표시가 꺼진다. lit는 아군 원거리 사거리 판단에도 쓴다.
+const LIGHT_CHECK := 0.25
+const DARK_TINT := Color(0.26, 0.26, 0.38)
+var lit := true
+var _night := false
+var _light_cd := 0.0
+var _shade := 1.0
+var _marker: Node3D = null
+
+
+func _tick_light(delta: float) -> void:
+	_light_cd -= delta
+	if _light_cd <= 0.0:
+		_light_cd = LIGHT_CHECK * randf_range(0.8, 1.2)
+		_night = NightLight3D.is_night(get_tree())
+		lit = not _night or NightLight3D.lit_at(get_tree(), global_position)
+		if _marker != null and is_instance_valid(_marker):
+			_marker.visible = _night and lit
+	_shade = move_toward(_shade, 1.0 if lit else 0.0, delta * 4.0)
+	if _sprite != null and _hit_flash_left <= 0.0 and _emerge_left <= 0.0 and role < 0 and pack == null:
+		_sprite.modulate = _dark_tint()
+
+
+func _dark_tint() -> Color:
+	return Color.WHITE.lerp(DARK_TINT, 1.0 - _shade)
 
 
 func is_enraged() -> bool:

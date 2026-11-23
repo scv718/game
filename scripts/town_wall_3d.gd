@@ -223,6 +223,7 @@ func _add_light(pos: Vector3, energy: float, light_range: float) -> void:
 	l.shadow_enabled = false
 	add_child(l)
 	_night_lights.append(l)
+	NightLight3D.register(l, light_range)
 
 
 func _on_phase_changed(phase: int, _day_number: int) -> void:
