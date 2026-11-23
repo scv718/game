@@ -57,6 +57,36 @@ func _run() -> void:
 				squads.set_post(squads.squads[i].id, "west_gate")
 			for id in ["ai_sword", "ai_archer", "ai_mage", "ai_lancer"]:
 				DefensePosts3D.assign_merc(self, id, "west_gate")
+	# --palisade[=x]: 서문 앞(기본 x=-112)에 남북으로 목책 줄(12 × 5구간)을 친다(플레이어 목책).
+	var palisades := []
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--palisade"):
+			var px := -112.0 if not "=" in arg else float(arg.get_slice("=", 1))
+			var parent := get_first_node_in_group("world3d").find_child("TownWall3D", true, false)
+			for k in 5:
+				var piece = load("res://scripts/town_wall_3d.gd").make_segment("palisade", 1.5, 12.0)
+				piece.set_meta("player_wall", true)
+				parent.add_child(piece)
+				piece.global_transform = Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(px, 0, -24.0 + k * 12.0))
+				palisades.append(piece)
+			# --palisade_seal: 줄 양끝을 성벽까지 이어 완전히 막는다(가로 구간 z=±36, x -112 → -97)
+			if "--palisade_seal" in OS.get_cmdline_user_args():
+				for zz in [-36.0, 36.0]:
+					for xx in [-106.0, -100.0]:
+						var cap = load("res://scripts/town_wall_3d.gd").make_segment("palisade", 1.5, 12.0)
+						cap.set_meta("player_wall", true)
+						parent.add_child(cap)
+						cap.global_transform = Transform3D(Basis.IDENTITY, Vector3(xx, 0, zz))
+						palisades.append(cap)
+				for zz in [-36.0, 36.0]:
+					var side = load("res://scripts/town_wall_3d.gd").make_segment("palisade", 1.5, 12.0)
+					side.set_meta("player_wall", true)
+					parent.add_child(side)
+					side.global_transform = Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(px, 0, zz))
+					palisades.append(side)
+			NavigationPolicy3D.request_rebuild_debounced(self)
+			for i in 90:
+				await physics_frame
 	var waves := root.get_node("WaveManager")
 	waves._wave_index = wave - 1
 	var spawner := main.find_child("FirstEncounterSpawner3D", true, false)
@@ -92,6 +122,9 @@ func _run() -> void:
 	var first_contact := -1.0
 	var clock := 0.0
 	var stuck_spots := {}
+	var pal_attackers := {}
+	var pal_around := {}
+	var pal_first_hit := -1.0
 	var dead_allies := {}
 	var inside := {}
 	var engaged_enemy := {}
@@ -173,13 +206,21 @@ func _run() -> void:
 					stuck_enemy += 1
 					var cell := "%d,%d" % [int(p2.x / 10) * 10, int(p2.z / 10) * 10]
 					stuck_spots[cell] = stuck_spots.get(cell, 0) + 1
-					var why := "aggro" if e.get("_aggro") else ("struct" if e._structure_target != null else ("gap" if e._gap_left > 0.0 else ("pack" if e.pack != null else "route")))
+					var why := "aggro" if e.get("_aggro") else ("struct" if e._structure_target != null else ("gap" if e._gap_left > 0.0 else (("pack_" + str(e.pack.stage) + ("L" if e.pack.leader == e else "M")) if e.pack != null else "route")))
 					stuck_spots["why_" + why] = stuck_spots.get("why_" + why, 0) + 1
 			else:
 				still[k2] = 0
 			last_pos[k2] = p2
 		for g in get_nodes_in_group("gates_3d"):
 			gate_min = minf(gate_min, float(g.current_hp) / maxf(g.max_hp, 1))
+		for e in enemies:
+			var st_t = e.get("_structure_target")
+			if st_t != null and is_instance_valid(st_t) and st_t.has_meta("player_wall"):
+				pal_attackers[e.get_instance_id()] = true
+				if pal_first_hit < 0.0 and e.state == EnemyActor3D.EnemyState.STRUCTURE_ATTACK:
+					pal_first_hit = clock
+			if e.global_position.x > -110.0 and absf(e.global_position.z) > 32.0 and e.global_position.x < -96.0:
+				pal_around[e.get_instance_id()] = true
 		if enemies.is_empty() and spawner.get_enemy_count() == 0 and clock > 10.0:
 			break
 	ally_deaths = dead_allies.size()
@@ -190,6 +231,12 @@ func _run() -> void:
 		for k in d:
 			parts.append("%s %d%%" % [k, int(100.0 * d[k] / maxi(n, 1))])
 		return ", ".join(parts)
+	if not palisades.is_empty():
+		var down := palisades.filter(func(pc): return SiegeTarget3D.is_destroyed(pc)).size()
+		var hp := []
+		for pc in palisades:
+			hp.append(SiegeTarget3D.current_hp(pc))
+		print("AI_PALISADE down=%d/%d hp=%s first_hit=%.0fs attackers=%d went_around_ends=%d" % [down, palisades.size(), hp, pal_first_hit, pal_attackers.size(), pal_around.size()])
 	print("AI_TIME end=%.0fs first_contact=%.0fs killed=%d/%d alive_at_dawn=%d got_inside_town=%d never_engaged_by_allies=%d" % [clock, first_contact, killed, all_enemies.size(), alive_end, inside.size(), all_enemies.size() - engaged_enemy.size()])
 	for e in all_enemies:
 		if is_instance_valid(e) and e.alive:

@@ -332,7 +332,7 @@ func _physics_process(delta: float) -> void:
 		EnemyState.MOVE:
 			_tick_move(delta)
 		EnemyState.HOLD:
-			velocity = Vector3.ZERO
+			_tick_hold(delta)
 		EnemyState.ATTACK:
 			_tick_attack(delta)
 		EnemyState.GATE_ATTACK:
@@ -744,6 +744,66 @@ var _gap_left := 0.0
 var _gap_exit := Vector3.ZERO
 
 
+## ── 2026-11-23 길 막힘 대응(사용자: 목책으로 막았을 때 적이 굳는다) ───────────
+## 실험(성문 앞을 목책으로 완전히 막음): 길이 끊긴 적이 HOLD로 굳음 148회, 뚫은 구멍으로 걸어 나가다 막힘 128회, 무리원 끼임.
+## - HOLD: HOLD_RETHINK마다 다시 판단. 거점 쪽 직선을 막는 성벽·목책이 있으면 부수러 가고, 없으면 가까운(거점 쪽) 구간을, 그것도 없으면 다시 길을 찾는다.
+## - 구멍 통과(gap walk): GAP_STUCK초 동안 거의 못 움직이면 그만두고 길찾기로 돌아간다.
+## - 무리원: 대형 자리로 PACK_STUCK초 넘게 못 가면 무리에서 빠져 혼자 움직인다.
+const HOLD_RETHINK := 1.5
+const HOLD_BLOCK_SCAN := 30.0
+const GAP_STUCK := 1.0
+const PACK_STUCK := 1.5
+const PACK_STUCK_SAMPLES := 4
+var _hold_cd := 0.0
+var _gap_last := Vector3.INF
+var _gap_still := 0.0
+var _pack_anchor := Vector3.ZERO
+var _pack_stuck_n := 0
+var _pack_still := 0.0
+
+
+func _tick_hold(delta: float) -> void:
+	velocity = Vector3.ZERO
+	if not is_instance_valid(_core_target) or not _core_target.is_defense_target():
+		return
+	_hold_cd -= delta
+	if _hold_cd > 0.0:
+		return
+	_hold_cd = HOLD_RETHINK * randf_range(0.8, 1.2)
+	var dest: Vector3 = _core_target.get_defense_attack_point(global_position)
+	var wall := _blocking_wall(dest) if siege_enabled else null
+	if wall == null and siege_enabled:
+		wall = _nearest_blocker(dest)
+	if wall != null:
+		_structure_target = wall
+		_siege_skip.erase(wall.get_instance_id())
+		_has_nav_dest = false
+		state = EnemyState.STRUCTURE_ATTACK
+		_show_intent("!", Color(1.0, 0.6, 0.15))
+		return
+	_has_nav_dest = false
+	state = EnemyState.MOVE
+
+
+## 거점 쪽에 있는 가장 가까운 성벽·목책 구간(HOLD_BLOCK_SCAN 안).
+func _nearest_blocker(dest: Vector3) -> Node3D:
+	var to_core := WorldCoords3D.flatten(dest) - WorldCoords3D.flatten(global_position)
+	var best: Node3D = null
+	var best_d := HOLD_BLOCK_SCAN
+	for seg in get_tree().get_nodes_in_group(SiegeTarget3D.WALL_SEGMENT_GROUP):
+		var n := seg as Node3D
+		if n == null or not n.is_inside_tree() or not SiegeTarget3D.is_target(n):
+			continue
+		var off := WorldCoords3D.flatten(n.global_position) - WorldCoords3D.flatten(global_position)
+		if off.dot(to_core) <= 0.0:
+			continue
+		var d := WorldCoords3D.distance_xz(global_position, n.global_position)
+		if d < best_d:
+			best_d = d
+			best = n
+	return best
+
+
 func _start_gap_walk(wall: Node3D) -> void:
 	var center := WorldCoords3D.flatten(SiegeTarget3D.bounds(wall).get_center())
 	var dir := center - WorldCoords3D.flatten(global_position)
@@ -761,6 +821,17 @@ func _tick_gap_walk(delta: float) -> bool:
 	if _gap_left <= 0.0:
 		return false
 	_gap_left -= delta
+	if _gap_last != Vector3.INF and global_position.distance_to(_gap_last) < 0.05:
+		_gap_still += delta
+		if _gap_still >= GAP_STUCK:
+			_gap_left = 0.0
+			_gap_still = 0.0
+			_gap_last = Vector3.INF
+			_has_nav_dest = false
+			return false
+	else:
+		_gap_still = 0.0
+	_gap_last = global_position
 	if WorldCoords3D.distance_xz(global_position, _gap_exit) <= REACH_DISTANCE:
 		_gap_left = 0.0
 		_has_nav_dest = false
@@ -1304,6 +1375,23 @@ func _tick_pack_member(delta: float) -> bool:
 		velocity = to.normalized() * move_speed
 		_face_velocity(delta)
 		move_and_slide()
+	# 대형 자리로 못 가고 끼어 있으면(좁은 틈·목책) 무리에서 빠져 혼자 움직인다.
+	# 간격 유지로 매 프레임 조금씩 밀리므로 0.5초 간격 표본으로 본다: 연속 PACK_STUCK_SAMPLES번 0.3 미만 이동 + 자리에서 3 넘게 떨어짐 → 끼임.
+	_pack_still += delta
+	if _pack_still >= 0.5:
+		_pack_still = 0.0
+		if WorldCoords3D.distance_xz(global_position, _pack_anchor) < 0.3 and WorldCoords3D.distance_xz(global_position, spot) > 3.0:
+			_pack_stuck_n += 1
+		else:
+			_pack_stuck_n = 0
+		_pack_anchor = global_position
+		if _pack_stuck_n >= PACK_STUCK_SAMPLES:
+			pack.members.erase(self)
+			pack = null
+			pack_slot = -1
+			_pack_stuck_n = 0
+			_has_nav_dest = false
+			return false
 	return true
 
 
