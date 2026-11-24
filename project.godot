@@ -36,6 +36,7 @@ WaveManager="*res://scripts/wave_manager.gd"
 DungeonManager="*res://scripts/dungeon_manager.gd"
 DungeonPreparationManager="*res://scripts/dungeon_preparation_manager.gd"
 DungeonExpedition="*res://scripts/dungeon_expedition.gd"
+VillageCare="*res://scripts/village_care.gd"
 GameSettings="*res://scripts/game_settings.gd"
 
 [filesystem]

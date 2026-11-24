@@ -6,8 +6,8 @@ extends Node
 ## - "계속 탐험할지 돌아올지는 플레이어가 고르는걸로": 노드가 끝날 때마다 계속/귀환을 고른다.
 ## - 노드 전투는 "패널 요약"(DungeonPanelBattle): 마을 화면은 그대로 돌아간다.
 ## - 원정 용병도 밤 방어에 나간다. 대신 패널티 1+2+3:
-##   1) 체력 이어짐: 돌아온 체력 그대로 밤을 맞는다(meta NIGHT_HP).
-##   2) 피로: 탐험한 노드 FATIGUE_FREE개까지는 없고, 그 뒤 노드당 그날 밤 공격·이동 속도 -5%(meta FATIGUE).
+##   1) 체력 이어짐: 돌아온 체력 그대로 밤을 맞는다(MercCare3D 부상 체력, 2026-11-24부터 다음 날로도 이어지고 치료소에서 낫는다).
+##   2) 피로: 탐험한 노드 FATIGUE_FREE개까지는 없고, 그 뒤 노드당 그날 밤 공격·이동 속도 -5%(meta FATIGUE, 목욕탕에서 풀린다).
 ##   3) 늦은 귀환: 해 질 녘까지 못 돌아오면 들고 있던 전리품 절반을 잃고, 밤이 시작되고 LATE_DELAY초 뒤 도착.
 ## - 전리품은 마을에 돌아와야 내 것. 던전에서 쓰러진 용병은 영구 사망(사망 기록부 → 망령).
 
@@ -32,7 +32,7 @@ const REST_HEAL := 0.35
 const TRAP_DAMAGE := 0.12
 const RETREAT_CHOICES := [0.0, 0.3, 0.4, 0.5]
 
-const NIGHT_HP := "night_hp"
+const NIGHT_HP := MercCare3D.WOUND_HP
 const FATIGUE := "night_fatigue"
 
 const DUNGEON_IDS := ["ne_ruins", "ne_crypt"]
@@ -245,7 +245,7 @@ func merc_block_reason(merc_id: String) -> String:
 		return "감시탑에 올라가 있습니다"
 	if away_ids().has(merc_id):
 		return "원정 중입니다"
-	return ""
+	return MercCare3D.busy_reason(m)
 
 
 func draft_add(merc_id: String) -> String:
@@ -411,7 +411,7 @@ func depart() -> String:
 	party.clear()
 	for x in draft_members():
 		var m: MercenaryData = _roster().get_mercenary(str(x.id))
-		var hp := m.max_hp
+		var hp := MercCare3D.hp(m)
 		party.append({
 			"id": m.id, "front": bool(x.front), "food": str(x.food),
 			"potions": (x.potions as Array).filter(func(p): return str(p) != ""),
@@ -785,7 +785,7 @@ func _apply_penalties() -> void:
 		var m: MercenaryData = _roster().get_mercenary(str(p.id)) if _roster() != null else null
 		if m == null or not m.alive:
 			continue
-		m.set_meta(NIGHT_HP, int(p.hp))
+		MercCare3D.set_hp(m, int(p.hp))
 		if factor < 1.0:
 			m.set_meta(FATIGUE, factor)
 
@@ -840,8 +840,7 @@ func _on_phase_changed(phase: int, _day: int) -> void:
 		var roster := _roster()
 		if roster != null:
 			for m in roster.get_mercenaries():
-				if m.has_meta(NIGHT_HP):
-					m.remove_meta(NIGHT_HP)
+				# 다친 체력은 이어진다(아침 회복·치료소는 VillageCare). 피로는 그 밤으로 끝.
 				if m.has_meta(FATIGUE):
 					m.remove_meta(FATIGUE)
 		if state == State.LATE:

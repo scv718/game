@@ -478,7 +478,7 @@ func _build_prep() -> void:
 	if shown == 0:
 		_label("편성할 수 있는 용병이 없습니다.", list, 12, MUTED)
 	_section("원정을 보내면", left)
-	var rules := _label("· 해 질 녘 전에 돌아와도 던전에서 깎인 체력 그대로 밤을 맞습니다\n· 노드 %d개를 넘게 탐험하면 그날 밤 공격·이동 속도가 노드당 5%% 느려집니다\n· 해 질 녘까지 못 돌아오면 전리품 절반을 잃고 밤 %d초 뒤에 도착합니다\n· 던전에서 쓰러진 용병은 영구 사망, 망령 기록에 남습니다" % [e.FATIGUE_FREE, int(e.LATE_DELAY)], left, 12, MUTED)
+	var rules := _label("· 던전에서 깎인 체력은 그대로 이어집니다(아침마다 30%% 회복, 치료소에서 빨리 낫습니다)\n· 노드 %d개를 넘게 탐험하면 그날 밤 공격·이동 속도가 노드당 5%% 느려집니다(목욕탕에서 풀립니다)\n· 해 질 녘까지 못 돌아오면 전리품 절반을 잃고 밤 %d초 뒤에 도착합니다\n· 던전에서 쓰러진 용병은 영구 사망, 망령 기록에 남습니다" % [e.FATIGUE_FREE, int(e.LATE_DELAY)], left, 12, MUTED)
 	rules.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rules.custom_minimum_size = Vector2(340, 0)
 
@@ -600,7 +600,10 @@ func _idle_card(m: MercenaryData, parent: Node, block: String) -> void:
 	_label(m.display_name, line, 14, TEXT if block == "" else MUTED)
 	_tag(m.get_class_name_ko(), line)
 	_grade_tag(m, line)
-	_label("Lv.%d · 체력 %d · 공격 %d" % [m.level, m.max_hp, m.attack_damage], v, 11, MUTED)
+	var wounded := MercCare3D.is_wounded(m)
+	_label("Lv.%d · 체력 %d/%d · 공격 %d%s" % [m.level, MercCare3D.hp(m), m.max_hp, m.attack_damage, " · 부상" if wounded else ""], v, 11, Color("e8b07a") if wounded and block == "" else MUTED)
+	if wounded:
+		_bar(v, MercCare3D.hp_ratio(m), GREEN if MercCare3D.hp_ratio(m) > 0.5 else Color("d9a441"), 4)
 	if block != "":
 		_label(block, v, 11, Color("c98a6a"))
 	for c in _all_children(h):
@@ -1032,12 +1035,12 @@ func _build_result() -> void:
 			var m := _merc(str(id))
 			if m == null:
 				continue
-			var hp := int(m.get_meta(e.NIGHT_HP, m.max_hp))
+			var hp := MercCare3D.hp(m)
 			lines.append("%s 체력 %d/%d" % [m.display_name, hp, m.max_hp])
 		_label(" · ".join(PackedStringArray(lines)), root, 13).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var fatigue := float(s.get("fatigue", 1.0))
 		if fatigue < 1.0:
-			_label("피로: 공격·이동 속도 -%d%% (노드 %d개 탐험)" % [roundi((1.0 - fatigue) * 100), int(s.get("nodes", 0))], root, 13, Color("f0c890"))
+			_label("피로: 공격·이동 속도 -%d%% (노드 %d개 탐험) · 해 질 녘 전에 목욕탕에서 풀 수 있습니다" % [roundi((1.0 - fatigue) * 100), int(s.get("nodes", 0))], root, 13, Color("f0c890"))
 		else:
 			_label("피로 없음 (노드 %d개 이하)" % e.FATIGUE_FREE, root, 13, MUTED)
 		if late:

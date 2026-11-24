@@ -43,6 +43,8 @@ const KINDS := {
 	"svc_runesmith": [SVC + "runesmith.glb", Vector2(13.2, 13.5), true, 1],
 	"svc_expedition": [SVC + "expedition.glb", Vector2(15.3, 12.9), true, 1],
 	"svc_infirmary": [SVC + "infirmary.glb", Vector2(14.7, 12.75), true, 1],
+	# 2026-11-24 목욕탕(원정 피로 풀기). 그래픽 작업 보류 중(11-30까지)이라 옛 교역소 회관 모델을 임시로 쓴다.
+	"svc_bathhouse": [SVC + "trading.glb", Vector2(14.7, 12.75), true, 1],
 	"svc_memorial": [SVC + "memorial.glb", Vector2(13.5, 13.5), true, 2],
 	# 2026-11-17: 공병소 → 건축 길드 회관(Blender, build_services.builders_guild)
 	"svc_engineer": [SVC + "builders_guild.glb", Vector2(13.8, 12.6), true, 1],
@@ -107,6 +109,7 @@ const LAYOUT := [
 	# 생산·지원 시설: 핵심 가게 바깥 블록에 큰길을 바라보게 선다(북쪽 줄 z -9.5, 남쪽 줄 z 11, 남쪽 골목 너머 z 42)
 	["svc_alchemy", -61.5, -14.25, S], ["svc_expedition", -80.25, -14.25, S],
 	["svc_kitchen", -49.5, 16.5, S], ["svc_infirmary", -71.25, 16.5, S],
+	["svc_bathhouse", -62.0, 46.0, N],  # 2026-11-24 주방 남쪽 골목 너머(서쪽 성벽과 떨어진 빈터)
 	["svc_runesmith", 31.5, -63.0, W],  # 2026-11-18 대장간·건축 길드 동쪽 장인 거리
 	# 옛 저택 자리(북쪽 중앙): 성이 동쪽으로 옮기며 비운 동쪽 시설 넷이 북쪽 흙길 양옆으로 옮겨 왔다
 	["svc_warehouse", -13.5, -52.0, E], ["svc_trading", -13.5, -75.0, E],

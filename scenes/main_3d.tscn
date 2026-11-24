@@ -1,4 +1,4 @@
-[gd_scene load_steps=25 format=3]
+[gd_scene load_steps=26 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/world3d.tscn" id="1_world"]
 [ext_resource type="Script" path="res://scripts/navigation_manager_3d.gd" id="2_nav"]
@@ -26,6 +26,7 @@
 [ext_resource type="Script" path="res://scripts/pixel_view_3d.gd" id="23_pixel_view"]
 [ext_resource type="Script" path="res://scripts/sound_events_3d.gd" id="24_sound_events"]
 [ext_resource type="Script" path="res://scripts/expedition_ui_3d.gd" id="25_expedition_ui"]
+[ext_resource type="Script" path="res://scripts/care_ui_3d.gd" id="26_care_ui"]
 
 [node name="Main3D" type="Node3D"]
 
@@ -131,6 +132,9 @@ script = ExtResource("15_morale")
 
 [node name="ExpeditionUI" type="CanvasLayer" parent="."]
 script = ExtResource("25_expedition_ui")
+
+[node name="CareUI" type="CanvasLayer" parent="."]
+script = ExtResource("26_care_ui")
 
 [node name="DungeonRuntime" type="Node" parent="."]
 script = ExtResource("17_dungeon_runtime")

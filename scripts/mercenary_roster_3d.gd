@@ -396,6 +396,9 @@ func despawn_night_actors() -> int:
 	for id in _actors.keys():
 		var actor: Variant = _actors[id]
 		if actor != null and is_instance_valid(actor):
+			# 2026-11-24 부상 이어짐: 밤 전투에서 깎인 체력을 다음 날로 남긴다(아침 회복·치료소는 VillageCare).
+			if actor.alive and actor.merc_data != null:
+				MercCare3D.set_hp(actor.merc_data, int(actor.current_hp))
 			actor.queue_free()
 		_actors.erase(id)
 		removed += 1

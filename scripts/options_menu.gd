@@ -78,7 +78,7 @@ func is_open() -> bool:
 
 
 func _other_window() -> Node:
-	for group_name in ["world_map_overlay", "dungeon_preparation_ui", "expedition_ui", "death_ledger_view", "recruitment_ui", "inn_roster_ui", "village_supply_ui"]:
+	for group_name in ["world_map_overlay", "dungeon_preparation_ui", "expedition_ui", "care_ui", "death_ledger_view", "recruitment_ui", "inn_roster_ui", "village_supply_ui"]:
 		for node in get_tree().get_nodes_in_group(group_name):
 			if node is Control and node.is_visible_in_tree():
 				return node

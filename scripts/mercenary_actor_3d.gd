@@ -158,9 +158,9 @@ func _ready() -> void:
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	if merc_data != null:
 		current_hp = merc_data.max_hp
-		# 2026-11-23 원정 패널티 1: 던전에서 깎인 체력 그대로 밤을 맞는다(DungeonExpedition).
-		if merc_data.has_meta("night_hp"):
-			current_hp = clampi(int(merc_data.get_meta("night_hp")), 1, merc_data.max_hp)
+		# 2026-11-23 원정 패널티 1 / 2026-11-24 부상 이어짐: 다친 체력 그대로 밤을 맞는다(MercCare3D).
+		if merc_data.has_meta(MercCare3D.WOUND_HP):
+			current_hp = clampi(int(merc_data.get_meta(MercCare3D.WOUND_HP)), 1, merc_data.max_hp)
 	if defense_point == Vector3.ZERO:
 		defense_point = global_position
 	NavigationPolicy3D.configure_agent(_nav_agent)

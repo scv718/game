@@ -165,10 +165,13 @@ func _run() -> void:
 	_check(is_equal_approx(actor._get_attack_interval(), tank.attack_interval * Runes3D.interval_multiplier(actor.rune_fx) / float(tank.get_meta(ex.FATIGUE))), "fatigue slows attacks")
 	actor.queue_free()
 
-	# 아침이 되면 패널티가 풀린다.
+	# 아침: 피로는 풀리고, 다친 체력은 이어지며 30%만 저절로 낫는다(2026-11-24 치료소 결정).
 	time._phase = time.Phase.DAY
 	time.phase_changed.emit(time.Phase.DAY, 2)
-	_check(not tank.has_meta(ex.NIGHT_HP) and not tank.has_meta(ex.FATIGUE), "penalties cleared next morning")
+	await process_frame
+	_check(not tank.has_meta(ex.FATIGUE), "fatigue cleared next morning")
+	_check(MercCare3D.hp(tank) == mini(tank.max_hp, 1234 + ceili(tank.max_hp * 0.3)), "wound carries over, +30%% morning recovery (%d)" % MercCare3D.hp(tank))
+	MercCare3D.set_hp(tank, tank.max_hp)
 
 	# ── 철수 규칙 ──
 	ex.begin_draft("ne_crypt")

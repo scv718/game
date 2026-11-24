@@ -407,6 +407,8 @@ func _capture_state(root: Node3D) -> Dictionary:
 			state["alchemy_level"] = AlchemyGuild3D.level_of(node)
 		if TrainingGround3D.is_ground(node):
 			state["training_level"] = TrainingGround3D.level_of(node)
+		if MercCare3D.is_facility(node):
+			state["care_level"] = MercCare3D.level_of(node)
 		if Runes3D.is_smith(node):
 			state["runesmith_level"] = int(node.get_meta(Runes3D.META_LEVEL, 1))
 		if Smithy3D.is_smithy(node):
@@ -651,6 +653,10 @@ func _apply_state(root: Node3D, state: Dictionary) -> void:
 		for node in [root] + root.find_children("*", "Node3D", true, false):
 			if TrainingGround3D.is_ground(node):
 				node.set_meta(TrainingGround3D.META_LEVEL, int(state["training_level"]))
+	if state.has("care_level"):
+		for node in [root] + root.find_children("*", "Node3D", true, false):
+			if MercCare3D.is_facility(node):
+				node.set_meta(MercCare3D.META_LEVEL, int(state["care_level"]))
 	if state.has("runesmith_level"):
 		for node in [root] + root.find_children("*", "Node3D", true, false):
 			if Runes3D.is_smith(node):

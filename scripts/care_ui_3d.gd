@@ -1,0 +1,445 @@
+extends CanvasLayer
+class_name CareUI3D
+
+## 치료소·목욕탕 창 (2026-11-24). 원정 창(ExpeditionUI3D)과 같은 모양.
+## - 치료소: 병상(레벨별 2~4칸)에 다친 용병을 눕힌다. 낮 동안 1분에 최대 체력의 50~80% 회복, 다 나으면 일어난다.
+## - 목욕탕: 원정 피로가 있는 용병을 씻긴다(목재 2, 12~20초). 다 씻으면 피로가 풀린다.
+## 열기: 치료소·목욕탕 건물 클릭(ServiceInteractable3D → group "care_ui", open_section).
+
+const GOLD := Color("b89b65")
+const GOLD2 := Color("e7c98a")
+const TEXT := Color("ded8cb")
+const MUTED := Color("8f8798")
+const PANEL := Color("13111a")
+const CARD := Color("1b1822")
+const EDGE := Color("5d503d")
+const LINE := Color("3a3240")
+const GREEN := Color("7fae62")
+const AMBER := Color("d9a441")
+const BLUE := Color("6fa8dc")
+const WIN_SIZE := Vector2(860, 560)
+
+var _section_id := "infirmary"
+var _is_open := false
+var _root: Control
+var _backdrop: ColorRect
+var _window: PanelContainer
+var _title: Label
+var _subtitle: Label
+var _body: VBoxContainer
+var _live: Array = []
+var _dirty := false
+
+
+func _care() -> Node:
+	return get_node_or_null("/root/VillageCare")
+
+
+func _ready() -> void:
+	layer = 12
+	add_to_group("care_ui")
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_build()
+	var care := _care()
+	if care != null:
+		care.changed.connect(_mark_dirty)
+	var time := get_node_or_null("/root/GameTime")
+	if time != null:
+		time.phase_changed.connect(func(_p, _d): _mark_dirty())
+	close()
+
+
+func _mark_dirty() -> void:
+	_dirty = true
+
+
+func open_section(section: String) -> void:
+	_section_id = section if section in ["infirmary", "bath"] else "infirmary"
+	open()
+
+
+func open() -> void:
+	_is_open = true
+	_backdrop.visible = true
+	_window.visible = true
+	_rebuild()
+
+
+func close() -> void:
+	_is_open = false
+	_backdrop.visible = false
+	_window.visible = false
+
+
+func is_open() -> bool:
+	return _is_open
+
+
+func section() -> String:
+	return _section_id
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _is_open and event.is_action_pressed("ui_cancel"):
+		close()
+		get_viewport().set_input_as_handled()
+
+
+func _process(_delta: float) -> void:
+	if not _is_open:
+		return
+	if _dirty:
+		_dirty = false
+		_rebuild()
+	for item in _live:
+		var m: MercenaryData = item[0]
+		var bar: ProgressBar = item[1]
+		var label: Label = item[2]
+		if item[3] == "hp":
+			bar.value = MercCare3D.hp_ratio(m)
+			label.text = "%d/%d" % [MercCare3D.hp(m), m.max_hp]
+		else:
+			var total: float = MercCare3D.BATH_TIME.get(MercCare3D.level(get_tree(), MercCare3D.BATHHOUSE), 20.0)
+			var left := float(m.get_meta(MercCare3D.BATH_LEFT, 0.0))
+			bar.value = 1.0 - left / total
+			label.text = "%d초 남음" % ceili(left)
+
+
+# ── 뼈대 ─────────────────────────────────────────────────────
+
+static func _box(fill: Color, edge: Color, margin: int = 8, width: int = 1) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = fill
+	s.border_color = edge
+	s.set_border_width_all(width)
+	s.set_content_margin_all(margin)
+	return s
+
+
+func _build() -> void:
+	_root = Control.new()
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.theme = preload("res://scripts/command_theme.gd").create()
+	add_child(_root)
+	_backdrop = ColorRect.new()
+	_backdrop.color = Color(0.03, 0.02, 0.06, 0.55)
+	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(_backdrop)
+	_window = PanelContainer.new()
+	_window.add_theme_stylebox_override("panel", _box(PANEL, EDGE, 0))
+	_window.custom_minimum_size = WIN_SIZE
+	_window.set_anchors_preset(Control.PRESET_CENTER)
+	_window.position = -WIN_SIZE / 2.0
+	_window.size = WIN_SIZE
+	_root.add_child(_window)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 0)
+	_window.add_child(col)
+	var bar := PanelContainer.new()
+	bar.add_theme_stylebox_override("panel", _box(Color("221d29"), EDGE, 10))
+	col.add_child(bar)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	bar.add_child(head)
+	_title = _label("", head, 19, GOLD2)
+	_subtitle = _label("", head, 12, MUTED)
+	_subtitle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(gap)
+	for pair in [["infirmary", "치료소"], ["bath", "목욕탕"]]:
+		var tab := _button(pair[1], head)
+		tab.set_meta("tab", pair[0])
+		tab.pressed.connect(open_section.bind(pair[0]))
+	var x := _button("✕", head)
+	x.custom_minimum_size = Vector2(30, 28)
+	x.pressed.connect(close)
+	var pad := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		pad.add_theme_constant_override("margin_" + side, 16 if side != "top" else 12)
+	pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(pad)
+	_body = VBoxContainer.new()
+	_body.add_theme_constant_override("separation", 8)
+	pad.add_child(_body)
+
+
+func _label(text: String, parent: Node, size: int = 14, color: Color = TEXT) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	parent.add_child(l)
+	return l
+
+
+func _button(text: String, parent: Node, gold := false) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	if gold:
+		b.add_theme_stylebox_override("normal", _box(Color("3a3020"), GOLD, 8))
+		b.add_theme_stylebox_override("hover", _box(Color("4a3c26"), GOLD2, 8))
+		b.add_theme_color_override("font_color", Color("f4dfac"))
+	parent.add_child(b)
+	return b
+
+
+func _section(text: String, parent: Node) -> void:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	parent.add_child(v)
+	_label(text, v, 12, GOLD)
+	var line := ColorRect.new()
+	line.color = LINE
+	line.custom_minimum_size = Vector2(0, 1)
+	v.add_child(line)
+
+
+func _bar(parent: Node, ratio: float, color: Color) -> ProgressBar:
+	var b := ProgressBar.new()
+	b.max_value = 1.0
+	b.value = ratio
+	b.show_percentage = false
+	b.custom_minimum_size = Vector2(0, 8)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.add_theme_stylebox_override("background", _box(Color("29232d"), Color("453b45"), 0))
+	b.add_theme_stylebox_override("fill", _box(color, color, 0, 0))
+	parent.add_child(b)
+	return b
+
+
+func _portrait(merc_id: String, parent: Node) -> void:
+	var frame := PanelContainer.new()
+	frame.add_theme_stylebox_override("panel", _box(Color("2b2734"), GOLD, 1))
+	frame.custom_minimum_size = Vector2(44, 44)
+	parent.add_child(frame)
+	var path := MercSprite3D.sheet_path(MercSprite3D.look_for(merc_id))
+	if path != "" and ResourceLoader.exists(path):
+		var tex := AtlasTexture.new()
+		tex.atlas = load(path)
+		tex.region = Rect2(20, 18, 48, 48)
+		var rect := TextureRect.new()
+		rect.texture = tex
+		rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		frame.add_child(rect)
+
+
+func _mercs() -> Array:
+	var roster := get_node_or_null("/root/MercenaryRoster")
+	return roster.get_alive() if roster != null else []
+
+
+func _rebuild() -> void:
+	for c in _body.get_children():
+		_body.remove_child(c)
+		c.queue_free()
+	_live.clear()
+	for b in _window.find_children("*", "Button", true, false):
+		if b.has_meta("tab"):
+			b.add_theme_color_override("font_color", GOLD2 if str(b.get_meta("tab")) == _section_id else MUTED)
+	if _section_id == "bath":
+		_build_bath()
+	else:
+		_build_infirmary()
+
+
+func _card(m: MercenaryData, parent: Node) -> HBoxContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _box(CARD, LINE, 8))
+	parent.add_child(p)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	p.add_child(h)
+	_portrait(m.id, h)
+	return h
+
+
+func _name_col(m: MercenaryData, parent: Node) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 3)
+	parent.add_child(v)
+	_label("%s  %s" % [m.display_name, m.get_class_name_ko()], v, 14)
+	return v
+
+
+func _empty_slot(parent: Node, text: String) -> void:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _box(Color("15131b"), Color("3a3240"), 10))
+	p.custom_minimum_size = Vector2(0, 62)
+	parent.add_child(p)
+	var l := _label(text, p, 12, Color("5d5866"))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
+
+func _columns() -> Array:
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 18)
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_body.add_child(cols)
+	var out: Array = []
+	for i in 2:
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.add_theme_constant_override("separation", 6)
+		cols.add_child(v)
+		out.append(v)
+	return out
+
+
+func _res_name(id: String) -> String:
+	var ex := get_node_or_null("/root/DungeonExpedition")
+	return ex.loot_name(id) if ex != null else id
+
+
+func _scroll_list(parent: Node) -> VBoxContainer:
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	parent.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 6)
+	scroll.add_child(list)
+	return list
+
+
+func _night_note() -> bool:
+	var time := get_node_or_null("/root/GameTime")
+	if time != null and time.get_phase() != time.Phase.DAY:
+		_label("밤에는 모두 일어나 방어에 나섭니다. 낮에 다시 오세요.", _body, 13, Color("f0c890"))
+		return true
+	return false
+
+
+func _upgrade_row(kind: String, effect: String) -> void:
+	var node := MercCare3D.find(get_tree(), kind)
+	if node == null:
+		return
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 12)
+	_body.add_child(foot)
+	var cost := MercCare3D.next_cost(node)
+	var text := "최고 레벨" if cost.is_empty() else "다음 Lv.%d: %s · 비용 %s" % [MercCare3D.level_of(node) + 1, effect, ", ".join(PackedStringArray(cost.keys().map(func(k): return "%s %d" % [_res_name(str(k)), int(cost[k])])))]
+	var l := _label(text, foot, 12, MUTED)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if not cost.is_empty():
+		var b := _button("업그레이드", foot, true)
+		var block := MercCare3D.upgrade_block(node)
+		b.disabled = block != ""
+		b.tooltip_text = block
+		b.pressed.connect(func():
+			if MercCare3D.upgrade(node):
+				_rebuild())
+
+
+# ── 치료소 ───────────────────────────────────────────────────
+
+func _build_infirmary() -> void:
+	var tree := get_tree()
+	var care := _care()
+	var lv := MercCare3D.level(tree, MercCare3D.INFIRMARY)
+	var beds := MercCare3D.bed_count(tree)
+	var mercs := _mercs()
+	var patients := MercCare3D.patients(mercs)
+	_title.text = "치료소"
+	_subtitle.text = "Lv.%d · 병상 %d/%d · 낮 1분에 최대 체력의 %d%% 회복" % [lv, patients.size(), beds, roundi(float(MercCare3D.HEAL_PER_MIN.get(lv, 0.5)) * 100)]
+	var hint := _label("다친 체력은 다음 날로 이어지고 아침마다 30%만 저절로 낫습니다. 병상에 누운 용병은 원정을 못 갑니다. 밤이 되면 모두 일어나 방어에 나섭니다.", _body, 12, MUTED)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if _night_note():
+		return
+	var cols := _columns()
+	_section("병상", cols[0])
+	for m in patients:
+		var h := _card(m, cols[0])
+		var v := _name_col(m, h)
+		var row := HBoxContainer.new()
+		v.add_child(row)
+		var bar := _bar(row, MercCare3D.hp_ratio(m), GREEN)
+		var num := _label("", row, 11, MUTED)
+		num.custom_minimum_size = Vector2(64, 0)
+		_live.append([m, bar, num, "hp"])
+		var up := _button("일어나기", h)
+		up.pressed.connect(care.leave_bed.bind(m.id))
+	for i in maxi(0, beds - patients.size()):
+		_empty_slot(cols[0], "빈 병상")
+	_section("다친 용병", cols[1])
+	var list := _scroll_list(cols[1])
+	var wounded := mercs.filter(func(m): return MercCare3D.is_wounded(m) and not MercCare3D.in_bed(m))
+	wounded.sort_custom(func(a, b): return MercCare3D.hp_ratio(a) < MercCare3D.hp_ratio(b))
+	if wounded.is_empty():
+		_label("다친 용병이 없습니다.", list, 12, MUTED)
+	for m in wounded:
+		var h := _card(m, list)
+		var v := _name_col(m, h)
+		var row := HBoxContainer.new()
+		v.add_child(row)
+		_bar(row, MercCare3D.hp_ratio(m), GREEN if MercCare3D.hp_ratio(m) > 0.5 else AMBER)
+		_label("%d/%d" % [MercCare3D.hp(m), m.max_hp], row, 11, MUTED).custom_minimum_size = Vector2(64, 0)
+		var block: String = care.bed_block(m.id)
+		if block != "":
+			_label(block, v, 11, Color("c98a6a"))
+		var b := _button("눕히기", h, true)
+		b.disabled = block != ""
+		b.pressed.connect(func():
+			care.put_in_bed(m.id)
+			_rebuild())
+	_upgrade_row(MercCare3D.INFIRMARY, "병상 %d칸 · 1분에 %d%%" % [int(MercCare3D.BEDS.get(lv + 1, beds)), roundi(float(MercCare3D.HEAL_PER_MIN.get(lv + 1, 0.0)) * 100)])
+
+
+# ── 목욕탕 ───────────────────────────────────────────────────
+
+func _build_bath() -> void:
+	var tree := get_tree()
+	var care := _care()
+	var lv := MercCare3D.level(tree, MercCare3D.BATHHOUSE)
+	var slots := MercCare3D.bath_count(tree)
+	var mercs := _mercs()
+	var bathers := MercCare3D.bathers(mercs)
+	_title.text = "목욕탕"
+	_subtitle.text = "Lv.%d · 자리 %d/%d · 한 번에 %d초" % [lv, bathers.size(), slots, int(MercCare3D.BATH_TIME.get(lv, 20.0))]
+	var hint := _label("던전에서 노드 3개를 넘게 탐험하면 그날 밤 공격·이동 속도가 느려집니다. 해 질 녘 전에 씻으면 피로가 풀립니다.", _body, 12, MUTED)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if MercCare3D.find(tree, MercCare3D.BATHHOUSE) == null:
+		_label("마을에 목욕탕이 없습니다.", _body, 13, Color("f0c890"))
+		return
+	if _night_note():
+		return
+	var cols := _columns()
+	_section("씻는 중", cols[0])
+	for m in bathers:
+		var h := _card(m, cols[0])
+		var v := _name_col(m, h)
+		var row := HBoxContainer.new()
+		v.add_child(row)
+		var bar := _bar(row, 0.0, BLUE)
+		var num := _label("", row, 11, MUTED)
+		num.custom_minimum_size = Vector2(64, 0)
+		_live.append([m, bar, num, "bath"])
+	for i in maxi(0, slots - bathers.size()):
+		_empty_slot(cols[0], "빈 자리")
+	_section("피로한 용병", cols[1])
+	var list := _scroll_list(cols[1])
+	var tired := mercs.filter(func(m): return MercCare3D.is_fatigued(m) and not MercCare3D.in_bath(m))
+	if tired.is_empty():
+		_label("피로한 용병이 없습니다.", list, 12, MUTED)
+	for m in tired:
+		var h := _card(m, list)
+		var v := _name_col(m, h)
+		_label("피로: 공격·이동 속도 -%d%%" % roundi((1.0 - MercCare3D.fatigue(m)) * 100), v, 12, Color("f0c890"))
+		var block: String = care.bath_block(m.id)
+		if block != "":
+			_label(block, v, 11, Color("c98a6a"))
+		var b := _button("씻기", h, true)
+		b.disabled = block != ""
+		b.pressed.connect(func():
+			care.start_bath(m.id)
+			_rebuild())
+	_upgrade_row(MercCare3D.BATHHOUSE, "자리 %d칸 · %d초" % [int(MercCare3D.BATHS.get(lv + 1, slots)), int(MercCare3D.BATH_TIME.get(lv + 1, 0.0))])

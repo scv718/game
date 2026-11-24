@@ -8,7 +8,7 @@ extends SceneTree
 ## - 기본 가격표가 주입되어 교역소에서 실제 판매가 VillageResources에 반영된다(목재 10 판매 → 골드 +20).
 
 const MAIN_SCENE := "res://scenes/main_3d.tscn"
-const EXPECTED := 24
+const EXPECTED := 26
 const MAX_FRAMES := 600
 
 var _frame := 0
@@ -141,7 +141,17 @@ func _run() -> void:
 	if ShopInteriorUI.find(self) != null:
 		ShopInteriorUI.find(self).close()
 	var prep: Variant = _interact("svc_expedition")
-	_check(prep != null and prep.is_in_group("dungeon_preparation_ui"), "expedition hall opens expedition prep")
+	# 2026-11-23: 원정대 회관은 노드 지도 원정 창(ExpeditionUI3D)을 연다.
+	_check(prep != null and prep.is_in_group("expedition_ui"), "expedition hall opens expedition prep")
+	if prep != null and prep.has_method("close"):
+		prep.close()
+	# 2026-11-24: 치료소·목욕탕은 CareUI3D를 연다.
+	var care_ui: Variant = _interact("svc_infirmary")
+	_check(care_ui != null and care_ui.is_in_group("care_ui") and care_ui.section() == "infirmary", "infirmary opens the care window")
+	care_ui = _interact("svc_bathhouse")
+	_check(care_ui != null and care_ui.is_in_group("care_ui") and care_ui.section() == "bath", "bathhouse opens the bath window")
+	if care_ui != null:
+		care_ui.close()
 	if prep != null and prep.has_method("close"):
 		prep.close()
 	var ledger: Variant = _interact("svc_memorial")

@@ -12,6 +12,9 @@ const TARGETS := {
 	"svc_trading": ["village_supply_ui", "trade"],
 	"svc_expedition": ["expedition_ui", ""],
 	"svc_memorial": ["death_ledger_view", ""],
+	## 2026-11-24: 치료소(병상 회복)·목욕탕(피로 풀기) = CareUI3D.
+	"svc_infirmary": ["care_ui", "infirmary"],
+	"svc_bathhouse": ["care_ui", "bath"],
 	## 2026-11-17: 건축 길드(옛 공병소)는 별도 화면 없이 선택 창(레벨·업그레이드)만 띄운다.
 	"svc_engineer": ["", ""],
 	## 2026-11-18: 훈련장도 선택 창(레벨·업그레이드)만 띄운다.
