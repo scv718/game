@@ -99,6 +99,9 @@ signal death_started(mercenary: Node)
 
 var _target: Node = null
 var _attack_cd := 0.0
+## 2026-12-01 속성 스킬: 스킬별 남은 쿨타임, 마지막으로 쓴 스킬 이름.
+var _skill_cds := {}
+var last_skill := ""
 var _stuck_timer := 0.0
 var _last_move_pos := Vector3.ZERO
 var _retreat_point := Vector3.ZERO
@@ -179,6 +182,10 @@ func _ready() -> void:
 	refresh_runes()
 
 
+const IDLE_SCAN := 0.15
+var _idle_scan_left := 0.0
+
+
 func _physics_process(delta: float) -> void:
 	# 스프라이트는 직전 프레임 이동 속도와 바라보는 방향으로 맞춘다.
 	var moving := alive and state != MercState.DEAD
@@ -190,6 +197,7 @@ func _physics_process(delta: float) -> void:
 	_tick_auto_potion()
 	_tick_tactics(delta)
 	_attack_cd = maxf(0.0, _attack_cd - delta)
+	ElementSkills3D.tick(_skill_cds, delta)
 	_unreachable_cooldown = maxf(0.0, _unreachable_cooldown - delta)
 	_tick_hit_flash(delta)
 	if on_wall:
@@ -201,7 +209,11 @@ func _physics_process(delta: float) -> void:
 	match state:
 		MercState.IDLE:
 			velocity = Vector3.ZERO
-			_acquire_target()
+			# 2026-11-24 성능: 싸울 적이 없을 때 매 물리 틱마다 모든 적(240마리)을 훑던 것을 IDLE_SCAN초마다로.
+			_idle_scan_left -= delta
+			if _idle_scan_left <= 0.0:
+				_idle_scan_left = IDLE_SCAN * randf_range(0.8, 1.2)
+				_acquire_target()
 			# 2026-11-23: 싸울 적이 없는데 자리에서 멀리 나와 있으면 자리로 돌아간다(전에는 그 자리에 멈춰 섰다).
 			if state == MercState.IDLE and WorldCoords3D.distance_xz(global_position, defense_point) > RETURN_CROWDED:
 				_state_to(MercState.RETURN_TO_DEFENSE_ZONE)
@@ -246,7 +258,9 @@ func _resolve_priority_target() -> Node:
 		return _focus_target
 	var best: Node = null
 	var best_score := INF
-	for e in get_tree().get_nodes_in_group("enemies_3d"):
+	# 2026-11-24 성능: 적 전체 대신 방어 구역(한계+반격 여유)·내 시야 둘레의 적만 본다(EnemyGrid3D). 아래 다른 탐색도 같음.
+	var sight := maxf(SIGHT_RANGE, _attack_range())
+	for e in EnemyGrid3D.near_either(get_tree(), defense_point, CHASE_RETURN_DISTANCE + RETALIATE_EXTRA, global_position, sight):
 		if not is_instance_valid(e):
 			continue
 		if e.get("alive") == false:
@@ -260,7 +274,7 @@ func _resolve_priority_target() -> Node:
 		var leash := CHASE_RETURN_DISTANCE + (RETALIATE_EXTRA if e.get("_target") == self else 0.0)
 		var dist_from_me: float = WorldCoords3D.distance_xz(e.global_position, global_position)
 		# 2026-11-15: 구역 밖이라도 내 둘레(SIGHT_RANGE)에 들어온 적은 상대한다(구역에서 SIGHT_LEASH까지).
-		var near_me := dist_from_me <= SIGHT_RANGE and dist_from_zone <= SIGHT_LEASH
+		var near_me := dist_from_me <= sight and dist_from_zone <= SIGHT_LEASH
 		# 2026-11-23: 나를 때리고 있는 적은 구역 한계와 상관없이 맞선다(멀리 끌려 나가 맞기만 하던 문제).
 		var hitting_me: bool = e.get("_target") == self and dist_from_me <= SIGHT_RANGE
 		if dist_from_zone > leash and not near_me and not hitting_me:
@@ -402,6 +416,12 @@ func _attack_step() -> void:
 		attack_performed.emit(_target)
 		if merc_data != null and merc_data.merc_class == MercenaryData.MercClass.HEALER and _try_heal(dmg):
 			return
+		if merc_data != null and merc_data.merc_class == MercenaryData.MercClass.MAGE:
+			# 2026-12-01: 땅에서도 열린 스킬을 쓴다(쿨타임이 끝난 높은 칸부터). 쓰면 이번 평타 대신.
+			var cast := ElementSkills3D.try_cast(merc_data, _skill_cds, global_position, dmg, _attack_range(), get_parent())
+			if cast != "":
+				last_skill = cast
+				return
 		if merc_data != null and merc_data.is_ranged():
 			# 2026-11-19: 화살·마력 구슬이 눈에 보이게 날아가고, 맞는 순간에 피해가 들어간다.
 			var color: Color = RangedSkills3D.SHOT_COLORS.get(merc_data.merc_class, Color.WHITE)
@@ -448,7 +468,8 @@ func _land_heal(ally: Node, amount: int) -> void:
 
 
 ## 원거리 투사체가 닿았을 때: 대상이 아직 살아 있으면 피해·룬 효과·타격 이펙트.
-func _land_hit(hit_target: Node, dmg: int, attack_effect: String, attack_direction: Vector3) -> void:
+## 2026-11-24: 날아가는 사이 표적이 사라지면 타입 붙은 인자(Node)로 넘길 때 오류가 났다 → Variant로 받고 먼저 확인.
+func _land_hit(hit_target: Variant, dmg: int, attack_effect: String, attack_direction: Vector3) -> void:
 	if not is_instance_valid(hit_target) or hit_target.get("alive") == false or not (hit_target is Node3D):
 		return
 	if hit_target.has_method("take_damage"):
@@ -478,7 +499,7 @@ func _tick_return(delta: float) -> void:
 func _tick_regroup(delta: float) -> void:
 	if attack_moving:
 		# 공격 이동: 가는 길에 둘레의 적을 만나면 싸운다(이긴 뒤에는 지정 지점을 지킨다).
-		for e in get_tree().get_nodes_in_group("enemies_3d"):
+		for e in EnemyGrid3D.near(get_tree(), global_position, SIGHT_RANGE):
 			if is_instance_valid(e) and e.get("alive") != false \
 					and WorldCoords3D.distance_xz(e.global_position, global_position) <= SIGHT_RANGE:
 				attack_moving = false
@@ -795,7 +816,7 @@ func _wall_auto_target() -> Node:
 	var ranged := merc_data != null and merc_data.is_ranged()
 	var best: Node = null
 	var best_score := INF
-	for e in get_tree().get_nodes_in_group("enemies_3d"):
+	for e in (EnemyGrid3D.near(get_tree(), global_position, _attack_range() + 1.0) if ranged else EnemyGrid3D.near(get_tree(), _wall_slot, WALL_GUARD)):
 		if not is_instance_valid(e) or e.get("alive") == false:
 			continue
 		var climbing: bool = e.get("on_wall") == true or (e as Node3D).global_position.y > 2.0
@@ -927,7 +948,9 @@ func _apply_hit_visual() -> void:
 		(mat as StandardMaterial3D).emission_enabled = true
 		(mat as StandardMaterial3D).emission = Color(0.9, 0.15, 0.1)
 	ActorModel3D.set_flash(_visual, true)
-	MercSprite3D.set_flash(_sprite, true)
+	# 방패병은 붉은 번쩍임 대신 막기 그림(흰 효과)을 쓴다.
+	if not MercSprite3D.play_block(_sprite, MercSprite3D.facing_from_yaw(_visual.rotation.y)):
+		MercSprite3D.set_flash(_sprite, true)
 	_hit_flash_left = 0.15
 	VFX.play("hit_spark", global_position + Vector3.UP * 2.5, get_parent())
 
@@ -981,7 +1004,7 @@ var _approach_timer := 0.0
 
 
 func _threat_near() -> bool:
-	for e in get_tree().get_nodes_in_group("enemies_3d"):
+	for e in EnemyGrid3D.near(get_tree(), global_position, maxf(CLOSE_THREAT, SIGHT_RANGE)):
 		if not is_instance_valid(e) or e.get("alive") == false:
 			continue
 		var d := WorldCoords3D.distance_xz(e.global_position, global_position)
@@ -1378,7 +1401,7 @@ func _drafted_auto_target() -> Node:
 		return null
 	var best: Node = null
 	var best_d := INF
-	for e in get_tree().get_nodes_in_group("enemies_3d"):
+	for e in (EnemyGrid3D.near(get_tree(), global_position, _attack_range() + 1.0) if ranged else EnemyGrid3D.near(get_tree(), defense_point, DRAFT_ENGAGE)):
 		if not is_instance_valid(e) or e.get("alive") == false:
 			continue
 		if e == _unreachable_target and _unreachable_cooldown > 0.0:

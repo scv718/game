@@ -82,11 +82,6 @@ func units() -> Array:
 	return get_tree().get_nodes_in_group("mercenaries_3d").filter(func(a): return is_instance_valid(a) and a.alive and SquadRoster3D.commandable_actor(get_tree(), a))
 
 
-## 부대장 없는 부대 병사(선택 안 됨) 가운데 화면 좌표에 가까운 것.
-func leaderless_soldier_at(pos: Vector2) -> Node3D:
-	return unit_at(pos, get_tree().get_nodes_in_group("squad_actors_3d").filter(func(a): return is_instance_valid(a) and a.alive and not SquadRoster3D.commandable_actor(get_tree(), a)))
-
-
 func _camera() -> Camera3D:
 	var ctl := get_tree().get_first_node_in_group("camera_controller_3d")
 	return ctl.get_camera() if ctl != null and ctl.has_method("get_camera") else null
@@ -377,8 +372,6 @@ func _mouse_button(event: InputEventMouseButton) -> void:
 						var hud := get_tree().get_first_node_in_group("command_hud_3d")
 						if gate != null and hud != null and hud.has_method("select_gate"):
 							hud.select_gate(gate)
-						elif leaderless_soldier_at(event.position) != null and hud != null and hud.has_method("_event"):
-							hud._event("부대장이 없는 부대는 직접 지휘할 수 없습니다 · 상단 공격·퇴각만 따릅니다", false)
 				elif event.shift_pressed:
 					toggle(u)
 				else:

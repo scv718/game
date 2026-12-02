@@ -104,6 +104,8 @@ func _run() -> void:
 		if core.get_core_type() == "tavern":
 			tavern = core
 	var tavern_before := tavern.global_transform
+	# 옮긴 여관의 충돌체가 물리 서버에 반영되도록 기다린다(2026-11-29: 넓힌 배치에선 빈터라 이전엔 우연히 통과).
+	await _frames(2)
 	builder.lift(tavern)
 	builder.update_preview(inn.global_position)
 	_check(not builder._valid and not builder.drop(), "cannot drop a building on top of another")
@@ -169,7 +171,7 @@ func _run() -> void:
 	var seg_count := get_nodes_in_group("town_wall_segments_3d").size()
 	wood = resources.get_amount("wood")
 	builder.begin("town_wall")
-	spot = _find_valid(Vector3(-130, 0, 110), 40)
+	spot = _find_valid(Vector3(-150, 0, 125), 40)
 	pv = builder.preview_state()
 	_check(pv.visible and pv.valid and pv.model and pv.grid and (pv.tint as Color).is_equal_approx(TownBuilder3D.VALID) and is_equal_approx(pv.size.x, TownBuilder3D.WALL_LENGTH), "a free wall spot shows a blue blueprint of the palisade")
 	_check(spot.is_finite() and builder.click_at(spot), "player builds a town wall segment")
@@ -185,6 +187,18 @@ func _run() -> void:
 	var next_start: Vector3 = builder._wall_xf.origin - Vector3(cos(builder._wall_xf.basis.get_euler().y), 0, -sin(builder._wall_xf.basis.get_euler().y)) * TownBuilder3D.WALL_LENGTH / 2.0
 	_check(pv2.snapped and Vector2(next_start.x - far_end.x, next_start.z - far_end.z).length() < 0.2 and absf(wrapf(builder._wall_xf.basis.get_euler().y - first.global_rotation.y, -PI, PI)) < 0.01, "a new wall near an existing end snaps end-to-end in line (gap %.2f)" % Vector2(next_start.x - far_end.x, next_start.z - far_end.z).length())
 	_check(builder.click_at(aim) and get_nodes_in_group("town_wall_segments_3d").back().global_transform.origin.distance_to(builder._wall_xf.origin) < 0.01, "the snapped wall is built exactly where the preview showed")
+	# 2026-11-29 사용자: 목책 끝에 꺾어(90°) 붙이면 안 지어졌다(모서리 두께 겹침을 겹침으로 침).
+	var near_end := first.global_position - fdir * TownBuilder3D.WALL_LENGTH / 2.0
+	builder._rotation = first.global_rotation.y + PI / 2.0
+	var corner_ok := false
+	for side_sign in [1.0, -1.0]:
+		var corner_aim: Vector3 = near_end + fdir.cross(Vector3.UP) * side_sign * TownBuilder3D.WALL_LENGTH / 2.0
+		builder.update_preview(corner_aim)
+		var pv3: Dictionary = builder.preview_state()
+		if pv3.snapped and pv3.valid:
+			corner_ok = builder.click_at(corner_aim)
+			break
+	_check(corner_ok, "a wall can be built bent 90° at another wall's end (L corner)")
 	builder.update_preview(far_end + Vector3(0, 0, 40))
 	_check(not builder.preview_state().snapped, "far from any wall end there is no snapping")
 	builder.cancel()
@@ -193,7 +207,7 @@ func _run() -> void:
 	var ground := main.find_child("GroundTiles3D", true, false)
 	var roads: int = ground.get_road_count()
 	builder.begin("road_dirt")
-	builder.click_at(Vector3(-60, 0, 120))
+	builder.click_at(FortressLayout3D.spread3(Vector3(-60, 0, 120)))
 	_check(builder.click_at(Vector3(-30, 0, 120)), "dirt road is laid with two clicks")
 	_check(ground.get_road_count() == roads + 1, "dirt road reaches the ground shader")
 	builder.cancel()

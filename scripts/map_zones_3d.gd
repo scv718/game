@@ -143,7 +143,7 @@ func _rock(key: String, pos: Vector3, height: float) -> Node3D:
 
 func _royal_road() -> void:
 	# 동문 밖 길(FortressLayout 동서 큰길: (100.8,0)→(172,21)→(420,2)) 양옆에 왕실 깃발과 이정석.
-	var pts := [Vector2(110, 6), Vector2(172, 21), Vector2(420, 2)]
+	var pts := [Vector2(155.6, 6.0), Vector2(217.6, 25.2), Vector2(465.6, 2.0)]  # 2026-11-29 마을 넓이 2배로 옮김
 	var d := 0.0
 	for i in range(1, pts.size()):
 		var a: Vector2 = pts[i - 1]
@@ -167,7 +167,7 @@ func _royal_road() -> void:
 	var rx: float = world.river_x(ford_z)
 	_lay("wooden_bridge", Vector3(rx, 0, ford_z), (world.river_width(ford_z) + 14.0) / (128.0 / PX_PER_UNIT), 0.0, 0.12)
 	# 왕도 끝 이정표(동쪽 = 왕국·수도)
-	_lay("signpost", Vector3(430, 0, -10), 1.6, 0.0, 0.1)
+	_lay("signpost", Vector3(475.6, 0, -10), 1.6, 0.0, 0.1)
 
 
 # ── 북동 고대 던전 ────────────────────────────────────────

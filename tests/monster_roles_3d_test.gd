@@ -159,11 +159,15 @@ func _run() -> void:
 		var spot := SiegeTarget3D.attack_point(building, building.global_position + Vector3(20, 0, 20))
 		var slime := _enemy("corrupted_slime", spot)
 		a_sword.global_position = spot + Vector3(1.5, 0, 0)
-		var bhp := SiegeTarget3D.current_hp(building)
+		# 2026-11-29 마을 넓이 2배: 붙은 자리 옆에 더 가까운 건물이 있으면 그 건물을 친다(건물이기만 하면 된다).
+		var siege_hp := {}
+		for node in SiegeTarget3D.candidates(self):
+			siege_hp[node] = SiegeTarget3D.current_hp(node)
 		await _physics(150)
-		_check(slime.get_structure_target() == building or SiegeTarget3D.current_hp(building) < bhp, "slime attacks the building, not the swordsman beside it")
+		var hit: Node3D = slime.get_structure_target()
+		_check(hit != null and siege_hp.has(hit), "slime attacks a building, not the swordsman beside it")
 		_check(slime._target == null, "slime never switched to the swordsman")
-		var lost := bhp - SiegeTarget3D.current_hp(building)
+		var lost: int = int(siege_hp.get(hit, 0)) - SiegeTarget3D.current_hp(hit) if hit != null else 0
 		_check(lost >= int(round(slime.attack_damage * 2.5)), "siege hits are 2.5x on buildings (lost %d)" % lost)
 		slime.queue_free()
 

@@ -313,9 +313,53 @@ func _apply_emerge() -> void:
 		_sprite.modulate = EMERGE_COLOR.lerp(Color.WHITE, k)
 
 
+const CALM_SLICE := 3
+## 마을(거점)에서 FAR_MARCH 넘게 떨어진 행군은 6틱에 한 번(초당 10번)만 판단한다.
+const CALM_SLICE_FAR := 6
+const FAR_MARCH := 150.0
+var _far_march := false
+## 사이 틱에 더 갈 수 있는 거리. 판단 틱에 '다음 길목 점·경유지까지 남은 거리'로 정하고, 부딪혀 속도가 깎였으면 0.
+## - 길목 점을 지나쳐 버리면 판단 틱에 되돌아오느라 그 점 둘레를 맴돌며 멈췄다(서쪽 x=-890 근처).
+## - 장애물(나무·바위·건물)에 부딪히는 중이면 매 틱 충돌 이동으로 비켜 간다.
+var _fast_room := 0.0
+## 직전 판단 틱에 무언가에 부딪혀 속도가 깎였는가. 그러면 사이 틱에도 충돌 이동(move_and_slide)만 하고 판단은 건너뛴다.
+var _bumping := false
+## 길 그물이 바뀐 뒤 아직 새 길을 못 받았는가(_on_navigation_map_changed).
+var _nav_stale := false
+var _slice := randi() % CALM_SLICE_FAR
+var _slice_debt := 0.0
+
+
 func _physics_process(delta: float) -> void:
 	if not alive:
 		return
+	# 2026-12-01 속성 스킬 경직(ElementSkills3D.stun): 그동안 제자리.
+	if has_meta("stun_until") and Time.get_ticks_msec() < int(get_meta("stun_until")):
+		velocity = Vector3.ZERO
+		return
+	# 2026-11-24 성능(동시 300마리 이상): 판단(표적 고르기·길찾기·공격)은 CALM_SLICE 틱에 한 번만(적마다 엇갈려, 초당 20번),
+	# 사이 틱에는 직전 속도로 움직이기만 한다(공격 중이면 그대로 서 있음). 건너뛴 시간은 다음 판단 틱에 더해
+	# 공격 간격·타이머가 그대로 유지된다(초당 피해 같음). 마을에서 멀리 떨어진 행군은 6틱에 한 번.
+	# - 이동은 다음 길목 점·경유지까지 남은 거리(_fast_room) 안에서만: 지나쳐 버리면 그 점 둘레를 맴돌며 멈췄다.
+	# - 부딪히는 중이면(_bumping) 사이 틱에도 충돌 이동, 아니면 자리만 옮긴다(충돌 계산 생략).
+	# - 벽타기·무리·막 나온 적·맞아 번쩍이는 적은 매 틱 판단.
+	if _emerge_left <= 0.0 and _hit_flash_left <= 0.0 and _climber == null and pack == null 			and (Engine.get_physics_frames() + _slice) % (CALM_SLICE_FAR if _far_march and state == EnemyState.MOVE else CALM_SLICE) != 0 			and (state != EnemyState.MOVE or _fast_room > 0.0):
+		_slice_debt += delta
+		if state == EnemyState.MOVE:
+			if _bumping:
+				move_and_slide()
+				var real := get_real_velocity()
+				_fast_room -= Vector2(real.x, real.z).length() * delta
+			else:
+				var step := Vector3(velocity.x, 0.0, velocity.z) * delta
+				_fast_room -= step.length()
+				global_position += step
+		elif Vector2(velocity.x, velocity.z).length_squared() > 0.01:
+			move_and_slide()
+		return
+	delta += _slice_debt
+	_slice_debt = 0.0
+	_far_march = is_instance_valid(_core_target) and WorldCoords3D.distance_xz(global_position, _core_target.global_position) > FAR_MARCH
 	if _emerge_left > 0.0:
 		_emerge_left = maxf(0.0, _emerge_left - delta)
 		_apply_emerge()
@@ -329,6 +373,16 @@ func _physics_process(delta: float) -> void:
 	if _tick_pack(delta):
 		_update_visual_motion()
 		return
+	# 2026-11-24 성능: 길 그물이 다시 구워지면(건물 파괴 등) 모든 길찾기 에이전트가 다음 호출 때 한꺼번에 길을 새로 찾아
+	# 300마리면 0.5초가량 멈췄다. 행군 중인 적은 길찾기 몫(REPATH_BUDGET)을 받을 때까지 에이전트를 건드리지 않고
+	# 지금 속도로 (충돌하며) 계속 걷는다.
+	if _nav_stale and state == EnemyState.MOVE:
+		if not _take_repath_budget():
+			move_and_slide()
+			_fast_room = 0.0
+			_update_visual_motion()
+			return
+		_nav_stale = false
 	match state:
 		EnemyState.MOVE:
 			_tick_move(delta)
@@ -342,13 +396,37 @@ func _physics_process(delta: float) -> void:
 			_tick_core_attack(delta)
 		EnemyState.STRUCTURE_ATTACK:
 			_tick_structure_attack(delta)
+	_fast_room = 0.0
+	if state == EnemyState.MOVE and not _nav_stale:
+		var want := Vector2(velocity.x, velocity.z).length()
+		var got := get_real_velocity()
+		if want > 0.1:
+			_bumping = Vector2(got.x, got.z).length() < want * 0.9
+			# 길찾기 점은 에이전트가 PATH_DESIRED 안에 들면 다음 점으로 넘기고, 경유지·틈 출구는 REACH 안에 들어야 넘긴다.
+			var room := WorldCoords3D.distance_xz(global_position, _nav_agent.get_next_path_position()) - NavigationPolicy3D.PATH_DESIRED_DISTANCE_UNITS
+			if not _waypoints.is_empty():
+				room = minf(room, WorldCoords3D.distance_xz(global_position, _waypoints[0]) - REACH_DISTANCE)
+			if _gap_left > 0.0:
+				room = minf(room, WorldCoords3D.distance_xz(global_position, _gap_exit) - REACH_DISTANCE)
+			_fast_room = room - 0.1
 	_update_visual_motion()
 
 
+## 2026-11-24 성능: 스프라이트 방향(8방향)·걷기 여부가 그대로면 애니메이션 갱신을 건너뛴다.
+var _vis_key := -1
+
+
 func _update_visual_motion() -> void:
-	ActorModel3D.update_walk(_walk_player, Vector2(velocity.x, velocity.z).length(), _model_height)
-	MonsterSprite3D.update(_sprite, MercSprite3D.facing_from_yaw(_visual.rotation.y),
-		Vector2(velocity.x, velocity.z).length())
+	var spd := Vector2(velocity.x, velocity.z).length()
+	if _walk_player != null:
+		ActorModel3D.update_walk(_walk_player, spd, _model_height)
+	if _sprite == null:
+		return
+	var key := (posmod(roundi(_visual.rotation.y / (TAU / 8.0)), 8) << 1) | (1 if spd > MonsterSprite3D.MOVE_THRESHOLD else 0)
+	if key == _vis_key and _sprite.is_playing() and not String(_sprite.animation).begins_with("attack_"):
+		return
+	_vis_key = key
+	MonsterSprite3D.update(_sprite, MercSprite3D.facing_from_yaw(_visual.rotation.y), spd)
 
 
 func _tick_move(delta: float) -> void:
@@ -448,12 +526,30 @@ func _tick_move_route(delta: float) -> void:
 
 ## 공통 지면 이동 step. 도달 시 true, 경로 소진(BLOCKED)/stuck 포기 시 false.
 const REPATH_DISTANCE := 1.5
-const REPATH_MIN_MS := 300
+const REPATH_MIN_MS := 1000   # 2026-11-24 성능: 길 끝에 닿았는데 도착 못 했을 때 다시 찾는 간격(300ms → 1초)
+const REPATH_FAR_SHARE := 0.2
+const REPATH_GAP_MS := 150
+## 길찾기는 물리 틱마다 모든 적을 합쳐 REPATH_BUDGET번까지만(길 그물 폴리곤 2.5만 개라 한 번에 약 1.4ms).
+## 못 받은 적은 기존 길을 그대로 따라가다 다음 판단 틱에 다시 신청한다.
+const REPATH_BUDGET := 3
+static var _repath_tick := -1
+static var _repath_used := 0
+
+
+static func _take_repath_budget() -> bool:
+	var tick := Engine.get_physics_frames()
+	if tick != _repath_tick:
+		_repath_tick = tick
+		_repath_used = 0
+	if _repath_used >= REPATH_BUDGET:
+		return false
+	_repath_used += 1
+	return true
 var _nav_query_ms := 0
 
 
 const CALM_RADIUS := 40.0
-const MARCH_BOOST := 2.2
+const MARCH_BOOST := 1.5   # 2026-11-24 사용자: "적이 슈마허도 아니고 존나 빨리 온다" → 2.2에서 1.5(포탈→성벽 약 57초)
 const CALM_SCAN := 0.25
 var _calm_left := 0.0
 var _calm_check_left := 0.0
@@ -474,7 +570,18 @@ func _is_calm() -> bool:
 
 func _move_towards(dest: Vector3, delta: float) -> bool:
 	# 목적지가 조금씩 움직여도(쫓는 표적·건물 공격 지점) 매 프레임 다시 길찾기하지 않는다(2026-11-08 끊김 수정).
-	if not _has_nav_dest or (_nav_dest != dest and (WorldCoords3D.distance_xz(_nav_dest, dest) > REPATH_DISTANCE 			or (_nav_agent.is_navigation_finished() and Time.get_ticks_msec() - _nav_query_ms >= REPATH_MIN_MS))):
+	# 2026-11-24 성능: 거점 공격 지점처럼 내 위치에 따라 조금씩 바뀌는 목적지 때문에 거의 매 판단마다 길을 새로 찾았다
+	# (240마리 교전에서 판단 틱 시간의 절반). 멀리 있을 땐 남은 거리의 REPATH_FAR_SHARE보다 크게 바뀔 때만,
+	# 그것도 REPATH_GAP_MS 간격 이상으로만 다시 찾는다. 가까워질수록 문턱이 작아져 도착 정확도는 같다.
+	var now_ms := Time.get_ticks_msec()
+	var need_path := not _has_nav_dest or (_nav_dest != dest and ((WorldCoords3D.distance_xz(_nav_dest, dest) > maxf(REPATH_DISTANCE, WorldCoords3D.distance_xz(global_position, dest) * REPATH_FAR_SHARE) and now_ms - _nav_query_ms >= REPATH_GAP_MS) 			or (_nav_agent.is_navigation_finished() and now_ms - _nav_query_ms >= REPATH_MIN_MS))) 
+	if need_path and not _take_repath_budget():
+		need_path = false
+		if not _has_nav_dest:
+			# 이번 틱 길찾기 몫을 못 받았고 따라갈 길도 아직 없다: 지금 속도로 움직이고 다음 판단 틱에 다시 신청.
+			move_and_slide()
+			return true
+	if need_path:
 		_nav_query_ms = Time.get_ticks_msec()
 		_has_nav_dest = true
 		_nav_dest = dest
@@ -527,6 +634,7 @@ func _on_navigation_map_changed(map: RID) -> void:
 	if map != _nav_agent.get_navigation_map():
 		return
 	_has_nav_dest = false
+	_nav_stale = true
 	if alive and _has_final and state == EnemyState.HOLD:
 		state = EnemyState.MOVE
 
@@ -934,7 +1042,7 @@ func _gap_queue_time(wall: Node3D) -> float:
 	if gap == Vector3.INF:
 		return 0.0
 	var n := 0
-	for e in get_tree().get_nodes_in_group("enemies_3d"):
+	for e in EnemyGrid3D.near(get_tree(), gap, QUEUE_RADIUS):
 		if e == self or not is_instance_valid(e) or e.get("alive") == false:
 			continue
 		if WorldCoords3D.distance_xz(gap, e.global_position) > QUEUE_RADIUS:
@@ -990,7 +1098,7 @@ func _remaining_path_length(dest: Vector3) -> float:
 
 ## 근처(BREACH_SCAN 안) 동료가 부수고 있는 성벽 구간.
 func _ally_breach_target() -> Node3D:
-	for e in get_tree().get_nodes_in_group("enemies_3d"):
+	for e in EnemyGrid3D.near(get_tree(), global_position, BREACH_SCAN):
 		if e == self or not is_instance_valid(e) or e.get("alive") == false:
 			continue
 		var t: Node3D = e.get("_structure_target")
@@ -1023,7 +1131,7 @@ func _blocking_wall(dest: Vector3) -> Node3D:
 ## 근처(BREACH_GROUP_RADIUS) 적 무리가 함께 벽을 때리는 초당 피해(최대 BREACH_GROUP_MAX마리).
 func _group_siege_dps() -> float:
 	var dps: Array[float] = []
-	for e in get_tree().get_nodes_in_group("enemies_3d"):
+	for e in EnemyGrid3D.near(get_tree(), global_position, BREACH_GROUP_RADIUS):
 		if not is_instance_valid(e) or e.get("alive") == false:
 			continue
 		if WorldCoords3D.distance_xz(global_position, e.global_position) > BREACH_GROUP_RADIUS:
@@ -1213,7 +1321,7 @@ func _overflow_target(delta: float) -> Node3D:
 	if gate == null:
 		return null
 	var crowd := 0
-	for e in get_tree().get_nodes_in_group("enemies_3d"):
+	for e in EnemyGrid3D.near(get_tree(), gate.global_position, OVERFLOW_CROWD_RADIUS):
 		if is_instance_valid(e) and e.get("alive") != false and WorldCoords3D.distance_xz(e.global_position, gate.global_position) <= OVERFLOW_CROWD_RADIUS:
 			crowd += 1
 	if crowd < OVERFLOW_CROWD:
@@ -1288,7 +1396,7 @@ func _aggro_mercenary() -> Node:
 func _guard_ward() -> Node3D:
 	var best: Node3D = null
 	var best_dist := MonsterRoles3D.GUARD_WARD_RANGE
-	for e in get_tree().get_nodes_in_group("enemies_3d"):
+	for e in EnemyGrid3D.near(get_tree(), global_position, MonsterRoles3D.GUARD_WARD_RANGE):
 		if e == self or not is_instance_valid(e) or not e.alive:
 			continue
 		if e.role != MonsterRoles3D.Role.SIEGE and e.role != MonsterRoles3D.Role.RANGED:
@@ -1387,7 +1495,7 @@ func _tick_role(delta: float) -> void:
 ## ── 밤 어둠 (2026-11-23, NightLight3D) ──
 ## 불빛 밖의 적은 어둡게 흐려지고 발밑 표시가 꺼진다. lit는 아군 원거리 사거리 판단에도 쓴다.
 const LIGHT_CHECK := 0.25
-const DARK_TINT := Color(0.26, 0.26, 0.38)
+const DARK_TINT := Color(0.66, 0.64, 0.76)   # 2026-11-24 사용자: "맵은 밝은데 적만 존나 검은색" → 0.26에서 살짝 어둡게만
 var lit := true
 var _night := false
 var _light_cd := 0.0

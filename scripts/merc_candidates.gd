@@ -24,7 +24,8 @@ const CLASS_WEIGHTS := {
 ## 검사 외 직업의 외형. 여기 없는 외형은 모두 검사다.
 const CLASS_LOOKS := {
 	MercenaryData.MercClass.ARCHER: ["beastkin_archer", "crossbow_ranger"],
-	MercenaryData.MercClass.MAGE: ["greatstaff_mage", "dusk_cartographer", "mothbound_scholar", "rune_artificer", "temple_healer", "battle_medic"],
+	MercenaryData.MercClass.MAGE: ["greatstaff_mage", "dusk_cartographer", "mothbound_scholar", "rune_artificer", "temple_healer", "battle_medic",
+		"w2_spark_girl", "s2_tempest_witch", "f1_tsundere", "m1_lighter"],
 	MercenaryData.MercClass.HEALER: ["grove_herbalist", "field_alchemist"],
 	MercenaryData.MercClass.ROGUE: ["dagger_shadow_scout"],
 	MercenaryData.MercClass.LANCER: ["polearm_lancer"],
@@ -58,7 +59,25 @@ const LOOK_NAMES := {
 	"rune_artificer": "테오", "crimson_berserker": "레온", "temple_healer": "유나", "battle_medic": "하람",
 	"grove_herbalist": "에린", "fortress_guardian": "하준", "iron_vanguard": "칼렌", "greatstaff_mage": "아린",
 	"shortwand_elven_mage": "제나", "crossbow_ranger": "세오", "dagger_shadow_scout": "루카", "polearm_lancer": "로웬",
+	"shield_bulwark": "바르크",
+	# 2026-12-01 새 용병. 이름은 임시(사용자가 정하면 바꾼다).
+	"m1_bastard": "루드", "m2_veteran": "가렛", "m3_knight": "세릭", "f2_wanderer": "리아",
+	"w2_spark_girl": "피오", "s2_tempest_witch": "모라", "f1_tsundere": "레나", "m1_lighter": "바스",
 }
+## 캐릭터별 고정 등급(2026-12-01 사용자, Mercs Dev Roster에서 분류). 여기 없는 캐릭터는 예전처럼 그날 굴린 등급.
+## 레전더리 캐릭터는 아직 없다.
+const LOOK_GRADES := {
+	"m3_knight": "epic", "f2_wanderer": "epic", "m2_veteran": "rare", "m1_bastard": "rare",
+	"rustcloak_swordsman": "common", "night_courier": "common", "mountain_warder": "common", "fortress_guardian": "rare",
+	"iron_vanguard": "common", "shortwand_elven_mage": "common",
+	"f1_tsundere": "epic", "m1_lighter": "rare", "s2_tempest_witch": "epic", "w2_spark_girl": "common",
+	"greatstaff_mage": "common", "mothbound_scholar": "rare", "crossbow_ranger": "rare",
+}
+
+
+## 이 캐릭터가 이 등급으로 나올 수 있는가(고정 등급이 없으면 아무 등급).
+static func look_fits_grade(look: String, grade: String) -> bool:
+	return not LOOK_GRADES.has(look) or LOOK_GRADES[look] == grade
 ## 게임마다 다른 후보(2026-11-19): 새 게임 시작 때 정하고 저장에 실린다. 0이면(테스트) 날짜만으로 정해진다.
 static var game_seed := 0
 
@@ -125,16 +144,24 @@ static func today(tree: SceneTree) -> Array:
 	var out: Array = []
 	for i in 2 + level:
 		var grade := _roll(rng, weights)
-		var stats: Array = GRADE_STATS[grade]
 		var merc_class := _roll_class(rng)
-		# 뽑은 직업의 캐릭터가 다 나와 있으면 남은 직업에서, 아무도 없으면 후보가 줄어든다.
-		if (pools[merc_class] as Array).is_empty():
+		# 2026-12-01: 캐릭터마다 등급이 고정이라, 굴린 등급에 맞는 캐릭터에서 고른다.
+		# 뽑은 직업에 맞는 캐릭터가 없으면 같은 등급의 다른 직업에서, 그래도 없으면 남은 아무 캐릭터(그 캐릭터의 등급으로).
+		var fits := func(l): return look_fits_grade(l, grade)
+		if (pools[merc_class] as Array).filter(fits).is_empty():
+			var same: Array = pools.keys().filter(func(c): return not (pools[c] as Array).filter(fits).is_empty())
 			var left: Array = pools.keys().filter(func(c): return not (pools[c] as Array).is_empty())
-			if left.is_empty():
+			if same.is_empty() and left.is_empty():
 				break
-			merc_class = left[rng.randi() % left.size()]
+			merc_class = same[rng.randi() % same.size()] if not same.is_empty() else left[rng.randi() % left.size()]
 		var pool: Array = pools[merc_class]
-		var look: String = pool.pop_at(rng.randi() % pool.size())
+		var choices: Array = pool.filter(fits)
+		if choices.is_empty():
+			choices = pool
+		var look: String = choices[rng.randi() % choices.size()]
+		pool.erase(look)
+		grade = str(LOOK_GRADES.get(look, grade))
+		var stats: Array = GRADE_STATS[grade]
 		out.append({
 			"id": "merc_d%d_%d" % [day, i],
 			"name": name_of_look(look),

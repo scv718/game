@@ -57,6 +57,9 @@ static func is_archer_slot(i: int) -> bool:
 func _ready() -> void:
 	name = "SquadRoster3D"
 	add_to_group("squad_roster_3d")
+	# 2026-11-29 성벽 수비대: 부대와 따로 밤마다 성벽 위에 궁수가 선다.
+	garrison = WallGarrison3D.new()
+	add_child(garrison)
 	_time().phase_changed.connect(_on_phase_changed)
 	_elite_roster().mercenaries_changed.connect(_on_mercenaries_changed)
 	_connect_commands.call_deferred()
@@ -81,6 +84,9 @@ static func _core_level(tree: SceneTree, core_type: String) -> int:
 	return 1
 
 
+var garrison: WallGarrison3D = null
+
+
 func get_squad(squad_id: String) -> Dictionary:
 	for s in squads:
 		if s.id == squad_id:
@@ -88,14 +94,15 @@ func get_squad(squad_id: String) -> Dictionary:
 	return {}
 
 
-## 2026-11-18: 부대장이 있는 부대만 직접 지휘(선택·우클릭·부대별 집결/퇴각)한다.
-## 부대장이 없으면 맡은 방향을 스스로 지키고, 상단 전체 '공격'·'퇴각'만 따른다.
 func is_commandable(squad_id: String) -> bool:
 	var squad := get_squad(squad_id)
-	return not squad.is_empty() and String(squad.elite_id) != ""
+	return not squad.is_empty()
 
 
 static func commandable_actor(tree: SceneTree, actor: Node) -> bool:
+	# 2026-11-29 성벽 수비대 궁수는 선택·지휘하지 않는다(자리를 지킨다).
+	if actor != null and actor.is_in_group(WallGarrison3D.GROUP):
+		return false
 	if actor == null or not actor.has_meta("squad_id"):
 		return true
 	var roster := tree.get_first_node_in_group("squad_roster_3d")
@@ -136,8 +143,6 @@ func set_post(squad_id: String, post: String, zone := -1) -> void:
 		var actor = members[i]
 		if actor.has_method("set_defense_zone"):
 			actor.set_defense_zone(zone, rally + _spot_offset(i, members.size()))
-	if post == WallRampart3D.POST:
-		WallRampart3D.deploy(get_tree(), members)
 	var elite := _elite_data(squad.elite_id)
 	if elite != null:
 		elite.set_defense_zone(zone)
@@ -432,9 +437,21 @@ func _on_phase_changed(phase: int, _day: int) -> void:
 	if phase == _time().Phase.NIGHT:
 		spawn_night()
 	else:
-		_despawn()
 		collect_tax()
-		muster()
+		# 2026-11-24: 아침에 맵에 적이 남아 있으면 부대는 그대로 싸우고, 마지막 적이 죽으면 그때 해산·재편성.
+		var spawner := get_tree().get_first_node_in_group("first_encounter_spawner_3d")
+		if spawner != null and spawner.has_method("has_lingering") and spawner.has_lingering():
+			if not spawner.lingering_cleared.is_connected(_end_of_battle):
+				spawner.lingering_cleared.connect(_end_of_battle, CONNECT_ONE_SHOT)
+		else:
+			_end_of_battle()
+
+
+func _end_of_battle() -> void:
+	if _time().get_phase() == _time().Phase.NIGHT:
+		return
+	_despawn()
+	muster()
 
 
 func spawn_night() -> int:
@@ -466,15 +483,9 @@ func spawn_night() -> int:
 		_actors[s.id] = list
 		spawned += list.size()
 	_link_elites.call_deferred()
-	_deploy_walls.call_deferred()
+	if garrison != null:
+		garrison.spawn()
 	return spawned
-
-
-## 진지가 '서쪽 성벽'인 부대의 원거리 병사를 성벽 위로 올린다(밤 출전 직후).
-func _deploy_walls() -> void:
-	for s in squads:
-		if str(s.get("post", "")) == WallRampart3D.POST:
-			WallRampart3D.deploy(get_tree(), get_actors(s.id))
 
 
 ## 정예 부대장 Actor(MercenaryRoster3D가 만든 것)를 부대에 묶는다: 부대 선택·명령이 정예까지 함께 간다.
@@ -549,10 +560,6 @@ func _on_elite_died(actor: Node, squad_id: String) -> void:
 		return
 	(_actors.get(squad_id, []) as Array).erase(actor)
 	squad.elite_id = ""
-	# 부대장을 잃으면 직접 지휘가 풀린다: 받은 명령을 놓고 맡은 방향 방어로 돌아간다.
-	for a in get_actors(squad_id):
-		if a.has_method("set_drafted"):
-			a.set_drafted(false)
 	var cmd := get_tree().get_first_node_in_group("unit_command_3d")
 	if cmd != null:
 		cmd.alive_selected()
@@ -561,6 +568,8 @@ func _on_elite_died(actor: Node, squad_id: String) -> void:
 
 
 func _despawn() -> void:
+	if garrison != null:
+		garrison.despawn()
 	for id in _actors:
 		for actor in _actors[id]:
 			if is_instance_valid(actor) and actor.is_in_group("squad_actors_3d"):

@@ -11,10 +11,10 @@ class_name TownBuilder3D
 ## 마을 배치 스크립트(TownFill3D/TownWall3D/GroundTiles3D)의 공개 함수만 쓴다.
 
 ## 2026-11-17: town_wall = 목책(목재), stone_wall = 돌 성벽(건축 길드 Lv.3 + 채석장 광부, 석재 40).
-const MODES := ["house", "town_wall", "stone_wall", "watchtower", "torch", "road_dirt", "road_stone", "move"]
-const LABELS := {"house": "민가", "town_wall": "목책", "stone_wall": "돌 성벽", "watchtower": "감시탑", "torch": "횃불대", "road_dirt": "흙길", "road_stone": "돌길", "move": "건물 옮기기"}
+const MODES := ["house", "town_wall", "stone_wall", "watchtower", "torch", "ballista", "road_dirt", "road_stone", "move"]
+const LABELS := {"house": "민가", "town_wall": "목책", "stone_wall": "돌 성벽", "watchtower": "감시탑", "torch": "횃불대", "ballista": "바리스타", "road_dirt": "흙길", "road_stone": "돌길", "move": "건물 옮기기"}
 ## 비용(프로토타입). 돌길은 4u마다 석재 1.
-const COSTS := {"house": {"wood": 20}, "town_wall": {"wood": 10}, "stone_wall": {"stone": 40, "wood": 10}, "watchtower": {"wood": 30, "stone": 10}, "torch": {"wood": 5}, "road_dirt": {}, "road_stone": {"stone": 1}}
+const COSTS := {"house": {"wood": 20}, "town_wall": {"wood": 10}, "stone_wall": {"stone": 40, "wood": 10}, "watchtower": {"wood": 30, "stone": 10}, "torch": {"wood": 5}, "ballista": {"wood": 30, "stone": 20}, "road_dirt": {}, "road_stone": {"stone": 1}}
 const STONE_ROAD_STEP := 4.0
 const MAX_ROAD_LENGTH := 80.0
 const HOUSE_VARIANTS := ["house", "stonehouse", "shack", "house", "longhouse"]
@@ -106,6 +106,7 @@ func begin(new_mode: String) -> bool:
 	_world().add_child(_ghost)
 	feedback.emit("%s · 좌클릭 %s · 우클릭/Esc 취소%s" % [LABELS[mode], "집기/놓기" if mode == "move" else "짓기", " · R 회전" if mode in ["town_wall", "stone_wall", "house", "watchtower", "move"] else ""])
 	mode_changed.emit(mode)
+	_set_camera_build_view(true)
 	return true
 
 
@@ -120,6 +121,14 @@ func cancel() -> void:
 	if mode != "":
 		mode = ""
 		mode_changed.emit(mode)
+		_set_camera_build_view(false)
+
+
+## 2026-11-24 사용자: "건물 모드 들어가면 전장이랑 뷰 똑같이 만들어" → 짓는 동안은 밤 전장 시점.
+func _set_camera_build_view(on: bool) -> void:
+	var cam := get_tree().get_first_node_in_group("camera_controller_3d") if is_inside_tree() else null
+	if cam != null and cam.has_method("set_build_view"):
+		cam.set_build_view(on)
 
 
 func _world() -> Node:
@@ -200,6 +209,16 @@ func update_preview(point: Vector3) -> void:
 			_valid = _affordable(COSTS["torch"]) and _area_free(xf, size - Vector3(0.2, 0, 0.2), []) 				and WorldCoords3D.world_bounds_aabb().has_point(Vector3(point.x, WorldCoords3D.GROUND_Y, point.z))
 			_show_ghost(xf, size)
 			_show_light_ring(xf.origin)
+		"ballista":
+			var size := Vector3(2.8, 1.8, 2.8)
+			var seg := ballista_segment_at(point)
+			if seg != null:
+				var foot := seg.global_transform * Ballista3D.mount_offset(seg)
+				_valid = _affordable(COSTS["ballista"]) and Ballista3D.can_mount(seg)
+				_show_ghost(Transform3D(seg.global_transform.basis, foot + Vector3(0, size.y / 2.0, 0)), size)
+			else:
+				_valid = false
+				_show_ghost(Transform3D(Basis.IDENTITY, _snap(point) + Vector3(0, size.y / 2.0, 0)), size)
 		"town_wall", "stone_wall":
 			var st: Dictionary = TownWall3D.STYLES[_wall_style()]
 			var size := Vector3(WALL_LENGTH, float(st["wall_h"]) * FortressLayout3D.BUILDING_SCALE, float(st["thick"]) * FortressLayout3D.BUILDING_SCALE)
@@ -208,7 +227,9 @@ func update_preview(point: Vector3) -> void:
 			_wall_xf = Transform3D(Basis(Vector3.UP, snapped[1]), snapped[0])
 			var xf := Transform3D(_wall_xf.basis, _wall_xf.origin + Vector3(0, size.y / 2.0, 0))
 			# 끝끼리 맞닿는 이음매는 겹침으로 치지 않는다(길이만 살짝 줄여 잰다).
-			_valid = _affordable(COSTS[mode]) and _area_free(xf, size - Vector3(MOVE_SHRINK, 0, 0), _wall_join_excludes()) \
+			var excl := _wall_join_excludes()
+			excl.append_array(_end_joined_walls(_wall_xf, WALL_LENGTH))
+			_valid = _affordable(COSTS[mode]) and _area_free(xf, size - Vector3(MOVE_SHRINK, 0, 0), excl) \
 				and (mode != "stone_wall" or EngineerWorks3D.stone_unlocked(get_tree()))
 			_show_ghost(xf, size)
 		"road_dirt", "road_stone":
@@ -238,6 +259,7 @@ func update_preview(point: Vector3) -> void:
 				var exclude := _bodies_of(_lifted)
 				if _lifted.is_in_group("town_wall_segments_3d"):
 					exclude.append_array(_wall_join_excludes())
+					exclude.append_array(_end_joined_walls(_lifted.global_transform, float(_lifted.get_meta("wall_length", WALL_LENGTH)), _lifted))
 				_valid = WorldCoords3D.world_bounds_aabb().grow(1.0).encloses(AABB(Vector3(b.position.x, WorldCoords3D.GROUND_Y, b.position.z), Vector3(b.size.x, 0, b.size.z)))
 				for sh in shapes:
 					if _valid and not _area_free(sh[0], sh[1] - Vector3(MOVE_SHRINK, 0, MOVE_SHRINK), exclude):
@@ -295,6 +317,10 @@ func _sync_model(xf: Transform3D, size: Vector3) -> void:
 			key = "torch"
 			path = TorchPost3D.MODEL.resource_path
 			scale = Vector3.ONE * TorchPost3D.MODEL_SCALE
+		"ballista":
+			key = "ballista"
+			path = Ballista3D.MODEL.resource_path
+			scale = Vector3.ONE * Ballista3D.MODEL_SCALE
 		"town_wall", "stone_wall":
 			key = _wall_style()
 			var st: Dictionary = TownWall3D.STYLES[key]
@@ -348,6 +374,8 @@ func click_at(point: Vector3) -> bool:
 			return _build_tower(point)
 		"torch":
 			return _build_torch(point)
+		"ballista":
+			return _build_ballista(point)
 		"road_dirt", "road_stone":
 			if not _road_start.is_finite():
 				_road_start = Vector3(point.x, 0, point.z)
@@ -407,6 +435,39 @@ func _build_torch(point: Vector3) -> bool:
 	NavigationPolicy3D.request_rebuild_debounced(get_tree())
 	feedback.emit("횃불대를 세웠습니다 · 밤에 둘레 %d칸을 밝힙니다" % int(TorchPost3D.LIGHT_RADIUS))
 	return true
+
+
+## 바리스타(2026-11-29): 돌 성벽 구간 위(통로 바깥 줄)에 한 대씩. 밤에 사수 없이 꿰뚫는 큰 화살을 쏜다.
+func _build_ballista(point: Vector3) -> bool:
+	var seg := ballista_segment_at(point)
+	if not _valid or seg == null:
+		if not _affordable(COSTS["ballista"]):
+			feedback.emit("%s이 필요합니다" % cost_text(COSTS["ballista"]))
+		elif seg == null:
+			feedback.emit("돌 성벽 위에만 놓을 수 있습니다")
+		else:
+			feedback.emit("이 성벽 구간에는 이미 바리스타가 있거나 무너졌습니다")
+		return false
+	_pay(COSTS["ballista"])
+	Ballista3D.mount(seg)
+	feedback.emit("바리스타를 세웠습니다 · 밤에 사거리 %d칸 안의 적을 꿰뚫어 쏩니다" % int(Ballista3D.RANGE))
+	return true
+
+
+## 지면 위치 아래의 돌 성벽 구간(구간 발자국 안). 없으면 null.
+func ballista_segment_at(point: Vector3) -> Node3D:
+	if not point.is_finite():
+		return null
+	var st: Dictionary = TownWall3D.STYLES[WallRampart3D.STYLE]
+	for n in get_tree().get_nodes_in_group("town_wall_segments_3d"):
+		var seg := n as Node3D
+		if seg == null or not seg.is_inside_tree() or str(seg.get_meta("wall_style", "")) != WallRampart3D.STYLE:
+			continue
+		var s := float(seg.get_meta("wall_scale", FortressLayout3D.BUILDING_SCALE))
+		var local := seg.global_transform.affine_inverse() * Vector3(point.x, seg.global_position.y, point.z)
+		if absf(local.x) <= float(seg.get_meta("wall_length", WALL_LENGTH)) / 2.0 and absf(local.z) <= float(st["thick"]) * s / 2.0:
+			return seg
+	return null
 
 
 ## 횃불대 미리보기: 밤에 밝힐 범위를 바닥에 고리로 보여 준다.
@@ -648,6 +709,24 @@ func _wall_join_excludes() -> Array[RID]:
 	var rids: Array[RID] = []
 	for body in _world().find_children("TownWallBody", "CollisionObject3D", true, false):
 		rids.append((body as CollisionObject3D).get_rid())
+	return rids
+
+
+## 2026-11-29 사용자: 목책 끝에 꺾어(90°) 붙이면 안 지어진다. 끝끼리 맞닿은 구간은 모서리에서 두께만큼
+## 서로 파묻히므로, 이 구간 끝(xf 길이 방향 ±length/2)에 끝이 닿아 있는 성벽 구간은 겹침 검사에서 뺀다.
+func _end_joined_walls(xf: Transform3D, length: float, ignore: Node = null) -> Array[RID]:
+	var rids: Array[RID] = []
+	var d := Vector3(xf.basis.x.x, 0, xf.basis.x.z).normalized() * length / 2.0
+	var mine := [xf.origin + d, xf.origin - d]
+	for seg in get_tree().get_nodes_in_group("town_wall_segments_3d"):
+		var n := seg as Node3D
+		if n == null or n == ignore or not n.is_inside_tree():
+			continue
+		var sd := Vector3(n.global_transform.basis.x.x, 0, n.global_transform.basis.x.z).normalized() * float(n.get_meta("wall_length", WALL_LENGTH)) / 2.0
+		for e in [n.global_position + sd, n.global_position - sd]:
+			if mine.any(func(m): return Vector2(m.x - e.x, m.z - e.z).length() < 0.6):
+				rids.append_array(_bodies_of(n))
+				break
 	return rids
 
 

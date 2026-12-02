@@ -46,7 +46,7 @@ func _run() -> void:
 	# 성벽 위 궁수(서문 북쪽 구간)
 	var wall_archer := _merc("sd_wall", MercenaryData.MercClass.ARCHER, Vector3(-80, 0, 34))
 	await _frames(3)
-	var slot: Array = WallRampart3D.free_slots(self, Vector3(-96.6, 0, 34), 1)
+	var slot: Array = WallRampart3D.free_slots(self, Vector3(FortressLayout3D.TOWN_GATES[0].x, 0, 34), 1)
 	wall_archer.mount_wall(slot[0].pos, slot[0].segment)
 	wall_archer.set_physics_process(false)
 

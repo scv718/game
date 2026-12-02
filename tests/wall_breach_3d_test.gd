@@ -81,9 +81,10 @@ func _run() -> void:
 		m.set_physics_process(false)
 
 	# ── 성벽 구간 체력·무너짐·수리 ──
-	var a := Vector3(-165, 0, 60)
-	var b := Vector3(-115, 0, 60)
-	var short_wall := _wall_line(-140, 60, 5)
+	# 2026-11-30: 마을 넓이 2배·서쪽 성벽 연장으로 x -136에 진짜 서벽이 생겨 시험 구역을 x -50 옮김.
+	var a := Vector3(-215, 0, 60)
+	var b := Vector3(-165, 0, 60)
+	var short_wall := _wall_line(-190, 60, 5)
 	await _wait_nav(a, b, 55.0)
 	var seg: Node3D = short_wall[2]
 	_check(SiegeTarget3D.max_hp(seg) == SiegeTarget3D.WALL_SEGMENT_HP, "a wall segment has %d HP" % SiegeTarget3D.WALL_SEGMENT_HP)
@@ -148,7 +149,7 @@ func _run() -> void:
 	await _frames(2)
 
 	# ── 긴 벽(미로): 무리는 부순다 ──
-	var long_wall := _wall_line(-140, 60, 21)
+	var long_wall := _wall_line(-190, 60, 21)
 	await _wait_nav(a, b, 200.0)
 	var detour_long := _path_len(a, b)
 	_check(detour_long > 200.0, "a long wall makes a huge detour (%.0f)" % detour_long)

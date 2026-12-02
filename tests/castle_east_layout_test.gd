@@ -29,14 +29,14 @@ func _run() -> void:
 	_check(keep.global_position.x > 60.0, "castle stands at the east end (x=%.1f)" % keep.global_position.x)
 	_check(FortressLayout3D.inside_estate(Vector2(keep.global_position.x, keep.global_position.z)), "castle sits inside its estate wall")
 	var bounds: AABB = keep.get_defense_bounds()
-	_check(bounds.end.x < 100.8 - 4.0, "castle clears the east town wall")
+	_check(bounds.end.x < FortressLayout3D.TOWN_GATES[1].x - 4.0, "castle clears the east town wall")
 	var services := get_nodes_in_group("service_buildings_3d").map(func(n): return String(n.get_meta("service_type")))
 	for kind in ["svc_warehouse", "svc_trading", "svc_smithy", "svc_engineer", "svc_alchemy", "svc_expedition", "svc_kitchen", "svc_infirmary"]:
 		_check(services.has(kind), "facility placed after the move: " + kind)
 	for node in get_nodes_in_group("service_buildings_3d"):
 		var p: Vector3 = node.global_position
 		_check(not FortressLayout3D.inside_estate(Vector2(p.x, p.z)), "no facility inside the castle estate: " + String(node.get_meta("service_type")))
-	# 서문(-96.6, 0) 바깥에서 성 공격 지점까지 실제 내비 경로
+	# 서문(FortressLayout3D.TOWN_GATES[0]) 바깥에서 성 공격 지점까지 실제 내비 경로
 	var map_rid: RID = main.get_node("World3D").get_world_3d().navigation_map
 	for i in 120:
 		if NavigationServer3D.map_get_iteration_id(map_rid) > 0:

@@ -1,0 +1,287 @@
+{
+ "frames": [
+  {
+   "filename": "aoe-bolt-lightning-pro 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 32
+   },
+   "pivot": {
+    "x": 0.7875,
+    "y": 0.5
+   },
+   "duration": 67
+  },
+  {
+   "filename": "aoe-bolt-lightning-pro 1.png",
+   "frame": {
+    "x": 80,
+    "y": 0,
+    "w": 80,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 32
+   },
+   "pivot": {
+    "x": 0.7875,
+    "y": 0.5
+   },
+   "duration": 67
+  },
+  {
+   "filename": "aoe-bolt-lightning-pro 2.png",
+   "frame": {
+    "x": 160,
+    "y": 0,
+    "w": 80,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 32
+   },
+   "pivot": {
+    "x": 0.7875,
+    "y": 0.5
+   },
+   "duration": 67
+  },
+  {
+   "filename": "aoe-bolt-lightning-pro 3.png",
+   "frame": {
+    "x": 240,
+    "y": 0,
+    "w": 80,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 32
+   },
+   "pivot": {
+    "x": 0.7875,
+    "y": 0.5
+   },
+   "duration": 67
+  },
+  {
+   "filename": "aoe-bolt-lightning-pro 4.png",
+   "frame": {
+    "x": 0,
+    "y": 32,
+    "w": 80,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 32
+   },
+   "pivot": {
+    "x": 0.7875,
+    "y": 0.5
+   },
+   "duration": 67
+  },
+  {
+   "filename": "aoe-bolt-lightning-pro 5.png",
+   "frame": {
+    "x": 80,
+    "y": 32,
+    "w": 80,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 32
+   },
+   "pivot": {
+    "x": 0.7875,
+    "y": 0.5
+   },
+   "duration": 67
+  },
+  {
+   "filename": "aoe-bolt-lightning-pro 6.png",
+   "frame": {
+    "x": 160,
+    "y": 32,
+    "w": 80,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 32
+   },
+   "pivot": {
+    "x": 0.7875,
+    "y": 0.5
+   },
+   "duration": 67
+  },
+  {
+   "filename": "aoe-bolt-lightning-pro 7.png",
+   "frame": {
+    "x": 240,
+    "y": 32,
+    "w": 80,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 32
+   },
+   "pivot": {
+    "x": 0.7875,
+    "y": 0.5
+   },
+   "duration": 67
+  },
+  {
+   "filename": "aoe-bolt-lightning-pro 8.png",
+   "frame": {
+    "x": 0,
+    "y": 64,
+    "w": 80,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 32
+   },
+   "pivot": {
+    "x": 0.7875,
+    "y": 0.5
+   },
+   "duration": 67
+  },
+  {
+   "filename": "aoe-bolt-lightning-pro 9.png",
+   "frame": {
+    "x": 80,
+    "y": 64,
+    "w": 80,
+    "h": 32
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 32
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 32
+   },
+   "pivot": {
+    "x": 0.7875,
+    "y": 0.5
+   },
+   "duration": 67
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "aoe-bolt-lightning-pro.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 320,
+   "h": 96
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 63,
+   "y": 16
+  },
+  "frameTags": [
+   {
+    "name": "aoe-bolt-lightning-pro",
+    "from": 0,
+    "to": 9,
+    "direction": "forward"
+   }
+  ]
+ }
+}

@@ -103,6 +103,20 @@ func _run() -> void:
 			back = btn
 	_check(back != null, "unit panel has a retreat button")
 	_check(hud.unit_panel.find_children("*", "Button", true, false).any(func(x): return x.text.begins_with("퇴각 지점")), "unit panel has a retreat point button")
+	# 2026-11-30: 기본은 자동 전투, 버튼은 '자리 고정' 하나(이름 고정·켜짐은 눌린 모양). '멈춤'은 같은 일이라 뺐다.
+	var hold_btns: Array = hud.unit_panel.find_children("*", "Button", true, false).filter(func(x): return x.text == "자리 고정")
+	var names: Array = hud.unit_panel.find_children("*", "Button", true, false).map(func(x): return x.text)
+	_check(hold_btns.size() == 1 and not hold_btns[0].button_pressed and not names.has("멈춤") and not names.has("자동 전투로"), "unit panel has one fixed '자리 고정' toggle, off by default (%s)" % [names])
+	hold_btns[0].pressed.emit()
+	await _frames(2)
+	var hold_on: Array = hud.unit_panel.find_children("*", "Button", true, false).filter(func(x): return x.text == "자리 고정")
+	_check(a.drafted and b.drafted and hold_on.size() == 1 and hold_on[0].button_pressed, "pressing it fixes both units and the button stays lit with the same name")
+	hold_on[0].pressed.emit()
+	await _frames(2)
+	_check(not a.drafted and not b.drafted, "pressing it again returns them to auto battle")
+	for btn in hud.unit_panel.find_children("*", "Button", true, false):
+		if btn.text == "퇴각":
+			back = btn   # 토글하면 패널을 새로 그려서 다시 찾는다
 	back.pressed.emit()
 	_check(a.state == MercenaryActor3D.MercState.RETREAT and b.state == MercenaryActor3D.MercState.RETREAT, "selected units retreat")
 	_check(WorldCoords3D.distance_xz(a.get_retreat_point(), spot) < 3.0 and WorldCoords3D.distance_xz(b.get_retreat_point(), spot) < 3.0, "they head for the flag")

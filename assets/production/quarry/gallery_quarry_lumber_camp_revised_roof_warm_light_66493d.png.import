@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cpddb61l4ewdq"
-path="res://.godot/imported/gallery_quarry_lumber_camp_revised_roof_warm_light_66493d.png-82d9bc8ab6d7834e4c9962a3f033ed2c.ctex"
+path.s3tc="res://.godot/imported/gallery_quarry_lumber_camp_revised_roof_warm_light_66493d.png-82d9bc8ab6d7834e4c9962a3f033ed2c.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "27317cb8571977b91153360ed0c5ea1f"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/production/quarry/gallery_quarry_lumber_camp_revised_roof_warm_light_66493d.png"
-dest_files=["res://.godot/imported/gallery_quarry_lumber_camp_revised_roof_warm_light_66493d.png-82d9bc8ab6d7834e4c9962a3f033ed2c.ctex"]
+dest_files=["res://.godot/imported/gallery_quarry_lumber_camp_revised_roof_warm_light_66493d.png-82d9bc8ab6d7834e4c9962a3f033ed2c.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

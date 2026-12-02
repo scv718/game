@@ -89,7 +89,7 @@ func _run() -> void:
 	root.get_node("VillageResources").add("gold", 200)
 	var squads: Node = get_first_node_in_group("squad_roster_3d")
 	squads.muster()   # 2026-11-17: 부대장 고용 없음, 민가 일반병이 부대로 모인다
-	# 2026-11-18: 부대장이 있는 부대만 직접 지휘한다. 1부대에만 부대장을 넣고 2부대는 비워 둔다.
+	# 1부대에만 부대장을 넣고 2부대는 비워 둔다.
 	var lead := MercenaryData.new("uc_lead", "부대장 단")
 	lead.set_defense_zone(MercenaryData.DefenseZone.WEST)
 	mercs.add_mercenary(lead)
@@ -204,7 +204,7 @@ func _run() -> void:
 	await _mouse(cmd.screen_pos(squad_actors[squad_actors.size() - 1]), MOUSE_BUTTON_LEFT, false)
 	_check(squad_actors.all(func(a): return a in cmd.selected) and not a_archer in cmd.selected, "double-click selects every squad unit on screen")
 
-	# ── 부대장 없는 부대: 선택·우클릭 지휘는 안 되고, 상단 전체 공격만 따른다 ──
+	# ── 부대장 없는 부대도 선택하고 직접 지휘한다 ──
 	var free_actors: Array = squads.get_actors(squads.squads[1].id) if squads.squads.size() > 1 else []
 	_check(not free_actors.is_empty() and squads.get_squad(squads.squads[1].id).elite_id == "", "the second squad is out without a leader (%d)" % free_actors.size())
 	for i in free_actors.size():
@@ -212,27 +212,31 @@ func _run() -> void:
 		free_actors[i].defense_point = free_actors[i].global_position
 	await _physics(2)
 	await _click(cmd.screen_pos(free_actors[0]))
-	_check(cmd.selected.is_empty(), "a leaderless squad cannot be selected")
+	_check(free_actors.all(func(a): return a in cmd.selected), "click selects the whole leaderless squad")
 	await _drag(cmd.screen_pos(free_actors[0]) + Vector2(-30, -30), cmd.screen_pos(free_actors[free_actors.size() - 1]) + Vector2(30, 30))
-	_check(not free_actors.any(func(a): return a in cmd.selected), "box selection skips a leaderless squad")
+	_check(free_actors.all(func(a): return a in cmd.selected), "box selection includes the leaderless squad")
 	var free_before: Vector3 = free_actors[0].defense_point
+	await _click(_ground(base + Vector3(5, 0, -5)), MOUSE_BUTTON_RIGHT)
+	_check(free_actors.all(func(a): return a.drafted) and free_actors[0].defense_point != free_before, "right-click moves the leaderless squad")
 	squads.command_squad(squads.squads[1].id, false)
-	_check(free_actors[0].state != MercenaryActor3D.MercState.REGROUP, "per-squad rally ignores a leaderless squad")
+	_check(free_actors[0].state == MercenaryActor3D.MercState.REGROUP, "per-squad rally includes a leaderless squad")
 	var attack_point := base + Vector3(2, 0, -3)
 	hud.selected_id = ""
 	roster.attack_order_ids = []
 	roster.toggle_focus_mode()
 	await _click(_ground(attack_point))
 	_check(free_actors[0].attack_moving and free_actors[0].defense_point != free_before, "the global attack button sends a leaderless squad too")
-	# 부대장이 죽으면 그 부대도 직접 지휘가 풀린다.
+	# 부대장이 죽어도 병사들은 받은 명령과 선택을 유지한다.
 	var led_id: String = squads.squads[0].id
 	cmd.select(squads.get_actors(led_id))
 	_check(not cmd.selected.is_empty(), "a led squad is selectable")
+	cmd.order_move(base + Vector3(-5, 0, -7))
+	var led_soldiers: Array = squads.get_actors(led_id).filter(func(a): return not a.get_meta("squad_leader", false))
 	var lead_actor: Node = roster.get_actor("uc_lead")
 	if lead_actor != null:
 		lead_actor.take_damage(99999)
 		await _frames(3)
-	_check(cmd.alive_selected().is_empty() and not squads.is_commandable(led_id), "losing the leader drops the squad from direct command")
+	_check(squads.is_commandable(led_id) and led_soldiers.all(func(a): return a in cmd.alive_selected() and a.drafted), "losing the leader keeps soldiers selected and their orders active")
 
 	# ── 낮이 되면 선택이 풀린다 ──
 	time.advance(time.get_phase_duration() + 0.1)

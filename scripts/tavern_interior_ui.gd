@@ -448,7 +448,7 @@ func _add_character(c: Dictionary, seat: Dictionary, act := {"pose": "sit", "fli
 		node.set_meta("bottom", TownNpcs3D._bottom_margin(atlas.atlas))
 	else:
 		atlas.atlas = load(MercSprite3D.sheet_path(look))
-		atlas.region = Rect2(0, 0, MercSprite3D.CELL, MercSprite3D.CELL)
+		atlas.region = Rect2(0, 0, MercSprite3D.cell_of(atlas.atlas), MercSprite3D.cell_of(atlas.atlas))
 		node.set_meta("frames", 1)
 	sprite.texture = atlas
 	# 발밑 그림자(바닥에 붙어 보이게) — 그림보다 먼저 그린다
@@ -588,7 +588,13 @@ func info_text(c: Dictionary) -> String:
 	lines.append("")
 	lines.append("[color=%s]스킬[/color]" % gold)
 	var skill: Dictionary = (RangedSkills3D.SKILLS.get(merc_class, {}) as Dictionary).get(grade, {})
-	if not skill.is_empty():
+	var element := ElementSkills3D.element_of_look(str(c.get("look", "")))
+	if element != "":
+		lines.append("%s 속성" % ElementSkills3D.ELEMENT_NAMES[element])
+		for row in ElementSkills3D.describe(element, grade):
+			lines.append("[color=%s]%s[/color]" % [dim, row])
+		lines.append("[color=%s]밤을 넘길 때마다 Lv+1, 땅·감시탑 모두에서 자동[/color]" % dim)
+	elif not skill.is_empty():
 		lines.append("%s" % skill.name)
 		lines.append("[color=%s]%s[/color]" % [dim, _skill_desc(skill)])
 		lines.append("[color=%s]재사용 %.0f초 · 감시탑에서 자동으로 쓴다[/color]" % [dim, float(skill.cooldown)])

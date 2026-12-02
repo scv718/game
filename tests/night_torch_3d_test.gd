@@ -94,6 +94,12 @@ func _run() -> void:
 	_check(is_equal_approx(dim, full * NightLight3D.DARK_RANGE), "archer range on a dark enemy is %d%% (%.1f vs %.1f)" % [int(NightLight3D.DARK_RANGE * 100), dim, full])
 	_check(archer._target_score(in_dark, 10.0) > archer._target_score(in_light, 10.0), "at equal distance the archer prefers the lit enemy")
 	_check(NightLight3D.lit_at(self, archer.global_position + Vector3(3, 0, 0)), "the ground right around a mercenary is visible")
+	archer.global_position = in_light.global_position + Vector3(28, 0, 0)
+	archer.defense_point = archer.global_position
+	EnemyGrid3D.invalidate()
+	_check(archer._resolve_priority_target() == in_light, "ground archer detects a lit enemy 28 units away")
+	archer._target = in_light
+	_check(archer._in_attack_range(), "ground archer can attack from 28 units away")
 	archer.queue_free()
 	in_light.queue_free()
 	in_dark.queue_free()

@@ -1,0 +1,599 @@
+{
+ "frames": [
+  {
+   "filename": "aoe-water-geyser2-pro 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8697916666666666
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-geyser2-pro 1.png",
+   "frame": {
+    "x": 96,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8697916666666666
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-geyser2-pro 2.png",
+   "frame": {
+    "x": 192,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8697916666666666
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-geyser2-pro 3.png",
+   "frame": {
+    "x": 288,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8697916666666666
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-geyser2-pro 4.png",
+   "frame": {
+    "x": 384,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8697916666666666
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-geyser2-pro 5.png",
+   "frame": {
+    "x": 0,
+    "y": 192,
+    "w": 96,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8697916666666666
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-geyser2-pro 6.png",
+   "frame": {
+    "x": 96,
+    "y": 192,
+    "w": 96,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8697916666666666
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-geyser2-pro 7.png",
+   "frame": {
+    "x": 192,
+    "y": 192,
+    "w": 96,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8697916666666666
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-geyser2-pro 8.png",
+   "frame": {
+    "x": 288,
+    "y": 192,
+    "w": 96,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8697916666666666
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-geyser2-pro 9.png",
+   "frame": {
+    "x": 384,
+    "y": 192,
+    "w": 96,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8697916666666666
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-geyser2-pro 10.png",
+   "frame": {
+    "x": 0,
+    "y": 384,
+    "w": 96,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8697916666666666
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-geyser2-pro 11.png",
+   "frame": {
+    "x": 96,
+    "y": 384,
+    "w": 96,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8697916666666666
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-geyser2-pro 12.png",
+   "frame": {
+    "x": 192,
+    "y": 384,
+    "w": 96,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8697916666666666
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-geyser2-pro 13.png",
+   "frame": {
+    "x": 288,
+    "y": 384,
+    "w": 96,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8697916666666666
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-geyser2-pro 14.png",
+   "frame": {
+    "x": 384,
+    "y": 384,
+    "w": 96,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8697916666666666
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-geyser2-pro 15.png",
+   "frame": {
+    "x": 0,
+    "y": 576,
+    "w": 96,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8697916666666666
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-geyser2-pro 16.png",
+   "frame": {
+    "x": 96,
+    "y": 576,
+    "w": 96,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8697916666666666
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-geyser2-pro 17.png",
+   "frame": {
+    "x": 192,
+    "y": 576,
+    "w": 96,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8697916666666666
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-geyser2-pro 18.png",
+   "frame": {
+    "x": 288,
+    "y": 576,
+    "w": 96,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8697916666666666
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-geyser2-pro 19.png",
+   "frame": {
+    "x": 384,
+    "y": 576,
+    "w": 96,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8697916666666666
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-geyser2-pro 20.png",
+   "frame": {
+    "x": 0,
+    "y": 768,
+    "w": 96,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8697916666666666
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-geyser2-pro 21.png",
+   "frame": {
+    "x": 96,
+    "y": 768,
+    "w": 96,
+    "h": 192
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 96,
+    "h": 192
+   },
+   "sourceSize": {
+    "w": 96,
+    "h": 192
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8697916666666666
+   },
+   "duration": 50
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "aoe-water-geyser2-pro.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 480,
+   "h": 960
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 48,
+   "y": 167
+  },
+  "frameTags": [
+   {
+    "name": "aoe-water-geyser2-pro",
+    "from": 0,
+    "to": 21,
+    "direction": "forward"
+   }
+  ]
+ }
+}

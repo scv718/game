@@ -10,12 +10,12 @@ class_name DefensePosts3D
 const WEST := MercenaryData.DefenseZone.WEST
 ## id: [이름, 방향, 지점(월드 XZ, 없으면 방향의 집결 지점), 주 전선?]
 const POSTS := {
-	"front": ["전방 목책", MercenaryData.DefenseZone.WEST, Vector2(-214.0, 2.0), true],
-	"camp": ["군사 구역", MercenaryData.DefenseZone.WEST, Vector2(-126.0, 2.0), true],
-	## 2026-11-21 성벽 수비: 서문 둘레 성벽 위(WallRampart3D). 원거리는 성 밖을 쏘고 근접은 기어오른 적을 막는다. 자리가 모자라면 성문 안쪽.
-	"west_wall": ["서쪽 성벽", MercenaryData.DefenseZone.WEST, null, true],
+	"front": ["전방 목책", MercenaryData.DefenseZone.WEST, Vector2(-259.6, 2.0), true],
+	"camp": ["군사 구역", MercenaryData.DefenseZone.WEST, Vector2(-171.6, 2.0), true],
+	## 2026-11-29 사용자: 성벽 위는 진지가 아니다. 성벽 수비대(WallGarrison3D) 궁수가 밤마다 저절로 선다.
+	## 예전 저장의 "west_wall"은 POSTS에 없으니 서문(ZONE_DEFAULT)으로 돌아간다.
 	"west_gate": ["서문", MercenaryData.DefenseZone.WEST, null, true],
-	"square": ["광장", MercenaryData.DefenseZone.WEST, Vector2(-16.0, 4.0), true],
+	"square": ["광장", MercenaryData.DefenseZone.WEST, Vector2(-17.9, 4.0), true],
 	"north_gate": ["북문", MercenaryData.DefenseZone.NORTH, null, false],
 	"east_gate": ["동문", MercenaryData.DefenseZone.EAST, null, false],
 	"south_gate": ["남문", MercenaryData.DefenseZone.SOUTH, null, false],
@@ -82,6 +82,4 @@ static func assign_merc(tree: SceneTree, merc_id: String, post: String) -> bool:
 	var actor: Node = roster.get_actor(merc_id)
 	if actor != null and is_instance_valid(actor) and actor.has_method("set_defense_zone"):
 		actor.set_defense_zone(zone_of(post), point_of(tree, post))
-		if post == WallRampart3D.POST:
-			WallRampart3D.deploy(tree, [actor])
 	return true

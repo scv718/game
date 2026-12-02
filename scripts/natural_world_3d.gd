@@ -805,7 +805,7 @@ func _tree_batches() -> Array:
 
 
 ## 2026-11-13: 마을 남서쪽 가까운 숲의 벌목장 빈터(이 안에는 나무를 심지 않는다).
-const LUMBER_CAMP := Vector2(-132.0, 168.0)
+const LUMBER_CAMP := Vector2(-177.6, 213.6)  # 2026-11-29 마을 넓이 2배로 옮김(옛 -132, 168)
 
 static func in_lumber_camp(p: Vector2) -> bool:
 	# 남쪽(카메라 쪽)은 더 넓게 비운다: 키 큰 나무 그림이 마당을 가리지 않게

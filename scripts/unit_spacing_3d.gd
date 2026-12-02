@@ -35,7 +35,8 @@ func _ready() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if enabled:
+	# 2026-11-24 성능(동시 200마리 이상): 세 틱에 한 번만 민다(겹침은 한 번에 PUSH만큼만 풀므로 눈에 띄는 차이 없음).
+	if enabled and Engine.get_physics_frames() % 3 == 0:
 		separate()
 
 
@@ -48,6 +49,9 @@ func separate() -> int:
 			if not (u is CharacterBody3D) or not is_instance_valid(u) or not u.is_inside_tree():
 				continue
 			if u.get("alive") == false or (u as Node3D).global_position.y > 0.5:
+				continue
+			# 2026-11-24 성능: 한가한 행군 중인 적(둘레 40 안에 용병·닫힌 성문 없음)은 밀지 않는다. 교전 근처에 오면 다시 민다.
+			if g == 1 and float(u.get("_calm_left")) > 0.0:
 				continue
 			units.append(u)
 			side.append(g)

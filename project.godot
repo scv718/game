@@ -39,6 +39,10 @@ DungeonExpedition="*res://scripts/dungeon_expedition.gd"
 VillageCare="*res://scripts/village_care.gd"
 GameSettings="*res://scripts/game_settings.gd"
 
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg")
+
 [filesystem]
 
 import/blender/enabled=false

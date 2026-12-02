@@ -16,18 +16,19 @@ const GATE_SCENE := preload("res://scenes/gate_3d.tscn")
 const TOWN_GATE_SCRIPT := preload("res://scripts/town_gate_3d.gd")
 ## 양식별 GLB와 기준 치수(배율 1). corner = 꼭짓점 탑/문기둥, corner_light = 꼭짓점 불빛 여부.
 const STYLES := {
+	## 2026-11-29: 돌 성벽 v3(두께 6.0·높이 6.0, 통로 바깥 줄에 바리스타·마도구 자리). 탑·성문 GLB는 목책과 공유.
 	## 2026-11-17: 플레이어가 짓는 목책(뾰족 통나무). 돌 성벽(fortress)으로 업그레이드할 수 있다.
 	"palisade": {
 		"straight": "res://assets/production/frontier_props/front_stakes.glb", "broken": "res://assets/production/frontier_props/front_stakes.glb",
 		"corner": WALLS + "wall_tower.glb", "gate": WALLS + "wall_gate.glb",
-		"seg_len": 6.0, "thick": 1.4, "wall_h": 2.9, "corner_w": 5.0, "corner_h": 6.0, "corner_light": false,
-		"gate_open": 6.0, "gate_tower_w": 3.6, "gate_depth": 3.6, "gate_h": 5.6, "shadow": true,
+		"seg_len": 6.0, "thick": 1.4, "wall_h": 2.9, "corner_w": 7.0, "corner_h": 8.4, "corner_light": false,
+		"gate_open": 6.0, "gate_tower_w": 3.6, "gate_depth": 6.6, "gate_h": 7.6, "shadow": true,
 	},
 	"fortress": {
 		"straight": WALLS + "wall_straight.glb", "broken": WALLS + "wall_broken.glb",
 		"corner": WALLS + "wall_tower.glb", "gate": WALLS + "wall_gate.glb",
-		"seg_len": 8.0, "thick": 2.2, "wall_h": 4.2, "corner_w": 5.0, "corner_h": 6.0, "corner_light": true,
-		"gate_open": 6.0, "gate_tower_w": 3.6, "gate_depth": 3.6, "gate_h": 5.6, "shadow": true,
+		"seg_len": 8.0, "thick": 6.0, "wall_h": 6.0, "corner_w": 7.0, "corner_h": 8.4, "corner_light": true,
+		"gate_open": 6.0, "gate_tower_w": 3.6, "gate_depth": 6.6, "gate_h": 7.6, "shadow": true,
 	},
 	"garden": {
 		"straight": MANOR + "gwall_straight.glb", "broken": MANOR + "gwall_straight.glb",

@@ -10,9 +10,12 @@ class_name SiegeTarget3D
 ## 건물은 파손 외형(있으면) 또는 주저앉은 외형으로만 표시하고, 충돌은 그대로 둔다.
 
 ## houses_3d: 민가도 부순다(무너진 민가는 부대 인원 상한에서 빠진다, SquadCapacity).
-const GROUPS := ["buildings_3d", "service_buildings_3d", "walls_3d", "houses_3d"]
+## watch_towers_3d: 2026-11-25 사용자 "감시탑도 부서져야" — 감시탑도 공성 대상이다(WatchTower3D, TOWER_HP).
+const GROUPS := ["buildings_3d", "service_buildings_3d", "walls_3d", "houses_3d", "watch_towers_3d"]
 const DEFAULT_HP := 150
 const CORE_HP := 300
+## 감시탑: 돌 기단이라 민가(150)보다 튼튼하고 돌 성벽(400)보다 약하다.
+const TOWER_HP := 250
 const META_HP := "siege_hp"
 const META_MAX := "siege_max_hp"
 const META_BOUNDS := "siege_bounds"
@@ -92,6 +95,8 @@ static func max_hp(node: Node) -> int:
 		var mx := DEFAULT_HP
 		if node.has_method("get_core_type"):
 			mx = CORE_HP
+		elif node.is_in_group("watch_towers_3d"):
+			mx = TOWER_HP
 		elif node.is_in_group(WALL_SEGMENT_GROUP):
 			mx = WALL_SEGMENT_HP
 			if str(node.get_meta("wall_style", "")) == PALISADE_STYLE:
@@ -120,6 +125,8 @@ static func attack_point(node: Node3D, point: Vector3) -> Vector3:
 
 
 static func bounds(node: Node3D) -> AABB:
+	if node.has_method("siege_bounds"):
+		return node.siege_bounds()
 	if node.has_meta(META_BOUNDS):
 		return node.get_meta(META_BOUNDS)
 	var b := AABB(node.global_position, Vector3.ZERO)
@@ -165,6 +172,9 @@ static func damage(node: Node3D, amount: int) -> bool:
 		node.set_meta("siege_scale_y", node.scale.y)
 		node.scale.y *= 0.35
 	VFX.play("critical_burst", node.global_position + Vector3.UP * 2.0, node.get_parent())
+	var audio := node.get_node_or_null("/root/AudioManager")
+	if audio != null:
+		audio.play_id("building_collapse", node.global_position)
 	return true
 
 

@@ -48,6 +48,9 @@ var _music_base_db := 0.0
 var _music_fade_db := 0.0
 var _amb_village: AudioStreamPlayer = null
 var _amb_portal: AudioStreamPlayer = null
+var _amb_night: AudioStreamPlayer = null
+## 열고 닫을 때 ui_open/ui_close가 나는 관리 창 그룹(command_hud의 모달 창 목록과 같다).
+const WINDOW_GROUPS := ["recruitment_ui", "inn_roster_ui", "village_supply_ui", "world_map_overlay", "operations_board_3d", "tavern_interior_ui", "shop_interior_ui"]
 var _portal_boost_db := 0.0
 var _scan_left := 0.0
 var _dusk_serial := 0
@@ -82,6 +85,7 @@ func _late_wire() -> void:
 	if _amb_village != null and not is_night():
 		_amb_village.volume_db = float(SoundBank.LOOPS.amb_day_village.db)
 	_amb_portal = _start_loop("amb_portal")
+	_amb_night = _start_loop("amb_night")
 	_scan()
 	refresh_music(true)
 
@@ -193,6 +197,9 @@ func _process(delta: float) -> void:
 	if _amb_village != null:
 		var target := float(SoundBank.LOOPS.amb_day_village.db) if not is_night() and not dusk_active and not in_dungeon else SILENT_DB
 		_amb_village.volume_db = move_toward(_amb_village.volume_db, target, 12.0 * delta)
+	if _amb_night != null:
+		var night_target := float(SoundBank.LOOPS.amb_night.db) if is_night() and not dusk_active and not in_dungeon else SILENT_DB
+		_amb_night.volume_db = move_toward(_amb_night.volume_db, night_target, 12.0 * delta)
 	if _amb_portal != null:
 		_amb_portal.volume_db = portal_volume_db() if not in_dungeon else SILENT_DB
 	_scan_left -= delta
@@ -220,10 +227,21 @@ func portal_volume_db() -> float:
 var _portal_cache: Array = []
 
 
+## 2026-11-24 성능: 북쪽 포탈이 빠져 포탈이 1개라 "2개 찾으면 캐시" 조건이 안 맞아 매 프레임 월드를 다시 훑었다.
+## 이제 찾은 게 있으면 그대로 쓰고, 없거나 사라졌을 때만 PORTAL_REFIND초마다 다시 찾는다.
+const PORTAL_REFIND := 2.0
+var _portal_refind_ms := -100000
+
+
 func _portals() -> Array:
+	var before := _portal_cache.size()
 	_portal_cache = _portal_cache.filter(func(n): return is_instance_valid(n))
-	if _portal_cache.size() == 2:
+	if not _portal_cache.is_empty() and _portal_cache.size() == before:
 		return _portal_cache
+	var now := Time.get_ticks_msec()
+	if now - _portal_refind_ms < int(PORTAL_REFIND * 1000.0) and not _portal_cache.is_empty():
+		return _portal_cache
+	_portal_refind_ms = now
 	_portal_cache = _find_portals()
 	return _portal_cache
 
@@ -342,15 +360,44 @@ func _wire(node: Node) -> void:
 		node.set_meta("_sfx_wired", true)
 		node.hit_taken.connect(func(_a): _play("hit_flesh", _pos(node)))
 		node.died.connect(func(e): _play(enemy_death_id(e), _pos(e)))
+		_roar_if_boss.call_deferred(node)   # tier 메타는 들어온 뒤에 붙을 수 있다
+		node.attack_performed.connect(func(t):
+			var sid := structure_hit_id(t)
+			if sid != "":
+				_play(sid, _pos(t) if t is Node3D else _pos(node)))
+	elif node is Gate3D:
+		node.set_meta("_sfx_wired", true)
+		node.breached.connect(func(g): _play("gate_breach", _pos(g)))
 	elif node is BaseButton:
 		node.set_meta("_sfx_wired", true)
 		node.pressed.connect(_on_button_pressed)
 	elif node is TacticalCommandUI3D:
 		node.set_meta("_sfx_wired", true)
 		node.command_issued.connect(func(_c, _a): _play("ui_command"))
+	elif node is Control and node.get_script() != null:
+		if node.is_node_ready():
+			_wire_window(node)
+		elif not node.has_meta("_sfx_win_wait"):
+			node.set_meta("_sfx_win_wait", true)
+			node.ready.connect(_wire_window.bind(node), CONNECT_ONE_SHOT)   # 그룹은 _ready에서 붙는다
 	elif node.is_in_group("building_placement_3d") and node.has_signal("feedback"):
 		node.set_meta("_sfx_wired", true)
 		node.feedback.connect(_on_feedback)
+
+
+func _wire_window(node: Control) -> void:
+	if not is_instance_valid(node) or node.has_meta("_sfx_wired"):
+		return
+	for g in WINDOW_GROUPS:
+		if node.is_in_group(g):
+			node.set_meta("_sfx_wired", true)
+			node.visibility_changed.connect(func(): _play("ui_open" if node.visible else "ui_close"))
+			return
+
+
+func _roar_if_boss(enemy: Node) -> void:
+	if is_instance_valid(enemy) and enemy.has_meta("tier") and str(enemy.get_meta("tier")) == "boss":
+		_play("troll_roar", _pos(enemy))
 
 
 func _on_encounter(active: bool) -> void:
@@ -378,7 +425,26 @@ static func merc_attack_id(merc: Node) -> String:
 			return "merc_bow_shot"
 		MercenaryData.MercClass.MAGE, MercenaryData.MercClass.HEALER:
 			return "merc_magic_cast"
+		MercenaryData.MercClass.WARRIOR:
+			return "merc_hammer_swing"
+		MercenaryData.MercClass.LANCER:
+			return "merc_spear_thrust"
 	return "merc_sword_swing"
+
+
+## 적이 친 대상이 구조물이면 그 재질 소리(2026-11-24): 성문 → hit_gate, 목책 → hit_palisade,
+## 돌 성벽·거점 → hit_wall. 유닛이나 그 밖의 건물은 "".
+static func structure_hit_id(target: Variant) -> String:
+	if not (target is Node) or not is_instance_valid(target):
+		return ""
+	var t: Node = target
+	if t is Gate3D or t.is_in_group("gates_3d"):
+		return "hit_gate"
+	if SiegeTarget3D.is_palisade(t):
+		return "hit_palisade"
+	if t is Wall3D or t is CoreBuilding3D or t.is_in_group(SiegeTarget3D.WALL_SEGMENT_GROUP):
+		return "hit_wall"
+	return ""
 
 
 static func enemy_death_id(enemy: Node) -> String:

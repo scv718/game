@@ -22,6 +22,7 @@ const ATTACKS := {
 	"crossbow_ranger": "piercing_thrust",
 	"dagger_shadow_scout": "shadow_strike_rare",
 	"polearm_lancer": "piercing_thrust",
+	"shield_bulwark": "hit_spark",   # 방패 밀치기
 	"militia_spear": "piercing_thrust",
 	"militia_archer": "piercing_thrust",
 }

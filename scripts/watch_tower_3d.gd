@@ -8,7 +8,9 @@ class_name WatchTower3D
 ##   매일 아침 부대 소집은 감시탑 인원을 뺀 나머지로 채운다(SquadRoster3D.muster).
 ## - 밤에 탑 위에서 사거리 TOWER_RANGE 안의 적을 쏜다. 정예는 등급별 스킬 1개를 쿨타임마다 자동으로 쓴다.
 ## - 배치 변경은 낮에만. 탑에 오른 정예는 그 밤 땅으로 출전하지 않는다(MercenaryRoster3D가 건너뜀).
-## - 탑은 적의 공성 대상이 아니다(프로토타입). 그래서 탑 위 인원은 죽지 않는다.
+## - 2026-11-25 사용자 "감시탑도 부서져야": 탑은 적의 공성 대상이다(SiegeTarget3D, 체력 TOWER_HP 250).
+##   체력에 따라 파손 모델(watchtower_100/70/30/0)로 바뀌고, 무너지면 쏘지 않는다. 탑 위 인원은 죽지 않고
+##   배치도 그대로 남는다(낮에 수리하면 다시 쏜다). 수리는 다른 건물과 같은 규칙(SiegeTarget3D.repair).
 
 const MAX_SOLDIERS := 1
 const MAX_ELITES := 1
@@ -19,6 +21,7 @@ const SOLDIER_LOOK := "crossbow_ranger"
 const MODEL_SCALE := 1.3
 const TOP_Y := 5.2 * MODEL_SCALE
 const FIGURE_SCALE := 0.7
+const BUILDING_DAMAGE = preload("res://scripts/building_damage_visual_3d.gd")
 
 signal garrison_changed
 
@@ -26,7 +29,8 @@ var soldiers := 0
 var elite_id := ""
 var _soldier_cd := 0.0
 var _elite_cd := 0.0
-var _skill_cd := 0.0
+## 스킬별 남은 쿨타임(ElementSkills3D.try_cast)
+var _skill_cds := {}
 var _figures: Node3D
 var _elite_sprite: AnimatedSprite3D
 var _soldier_sprites: Array = []
@@ -45,6 +49,42 @@ func _ready() -> void:
 	add_child(_figures)
 	_place_figures()
 	_rebuild_figures()
+	_setup_damage_visual.call_deferred()
+
+
+## 파손 모델: 탑 모델(holder 아래 watchtower_100.glb)은 town_fill이 이 노드 다음에 붙이므로 한 박자 늦게 찾는다.
+func _setup_damage_visual() -> void:
+	if not is_inside_tree() or get_node_or_null("DamagePresentation") != null:
+		return
+	var presentation := BUILDING_DAMAGE.attach(self, "watchtower")
+	presentation.scale = Vector3.ONE * MODEL_SCALE
+	presentation._original = _tower_model()
+	presentation.set_integrity(float(SiegeTarget3D.current_hp(self)) / maxf(SiegeTarget3D.max_hp(self), 1))
+
+
+func _tower_model() -> Node3D:
+	var holder := get_parent()
+	if holder == null:
+		return null
+	for child in holder.get_children():
+		if child is Node3D and child != self and not (child is CollisionShape3D) and str(child.scene_file_path).contains("watchtower"):
+			return child
+	return null
+
+
+## SiegeTarget3D가 부르는 파손 외형(체력 비율).
+func set_visual_integrity(ratio: float) -> void:
+	var presentation := get_node_or_null("DamagePresentation")
+	if presentation != null:
+		presentation.set_integrity(ratio)
+	if _figures != null:
+		_figures.visible = ratio > 0.0
+
+
+## 공성 외곽은 탑 몸체(holder) 기준. 이 노드 자체엔 탑 위 인원 스프라이트만 있다.
+func siege_bounds() -> AABB:
+	var holder := get_parent() as Node3D
+	return SiegeTarget3D.bounds(holder) if holder != null else AABB(global_position - Vector3(3.5, 0, 3.5), Vector3(7, 8, 7))
 
 
 func _add_interact_area() -> void:
@@ -171,7 +211,7 @@ func station_elite(merc_id: String) -> bool:
 	elite_id = merc_id
 	# 한 명만 오른다: 있던 일반병은 내려와 민가 자리로 돌아간다.
 	soldiers = 0
-	_skill_cd = 0.0
+	_skill_cds = {}
 	_changed()
 	return true
 
@@ -197,7 +237,7 @@ func top_position() -> Vector3:
 
 func is_active() -> bool:
 	var holder := get_parent()
-	return holder != null and not SiegeTarget3D.is_destroyed(holder)
+	return holder != null and not SiegeTarget3D.is_destroyed(holder) and not SiegeTarget3D.is_destroyed(self)
 
 
 func _place_figures() -> void:
@@ -213,19 +253,17 @@ func _physics_process(delta: float) -> void:
 		return
 	_soldier_cd = maxf(0.0, _soldier_cd - delta)
 	_elite_cd = maxf(0.0, _elite_cd - delta)
-	_skill_cd = maxf(0.0, _skill_cd - delta)
+	ElementSkills3D.tick(_skill_cds, delta)
 	if soldiers > 0 and _soldier_cd <= 0.0:
 		if fire_soldiers() > 0:
 			_soldier_cd = SOLDIER_INTERVAL
 	var elite := get_elite()
 	if elite == null or not elite.alive:
 		return
-	if _skill_cd <= 0.0:
-		var skill := RangedSkills3D.skill_for(elite)
-		if not skill.is_empty() and RangedSkills3D.cast(skill, top_position(), elite.attack_damage, RangedSkills3D.TOWER_RANGE, _world_parent()) > 0:
-			_skill_cd = float(skill.cooldown)
-			last_skill = str(skill.name)
-			_play_attack(_elite_sprite)
+	var cast := ElementSkills3D.try_cast(elite, _skill_cds, top_position(), elite.attack_damage, RangedSkills3D.TOWER_RANGE, _world_parent())
+	if cast != "":
+		last_skill = cast
+		_play_attack(_elite_sprite)
 	if _elite_cd <= 0.0 and fire_elite() > 0:
 		_elite_cd = maxf(0.3, elite.attack_interval)
 
@@ -237,7 +275,7 @@ func _world_parent() -> Node:
 
 ## 일반병이 한 발씩 쏜다(가까운 적부터 나눠서). 쏜 수를 돌려준다.
 func fire_soldiers() -> int:
-	var targets := RangedSkills3D.enemies_in_range(get_tree(), top_position(), RangedSkills3D.TOWER_RANGE)
+	var targets := RangedSkills3D.enemies_in_range(get_tree(), top_position(), RangedSkills3D.TOWER_ARCHER_RANGE)
 	if targets.is_empty():
 		return 0
 	var squads := _squads()
@@ -254,8 +292,11 @@ func fire_soldiers() -> int:
 
 func fire_elite() -> int:
 	var elite := get_elite()
-	var targets := RangedSkills3D.enemies_in_range(get_tree(), top_position(), RangedSkills3D.TOWER_RANGE)
-	if elite == null or targets.is_empty():
+	if elite == null:
+		return 0
+	var reach := RangedSkills3D.TOWER_ARCHER_RANGE if elite.merc_class == MercenaryData.MercClass.ARCHER else RangedSkills3D.TOWER_RANGE
+	var targets := RangedSkills3D.enemies_in_range(get_tree(), top_position(), reach)
+	if targets.is_empty():
 		return 0
 	var e: Node3D = targets[0]
 	RangedSkills3D.shot(top_position(), e.global_position + Vector3.UP, _world_parent(), RangedSkills3D.SHOT_COLORS.get(elite.merc_class, Color.WHITE))

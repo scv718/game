@@ -447,7 +447,7 @@ func refresh() -> void:
 
 ## 방어선 칸: 서쪽 전선(주 진지)을 왼쪽→오른쪽으로, 아래 줄에 예비 성문.
 ## 칸을 누르거나 카드를 끌어 놓으면 고른 병력이 그 진지로 간다. 예비 성문은 그 방향 습격이 있거나 누가 서 있을 때만 밝다.
-const LANE_NOTES := {"front": "1선", "camp": "2선", "west_wall": "성벽 위 · 기어오르는 적", "west_gate": "3선 · 성문", "square": "최후 방어선"}
+const LANE_NOTES := {"front": "1선", "camp": "2선", "west_gate": "3선 · 성문", "square": "최후 방어선"}
 const RESERVE_DIR := {"north_gate": "north", "east_gate": "east", "south_gate": "south"}
 
 
@@ -610,7 +610,7 @@ func _card(title: String, body: String, data: Dictionary, node_name: String, loo
 		portrait.region = Rect2(0, 0, cell, cell)
 	else:
 		portrait.atlas = load(MercSprite3D.sheet_path(look))
-		portrait.region = Rect2(20, 18, 48, 48)
+		portrait.region = MercSprite3D.portrait_region(portrait.atlas)
 	b.icon = portrait
 	b.add_theme_constant_override("icon_max_width", 44)
 	b.add_theme_constant_override("h_separation", 10)
@@ -796,7 +796,7 @@ func _assign(data: Dictionary, target: Dictionary) -> String:
 			var pos: Vector3 = target.pos
 			if kind == "squad":
 				if not squads.is_commandable(id):
-					return "부대장이 없는 부대는 직접 지휘할 수 없습니다"
+					return "존재하지 않는 부대입니다"
 				var cmd := get_tree().get_first_node_in_group("unit_command_3d")
 				if cmd == null:
 					return "지휘할 수 없습니다"

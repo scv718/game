@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ddg0tnruwk1nb"
-path="res://.godot/imported/lumber_camp_revised_wood_80563c.png-b86eaac183882c2d9a17cbbe16f88961.ctex"
+path.s3tc="res://.godot/imported/lumber_camp_revised_wood_80563c.png-b86eaac183882c2d9a17cbbe16f88961.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "7eb374b49a24297f8c929519be123e3d"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/production/lumber_camp/lumber_camp_revised_wood_80563c.png"
-dest_files=["res://.godot/imported/lumber_camp_revised_wood_80563c.png-b86eaac183882c2d9a17cbbe16f88961.ctex"]
+dest_files=["res://.godot/imported/lumber_camp_revised_wood_80563c.png-b86eaac183882c2d9a17cbbe16f88961.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

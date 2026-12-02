@@ -493,6 +493,7 @@ func _day_block() -> String:
 
 
 func _after_action(message: String) -> void:
+	SoundBank.play(self, "ui_confirm")   # 대장간·룬 공방 구매·강화 성공
 	_note.text = message
 	_refresh_status()
 	match _panel_mode:

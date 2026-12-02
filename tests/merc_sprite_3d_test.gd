@@ -55,6 +55,16 @@ func _run() -> void:
 	_check(_sprite.animation == &"walk_east" and _sprite.is_playing(), "moving east plays walk_east")
 	MercSprite3D.update(_sprite, Vector3(1, 0, 0), 0.0)
 	_check(_sprite.animation == &"idle_east", "stopping shows idle_east")
+	# 방패병(2026-11-30): 막기 칸이 있는 외형만 맞을 때 막기를 재생하고, 걷기가 막기를 끊지 않는다.
+	var holder := Node3D.new()
+	root.add_child(holder)
+	var shield := MercSprite3D.attach(holder, null, "shield_bulwark")
+	_check(shield != null and shield.sprite_frames.get_frame_count(&"block_south") == MercSprite3D.BLOCK_FRAMES, "shield look has block frames")
+	_check(MercSprite3D.play_block(shield, Vector3(1, 0, 0)) and shield.animation == &"block_east", "hit on a shield look plays block_east")
+	MercSprite3D.update(shield, Vector3(1, 0, 0), 2.0)
+	_check(shield.animation == &"block_east", "walking does not interrupt a block")
+	_check(not MercSprite3D.play_block(_sprite, Vector3(1, 0, 0)), "looks without block frames keep the red flash")
+	holder.free()
 	_merc.attack_performed.emit(null)
 
 

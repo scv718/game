@@ -1,0 +1,287 @@
+{
+ "frames": [
+  {
+   "filename": "aoe-chain-strike-pro 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 56,
+    "h": 170
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 56,
+    "h": 170
+   },
+   "sourceSize": {
+    "w": 56,
+    "h": 170
+   },
+   "pivot": {
+    "x": 0.44642857142857145,
+    "y": 0.8705882352941177
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-chain-strike-pro 1.png",
+   "frame": {
+    "x": 56,
+    "y": 0,
+    "w": 56,
+    "h": 170
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 56,
+    "h": 170
+   },
+   "sourceSize": {
+    "w": 56,
+    "h": 170
+   },
+   "pivot": {
+    "x": 0.44642857142857145,
+    "y": 0.8705882352941177
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-chain-strike-pro 2.png",
+   "frame": {
+    "x": 112,
+    "y": 0,
+    "w": 56,
+    "h": 170
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 56,
+    "h": 170
+   },
+   "sourceSize": {
+    "w": 56,
+    "h": 170
+   },
+   "pivot": {
+    "x": 0.44642857142857145,
+    "y": 0.8705882352941177
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-chain-strike-pro 3.png",
+   "frame": {
+    "x": 168,
+    "y": 0,
+    "w": 56,
+    "h": 170
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 56,
+    "h": 170
+   },
+   "sourceSize": {
+    "w": 56,
+    "h": 170
+   },
+   "pivot": {
+    "x": 0.44642857142857145,
+    "y": 0.8705882352941177
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-chain-strike-pro 4.png",
+   "frame": {
+    "x": 0,
+    "y": 170,
+    "w": 56,
+    "h": 170
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 56,
+    "h": 170
+   },
+   "sourceSize": {
+    "w": 56,
+    "h": 170
+   },
+   "pivot": {
+    "x": 0.44642857142857145,
+    "y": 0.8705882352941177
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-chain-strike-pro 5.png",
+   "frame": {
+    "x": 56,
+    "y": 170,
+    "w": 56,
+    "h": 170
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 56,
+    "h": 170
+   },
+   "sourceSize": {
+    "w": 56,
+    "h": 170
+   },
+   "pivot": {
+    "x": 0.44642857142857145,
+    "y": 0.8705882352941177
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-chain-strike-pro 6.png",
+   "frame": {
+    "x": 112,
+    "y": 170,
+    "w": 56,
+    "h": 170
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 56,
+    "h": 170
+   },
+   "sourceSize": {
+    "w": 56,
+    "h": 170
+   },
+   "pivot": {
+    "x": 0.44642857142857145,
+    "y": 0.8705882352941177
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-chain-strike-pro 7.png",
+   "frame": {
+    "x": 168,
+    "y": 170,
+    "w": 56,
+    "h": 170
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 56,
+    "h": 170
+   },
+   "sourceSize": {
+    "w": 56,
+    "h": 170
+   },
+   "pivot": {
+    "x": 0.44642857142857145,
+    "y": 0.8705882352941177
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-chain-strike-pro 8.png",
+   "frame": {
+    "x": 0,
+    "y": 340,
+    "w": 56,
+    "h": 170
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 56,
+    "h": 170
+   },
+   "sourceSize": {
+    "w": 56,
+    "h": 170
+   },
+   "pivot": {
+    "x": 0.44642857142857145,
+    "y": 0.8705882352941177
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-chain-strike-pro 9.png",
+   "frame": {
+    "x": 56,
+    "y": 340,
+    "w": 56,
+    "h": 170
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 56,
+    "h": 170
+   },
+   "sourceSize": {
+    "w": 56,
+    "h": 170
+   },
+   "pivot": {
+    "x": 0.44642857142857145,
+    "y": 0.8705882352941177
+   },
+   "duration": 50
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "aoe-chain-strike-pro.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 224,
+   "h": 510
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 25,
+   "y": 148
+  },
+  "frameTags": [
+   {
+    "name": "aoe-chain-strike-pro",
+    "from": 0,
+    "to": 9,
+    "direction": "forward"
+   }
+  ]
+ }
+}

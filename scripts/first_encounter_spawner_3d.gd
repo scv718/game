@@ -58,9 +58,63 @@ func _on_phase_changed(phase: int, _day_number: int) -> void:
 		if _is_wave_night():
 			if spawn_encounter() > 0:
 				_close_town_gates()
+		_release_carried()
 	else:
-		despawn_encounter()
+		carry_over_to_day()
+
+
+# ── 남은 적은 아침에도 남는다(2026-11-24 사용자: "하룻밤 지나도 적이 남아 있으면 계속 있어야 한다,
+## 그 상태로 밤 되면 몬스터도 쌓이는 거고") ─────────────────────────────
+## 아침이 와도 맵 위의 살아 있는 적은 그대로 남아 싸운다. 아직 포탈 안에서 기다리던 고비는 다음 밤 시작에 함께 쏟아진다.
+## 남은 적이 있는 동안은 성문을 다시 열지 않고, 용병·부대도 마을로 돌아가지 않는다(MercenaryRoster3D·SquadRoster3D).
+## 낮에 마지막 남은 적이 죽으면 lingering_cleared를 보낸다.
+signal lingering_cleared
+var _carry_hold: Array = []
+
+
+## 아침: 적을 지우지 않고 남긴다. 남은(맵 위) 적 수를 돌려준다.
+func carry_over_to_day() -> int:
+	for surge in _surge_wait.keys():
+		for e in _surge_wait[surge]:
+			if is_instance_valid(e) and e.alive:
+				_carry_hold.append(e)
+	_surge_wait.clear()
+	_surge_released = 0
+	_night_active = false
+	_enemies = _enemies.filter(func(e): return is_instance_valid(e) and e.alive)
+	var left := lingering_count()
+	if left > 0:
+		_hud_event("적이 물러가지 않았습니다 — 남은 적 %d" % left, true)
+	else:
 		_reopen_town_gates()
+	return left
+
+
+## 맵 위에서 싸우는(포탈 안에서 기다리지 않는) 살아 있는 적 수.
+func lingering_count() -> int:
+	var n := 0
+	for e in _enemies:
+		if is_instance_valid(e) and e.alive and e.is_in_group("enemies_3d"):
+			n += 1
+	return n
+
+
+## 낮인데 맵 위에 적이 남아 있는가.
+func has_lingering() -> bool:
+	return GameTime.get_phase() != GameTime.Phase.NIGHT and lingering_count() > 0
+
+
+## 밤 시작: 지난밤 포탈 안에 남은 적을 이번 밤 첫 고비로 내보낸다(습격 없는 밤이면 바로).
+func _release_carried() -> void:
+	var carried := _carry_hold.filter(func(e): return is_instance_valid(e) and e.alive)
+	_carry_hold.clear()
+	if carried.is_empty():
+		return
+	if not _surge_wait.has(0):
+		_surge_wait[0] = []
+	_surge_wait[0].append_array(carried)
+	if not _night_active:
+		_release_surge(0)
 
 
 ## 습격 밤에는 열린 마을 성문을 닫아 적이 성문부터 부수고 들어오게 한다.
@@ -215,7 +269,7 @@ func spawn_encounter() -> int:
 ## 실제 웨이브는 한 번에 몰려오지 않고 세 번의 고비로 나뉜다. 고비 2·3은 포탈 안에서 기다리다
 ## SURGE_TIMES에 쏟아져 나오고, SURGE_WARN초 전에 뿔나팔과 경고가 울린다. 마지막 고비에 정예·보스가 온다.
 const SURGE_TIMES := [0.0, 45.0, 90.0]
-const SURGE_SHARE := [0.3, 0.3, 0.4]
+const SURGE_SHARE := [0.33, 0.33, 0.34]   # 2026-11-24: 고비마다 같은 큰 무리(전엔 0.3/0.3/0.4)
 const SURGE_WARN := 8.0
 var _surge_clock := 0.0
 ## 고비 번호 → 기다리는 적들
@@ -362,6 +416,10 @@ func despawn_encounter() -> int:
 ## 전투로 사망한 Enemy를 _enemies 추적에서 제거한다(died signal 동기 호출).
 func _on_enemy_died(enemy: Node) -> void:
 	_enemies.erase(enemy)
+	if not _night_active and GameTime.get_phase() != GameTime.Phase.NIGHT and lingering_count() == 0:
+		_reopen_town_gates()
+		_hud_event("남은 적을 모두 물리쳤습니다", false)
+		lingering_cleared.emit()
 
 
 ## 현재 spawn된 살아 있는 Enemy 수.
@@ -567,7 +625,8 @@ const TIER_STATS := {
 	# 2026-11-16 사용자: "처음부터 저 정도만 나오니 김빠진다" → 1웨이브 20→40마리, 대신 hp 20→10(전체 체력 합 400 유지).
 	# 마릿수가 2배라 웨이브 전체 공격량(마리 × 피해 ÷ 공격 간격)도 옛 수준(20×3=60)에 맞춘다: 40×2÷1.3 ≈ 62.
 	# 2026-11-21 긴박감 조정: 시뮬레이션에서 1~3웨이브 아군 피해 0 → hp 10→22, 공격 2→3(고비로 나뉘어 한꺼번에 오지 않으므로).
-	"common": {"hp": 22, "damage": 3, "interval": 1.3, "speed": 1.0, "name": "Raider"},
+	# 2026-11-24 사용자: "적이 너무 픽픽 죽는다" → hp 22→30(마릿수도 3배라 웨이브 전체 체력은 약 4배).
+	"common": {"hp": 30, "damage": 3, "interval": 1.3, "speed": 1.0, "name": "Raider"},
 	"elite": {"hp": 260, "damage": 15, "speed": 0.8, "name": "Elite"},
 	"boss": {"hp": 1000, "damage": 30, "speed": 0.7, "name": "Boss"},
 }
@@ -578,9 +637,12 @@ const TIER_STATS := {
 ## 2026-11-16: 규모는 크게, 위협은 그대로 — 40마리 시작, +5씩, 최대 120.
 ## 성능 측정(tools/perf_wave_size.gd, 1600x900 창, 행군 20초), 최적화(포탈 소리 탐색 캐시 + 한가한 행군 탐색 주기) 뒤:
 ## 80마리 79fps · 120마리 78~79fps(최악 1% 21~22ms) · 150마리 62fps(35ms).
-const WAVE_BASE := 40
-const WAVE_STEP := 5
-const WAVE_MAX := 120
+## 2026-11-24 사용자: "3번 걸쳐 올 거면 120마리씩 3번 오는 게 낫지", "맵에 물량이 너무 없다" →
+## 1웨이브 120(고비마다 40), 웨이브마다 +15, 최대 240(고비마다 80). 고비당 120(총 360)은 동시 마릿수 성능을
+## 다른 프로그램 없이 다시 재 본 뒤에 올린다(11-24 측정: 다른 게임이 CPU 2.6코어를 쓰는 중 240마리 동시 약 22fps).
+const WAVE_BASE := 120
+const WAVE_STEP := 15
+const WAVE_MAX := 240
 
 
 ## 2026-11-21 성벽을 기어오르는 몬스터(WallClimber3D, 방향 B 2단계): 1웨이브 CLIMBER_BASE마리, 웨이브마다 +1(최대 CLIMBER_MAX).

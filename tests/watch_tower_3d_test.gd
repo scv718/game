@@ -112,7 +112,7 @@ func _run() -> void:
 	_check(near.current_hp < 500 and line.current_hp < 500, "pierce hits enemies in a line (%d, %d)" % [near.current_hp, line.current_hp])
 	_check(far.current_hp == 500, "enemies beyond tower range are untouched")
 	var before: int = near.current_hp
-	a._skill_cd = 5.0
+	a._skill_cds = {"legacy": 5.0}
 	a._soldier_cd = 0.0
 	a._elite_cd = 0.0
 	a._physics_process(0.016)
@@ -123,6 +123,11 @@ func _run() -> void:
 	time._phase = time.Phase.DAY
 	for e in [near, line, far]:
 		e.queue_free()
+	await process_frame
+	var distant := _enemy_near(Vector3(top.x + 30.0, 0, top.z), 500)
+	EnemyGrid3D.invalidate()
+	_check(a.fire_elite() == 1 and distant.current_hp < 500, "tower archer shoots an enemy 30 units away")
+	distant.queue_free()
 
 	# ── 땅 위 원거리 ──
 	_check(RangedSkills3D.range_for(MercenaryData.MercClass.ARCHER) > 5.0, "archers shoot from range on the ground")
@@ -140,7 +145,7 @@ func _run() -> void:
 	res.add("stone", 50)
 	var builder: Node = get_first_node_in_group("town_builder_3d")
 	_check(builder.begin("watchtower"), "watchtower is in the build tool")
-	var spot := Vector3(-60, 0, 120)
+	var spot := FortressLayout3D.spread3(Vector3(-60, 0, 120))
 	builder.update_preview(spot)
 	var stone: int = res.get_amount("stone")
 	_check(builder.click_at(spot) and WatchTower3D.towers(self).size() == 3, "built a new watchtower")

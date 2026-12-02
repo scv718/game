@@ -184,7 +184,6 @@ func _refresh_mercenaries() -> void:
 		var info := Label.new()
 		info.text = "%s · %s Lv.%d · %s" % [m.display_name, MercCandidates.GRADE_NAMES.get(m.get_meta("grade", ""), "검사"), m.level, _mercenary_status_text(m)]
 		block.add_child(info)
-		block.add_child(_build_defense_zone_row(m))
 		_mercenary_list.add_child(block)
 
 
@@ -215,7 +214,7 @@ func _on_defense_zone_pressed(m: MercenaryData, zone: int) -> void:
 
 func _mercenary_status_text(m: MercenaryData) -> String:
 	var status := "대기" if m.alive else "사망"
-	return "%s · 방어 %s" % [status, ZONE_KO.get(m.defense_zone, "?")]
+	return status
 
 
 func _status_text(w: WorkerData) -> String:
@@ -276,7 +275,8 @@ func _on_resource_changed(resource_id: String, _amount: int) -> void:
 
 
 func _on_upgrade_pressed() -> void:
-	InnCapacity.upgrade()
+	if InnCapacity.upgrade():
+		SoundBank.play(self, "ui_confirm")
 
 
 func open() -> void:

@@ -1,0 +1,651 @@
+{
+ "frames": [
+  {
+   "filename": "aoe-lightning-violet-pro 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "sourceSize": {
+    "w": 160,
+    "h": 190
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7368421052631579
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-lightning-violet-pro 1.png",
+   "frame": {
+    "x": 160,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "sourceSize": {
+    "w": 160,
+    "h": 190
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7368421052631579
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-lightning-violet-pro 2.png",
+   "frame": {
+    "x": 320,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "sourceSize": {
+    "w": 160,
+    "h": 190
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7368421052631579
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-lightning-violet-pro 3.png",
+   "frame": {
+    "x": 480,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "sourceSize": {
+    "w": 160,
+    "h": 190
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7368421052631579
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-lightning-violet-pro 4.png",
+   "frame": {
+    "x": 640,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "sourceSize": {
+    "w": 160,
+    "h": 190
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7368421052631579
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-lightning-violet-pro 5.png",
+   "frame": {
+    "x": 0,
+    "y": 190,
+    "w": 160,
+    "h": 190
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "sourceSize": {
+    "w": 160,
+    "h": 190
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7368421052631579
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-lightning-violet-pro 6.png",
+   "frame": {
+    "x": 160,
+    "y": 190,
+    "w": 160,
+    "h": 190
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "sourceSize": {
+    "w": 160,
+    "h": 190
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7368421052631579
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-lightning-violet-pro 7.png",
+   "frame": {
+    "x": 320,
+    "y": 190,
+    "w": 160,
+    "h": 190
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "sourceSize": {
+    "w": 160,
+    "h": 190
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7368421052631579
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-lightning-violet-pro 8.png",
+   "frame": {
+    "x": 480,
+    "y": 190,
+    "w": 160,
+    "h": 190
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "sourceSize": {
+    "w": 160,
+    "h": 190
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7368421052631579
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-lightning-violet-pro 9.png",
+   "frame": {
+    "x": 640,
+    "y": 190,
+    "w": 160,
+    "h": 190
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "sourceSize": {
+    "w": 160,
+    "h": 190
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7368421052631579
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-lightning-violet-pro 10.png",
+   "frame": {
+    "x": 0,
+    "y": 380,
+    "w": 160,
+    "h": 190
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "sourceSize": {
+    "w": 160,
+    "h": 190
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7368421052631579
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-lightning-violet-pro 11.png",
+   "frame": {
+    "x": 160,
+    "y": 380,
+    "w": 160,
+    "h": 190
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "sourceSize": {
+    "w": 160,
+    "h": 190
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7368421052631579
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-lightning-violet-pro 12.png",
+   "frame": {
+    "x": 320,
+    "y": 380,
+    "w": 160,
+    "h": 190
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "sourceSize": {
+    "w": 160,
+    "h": 190
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7368421052631579
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-lightning-violet-pro 13.png",
+   "frame": {
+    "x": 480,
+    "y": 380,
+    "w": 160,
+    "h": 190
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "sourceSize": {
+    "w": 160,
+    "h": 190
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7368421052631579
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-lightning-violet-pro 14.png",
+   "frame": {
+    "x": 640,
+    "y": 380,
+    "w": 160,
+    "h": 190
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "sourceSize": {
+    "w": 160,
+    "h": 190
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7368421052631579
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-lightning-violet-pro 15.png",
+   "frame": {
+    "x": 0,
+    "y": 570,
+    "w": 160,
+    "h": 190
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "sourceSize": {
+    "w": 160,
+    "h": 190
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7368421052631579
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-lightning-violet-pro 16.png",
+   "frame": {
+    "x": 160,
+    "y": 570,
+    "w": 160,
+    "h": 190
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "sourceSize": {
+    "w": 160,
+    "h": 190
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7368421052631579
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-lightning-violet-pro 17.png",
+   "frame": {
+    "x": 320,
+    "y": 570,
+    "w": 160,
+    "h": 190
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "sourceSize": {
+    "w": 160,
+    "h": 190
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7368421052631579
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-lightning-violet-pro 18.png",
+   "frame": {
+    "x": 480,
+    "y": 570,
+    "w": 160,
+    "h": 190
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "sourceSize": {
+    "w": 160,
+    "h": 190
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7368421052631579
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-lightning-violet-pro 19.png",
+   "frame": {
+    "x": 640,
+    "y": 570,
+    "w": 160,
+    "h": 190
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "sourceSize": {
+    "w": 160,
+    "h": 190
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7368421052631579
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-lightning-violet-pro 20.png",
+   "frame": {
+    "x": 0,
+    "y": 760,
+    "w": 160,
+    "h": 190
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "sourceSize": {
+    "w": 160,
+    "h": 190
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7368421052631579
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-lightning-violet-pro 21.png",
+   "frame": {
+    "x": 160,
+    "y": 760,
+    "w": 160,
+    "h": 190
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "sourceSize": {
+    "w": 160,
+    "h": 190
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7368421052631579
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-lightning-violet-pro 22.png",
+   "frame": {
+    "x": 320,
+    "y": 760,
+    "w": 160,
+    "h": 190
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "sourceSize": {
+    "w": 160,
+    "h": 190
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7368421052631579
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-lightning-violet-pro 23.png",
+   "frame": {
+    "x": 480,
+    "y": 760,
+    "w": 160,
+    "h": 190
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 160,
+    "h": 190
+   },
+   "sourceSize": {
+    "w": 160,
+    "h": 190
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7368421052631579
+   },
+   "duration": 50
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "aoe-lightning-violet-pro.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 800,
+   "h": 950
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 80,
+   "y": 140
+  },
+  "frameTags": [
+   {
+    "name": "aoe-lightning-violet-pro",
+    "from": 0,
+    "to": 23,
+    "direction": "forward"
+   }
+  ]
+ }
+}

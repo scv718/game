@@ -60,7 +60,12 @@ var NE_DUNGEON_CANDIDATE: Vector2 = outer(WorldMap.NE_DUNGEON_CANDIDATE)
 
 
 static func outer(logical: Vector2) -> Vector2:
-	return WorldMap.SETTLEMENT_CENTER + (logical - WorldMap.SETTLEMENT_CENTER) * OUTER_RING_SCALE
+	return spread_px(WorldMap.SETTLEMENT_CENTER + (logical - WorldMap.SETTLEMENT_CENTER) * OUTER_RING_SCALE)
+
+
+## 2026-11-29 마을 넓이 2배: 논리 px 좌표에 FortressLayout3D.spread를 적용한다(1 unit = 8 px).
+static func spread_px(p: Vector2) -> Vector2:
+	return FortressLayout3D.spread(p / 8.0) * 8.0
 
 
 static func outer_spawn_candidates() -> Dictionary:
@@ -75,14 +80,14 @@ static func outer_stone_deposit() -> Vector2:
 
 
 static func outer_starter_trees() -> Array:
-	return VALLEY_STARTER_TREES.duplicate()
+	return VALLEY_STARTER_TREES.map(func(t): return spread_px(t))
 
 
 static func outer_forest_clusters() -> Array:
 	var out := []
 	for cluster in WorldMap.FOREST_CLUSTERS:
 		var c: Dictionary = cluster.duplicate(true)
-		var target: Vector2 = FOREST_CENTERS.get(cluster.get("role", ""), outer(cluster["center"]))
+		var target: Vector2 = spread_px(FOREST_CENTERS[cluster["role"]]) if FOREST_CENTERS.has(cluster.get("role", "")) else outer(cluster["center"])
 		var shift: Vector2 = target - cluster["center"]
 		c["center"] = cluster["center"] + shift
 		var trees := []
@@ -127,7 +132,7 @@ func get_rally_space(direction: String) -> Rect2:
 	var r: Rect2 = WorldMap.RALLY_SPACES.get(direction, Rect2())
 	if r.size == Vector2.ZERO:
 		return r
-	return Rect2(r.get_center() * RALLY_SCALE - r.size / 2.0, r.size)
+	return Rect2(FortressLayout3D.spread(r.get_center() * RALLY_SCALE) - r.size / 2.0, r.size)
 
 
 func get_gate_anchor(direction: String) -> Vector2:

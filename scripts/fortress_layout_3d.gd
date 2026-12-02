@@ -18,26 +18,53 @@ class_name FortressLayout3D
 ## 좌표: x = 동쪽(+), z = 남쪽(+), 마을 중심(SettlementCenter) 원점, 단위 = world unit.
 ## 2026-10-28: 영지 전체를 1.4배로 넓혔다(위치·산 크기). 건물 실제 크기와 광장 반경은 그대로다.
 ## 2026-10-31: 큰 도트 캐릭터와 비율을 맞추려고 영지 배치와 건물·성벽 크기를 함께 1.5배로 키웠다.
+## 2026-11-29 사용자: 마을 넓이 2배(위치만 벌림, 건물 크기·개수는 그대로). 아래 좌표는 모두 spread()로 옮긴 값이다:
+##   광장(축별 |t| ≤ SPREAD_INNER)은 그대로, 마을 성벽 안쪽(≤ SPREAD_TOWN)은 SPREAD_K배로 벌리고, 그 밖은 SPREAD_D만큼
+##   바깥으로 민다. 영주 저택·담장은 크기를 지키려고 통째로 옮겼다(ESTATE 중심 기준 이동).
 
 ## 건물·성벽 표시 배율(나무·덤불은 제외).
 const BUILDING_SCALE := 1.5
+## 마을 넓이 2배(2026-11-29) 배치 변환 상수. 성벽 안 면적이 약 2배(가로·세로 √2배)가 된다.
+const SPREAD_INNER := 12.0
+const SPREAD_TOWN := 110.0
+const SPREAD_K := (SPREAD_TOWN * 1.41421356 - SPREAD_INNER) / (SPREAD_TOWN - SPREAD_INNER)
+const SPREAD_D := SPREAD_TOWN * 1.41421356 - SPREAD_TOWN
+
+
+## 옛 배치(2026-11-29 이전) 좌표 → 지금 배치 좌표. 축별로 따로 옮긴다(직선·사각형이 그대로 유지된다).
+## 상수 좌표는 이미 옮긴 값이고, 코드 안에 남은 옛 좌표를 옮길 때 쓴다.
+static func spread(p: Vector2) -> Vector2:
+	return Vector2(_spread_axis(p.x), _spread_axis(p.y))
+
+
+static func spread3(p: Vector3) -> Vector3:
+	return Vector3(_spread_axis(p.x), p.y, _spread_axis(p.z))
+
+
+static func _spread_axis(t: float) -> float:
+	var a := absf(t)
+	if a <= SPREAD_INNER:
+		return t
+	if a <= SPREAD_TOWN:
+		return signf(t) * (SPREAD_INNER + (a - SPREAD_INNER) * SPREAD_K)
+	return signf(t) * (a + SPREAD_D)
 
 ## 서쪽 고개 방벽(남북 직선). 중간 꼭짓점마다 탑, 가운데 관문. 양 끝은 고개 절벽에 박힌다.
-const WEST_WALL := [Vector2(-159.6, -63.0), Vector2(-159.6, -31.5), Vector2(-159.6, 31.5), Vector2(-159.6, 63.0)]
-const WEST_GATES := [Vector2(-159.6, 0.0)]
+const WEST_WALL := [Vector2(-205.2, -86.7), Vector2(-205.2, -40.6), Vector2(-205.2, 40.6), Vector2(-205.2, 86.7)]
+const WEST_GATES := [Vector2(-205.2, 0.0)]
 ## 북쪽 고개 관문(동서 직선)
-const NORTH_WALL := [Vector2(-54.6, -197.4), Vector2(-27.3, -197.4), Vector2(27.3, -197.4), Vector2(54.6, -197.4)]
-const NORTH_GATES := [Vector2(0.0, -197.4)]
+const NORTH_WALL := [Vector2(-74.4, -243.0), Vector2(-34.4, -243.0), Vector2(34.4, -243.0), Vector2(74.4, -243.0)]
+const NORTH_GATES := [Vector2(0.0, -243.0)]
 ## 마을 성벽(12각). 성문은 큰길이 지나는 네 곳(서·동·남·북). 핵심 건물 위치는 main_3d.tscn과 맞춘다.
 const TOWN_WALL := [
-	Vector2(-96.6, -46.2), Vector2(-67.2, -84.0), Vector2(-25.2, -92.4), Vector2(29.4, -92.4), Vector2(71.4, -79.8), Vector2(100.8, -42.0),
-	Vector2(100.8, 42.0), Vector2(71.4, 84.0), Vector2(25.2, 96.6), Vector2(-25.2, 96.6), Vector2(-67.2, 84.0), Vector2(-96.6, 46.2),
+	Vector2(-135.9, -92.0), Vector2(-92.9, -117.5), Vector2(-31.3, -129.8), Vector2(37.5, -129.8), Vector2(99.0, -111.3), Vector2(142.1, -55.9),
+	Vector2(142.1, 55.9), Vector2(99.0, 117.5), Vector2(31.3, 135.9), Vector2(-31.3, 135.9), Vector2(-92.9, 117.5), Vector2(-135.9, 92.0),
 ]
 ## 2026-11-22 사용자: 북문을 북쪽 성벽 가운데로(예전 (-42, -89.1) 모퉁이 쪽).
-const TOWN_GATES := [Vector2(-96.6, 0.0), Vector2(100.8, 0.0), Vector2(0.0, 96.6), Vector2(0.0, -92.4)]
+const TOWN_GATES := [Vector2(-135.9, 0.0), Vector2(142.1, 0.0), Vector2(0.0, 135.9), Vector2(0.0, -129.8)]
 ## 2026-11-16 사용자: "성문이 한 칸짜리라 작다, 적어도 서쪽은 2~3칸짜리 큰 성문으로". 성문별 폭 배율.
 ## 통로·문루(탑·아치·문짝)·충돌이 모두 이 배율로 커진다. 서문 = 적이 몰려오는 정문.
-const GATE_WIDTH_MULT := {Vector2(-96.6, 0.0): 2.5}
+const GATE_WIDTH_MULT := {Vector2(-135.9, 0.0): 2.5}
 
 
 static func gate_width_mult(g: Vector2) -> float:
@@ -50,9 +77,9 @@ static func gate_width_mult(g: Vector2) -> float:
 ## 거점(0, -27) = 영주 저택. 낮은 벽돌 담장으로 두르고 남쪽 철문으로 광장과 잇는다.
 ## 2026-11-04: 성(거점)을 포탈(서쪽) 반대편인 마을 동쪽 끝으로 옮겼다. 적은 서문→큰길→광장을 지나야 성에 닿는다.
 ## 정문은 서쪽(광장 쪽), 뒷문은 동쪽(동문·강·왕도 쪽). 성 정면도 서쪽 정문을 본다(main_3d.tscn Keep yaw -90°).
-const ESTATE := [Vector2(50.4, -21.0), Vector2(92.4, -21.0), Vector2(92.4, 21.0), Vector2(50.4, 21.0)]
-const ESTATE_GATES := [Vector2(50.4, 0.0), Vector2(92.4, 0.0)]
-const ESTATE_REF := Vector2(71.4, 0.0)
+const ESTATE := [Vector2(78.0, -21.0), Vector2(120.0, -21.0), Vector2(120.0, 21.0), Vector2(78.0, 21.0)]
+const ESTATE_GATES := [Vector2(78.0, 0.0), Vector2(120.0, 0.0)]
+const ESTATE_REF := Vector2(99.0, 0.0)
 
 ## 성벽 고리: 고개 방벽(WEST_WALL·NORTH_WALL)은 산맥과 함께 뺐다(지면 오염 경계 기준으로만 쓴다).
 ## 점, 닫힘, 성문, 크기 배율, 바깥 판정 기준점(이 점에서 먼 쪽이 바깥), 양식(TownWall3D.STYLES)
@@ -70,49 +97,49 @@ const MOUNTAINS := []
 ## 길 [시작, 끝, 반폭, 포장 여부]. 마을 안 큰길·골목은 흙길, 자갈은 광장·저택 진입로뿐.
 const ROADS := [
 	# The workshops share a delivery lane between the smithy and builders guild.
-	[Vector2(0.0, -62.7), Vector2(17.0, -62.7), 1.0, false],
-	[Vector2(17.0, -62.7), Vector2(23.0, -63.0), 1.0, false],
+	[Vector2(0.0, -86.3), Vector2(19.3, -86.3), 1.0, false],
+	[Vector2(19.3, -86.3), Vector2(28.1, -86.7), 1.0, false],
 	# 동서 큰길: 서쪽 고개 → 군사 구역 → 서문 → 광장 → 동문 → 돌다리 → 왕도
-	[Vector2(-322.5, 18.0), Vector2(-252.0, 4.2), 2.7, false], [Vector2(-252.0, 4.2), Vector2(-159.6, 0.0), 3.0, false],
-	[Vector2(-159.6, 0.0), Vector2(-96.6, 0.0), 3.0, false], [Vector2(-96.6, 0.0), Vector2(-10.5, 0.0), 3.0, false],
-	[Vector2(10.5, 0.0), Vector2(50.4, 0.0), 3.0, false], [Vector2(92.4, 0.0), Vector2(100.8, 0.0), 3.0, false],
-	[Vector2(100.8, 0.0), Vector2(134.4, 16.8), 3.0, false],
-	[Vector2(134.4, 16.8), Vector2(172.2, 21.0), 3.0, false], [Vector2(172.2, 21.0), Vector2(420.0, 2.1), 2.7, false],
+	[Vector2(-368.1, 20.8), Vector2(-297.6, 4.2), 2.7, false], [Vector2(-297.6, 4.2), Vector2(-205.2, 0.0), 3.0, false],
+	[Vector2(-205.2, 0.0), Vector2(-135.9, 0.0), 3.0, false], [Vector2(-135.9, 0.0), Vector2(-10.5, 0.0), 3.0, false],
+	[Vector2(10.5, 0.0), Vector2(78.0, 0.0), 3.0, false], [Vector2(120.0, 0.0), Vector2(142.1, 0.0), 3.0, false],
+	[Vector2(142.1, 0.0), Vector2(180.0, 19.0), 3.0, false],
+	[Vector2(180.0, 19.0), Vector2(217.8, 25.2), 3.0, false], [Vector2(217.8, 25.2), Vector2(465.6, 2.1), 2.7, false],
 	# 남북: 북쪽 고개 → 북문 → 서쪽 남북길(넓은 주점 자리를 비켜 x=-24) → 큰길 / 광장 → 남문 → 농장
-	[Vector2(-18.0, -318.0), Vector2(-12.6, -283.5), 2.4, false], [Vector2(-12.6, -283.5), Vector2(0.0, -197.4), 2.7, false],
-	[Vector2(0.0, -197.4), Vector2(0.0, -92.4), 2.7, false],
-	[Vector2(0.0, 10.5), Vector2(0.0, 96.6), 2.7, false], [Vector2(0.0, 96.6), Vector2(6.3, 163.8), 2.4, false],
-	[Vector2(6.3, 163.8), Vector2(0.0, 262.5), 2.1, false],
+	[Vector2(-20.8, -363.6), Vector2(-12.9, -329.1), 2.4, false], [Vector2(-12.9, -329.1), Vector2(0.0, -243.0), 2.7, false],
+	[Vector2(0.0, -243.0), Vector2(0.0, -129.8), 2.7, false],
+	[Vector2(0.0, 10.5), Vector2(0.0, 135.9), 2.7, false], [Vector2(0.0, 135.9), Vector2(6.3, 209.4), 2.4, false],
+	[Vector2(6.3, 209.4), Vector2(0.0, 308.1), 2.1, false],
 	# 골목: 북쪽 줄(저택 양옆), 남쪽 줄
-	[Vector2(-84.0, -37.8), Vector2(-23.1, -37.8), 1.8, false], [Vector2(23.1, -37.8), Vector2(88.2, -37.8), 1.8, false],
-	[Vector2(-84.0, 42.0), Vector2(88.2, 42.0), 1.8, false], [Vector2(23.1, -37.8), Vector2(23.1, 0.0), 1.65, false],
+	[Vector2(-117.5, -49.8), Vector2(-28.3, -49.8), 1.8, false], [Vector2(28.3, -49.8), Vector2(123.6, -49.8), 1.8, false],
+	[Vector2(-117.5, 55.9), Vector2(123.6, 55.9), 1.8, false], [Vector2(28.3, -49.8), Vector2(28.3, 0.0), 1.65, false],
 	# 성 진입로(자갈): 서쪽 정문 → 성 현관(정면이 서쪽 정문을 본다), 성 뒤 → 동쪽 뒷문
-	[Vector2(50.4, 0.0), Vector2(63.3, 0.0), 2.4, true], [Vector2(79.5, 0.0), Vector2(92.4, 0.0), 2.1, true],
+	[Vector2(78.0, 0.0), Vector2(90.9, 0.0), 2.4, true], [Vector2(107.1, 0.0), Vector2(120.0, 0.0), 2.1, true],
 	# 옛 저택 자리(북쪽 중앙): 광장에서 북쪽 시설 구역으로 가는 흙길
-	[Vector2(0.0, -10.5), Vector2(0.0, -92.4), 2.4, false],
+	[Vector2(0.0, -10.5), Vector2(0.0, -129.8), 2.4, false],
 	# 채석장 길, 군사 구역 골목(막사·묘지 / 훈련장)
-	[Vector2(176.4, 21.0), Vector2(251.8, 102.7), 1.95, false],
-	[Vector2(-126.0, 0.0), Vector2(-126.0, -75.6), 1.8, false], [Vector2(-126.0, 0.0), Vector2(-126.0, 67.2), 1.8, false],
+	[Vector2(222.0, 25.2), Vector2(297.4, 144.9), 1.95, false],
+	[Vector2(-171.6, 0.0), Vector2(-171.6, -105.2), 1.8, false], [Vector2(-171.6, 0.0), Vector2(-171.6, 92.9), 1.8, false],
 ]
 ## 길을 따라 집을 늘어세우는 구간: [시작, 끝, 양쪽(0) / 왼쪽(1) / 오른쪽(-1)]. 집 정면은 길을 본다.
 const STREETS := [
-	[Vector2(-92.4, 0.0), Vector2(-16.8, 0.0), 0], [Vector2(16.8, 0.0), Vector2(46.2, 0.0), 0],
-	[Vector2(0.0, -16.8), Vector2(0.0, -84.0), 0],
-	[Vector2(0.0, 16.8), Vector2(0.0, 92.4), 0], [Vector2(-50.4, -67.2), Vector2(-50.4, -4.2), 0],
-	[Vector2(-92.4, -37.8), Vector2(-23.1, -37.8), 0], [Vector2(23.1, -37.8), Vector2(92.4, -37.8), 0],
-	[Vector2(-92.4, 42.0), Vector2(92.4, 42.0), 0],
+	[Vector2(-129.8, 0.0), Vector2(-19.0, 0.0), 0], [Vector2(19.0, 0.0), Vector2(73.8, 0.0), 0],
+	[Vector2(0.0, -19.0), Vector2(0.0, -117.5), 0],
+	[Vector2(0.0, 19.0), Vector2(0.0, 129.8), 0], [Vector2(-68.3, -92.9), Vector2(-68.3, -4.2), 0],
+	[Vector2(-129.8, -49.8), Vector2(-28.3, -49.8), 0], [Vector2(28.3, -49.8), Vector2(129.8, -49.8), 0],
+	[Vector2(-129.8, 55.9), Vector2(129.8, 55.9), 0],
 ]
 ## 광장(중심 xz, 반지름): 분수대(반지름 3.3)를 두르는 둥근 자갈 광장.
 const PLAZA := Vector3(0.0, 0.0, 10.5)
 ## 마을 공터(중심 xz, 반지름): 이 안의 풀은 밟혀 메마른 톤.
-const VILLAGE := Vector3(0.0, 4.2, 96.6)
+const VILLAGE := Vector3(0.0, 4.2, 135.9)
 ## 군사 구역(마을 성벽과 서쪽 방벽 사이): 흙이 드러난 땅.
-const MILITARY := Rect2(-155.4, -96.6, 52.5, 189.0)
+const MILITARY := Rect2(-201.0, -135.9, 55.8, 265.7)
 ## 오염: 서쪽 고개 바깥(x < 이 값)과 북쪽 고개 바깥(z < 이 값)에서 점점 짙어진다.
-const CORRUPT_WEST_X := -201.6
-const CORRUPT_NORTH_Z := -235.2
+const CORRUPT_WEST_X := -247.2
+const CORRUPT_NORTH_Z := -280.8
 ## 동쪽 개울: x = STREAM.x + STREAM.y * sin(z * STREAM.z), 반폭 STREAM_HALF
-const STREAM := Vector3(147.0, 14.7, 0.0167)
+const STREAM := Vector3(192.6, 14.7, 0.0167)
 const STREAM_HALF := 5.7
 ## 밭: [중심 xz, 반폭 xz, 작물(0 밀 / 1 채소 / 2 밀·이랑 남북 / 3 채소·이랑 남북)]
 ## 2026-11-22 사용자: 남쪽 논·밭은 지움(농가·풍차와 함께). 빈 목록이면 지면 밭 그림·울타리·미니맵 밭도 없다.
@@ -154,8 +181,8 @@ static func road_distance(p: Vector2) -> float:
 
 static func stream_x(z: float) -> float:
 	var local_x := STREAM.x + STREAM.y * sin(z * STREAM.z)
-	var trunk := 336.0 + sin(z * (0.016 / 3.0)) * 81.0 + sin(z * (0.033 / 3.0) + 0.7) * 27.0
-	return lerpf(local_x, trunk, smoothstep(290.0, 565.0, absf(z)))
+	var trunk := 381.6 + sin(z * (0.016 / 3.0)) * 81.0 + sin(z * (0.033 / 3.0) + 0.7) * 27.0
+	return lerpf(local_x, trunk, smoothstep(335.6, 610.6, absf(z)))
 
 
 static func in_stream(p: Vector2, margin := 0.0) -> bool:

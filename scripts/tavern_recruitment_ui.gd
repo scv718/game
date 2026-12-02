@@ -176,7 +176,7 @@ func _rebuild_merc_candidates() -> void:
 		portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		var atlas := AtlasTexture.new()
 		atlas.atlas = load(MercSprite3D.sheet_path(String(c.look)))
-		atlas.region = Rect2(20, 18, 48, 48)
+		atlas.region = MercSprite3D.portrait_region(atlas.atlas)
 		portrait.texture = atlas
 		row.add_child(portrait)
 		var info := Label.new()
@@ -210,6 +210,7 @@ func hire_candidate(candidate_id: String) -> bool:
 		# 바로 밤 방어에 나가도록 기본 방어 위치를 서쪽(습격 방향)으로 둔다. 여관에서 바꿀 수 있다.
 		m.set_defense_zone(MercenaryData.DefenseZone.WEST)
 		MercenaryRoster.add_mercenary(m)
+		SoundBank.play(self, "hire_merc")
 		_merc_key = ""
 		_refresh_candidate_states()
 		return true

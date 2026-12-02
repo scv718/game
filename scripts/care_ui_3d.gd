@@ -221,7 +221,7 @@ func _portrait(merc_id: String, parent: Node) -> void:
 	if path != "" and ResourceLoader.exists(path):
 		var tex := AtlasTexture.new()
 		tex.atlas = load(path)
-		tex.region = Rect2(20, 18, 48, 48)
+		tex.region = MercSprite3D.portrait_region(tex.atlas)
 		var rect := TextureRect.new()
 		rect.texture = tex
 		rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -337,6 +337,7 @@ func _upgrade_row(kind: String, effect: String) -> void:
 		b.tooltip_text = block
 		b.pressed.connect(func():
 			if MercCare3D.upgrade(node):
+				SoundBank.play(self, "ui_confirm")
 				_rebuild())
 
 

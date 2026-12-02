@@ -8,7 +8,14 @@ const SHEET_DIR := "res://assets/production/ai_mercs/sheets/"
 const LOOKS := ["dusk_cartographer", "rustcloak_swordsman", "mothbound_scholar", "rose_sash_duelist", "night_courier",
 	"beastkin_archer", "mountain_warder", "field_alchemist", "rune_artificer", "crimson_berserker",
 	"temple_healer", "battle_medic", "grove_herbalist", "fortress_guardian", "iron_vanguard",
-	"greatstaff_mage", "shortwand_elven_mage", "crossbow_ranger", "dagger_shadow_scout", "polearm_lancer"]
+	"greatstaff_mage", "shortwand_elven_mage", "crossbow_ranger", "dagger_shadow_scout", "polearm_lancer",
+	"shield_bulwark",
+	# 2026-12-01 새 용병(칸 128px 시트 — 공격 때 무기가 88칸 밖으로 나간다)
+	"m1_bastard", "m2_veteran", "m3_knight", "f2_wanderer", "w2_spark_girl", "s2_tempest_witch", "f1_tsundere", "m1_lighter"]
+## 막기 칸(2026-11-30, 방패병): 시트 폭이 19칸이면 13칸부터 막기 6칸(0 유지 + 1~5 피격, 흰 효과). 맞을 때만 재생한다.
+const BLOCK_COL := 13
+const BLOCK_FRAMES := 6
+const BLOCK_FPS := 12.0
 ## 시트 행 순서. 월드 +X = 동쪽(화면 오른쪽), +Z = 남쪽(화면 아래).
 const DIRS := ["south", "south-east", "east", "north-east", "north", "north-west", "west", "south-west"]
 const CELL := 88
@@ -60,23 +67,31 @@ static func attach(visual: Node3D, body_mesh: MeshInstance3D, look: String, ghos
 	if visual == null or not ResourceLoader.exists(path):
 		return null
 	var sheet := load(path) as Texture2D
+	var cell := cell_of(sheet)
 	var frames := SpriteFrames.new()
 	frames.remove_animation(&"default")
 	for r in DIRS.size():
 		var idle := StringName("idle_" + DIRS[r])
 		frames.add_animation(idle)
-		frames.add_frame(idle, _cell(sheet, 0, r))
+		frames.add_frame(idle, _cell(sheet, 0, r, cell))
 		var attack := StringName("attack_" + DIRS[r])
 		frames.add_animation(attack)
 		frames.set_animation_loop(attack, false)
 		frames.set_animation_speed(attack, ATTACK_FPS)
 		for c in ATTACK_FRAMES:
-			frames.add_frame(attack, _cell(sheet, c + 1, r))
+			frames.add_frame(attack, _cell(sheet, c + 1, r, cell))
 		var walk := StringName("walk_" + DIRS[r])
 		frames.add_animation(walk)
 		frames.set_animation_speed(walk, WALK_FPS)
 		for c in WALK_FRAMES:
-			frames.add_frame(walk, _cell(sheet, c + 1 + ATTACK_FRAMES, r))
+			frames.add_frame(walk, _cell(sheet, c + 1 + ATTACK_FRAMES, r, cell))
+		if sheet.get_width() >= cell * (BLOCK_COL + BLOCK_FRAMES):
+			var block := StringName("block_" + DIRS[r])
+			frames.add_animation(block)
+			frames.set_animation_loop(block, false)
+			frames.set_animation_speed(block, BLOCK_FPS)
+			for c in BLOCK_FRAMES:
+				frames.add_frame(block, _cell(sheet, BLOCK_COL + c, r, cell))
 	var pivot := Node3D.new()
 	pivot.name = ActorModel3D.PIVOT_NAME
 	visual.add_child(pivot)
@@ -88,7 +103,7 @@ static func attach(visual: Node3D, body_mesh: MeshInstance3D, look: String, ghos
 	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 	sprite.shaded = false
 	sprite.centered = false
-	sprite.offset = Vector2(-CELL / 2.0, -FEET_OFFSET)
+	sprite.offset = Vector2(-cell / 2.0, -FEET_OFFSET)
 	sprite.pixel_size = PIXEL_SIZE
 	sprite.animation = &"idle_south"
 	pivot.add_child(sprite)
@@ -97,11 +112,22 @@ static func attach(visual: Node3D, body_mesh: MeshInstance3D, look: String, ghos
 	return sprite
 
 
-static func _cell(sheet: Texture2D, col: int, row: int) -> AtlasTexture:
+static func _cell(sheet: Texture2D, col: int, row: int, cell: int = CELL) -> AtlasTexture:
 	var atlas := AtlasTexture.new()
 	atlas.atlas = sheet
-	atlas.region = Rect2(col * CELL, row * CELL, CELL, CELL)
+	atlas.region = Rect2(col * cell, row * cell, cell, cell)
 	return atlas
+
+
+## 시트 한 칸 크기(행 = 8방향). 예전 시트 88, 2026-12-01 새 용병 128. 그림은 칸 가로 가운데, 발은 칸 아래에서 FEET_OFFSET.
+static func cell_of(sheet: Texture2D) -> int:
+	return int(sheet.get_height() / DIRS.size()) if sheet != null else CELL
+
+
+## 초상화용 얼굴 영역(88칸 기준 (20,18,48,48)을 칸 크기에 맞춰 옮긴다).
+static func portrait_region(sheet: Texture2D) -> Rect2:
+	var d := cell_of(sheet) - CELL
+	return Rect2(20 + d / 2.0, 18 + d, 48, 48)
 
 
 ## 바라보는 방향(XZ)을 8방향 이름으로 바꾼다.
@@ -119,7 +145,8 @@ static func facing_from_yaw(yaw: float) -> Vector3:
 static func update(sprite: AnimatedSprite3D, facing: Vector3, speed: float) -> void:
 	if sprite == null:
 		return
-	if String(sprite.animation).begins_with("attack_") and sprite.is_playing():
+	var cur := String(sprite.animation)
+	if (cur.begins_with("attack_") or cur.begins_with("block_")) and sprite.is_playing():
 		return
 	var anim := StringName(("walk_" if speed > MOVE_THRESHOLD else "idle_") + dir_name(facing))
 	if sprite.animation != anim or not sprite.is_playing():
@@ -127,8 +154,20 @@ static func update(sprite: AnimatedSprite3D, facing: Vector3, speed: float) -> v
 
 
 static func play_attack(sprite: AnimatedSprite3D, facing: Vector3) -> void:
-	if sprite != null:
+	if sprite != null and not (String(sprite.animation).begins_with("block_") and sprite.is_playing()):
 		sprite.play(StringName("attack_" + dir_name(facing)))
+
+
+## 막기 그림이 있는 외형이면 맞을 때 막기를 재생하고 true. 공격(방패 밀치기)보다 우선하고, 막는 중이면 이어 간다.
+static func play_block(sprite: AnimatedSprite3D, facing: Vector3) -> bool:
+	if sprite == null:
+		return false
+	var block := StringName("block_" + dir_name(facing))
+	if not sprite.sprite_frames.has_animation(block):
+		return false
+	if not (String(sprite.animation).begins_with("block_") and sprite.is_playing()):
+		sprite.play(block)
+	return true
 
 
 ## 피격 번쩍임: 스프라이트 색만 바꾼다.

@@ -28,7 +28,7 @@ func _run() -> void:
 	var dungeon_script = load("res://scripts/dungeon_runtime.gd")
 	_check(dungeon_script.ARENA_ORIGIN.z > half + 300, "dungeon arena remains outside expanded village")
 	var time := root.get_node("GameTime")
-	var travel_seconds := absf(spawn.x + 96.6) / (90 * WorldCoords3D.PX_TO_UNIT)
+	var travel_seconds := absf(spawn.x - FortressLayout3D.TOWN_GATES[0].x) / (90 * WorldCoords3D.PX_TO_UNIT)
 	_check(time.night_duration > travel_seconds + 60, "default night includes natural march and combat margin")
 	_check(time.day_duration >= 180, "management phase no longer uses 60 second test window")
 	var camera: Node3D = load("res://scenes/camera_controller_3d.tscn").instantiate()

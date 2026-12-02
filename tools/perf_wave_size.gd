@@ -41,6 +41,17 @@ func _run() -> void:
 	wm._nights_until_wave = 1
 	time.advance(time.get_phase_duration() + 0.1)
 	await _frames(10)
+	if "allsurge" in OS.get_cmdline_user_args():   # 2026-11-24: 고비로 숨겨 둔 적까지 한꺼번에 내보내 동시 마릿수를 잰다
+		for k in spawner._surge_wait.keys():
+			spawner._release_surge(k)
+		await _frames(5)
+	if "atwall" in OS.get_cmdline_user_args():   # 2026-11-24: 성벽 앞 교전 상황(서쪽 성벽 바깥에 몰아 둔다)
+		var k := 0
+		for e in get_nodes_in_group("enemies_3d"):
+			if is_instance_valid(e) and e.alive:
+				e.global_position = Vector3(-150.0 + float(k % 12) * 3.0, 0.0, -40.0 + float(k / 12) * 4.0)
+				e._calm_left = 0.0
+				k += 1
 	var enemies := get_nodes_in_group("enemies_3d").size()
 	if "nosiege" in OS.get_cmdline_user_args():
 		for e in get_nodes_in_group("enemies_3d"):
@@ -57,6 +68,9 @@ func _run() -> void:
 		var se := get_first_node_in_group("sound_events_3d")
 		if se != null:
 			se.set_process(false)
+	if "noground" in OS.get_cmdline_user_args():   # 2026-11-24 실험: 적이 땅(GROUND)과 충돌하지 않게
+		for e in get_nodes_in_group("enemies_3d"):
+			e.collision_mask &= ~1
 	if "noslide" in OS.get_cmdline_user_args():
 		for e in get_nodes_in_group("enemies_3d"):
 			e.collision_mask = 0
@@ -68,7 +82,18 @@ func _run() -> void:
 		for e in get_nodes_in_group("enemies_3d"):
 			e.set_physics_process(false)
 	var cam := get_first_node_in_group("camera_controller_3d")
-	cam.focus_area(Vector3(-600, 0, 40), Vector2(500, 280))
+	if "atwall" in OS.get_cmdline_user_args():
+		cam.focus_area(Vector3(-120, 0, 0), Vector2(90, 50))
+		await _frames(60)
+	else:
+		cam.focus_area(Vector3(-600, 0, 40), Vector2(500, 280))
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("wait="):   # 2026-11-24: N초 기다렸다가(성벽에 닿아 교전할 때) 잰다
+			cam.focus_area(Vector3(-120, 0, 0), Vector2(90, 50))
+			var t_wait := Time.get_ticks_msec()
+			while Time.get_ticks_msec() - t_wait < int(arg.get_slice("=", 1)) * 1000:
+				await process_frame
+			enemies = get_nodes_in_group("enemies_3d").size()
 	# 행군 구간(약 20초)을 잰다
 	var samples: Array[float] = []
 	var phys: Array[float] = []
@@ -82,6 +107,19 @@ func _run() -> void:
 		_acc("process", Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
 		_acc("navigation", Performance.get_monitor(Performance.TIME_NAVIGATION_PROCESS) * 1000.0)
 		_acc("physics", Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
+	print("MON active_3d=%d pairs_3d=%d islands_3d=%d nav_regions=%d nav_agents=%d nav_polys=%d" % [Performance.get_monitor(Performance.PHYSICS_3D_ACTIVE_OBJECTS), Performance.get_monitor(Performance.PHYSICS_3D_COLLISION_PAIRS), Performance.get_monitor(Performance.PHYSICS_3D_ISLAND_COUNT), Performance.get_monitor(Performance.NAVIGATION_REGION_COUNT), Performance.get_monitor(Performance.NAVIGATION_AGENT_COUNT), Performance.get_monitor(Performance.NAVIGATION_POLYGON_COUNT)])
+	var census := {}
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		var key: String = n.get_class() + ("(" + n.get_script().resource_path.get_file() + ")" if n.get_script() != null else "")
+		census[key] = int(census.get(key, 0)) + 1
+		stack.append_array(n.get_children())
+	var ck := census.keys()
+	ck.sort_custom(func(a, b): return census[a] > census[b])
+	print("NODECOUNT total=%d objects=%d" % [Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.OBJECT_COUNT)])
+	for k in ck.slice(0, 15):
+		print("  NODE %-50s %d" % [k, census[k]])
 	for k in _m:
 		print("MON %-12s %.2f ms avg" % [k, _m[k] / samples.size()])
 	print("MON physics_frames_per_frame %.2f" % (float(Engine.get_physics_frames() - _pf0) / samples.size()))
@@ -96,6 +134,18 @@ func _run() -> void:
 	for s in phys:
 		pavg += s
 	pavg /= phys.size()
+	var st := {}
+	for e in get_nodes_in_group("enemies_3d"):
+		if is_instance_valid(e):
+			var k := "calm" if e._calm_left > 0.0 else "s%d" % e.state
+			st[k] = int(st.get(k, 0)) + 1
+			if e.global_position.x > -200.0:
+				st["near_wall"] = int(st.get("near_wall", 0)) + 1
+	var xs: Array = get_nodes_in_group("enemies_3d").map(func(e): return e.global_position.x)
+	xs.sort()
+	if not xs.is_empty():
+		print("XS min=%.0f median=%.0f max=%.0f" % [xs[0], xs[xs.size() / 2], xs[-1]])
+	print("STATES ", st, " mercs=", get_nodes_in_group("mercenaries_3d").size())
 	print("PERF wave=%d enemies=%d frames=%d avg_ms=%.2f (%.0f fps) p99_ms=%.2f worst_ms=%.2f physics_avg_ms=%.2f physics_p99_ms=%.2f" % [
 		wave, enemies, samples.size(), avg, 1000.0 / avg, p99, samples[-1], pavg, phys[int(phys.size() * 0.99)]])
 	quit(0)

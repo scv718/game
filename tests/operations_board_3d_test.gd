@@ -170,6 +170,10 @@ func _run() -> void:
 		_check(board.assign({"kind": "merc", "id": "ops_sword"}, {"type": "point", "pos": dest}) and actor.defense_point.distance_to(Vector3(dest.x, actor.global_position.y, dest.z)) < 0.1, "at night an elite can be sent to a map point")
 	else:
 		_check(false, "the swordsman is out at night")
+	var free_squad: Dictionary = squads.squads.filter(func(s): return s.elite_id == "").front()
+	var free_units: Array = squads.get_actors(free_squad.id)
+	var squad_dest: Vector3 = free_units[0].global_position + Vector3(12, 0, 0)
+	_check(board.assign({"kind": "squad", "id": free_squad.id}, {"type": "point", "pos": squad_dest}) and free_units.all(func(a): return a.drafted), "a leaderless squad card can order a move at night")
 	_check(board.threat_counts() is Dictionary, "threat counts are readable")
 	board.close_board()
 	_check(is_equal_approx(Engine.time_scale, 1.0), "closing restores normal speed")

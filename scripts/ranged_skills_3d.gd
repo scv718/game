@@ -10,9 +10,10 @@ const VFX = preload("res://scripts/vfx_player_3d.gd")
 
 ## 땅에서의 사거리(유닛). 근접 사거리는 3.25, 캐릭터 폭은 약 3.
 ## 2026-11-19 사용자: "마법사랑 궁수 사거리가 너무 짧다, 창이랑 똑같아 보인다" → 9/8에서 20/17로.
-const RANGE := {MercenaryData.MercClass.ARCHER: 20.0, MercenaryData.MercClass.MAGE: 17.0, MercenaryData.MercClass.HEALER: 14.0}
+const RANGE := {MercenaryData.MercClass.ARCHER: 30.0, MercenaryData.MercClass.MAGE: 17.0, MercenaryData.MercClass.HEALER: 14.0}
 ## 감시탑 위에서의 사거리(높이 덕분에 땅보다 더 멀리 본다).
 const TOWER_RANGE := 24.0
+const TOWER_ARCHER_RANGE := 34.0
 ## 투사체 속도(유닛/초). 2026-11-19: "화살 날아가는 게 너무 짧아 안 보인다" → 느리고 굵게(전엔 거리/40초, 최대 0.4초).
 const SHOT_SPEED := 28.0
 const ORB_SPEED := 22.0
@@ -52,7 +53,7 @@ static func living_enemies(tree: SceneTree) -> Array:
 
 
 static func enemies_in_range(tree: SceneTree, origin: Vector3, reach: float) -> Array:
-	var out := living_enemies(tree).filter(func(e): return WorldCoords3D.distance_xz(e.global_position, origin) <= reach)
+	var out := EnemyGrid3D.near(tree, origin, reach)   # 2026-11-24 성능: 적 전체 대신 격자로
 	out.sort_custom(func(a, b): return WorldCoords3D.distance_xz(a.global_position, origin) < WorldCoords3D.distance_xz(b.global_position, origin))
 	return out
 
@@ -157,8 +158,13 @@ static func cast(skill: Dictionary, origin: Vector3, base_damage: int, reach: fl
 				current = next
 		"rain", "nova", "meteor":
 			var center := _densest(near, float(skill.get("radius", 4.0)))
-			hits = living_enemies(tree).filter(func(e): return WorldCoords3D.distance_xz(e.global_position, center) <= float(skill.get("radius", 4.0)))
+			hits = EnemyGrid3D.near(tree, center, float(skill.get("radius", 4.0)))
 			VFX.play(vfx, center + Vector3.UP * 0.05, parent)
+	# 2026-11-24: 화염 계열 마법(화염창·유성우)은 파이어볼 소리.
+	if not hits.is_empty() and (vfx.begins_with("fire") or vfx.begins_with("meteor")):
+		var audio := tree.root.get_node_or_null("AudioManager")
+		if audio != null and audio.has_method("play_id"):
+			audio.play_id("skill_fireball", origin)
 	for e in hits:
 		if not is_instance_valid(e):
 			continue

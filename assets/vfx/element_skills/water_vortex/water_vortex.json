@@ -1,0 +1,807 @@
+{
+ "frames": [
+  {
+   "filename": "aoe-water-vortex2-pro 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 1.png",
+   "frame": {
+    "x": 150,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 2.png",
+   "frame": {
+    "x": 300,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 3.png",
+   "frame": {
+    "x": 450,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 4.png",
+   "frame": {
+    "x": 600,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 5.png",
+   "frame": {
+    "x": 750,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 6.png",
+   "frame": {
+    "x": 0,
+    "y": 163,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 7.png",
+   "frame": {
+    "x": 150,
+    "y": 163,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 8.png",
+   "frame": {
+    "x": 300,
+    "y": 163,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 9.png",
+   "frame": {
+    "x": 450,
+    "y": 163,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 10.png",
+   "frame": {
+    "x": 600,
+    "y": 163,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 11.png",
+   "frame": {
+    "x": 750,
+    "y": 163,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 12.png",
+   "frame": {
+    "x": 0,
+    "y": 326,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 13.png",
+   "frame": {
+    "x": 150,
+    "y": 326,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 14.png",
+   "frame": {
+    "x": 300,
+    "y": 326,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 15.png",
+   "frame": {
+    "x": 450,
+    "y": 326,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 16.png",
+   "frame": {
+    "x": 600,
+    "y": 326,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 17.png",
+   "frame": {
+    "x": 750,
+    "y": 326,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 18.png",
+   "frame": {
+    "x": 0,
+    "y": 489,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 19.png",
+   "frame": {
+    "x": 150,
+    "y": 489,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 20.png",
+   "frame": {
+    "x": 300,
+    "y": 489,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 21.png",
+   "frame": {
+    "x": 450,
+    "y": 489,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 22.png",
+   "frame": {
+    "x": 600,
+    "y": 489,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 23.png",
+   "frame": {
+    "x": 750,
+    "y": 489,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 24.png",
+   "frame": {
+    "x": 0,
+    "y": 652,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 25.png",
+   "frame": {
+    "x": 150,
+    "y": 652,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 26.png",
+   "frame": {
+    "x": 300,
+    "y": 652,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 27.png",
+   "frame": {
+    "x": 450,
+    "y": 652,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 28.png",
+   "frame": {
+    "x": 600,
+    "y": 652,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-water-vortex2-pro 29.png",
+   "frame": {
+    "x": 750,
+    "y": 652,
+    "w": 150,
+    "h": 163
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 150,
+    "h": 163
+   },
+   "sourceSize": {
+    "w": 150,
+    "h": 163
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.3987730061349693
+   },
+   "duration": 50
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "aoe-water-vortex2-pro.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 900,
+   "h": 815
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 75,
+   "y": 65
+  },
+  "frameTags": [
+   {
+    "name": "aoe-water-vortex2-pro",
+    "from": 0,
+    "to": 29,
+    "direction": "forward"
+   }
+  ]
+ }
+}

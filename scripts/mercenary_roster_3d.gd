@@ -123,9 +123,36 @@ func _unhandled_input(event: InputEvent) -> void:
 func _on_phase_changed(phase: int, _day_number: int) -> void:
 	if phase == GameTime.Phase.NIGHT:
 		spawn_night_actors()
-	else:
-		despawn_night_actors()
-		clear_focus_target()
+		return
+	if phase == GameTime.Phase.DAY:
+		level_up_survivors()
+	if not _defer_while_lingering(_end_of_battle):
+		_end_of_battle()
+
+
+## 2026-12-01 속성 스킬 칸(Lv1·5·10): 밤을 넘긴 정예는 아침에 레벨 +1(최대 10).
+func level_up_survivors() -> void:
+	for m in MercenaryRoster.get_mercenaries():
+		if m.alive and m.has_meta("grade"):
+			m.level = mini(ElementSkills3D.MAX_LEVEL, m.level + 1)
+
+
+func _end_of_battle() -> void:
+	if GameTime.get_phase() == GameTime.Phase.NIGHT:
+		return
+	despawn_night_actors()
+	clear_focus_target()
+
+
+## 2026-11-24: 아침에 맵에 적이 남아 있으면 용병은 그대로 싸우고, 마지막 적이 죽으면 그때 돌아간다.
+## 미뤘으면 true.
+func _defer_while_lingering(then: Callable) -> bool:
+	var spawner := get_tree().get_first_node_in_group("first_encounter_spawner_3d")
+	if spawner == null or not spawner.has_method("has_lingering") or not spawner.has_lingering():
+		return false
+	if not spawner.lingering_cleared.is_connected(then):
+		spawner.lingering_cleared.connect(then, CONNECT_ONE_SHOT)
+	return true
 
 
 ## NIGHT 시작 시 살아 있고 defense zone이 지정된 용병을 해당 방향 Rally Space의
@@ -174,14 +201,7 @@ func _spawn_actor(m: MercenaryData, world: Node) -> bool:
 	# roster에 남아 재조회/despawn 시 오류 나지 않게 한다(2D 계약 동일).
 	actor.died.connect(_on_actor_died.bind(m.id))
 	_actors[m.id] = actor
-	if str(m.get_meta("post", "")) == WallRampart3D.POST:
-		_deploy_wall.call_deferred(actor)
 	return true
-
-
-func _deploy_wall(actor: Node) -> void:
-	if actor != null and is_instance_valid(actor) and actor.is_inside_tree():
-		WallRampart3D.deploy(get_tree(), [actor])
 
 
 func _on_actor_died(_mercenary: Node, mercenary_id: String) -> void:
@@ -555,7 +575,7 @@ var attack_order_ids: Array = []
 
 
 ## ids를 point로 공격 이동시킨다(가며 만나는 적과 싸우고, 이긴 뒤 그 지점을 지킨다).
-## 2026-11-18: 상단 전체 '공격'은 부대 병사도 따른다(부대장 없는 부대가 받을 수 있는 명령은 공격·퇴각뿐).
+## 상단 전체 '공격'은 부대 병사도 따른다.
 func _squad_soldiers() -> Array:
 	var squads := get_tree().get_first_node_in_group("squad_roster_3d")
 	return squads.soldier_actors() if squads != null else []
@@ -565,11 +585,13 @@ func _squad_attack_move(point: Vector3) -> void:
 	var list := _squad_soldiers()
 	for i in list.size():
 		var angle := TAU * float(i) / float(maxi(list.size(), 1))
-		(list[i] as MercenaryActor3D).attack_move_to(point + Vector3(cos(angle), 0.0, sin(angle)) * MOVE_SPREAD * 1.5)
+		if not list[i].on_wall:
+			(list[i] as MercenaryActor3D).attack_move_to(point + Vector3(cos(angle), 0.0, sin(angle)) * MOVE_SPREAD * 1.5)
 
 
+## 2026-11-29 사용자: 성벽 위 유닛은 공격 명령에 앞으로 나가지 않는다(자리를 지킨다).
 func attack_move(ids: Array, point: Vector3) -> int:
-	var actors := ids.map(func(id): return get_actor(id)).filter(func(a): return a is MercenaryActor3D and a.alive)
+	var actors := ids.map(func(id): return get_actor(id)).filter(func(a): return a is MercenaryActor3D and a.alive and not a.on_wall)
 	for i in actors.size():
 		var spot := point
 		if actors.size() > 1:

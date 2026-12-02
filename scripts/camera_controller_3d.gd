@@ -92,6 +92,39 @@ func _ready() -> void:
 	_apply_phase(GameTime.get_phase())
 	pitch_degrees = _pitch_target
 	_apply_fixed_orientation()
+	_connect_build_mode.call_deferred()
+
+
+## 2026-11-24 사용자: "건물 모드 들어가면 전장이랑 뷰 똑같이 만들어, 성벽 앞쪽에 설치를 못 해".
+## 건물 배치 모드 동안은 낮이라도 밤 전장 시점(탑다운 각도·줌)을 쓰고, 나오면 원래 시점으로 돌린다.
+var _build_view := false
+var _pre_build_zoom := 0.0
+
+
+func _connect_build_mode() -> void:
+	var placement := get_tree().get_first_node_in_group("building_placement_3d")
+	if placement != null and placement.has_signal("mode_changed") 			and not placement.is_connected("mode_changed", set_build_view):
+		placement.connect("mode_changed", set_build_view)
+
+
+func set_build_view(active: bool) -> void:
+	if _build_view == active:
+		return
+	_build_view = active
+	if _focus_active:
+		return
+	if active:
+		_pre_build_zoom = _zoom_target
+		_zoom_target = night_zoom
+		_pitch_target = night_pitch_degrees
+	else:
+		_apply_phase(GameTime.get_phase())
+		if not _night_mode and _pre_build_zoom > 0.0:
+			_zoom_target = _pre_build_zoom
+
+
+func is_build_view() -> bool:
+	return _build_view
 
 
 ## 고정 사선 Pitch/Yaw를 적용한다. pivot(이 노드)이 항상 화면 중심에 오도록
@@ -270,6 +303,9 @@ func _on_phase_changed(phase: int, _day_number: int) -> void:
 		_night_mode = (phase == GameTime.Phase.NIGHT)
 		return
 	_apply_phase(phase)
+	if _build_view:
+		_zoom_target = night_zoom
+		_pitch_target = night_pitch_degrees
 
 
 ## DAY/NIGHT zoom policy 매핑. Tactical Migration(CMB-001-2)이 재사용하는 지점.

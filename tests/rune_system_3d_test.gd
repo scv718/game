@@ -133,7 +133,7 @@ func _run() -> void:
 	var a: MercenaryActor3D = scene.instantiate()
 	a.merc_data = fighter
 	world.add_child(a)
-	a.global_position = Vector3(-60, 0, 120)
+	a.global_position = FortressLayout3D.spread3(Vector3(-60, 0, 120))
 	a.set_physics_process(false)
 	await _frames(2)
 	var aura: RuneAura3D = a.get_node_or_null("RuneAura")

@@ -55,7 +55,7 @@ func _run() -> void:
 	_check(west != null and not others.is_empty(), "west town gate and other town gates exist")
 	var normal_w: float = others[0].passage_size.x
 	_check(is_equal_approx(west.passage_size.x, normal_w * 2.5), "west gate passage is 2.5x wider (%.1f vs %.1f)" % [west.passage_size.x, normal_w])
-	_check(absf(TownWall3D.gate_half_open(FortressLayout3D.RINGS[0], Vector2(-96.6, 0)) * 2.0 - west.passage_size.x) < 0.01, "layout half-open matches the west gate")
+	_check(absf(TownWall3D.gate_half_open(FortressLayout3D.RINGS[0], FortressLayout3D.TOWN_GATES[0]) * 2.0 - west.passage_size.x) < 0.01, "layout half-open matches the west gate")
 	_check(west.doors_outward and not others[0].doors_outward, "only the wide gate swings its doors outward")
 	var a_open: Array = west.door_angles(true)
 	_check(is_equal_approx(a_open[0], PI / 2.0) and is_equal_approx(a_open[1], PI / 2.0), "outward door angles (+90 / 180-90)")

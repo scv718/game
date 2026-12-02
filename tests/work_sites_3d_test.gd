@@ -77,7 +77,8 @@ func _run() -> void:
 		await process_frame
 	var workers: Array = shift.workers()
 	_check(time.get_phase() == time.Phase.NIGHT and workers.all(func(w): return w.home_mode != 0), "at night every worker stops and heads home")
-	for i in 3000:
+	# 2026-11-29 마을 넓이 2배: 일터에서 집까지 길이 길어져 기다리는 시간을 늘렸다.
+	for i in 7000:
 		await physics_frame
 		if workers.all(func(w): return w.home_mode == 2):
 			break

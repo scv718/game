@@ -125,6 +125,10 @@ func _run() -> void:
 	_check(not squads.get_squad(first.id).is_empty() and squads.get_squad(first.id).elite_id == "", "the squad stays when its elite leader dies; only the leader slot empties")
 
 	# 아침 소집
+	# 2026-11-24: 남은 적이 있으면 부대가 낮에도 계속 싸우므로, 귀환을 보려면 먼저 적을 정리한다.
+	for e in get_nodes_in_group("enemies_3d"):
+		if is_instance_valid(e) and e.get("alive") != false and e.has_method("take_damage"):
+			e.take_damage(999999)
 	time.advance(time.get_phase_duration() + 0.1)
 	await _frames(5)
 	_check(get_nodes_in_group("squad_actors_3d").is_empty(), "squads return home by day")

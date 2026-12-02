@@ -74,7 +74,8 @@ func _run() -> void:
 	# 2026-11-05: 감시탑 추가.
 	# 2026-11-13: 광산은 짓지 않는다(채석장을 눌러 운영) → 10종.
 	# 2026-11-17: 돌 성벽(건축 길드 Lv.3) 추가 → 11종.
-	_check(catalog.size() == 11, "eleven functional build entries exposed (%d)" % catalog.size())
+	# 2026-11-23: 횃불대 → 12종. 2026-11-29: 성벽 위 바리스타 → 13종.
+	_check(catalog.size() == 13, "thirteen functional build entries exposed (%d)" % catalog.size())
 	_check(catalog.all(func(entry): return entry.complete), "every catalog entry has a working placement rule")
 	_check(catalog.filter(func(entry): return entry.asset_name in ["lumberyard", "quarry", "farm", "wall", "gate"]).all(func(entry): return not entry.cost.is_empty()), "production and defense costs come from actual placement rules")
 	_check(catalog.all(func(entry): return entry.asset_name not in ["Characters", "Castle_Roof_1"]), "test character and roof props absent")

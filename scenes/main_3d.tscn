@@ -38,59 +38,59 @@ script = ExtResource("11_layout")
 [node name="SettlementCenter" type="Marker3D" parent="World3D/MapLayout"]
 
 [node name="GateAnchor_NORTH" type="Marker3D" parent="World3D/MapLayout"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -187.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 0.0, -233.1)
 
 [node name="GateAnchor_SOUTH" type="Marker3D" parent="World3D/MapLayout"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 187.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 0.0, 233.1)
 
 [node name="GateAnchor_EAST" type="Marker3D" parent="World3D/MapLayout"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 187.5, 0, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 233.1, 0.0, 0.0)
 
 [node name="GateAnchor_WEST" type="Marker3D" parent="World3D/MapLayout"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -187.5, 0, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -233.1, 0.0, 0.0)
 
 [node name="SpawnCandidate_NORTH" type="Marker3D" parent="World3D/MapLayout"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 0, -212)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.0, 0.0, -257.6)
 
 [node name="SpawnCandidate_SOUTH" type="Marker3D" parent="World3D/MapLayout"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 63, 0, 453.6)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 86.7, 0.0, 499.2)
 
 [node name="SpawnCandidate_EAST" type="Marker3D" parent="World3D/MapLayout"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 453.6, 0, -63)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 499.2, 0.0, -86.7)
 
 [node name="SpawnCandidate_WEST" type="Marker3D" parent="World3D/MapLayout"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -215, 0, 12)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -260.6, 0.0, 12.0)
 
 [node name="RallySpace_NORTH" type="Marker3D" parent="World3D/MapLayout"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -53.4)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 0.0, -72.6)
 
 [node name="RallySpace_SOUTH" type="Marker3D" parent="World3D/MapLayout"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 53.4)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 0.0, 72.6)
 
 [node name="RallySpace_EAST" type="Marker3D" parent="World3D/MapLayout"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 53.4, 0, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 81.0, 0.0, 0.0)
 
 [node name="RallySpace_WEST" type="Marker3D" parent="World3D/MapLayout"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -53.4, 0, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -72.6, 0.0, 0.0)
 
 [node name="Keep" parent="World3D" instance=ExtResource("12_core")]
-transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 71.4, 0, 0.0)
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 99.0, 0.0, 0.0)
 core_type = "keep"
 
 [node name="Tavern" parent="World3D" instance=ExtResource("12_core")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -32.4, 0, -14.25)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -41.9, 0.0, -15.3)
 core_type = "tavern"
 
 [node name="Inn" parent="World3D" instance=ExtResource("12_core")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -29.4, 0, 16.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -37.5, 0.0, 18.6)
 core_type = "inn"
 
 [node name="Grocery" parent="World3D" instance=ExtResource("12_core")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 36.75, 0, -14.25)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 48.3, 0.0, -15.3)
 core_type = "grocery"
 
 [node name="EquipmentShop" parent="World3D" instance=ExtResource("12_core")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 32.55, 0, 16.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42.1, 0.0, 18.6)
 core_type = "equipment"
 
 [node name="WorldContent3D" type="Node3D" parent="World3D"]

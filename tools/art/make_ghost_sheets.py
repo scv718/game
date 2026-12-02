@@ -88,7 +88,10 @@ def main() -> None:
         if not src.exists():
             print("skip", look)
             continue
-        ghostify(Image.open(src), seed=sum(map(ord, look))).save(DST / f"{look}.png")
+        img = Image.open(src)
+        global CELL
+        CELL = img.height // 8   # 2026-12-01: 새 용병 시트는 128칸
+        ghostify(img, seed=sum(map(ord, look))).save(DST / f"{look}.png")
         print("ghost", look)
 
 

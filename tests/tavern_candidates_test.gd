@@ -57,6 +57,22 @@ func _run() -> void:
 	for c in today:
 		looks_today[c.look] = true
 	_check(looks_today.size() == today.size(), "no duplicate characters among today's candidates")
+	# 2026-12-01: 캐릭터별 고정 등급(Mercs Dev Roster에서 사용자가 분류)
+	var wrong := []
+	var seen_new := {}
+	for d in range(1, 120):
+		time._day_number = d
+		for c in MercCandidates.today(self):
+			if MercCandidates.LOOK_GRADES.has(c.look) and c.grade != MercCandidates.LOOK_GRADES[c.look]:
+				wrong.append("%s=%s" % [c.look, c.grade])
+			if c.look in ["m1_bastard", "m2_veteran", "m3_knight", "f2_wanderer", "w2_spark_girl", "s2_tempest_witch", "f1_tsundere", "m1_lighter"]:
+				seen_new[c.look] = true
+	time._day_number = 1
+	_check(wrong.is_empty(), "characters with a fixed grade always come with that grade %s" % [wrong.slice(0, 5)])
+	# 주점 Lv.1은 에픽이 1%라 새 에픽 4명(은발 기사·후드 검사·츤데레·폭풍 마녀)은 거의 안 나온다. 레어·일반 4명은 나와야 한다.
+	var low_new := ["m1_bastard", "m2_veteran", "w2_spark_girl", "m1_lighter"]
+	_check(low_new.all(func(l): return seen_new.has(l)), "new rare/common characters show up at tavern Lv.1 (%s)" % [seen_new.keys()])
+	_check(MercCandidates.class_of_look("s2_tempest_witch") == MercenaryData.MercClass.MAGE and MercCandidates.class_of_look("m3_knight") == MercenaryData.MercClass.SWORDSMAN, "new mages are mages, new swordsmen are swordsmen")
 	var hired_look := String(today[0].look)
 	var found_dupe := false
 	for d in range(2, 40):

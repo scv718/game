@@ -40,7 +40,7 @@ func _run() -> void:
 	var spacing: UnitSpacing3D = get_first_node_in_group(UnitSpacing3D.GROUP)
 	_check(spacing != null, "the scene has a unit spacing service")
 	var world := get_first_node_in_group("world3d")
-	var spot := Vector3(-60, 0, 120)
+	var spot := FortressLayout3D.spread3(Vector3(-60, 0, 120))
 	var mercs: Array = []
 	for k in 6:
 		var m := MercenaryData.new("space_%d" % k, "간격 %d" % k, MercenaryData.MercClass.SWORDSMAN)

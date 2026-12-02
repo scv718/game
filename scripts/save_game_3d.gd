@@ -416,6 +416,8 @@ func _capture_state(root: Node3D) -> Dictionary:
 	var tower := root.get_node_or_null("WatchTower")
 	if tower is WatchTower3D:
 		state["tower"] = tower.to_snapshot()
+	if root.get_node_or_null(Ballista3D.NODE_NAME) is Ballista3D:
+		state["ballista"] = true
 	var hp := {}
 	for node in [root] + root.find_children("*", "Node3D", true, false):
 		if not _is_siege_node(node) or node is Gate3D or node.has_method("get_core_type") and node.get_core_type() == "keep":
@@ -683,6 +685,8 @@ func _apply_state(root: Node3D, state: Dictionary) -> void:
 	var tower := root.get_node_or_null("WatchTower")
 	if tower is WatchTower3D:
 		tower.from_snapshot(state.get("tower", {}))
+	if bool(state.get("ballista", false)) and root.is_in_group("town_wall_segments_3d"):
+		Ballista3D.mount(root)
 	var hp: Dictionary = state.get("hp", {})
 	for path in hp:
 		var node := root.get_node_or_null(NodePath(path)) as Node3D

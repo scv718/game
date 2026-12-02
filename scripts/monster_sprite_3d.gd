@@ -27,6 +27,9 @@ const ROWS := 8
 const WALK_FRAMES := 6
 const WALK_FPS := 10.0
 const PIXEL_SIZE := 0.125
+## 2026-11-24 사용자: "몬스터가 너무 작은 것 같다" → 등급별로 크게 그린다(판정·충돌 크기는 그대로, 그림만).
+## 일반 64px 칸은 1.4배, 정예 96px는 1.2배, 보스는 이미 커서 그대로.
+const TIER_SCALE := {"common": 1.4, "elite": 1.2, "boss": 1.0}
 const MOVE_THRESHOLD := 0.05
 
 
@@ -89,7 +92,7 @@ static func attach(visual: Node3D, body_mesh: MeshInstance3D, look: String) -> A
 	sprite.shaded = false
 	sprite.centered = false
 	sprite.offset = Vector2(-cell / 2.0, -float(LOOKS[look][1]))
-	sprite.pixel_size = PIXEL_SIZE
+	sprite.pixel_size = PIXEL_SIZE * float(TIER_SCALE.get(str(LOOKS[look][0]), 1.0))
 	sprite.animation = &"idle_south"
 	pivot.add_child(sprite)
 	if body_mesh != null:

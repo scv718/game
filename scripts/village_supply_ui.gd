@@ -386,6 +386,7 @@ func _on_guild_shop(index: int, direction: String) -> void:
 func _on_guild_upgrade() -> void:
 	var guild := AlchemyGuild3D.find(get_tree())
 	if guild != null and AlchemyGuild3D.upgrade(guild):
+		SoundBank.play(self, "ui_confirm")
 		_feedback_label.text = "%s Lv.%d · %s" % [AlchemyGuild3D.NAME, AlchemyGuild3D.level_of(guild), AlchemyGuild3D.EFFECTS.get(AlchemyGuild3D.level_of(guild), "")]
 	_refresh()
 

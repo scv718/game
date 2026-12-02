@@ -17,18 +17,31 @@ const DEFS := {
 	"ui_click": {"dir": "ui", "n": 2, "bus": "UI", "db": -8.0, "pitch": 0.03, "max": 2, "cd": 0.03, "pri": 1, "pos": false},
 	"ui_error": {"dir": "ui", "n": 1, "bus": "UI", "db": -6.0, "pitch": 0.0, "max": 1, "cd": 0.25, "pri": 1, "pos": false},
 	"ui_command": {"dir": "ui", "n": 1, "bus": "UI", "db": -6.0, "pitch": 0.02, "max": 1, "cd": 0.08, "pri": 1, "pos": false},
+	# 2026-11-30 P1-B (ElevenLabs 무료 테스트음): 관리 창 열기/닫기, 고용·강화 성공, 용병 고용
+	"ui_open": {"dir": "ui", "n": 1, "bus": "UI", "db": -10.0, "pitch": 0.02, "max": 1, "cd": 0.1, "pri": 1, "pos": false},
+	"ui_close": {"dir": "ui", "n": 1, "bus": "UI", "db": -11.0, "pitch": 0.02, "max": 1, "cd": 0.1, "pri": 1, "pos": false},
+	"ui_confirm": {"dir": "ui", "n": 1, "bus": "UI", "db": -7.0, "pitch": 0.0, "max": 1, "cd": 0.15, "pri": 1, "pos": false},
+	"hire_merc": {"dir": "sfx", "n": 1, "bus": "SFX", "db": -5.0, "pitch": 0.0, "max": 1, "cd": 0.2, "pri": 1, "pos": false},
 	# 생산
-	"work_chop": {"dir": "sfx", "n": 3, "bus": "SFX", "db": -10.0, "pitch": 0.06, "max": 3, "cd": 0.15, "pri": 0, "pos": true},
-	"work_mine": {"dir": "sfx", "n": 3, "bus": "SFX", "db": -13.0, "pitch": 0.06, "max": 3, "cd": 0.15, "pri": 0, "pos": true},
-	"build_place": {"dir": "sfx", "n": 2, "bus": "SFX", "db": -4.0, "pitch": 0.04, "max": 2, "cd": 0.1, "pri": 1, "pos": false},
+	"work_chop": {"dir": "sfx", "n": 1, "bus": "SFX", "db": -10.0, "pitch": 0.06, "max": 3, "cd": 0.15, "pri": 0, "pos": true},
+	"work_mine": {"dir": "sfx", "n": 1, "bus": "SFX", "db": -13.0, "pitch": 0.06, "max": 3, "cd": 0.15, "pri": 0, "pos": true},
+	"build_place": {"dir": "sfx", "n": 1, "bus": "SFX", "db": -4.0, "pitch": 0.04, "max": 2, "cd": 0.1, "pri": 1, "pos": false},
 	# 전투 — 아군
-	"merc_sword_swing": {"dir": "sfx", "n": 3, "bus": "SFX", "db": -9.0, "pitch": 0.08, "max": 4, "cd": 0.07, "pri": 0, "pos": true},
-	"merc_bow_shot": {"dir": "sfx", "n": 3, "bus": "SFX", "db": -10.0, "pitch": 0.08, "max": 4, "cd": 0.07, "pri": 0, "pos": true},
+	"merc_sword_swing": {"dir": "sfx", "n": 1, "bus": "SFX", "db": -9.0, "pitch": 0.08, "max": 4, "cd": 0.07, "pri": 0, "pos": true},
+	"merc_bow_shot": {"dir": "sfx", "n": 2, "bus": "SFX", "db": -10.0, "pitch": 0.08, "max": 4, "cd": 0.07, "pri": 0, "pos": true},
 	"merc_magic_cast": {"dir": "sfx", "n": 2, "bus": "SFX", "db": -11.0, "pitch": 0.05, "max": 3, "cd": 0.08, "pri": 0, "pos": true},
-	"merc_death": {"dir": "sfx", "n": 2, "bus": "SFX", "db": 0.0, "pitch": 0.0, "max": 2, "cd": 0.0, "pri": 2, "pos": true},
+	"merc_death": {"dir": "sfx", "n": 1, "bus": "SFX", "db": 0.0, "pitch": 0.0, "max": 2, "cd": 0.0, "pri": 2, "pos": true},
+	# 2026-11-24 ElevenLabs 테스트음(무료 요금제 — 출시 전 유료로 재생성). 전사=망치, 창병=창, 마법사 화염 스킬.
+	"merc_hammer_swing": {"dir": "sfx", "n": 1, "bus": "SFX", "db": -8.0, "pitch": 0.08, "max": 3, "cd": 0.08, "pri": 0, "pos": true},
+	"merc_spear_thrust": {"dir": "sfx", "n": 1, "bus": "SFX", "db": -9.0, "pitch": 0.08, "max": 4, "cd": 0.07, "pri": 0, "pos": true},
+	"skill_fireball": {"dir": "sfx", "n": 1, "bus": "SFX", "db": -6.0, "pitch": 0.05, "max": 2, "cd": 0.1, "pri": 1, "pos": true},
+	# 적이 목책·성벽·성문을 칠 때
+	"hit_palisade": {"dir": "sfx", "n": 3, "bus": "SFX", "db": -9.0, "pitch": 0.07, "max": 3, "cd": 0.12, "pri": 0, "pos": true},
+	"hit_wall": {"dir": "sfx", "n": 3, "bus": "SFX", "db": -9.0, "pitch": 0.07, "max": 3, "cd": 0.12, "pri": 0, "pos": true},
+	"hit_gate": {"dir": "sfx", "n": 3, "bus": "SFX", "db": -7.0, "pitch": 0.06, "max": 2, "cd": 0.15, "pri": 1, "pos": true},
 	# 전투 — 적
-	"hit_flesh": {"dir": "sfx", "n": 3, "bus": "SFX", "db": -10.0, "pitch": 0.08, "max": 4, "cd": 0.06, "pri": 0, "pos": true},
-	"enemy_death_small": {"dir": "sfx", "n": 3, "bus": "SFX", "db": -9.0, "pitch": 0.08, "max": 4, "cd": 0.12, "pri": 0, "pos": true},
+	"hit_flesh": {"dir": "sfx", "n": 1, "bus": "SFX", "db": -10.0, "pitch": 0.08, "max": 4, "cd": 0.06, "pri": 0, "pos": true},
+	"enemy_death_small": {"dir": "sfx", "n": 1, "bus": "SFX", "db": -9.0, "pitch": 0.08, "max": 4, "cd": 0.12, "pri": 0, "pos": true},
 	"enemy_death_big": {"dir": "sfx", "n": 1, "bus": "SFX", "db": -4.0, "pitch": 0.03, "max": 2, "cd": 0.12, "pri": 1, "pos": true},
 	"troll_roar": {"dir": "sfx", "n": 1, "bus": "SFX", "db": -2.0, "pitch": 0.0, "max": 1, "cd": 0.0, "pri": 2, "pos": true},
 	# 게임 흐름
@@ -50,7 +63,15 @@ const LOOPS := {
 	"bgm_dungeon": {"dir": "music", "bus": "Music", "db": -10.0},
 	"amb_day_village": {"dir": "ambient", "bus": "Ambient", "db": -14.0},
 	"amb_portal": {"dir": "ambient", "bus": "Ambient", "db": -6.0},
+	"amb_night": {"dir": "ambient", "bus": "Ambient", "db": -18.0},
 }
+
+
+## 자동 로드 이름(AudioManager)을 직접 쓰면 단독 실행 스크립트에서 컴파일이 깨져서, 노드 경로로 찾아 울린다.
+static func play(from: Node, id: String, pos: Variant = null) -> void:
+	var audio := from.get_node_or_null("/root/AudioManager") if from != null and from.is_inside_tree() else null
+	if audio != null:
+		audio.play_id(id, pos)
 
 
 static func get_def(id: String) -> Dictionary:

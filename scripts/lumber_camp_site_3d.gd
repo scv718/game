@@ -40,7 +40,7 @@ func _ground() -> void:
 	var o := Vector2(global_position.x, global_position.z)
 	ground.add_road(o + Vector2(-15, 2), o + Vector2(16, 2), 11.0, false)
 	ground.add_road(o + Vector2(-12, 10), o + Vector2(18, 10), 6.0, false)
-	var road := PackedVector2Array([o + Vector2(22, -6), Vector2(-90, 148), Vector2(-80, 118), Vector2(-40, 104), Vector2(-2, 100)])
+	var road := PackedVector2Array([o + Vector2(22, -6), Vector2(-126.3, 193.6), Vector2(-111.6, 163.6), Vector2(-53.0, 146.8), Vector2(-2.0, 140.9)])  # 2026-11-29 마을 넓이 2배로 옮김
 	for i in range(road.size() - 1):
 		ground.add_road(road[i], road[i + 1], 1.95, false)
 
