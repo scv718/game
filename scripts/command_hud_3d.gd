@@ -901,6 +901,7 @@ func _build_navigation() -> void:
 		button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		button.add_theme_color_override("icon_disabled_color", Color(1, 1, 1, 0.3))
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		button.set_meta("name_text", entry[0])
 		button.set_meta("label", entry[0] + ("  (%s)" % entry[1] if entry[1] != "" else ""))
 		button.tooltip_text = button.get_meta("label")
 		var base_w := button.get_minimum_size().x
@@ -923,15 +924,24 @@ func _build_navigation() -> void:
 func _fit_dock(width: float) -> void:
 	var row := dock.get_child(0) as HBoxContainer
 	var full := 0.0
+	var lean := 0.0
 	for child in row.get_children():
-		var w := float(child.get_meta("base_w", (child as Control).get_combined_minimum_size().x)) + float(child.get_meta("key_w", 0.0))
-		full += w + 4.0
+		var base := float(child.get_meta("base_w", (child as Control).get_combined_minimum_size().x))
+		full += base + float(child.get_meta("key_w", 0.0)) + 4.0
+		lean += base + 4.0
+	# 넓으면 아이콘+이름+단축키, 좁으면 단축키를 숨기고, 더 좁으면(1280 미만) 아이콘만 둔다(이름은 툴팁).
 	var show_keys := full <= width - 24.0
+	var show_names := lean <= width - 24.0
 	for child in row.get_children():
-		if child is Button:
+		if not child is Button:
+			continue
+		child.text = String(child.get_meta("name_text", child.text)) if show_names else ""
+		if show_names:
 			child.custom_minimum_size.x = float(child.get_meta("base_w", 0.0)) + (float(child.get_meta("key_w", 0.0)) if show_keys else 0.0)
+		else:
+			child.custom_minimum_size.x = 40.0
 	for key in dock_keys:
-		key.visible = show_keys
+		key.visible = show_keys and show_names
 
 
 func _send_action(action: String) -> void:
