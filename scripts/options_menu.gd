@@ -25,6 +25,7 @@ func _ready() -> void:
 	add_to_group("blocks_world_input")
 	add_to_group("options_menu")
 	visible = false
+	_apply_design()
 	speed_slider.value_changed.connect(_on_speed_changed)
 	language_select.item_selected.connect(_on_language_selected)
 	resume_button.pressed.connect(close)
@@ -402,3 +403,16 @@ func _refresh_speed_value(value: float) -> void:
 
 func _on_language_selected(index: int) -> void:
 	GameSettings.set_language("ko" if index == 0 else "en")
+
+
+## 2026-12-03 UI v0.2(21_title_settings): 공통 토큰 — 창 바탕 1px 테두리, 제목은 기본 글자색 20px.
+func _apply_design() -> void:
+	var design := preload("res://scripts/command_theme.gd")
+	var panel: PanelContainer = $Backdrop/Panel
+	panel.theme = design.create()
+	panel.set_meta("keep_style", true)
+	panel.add_theme_stylebox_override("panel", design.panel_box(0))
+	var title: Label = $Backdrop/Panel/Margin/Column/TitleLabel
+	title.add_theme_color_override("font_color", design.TEXT)
+	title.add_theme_font_size_override("font_size", 20)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
