@@ -60,7 +60,7 @@ func _run() -> void:
 	for i in 3:
 		await process_frame
 	var buttons: Array = hud.gate_list.find_children("*", "Button", true, false)
-	var west_button = buttons.filter(func(b): return b.text.begins_with("서문"))
+	var west_button = buttons.filter(func(b): return b.name == "Gate_west")  # 2026-12-03 UI v0.2: 이름은 옆 줄, 버튼은 열기/닫기
 	_check(not west_button.is_empty() and west_button[0].text.ends_with("열기"), "night gate list offers 서문 열기 (%s)" % str(buttons.map(func(b): return b.text)))
 	west_button[0].pressed.emit()
 	_check(west.is_open() and west.is_nav_link_enabled(), "pressing it opens the gate and turns the passage link on at once")
