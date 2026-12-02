@@ -61,6 +61,9 @@ var squad_label: Label
 var squad_window: PanelContainer
 var squad_list: VBoxContainer
 var squad_summary: Label
+var squad_side: VBoxContainer
+var squad_cards := {}
+var squad_phase: Label
 var _squad_key := ""
 var elite_panel: PanelContainer
 var elite_commands: HBoxContainer
@@ -624,26 +627,52 @@ func _build_squad_window() -> void:
 	var box := _frame(WOOD_DARK, DESIGN.EDGE)
 	box.set_content_margin_all(10)
 	squad_window.add_theme_stylebox_override("panel", box)
+	box.set_content_margin_all(16)
+	# 2026-12-03 UI v0.2(04_squad): 가운데 1120×650 창 — 헤더·요약 4칸·부대 목록·오른쪽 정예/대기 열.
 	var column := _column(squad_window)
-	column.add_theme_constant_override("separation", 6)
+	column.add_theme_constant_override("separation", 10)
 	var head := _row(column)
-	var title := _label("부대 편성", head, true)
-	title.add_theme_font_size_override("font_size", 16)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var close := _button("×", head, toggle_squad_window)
-	close.custom_minimum_size = Vector2(24, 24)
-	squad_summary = _label("", column)
-	squad_summary.add_theme_font_size_override("font_size", 12)
-	squad_summary.add_theme_color_override("font_color", DESIGN.MUTED)
+	DESIGN.heading(_label("부대 편성", head), 18)
+	squad_phase = DESIGN.muted(_label("", head), 12)
+	squad_phase.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	squad_phase.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_button("작전판  O", head, func(): toggle_squad_window(); toggle_operations_board()).custom_minimum_size = Vector2(96, 30)
+	var close := _button("닫기  U", head, toggle_squad_window)
+	close.custom_minimum_size = Vector2(96, 30)
+	column.add_child(HSeparator.new())
+	var cards := _row(column)
+	cards.add_theme_constant_override("separation", 8)
+	for entry in [["soldiers", "일반병 현재 / 상한"], ["squads", "부대"], ["elites", "개별 출전 정예"], ["leaders", "부대장 / 부대"]]:
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", _card_frame(false))
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cards.add_child(card)
+		var col := _column(card)
+		col.add_theme_constant_override("separation", 0)
+		DESIGN.muted(_label(entry[1], col), 12)
+		squad_cards[entry[0]] = DESIGN.heading(_label("", col), 17)
+	squad_summary = DESIGN.muted(_label("", column), 12)
 	squad_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var body := _row(column)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 12)
 	var scroll := ScrollContainer.new()
 	scroll.name = "SquadScroll"
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	column.add_child(scroll)
+	body.add_child(scroll)
 	squad_list = _column(scroll)
 	squad_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	squad_list.add_theme_constant_override("separation", 8)
+	body.add_child(VSeparator.new())
+	var side_scroll := ScrollContainer.new()
+	side_scroll.custom_minimum_size = Vector2(300, 0)
+	side_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	body.add_child(side_scroll)
+	squad_side = _column(side_scroll)
+	squad_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	squad_side.add_theme_constant_override("separation", 8)
 	squad_window.hide()
 
 
@@ -662,6 +691,11 @@ func _refresh_squads() -> void:
 	var bench: int = roster.bench_list().size()
 	squad_summary.text = "일반병 %d명 / 상한 %d명 (민가 %d채)  ·  부대 %d개 · 부대장 %d명 · 정예 %d/%d%s" % [roster.total_soldiers(), SquadCapacity.soldier_cap(get_tree()), SquadCapacity.house_count(get_tree()), roster.squads.size(), led, roster.elite_list().size(), SquadRoster3D.ELITE_SLOTS, ("  ·  대기 %d명(부대가 모자람)" % bench) if bench > 0 else ""]
 	var night := GameTime.get_phase() == GameTime.Phase.NIGHT
+	squad_phase.text = "밤 · 편성 보기와 집결·퇴각" if night else "낮 · 부대장 변경 가능"
+	squad_cards.soldiers.text = "%d / %d" % [roster.total_soldiers(), SquadCapacity.soldier_cap(get_tree())]
+	squad_cards.squads.text = "%d / %d" % [roster.squads.size(), TrainingGround3D.MAX_SQUADS]
+	squad_cards.elites.text = "%d / %d" % [roster.elite_list().size(), SquadRoster3D.ELITE_SLOTS]
+	squad_cards.leaders.text = "%d / %d" % [led, roster.squads.size()]
 	var key := "%s/%s/%s/%s" % [night, roster.available_elites().map(func(m): return m.id), JSON.stringify(roster.squads.map(func(q): return [q.id, q.soldiers, q.zone, q.elite_id, roster.get_actors(q.id).size()])), JSON.stringify(roster.elite_list().map(func(m): return m.id))]
 	if key == _squad_key or not squad_window.visible:
 		return
@@ -675,12 +709,24 @@ func _refresh_squads() -> void:
 	info.add_theme_font_size_override("font_size", 12)
 	var elite_names: Array = roster.elite_list().map(func(m): return m.display_name)
 	var bench_names: Array = roster.bench_list().map(func(m): return m.display_name)
-	var elite_line := _label("개별 출전 정예 %d/%d: %s" % [elite_names.size(), SquadRoster3D.ELITE_SLOTS, ", ".join(elite_names) if not elite_names.is_empty() else "없음"], squad_list)
+	for child in squad_side.get_children():
+		squad_side.remove_child(child)
+		child.queue_free()
+	DESIGN.heading(_label("개별 출전 정예 %d / %d" % [elite_names.size(), SquadRoster3D.ELITE_SLOTS], squad_side), 14)
+	for m in roster.elite_list():
+		_side_merc(m, "정예")
+	var elite_line := DESIGN.muted(_label("개별 출전 정예 %d/%d: %s" % [elite_names.size(), SquadRoster3D.ELITE_SLOTS, ", ".join(elite_names) if not elite_names.is_empty() else "없음"], squad_side), 11)
 	elite_line.name = "EliteRoster"
 	elite_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var bench_line := _label("대기 용병: %s" % [", ".join(bench_names) if not bench_names.is_empty() else "없음"], squad_list)
+	squad_side.add_child(HSeparator.new())
+	DESIGN.heading(_label("대기 용병 %d" % bench_names.size(), squad_side), 14)
+	for m in roster.bench_list():
+		_side_merc(m, "대기")
+	var bench_line := DESIGN.muted(_label("대기 용병: %s" % [", ".join(bench_names) if not bench_names.is_empty() else "없음 · 정예 5명을 넘는 용병이 여기 머뭅니다"], squad_side), 11)
 	bench_line.name = "BenchRoster"
 	bench_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	squad_side.add_child(HSeparator.new())
+	DESIGN.muted(_label("성벽 수비대(자동 궁수)는 부대·정예와 따로 움직입니다. 방어 진지 변경은 작전판(O)에서.", squad_side), 11).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var phase_hint := _label("밤에는 편성을 볼 수 있고, 부대장 변경은 낮에 가능합니다." if night else "낮에 각 부대의 부대장을 선택하세요.", squad_list)
 	phase_hint.name = "SquadPhaseHint"
 	phase_hint.add_theme_font_size_override("font_size", 12)
@@ -719,6 +765,35 @@ func _refresh_squads() -> void:
 
 
 ## 낮: 용병을 부대장으로 넣거나 내린다(2026-11-17: 정예 5명 밖 용병이 부대장, 다른 용병으로 바꿀 수도 있다).
+func _side_merc(m: MercenaryData, role: String) -> void:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _card_frame(false))
+	squad_side.add_child(card)
+	var row := _row(card)
+	var look: String = MercSprite3D.look_for(m.id)
+	var actor: Node = roster.get_actor(m.id) if is_instance_valid(roster) else null
+	if is_instance_valid(actor):
+		look = actor._vfx_look
+	var image := TextureRect.new()
+	image.custom_minimum_size = Vector2(32, 32)
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var atlas := AtlasTexture.new()
+	atlas.atlas = load(MercSprite3D.sheet_path(look))
+	atlas.region = MercSprite3D.portrait_region(atlas.atlas)
+	image.texture = atlas
+	row.add_child(image)
+	var col := _column(row)
+	col.add_theme_constant_override("separation", 0)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_label(m.display_name, col).add_theme_font_size_override("font_size", 13)
+	DESIGN.muted(_label("%s · %s · Lv.%d" % [MercCandidates.GRADE_NAMES.get(str(m.get_meta("grade", "common")), "일반"), m.get_class_name_ko(), m.level], col), 11)
+	var tag := _label(role, row, true)
+	tag.add_theme_font_size_override("font_size", 11)
+	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+
 func _squad_leader_picker(roster: Node, s: Dictionary, col: Node) -> void:
 	var row := _row(col)
 	_label("부대장", row)
@@ -1000,8 +1075,8 @@ func _layout() -> void:
 	gate_panel.visible = night and gate_list.get_child_count() > 0
 	if gate_panel.visible and context_panel.visible and Rect2(gate_panel.position, gate_panel.get_combined_minimum_size()).grow(4).intersects(Rect2(context_panel.position, Vector2(context_w, context_h))):
 		gate_panel.visible = false   # 좁은 화면: 선택 창이 우선(성문 창에도 열기/닫기가 있다)
-	squad_window.size = Vector2(minf(480.0, size.x - 2.0 * margin), maxf(200.0, size.y - TOP_H - BOTTOM_H - 24.0))
-	squad_window.position = Vector2(size.x - squad_window.size.x - margin, TOP_H + 12)
+	squad_window.size = Vector2(minf(1120.0, size.x - 2.0 * margin), minf(650.0, size.y - TOP_H - BOTTOM_H - 24.0))
+	squad_window.position = Vector2((size.x - squad_window.size.x) / 2.0, TOP_H + (size.y - TOP_H - BOTTOM_H - squad_window.size.y) / 2.0)
 	if unit_panel != null:
 		unit_panel.visible = unit_panel.visible and night
 		unit_panel.size = Vector2.ZERO
