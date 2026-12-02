@@ -2,7 +2,7 @@
 
 기준: design/ui-ux, docs/design/. 분석 기준 integration/v3-combat-village. 디자인 v0.2 초안, 실제 Godot 구현 완료를 의미하지 않는다.
 
-완료: 19 / 22 (86.4%). 다음: **19 사망 기록부**.
+완료: 20 / 22 (90.9%). 다음: **20 왕국 서신**.
 
 | 번호 | 화면 | 상태 | 경로 |
 |---|---|---|---|
@@ -25,14 +25,14 @@
 | 16 | 원정 준비 | Git 반영 | `screens/16_expedition/` |
 | 17 | 던전 진행 | Git 반영 | `screens/17_dungeon/` |
 | 18 | 월드맵 | Git 반영 | `screens/18_worldmap/` |
-| 19 | 사망 기록부 | 다음 | — |
-| 20 | 왕국 서신 | 대기 | — |
+| 19 | 사망 기록부 | Git 반영 | `screens/19_death_ledger/` |
+| 20 | 왕국 서신 | 다음 | — |
 | 21 | 타이틀 및 설정 | 대기 | — |
 
-## 마지막 작업 (18 월드맵)
-- SPEC.md 8aaba3c, worldmap-unknown.svg ddccb16, worldmap-exploring.svg ae77a44, worldmap-discovered.svg c369edc, worldmap.html 788f4ee, TESTS.md bdc7119.
-- 6개 파일 원격 내용 일치, 순수 로직 19개 통과. 브라우저/Godot 미실행. 지도 코드 기반 벡터 도식, 카메라 범위 예시.
-- 정찰 1개 지역, 위험도3 참고값, 기본 45초, 주야 독립/배속 연동. ScoutDispatch 조건부(실제 동적 등록 미확인), 직결과 파견 분리. 정찰 중심 (132.5,-162.5)과 확장 랜드마크 (546.4,-659.8) 3D 좌표 불일치, 실제 클릭/입구 및 부동소수점 경계 QA.
+## 마지막 작업 (19 사망 기록부)
+- SPEC.md 1ea926e, ledger.svg 0ac27ba, ledger-empty.svg 6631040, ledger.html 2e7f161, TESTS.md 3ebe8f9.
+- 5개 파일 원격 내용 일치, 순수 로직 20개 통과. 실제 용병 초상 시트 3종 재사용. 브라우저/Godot 미실행. HTML 고정 4건 예시, 실제 상태 미연동.
+- 기존 L/Esc 조회 전용 유지, 유형/상태/검색/선택 상세 신규 UX. 사망 기록과 현재 망령 존재 분리. GhostSpawnMix eligible_day 미검사, DAY cleanup ACTIVE 유지, 룬 효과 대입 순서 QA. 일반 웨이브 적 기록 제외, 패널 던전 적/일반병/저장 복구 경로 미확인.
 - 개발 브랜치 변경 없음.
 
-다음 작업: 19 사망 기록부. 실제 DeathLedger, DeathRecord, 망령 귀환 및 UI/씬 확인, 영구 사망·망령 상태를 실제 데이터에 맞춰 분리. 미지원 조작 추가 금지.
+다음 작업: 20 왕국 서신. 실제 서신 UI/이벤트/응답·LLM 경로 및 데이터 계약 확인, 왕국 신뢰·요구·응답을 실제 지원 규칙에 맞춰 설계. 미지원 기능 추가 금지.
