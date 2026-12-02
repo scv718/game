@@ -449,7 +449,7 @@ func _mercenary_status_text(m: MercenaryData) -> String:
 	return "대기"
 
 
-## 역할(정예·부대장·대기)과 부상·피로·방어 위치를 한 줄로.
+## 역할(정예·부대장·대기)과 부상·피로를 한 줄로(방어 방향은 2026-12-02 결정으로 표시하지 않는다).
 func _mercenary_detail_text(m: MercenaryData) -> String:
 	if not m.alive:
 		return "기록부에서 사망 기록을 볼 수 있습니다"
@@ -461,7 +461,6 @@ func _mercenary_detail_text(m: MercenaryData) -> String:
 		parts.append("부상")
 	if MercCare3D.is_fatigued(m):
 		parts.append("피로")
-	parts.append("방어 %s" % ZONE_KO.get(m.defense_zone, "없음"))
 	return " · ".join(parts)
 
 
