@@ -41,7 +41,22 @@ func _ready() -> void:
 	InnCapacity.level_changed.connect(func(_level: int, _workers: int, _mercs: int): _refresh_candidate_states())
 	_close_button.pressed.connect(_close)
 	_build_candidate_list()
+	# 2026-12-03 UI v0.2: HUD 위·아래 바 사이 가운데 1120×640 창, 제목 18px
+	$Margin/Panel/Content/Heading/Title.add_theme_font_size_override("font_size", 18)
+	get_viewport().size_changed.connect(_fit)
+	_fit()
 	visible = false
+
+
+func _fit() -> void:
+	var view := get_viewport_rect().size
+	var margin: MarginContainer = $Margin
+	var side := maxf(24.0, (view.x - 1120.0) / 2.0)
+	var spare := maxf(12.0, (view.y - 52.0 - 57.0 - 640.0) / 2.0)
+	margin.add_theme_constant_override("margin_left", int(side))
+	margin.add_theme_constant_override("margin_right", int(side))
+	margin.add_theme_constant_override("margin_top", int(52.0 + spare))
+	margin.add_theme_constant_override("margin_bottom", int(57.0 + spare))
 
 
 func _unhandled_input(event: InputEvent) -> void:

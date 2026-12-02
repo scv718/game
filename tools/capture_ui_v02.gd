@@ -40,6 +40,18 @@ func _want(name: String) -> bool:
 
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(OUTPUT)
+	if _want("title"):
+		var title: Node = load("res://scenes/title_screen.tscn").instantiate()
+		root.add_child(title)
+		await _shot("title", Vector2i(1600, 900))
+		title.get_node("%LoadGame").pressed.emit()
+		await _shot("title_load", Vector2i(1600, 900))
+		title.queue_free()
+		paused = false
+		await _frames(2)
+		if only.size() == 1:
+			quit(0)
+			return
 	var time := root.get_node("GameTime")
 	time.set_auto_advance(false)
 	main = load("res://scenes/main_3d.tscn").instantiate()
@@ -84,6 +96,19 @@ func _run() -> void:
 		await _shot("merc_detail", Vector2i(1600, 900))
 		await _shot("merc_detail", Vector2i(1280, 720))
 		window.close()
+	for entry in [["ledger", "death_ledger_view", ""], ["worldmap", "world_map_overlay", ""], ["expedition", "expedition_ui", ""], ["care", "care_ui", "infirmary"], ["bath", "care_ui", "bath"]]:
+		if not _want(entry[0]):
+			continue
+		var node := get_first_node_in_group(entry[1])
+		if node == null:
+			print("MISSING ", entry[1])
+			continue
+		if entry[2] != "" and node.has_method("open_section"):
+			node.open_section(entry[2])
+		else:
+			node.open()
+		await _shot(entry[0], Vector2i(1600, 900))
+		node.close()
 	if _want("squad"):
 		ui.toggle_squad_window()
 		await _shot("squad", Vector2i(1600, 900))

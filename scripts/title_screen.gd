@@ -1,6 +1,7 @@
 extends Control
 
 const GAME_SCENE := "res://scenes/main_3d.tscn"
+const DESIGN := preload("res://scripts/command_theme.gd")
 
 @onready var menu: VBoxContainer = %MainMenu
 @onready var slots: VBoxContainer = %LoadMenu
@@ -12,6 +13,7 @@ var _message := ""
 
 func _ready() -> void:
 	get_tree().paused = true
+	_apply_design()
 	%NewGame.pressed.connect(_enter_game)
 	%LoadGame.pressed.connect(_show_slots)
 	%Options.pressed.connect(_show_options)
@@ -116,3 +118,33 @@ func _update_slot(button: Button, slot: String, label: String) -> void:
 
 func _text(ko: String, en: String) -> String:
 	return ko if GameSettings.locale == "ko" else en
+
+
+## 2026-12-03 UI v0.2(docs/design/screens/21_title_settings): 공통 토큰. 제목은 기본 글자색, 짧은 강조선,
+## 버튼은 왼쪽 정렬 1px 테두리(새 게임만 강조 테두리). 배경 그림·메뉴 순서·동작은 그대로.
+func _apply_design() -> void:
+	theme = DESIGN.create()
+	%Title.add_theme_color_override("font_color", DESIGN.TEXT)
+	%Title.add_theme_font_size_override("font_size", 40)
+	$Content/Rule.color = DESIGN.ACCENT
+	status.add_theme_color_override("font_color", DESIGN.BAD)
+	for button in find_children("*", "Button", true, false):
+		if not $Content.is_ancestor_of(button):
+			continue
+		var primary: bool = button.name == "NewGame"
+		var normal := DESIGN.box(Color(DESIGN.PANEL, 0.94), DESIGN.ACCENT if primary else DESIGN.EDGE, 12)
+		var hover := DESIGN.box(Color("363d38"), DESIGN.ACCENT, 12)
+		var focus := DESIGN.box(Color.TRANSPARENT, DESIGN.ACCENT, 12)
+		var disabled := DESIGN.box(Color(DESIGN.PANEL, 0.6), Color(DESIGN.EDGE, 0.4), 12)
+		button.add_theme_stylebox_override("normal", normal)
+		button.add_theme_stylebox_override("hover", hover)
+		button.add_theme_stylebox_override("pressed", hover)
+		button.add_theme_stylebox_override("focus", focus)
+		button.add_theme_stylebox_override("disabled", disabled)
+		button.add_theme_font_size_override("font_size", 16)
+		button.add_theme_color_override("font_color", DESIGN.TEXT)
+		button.add_theme_color_override("font_hover_color", DESIGN.TEXT)
+		button.add_theme_color_override("font_focus_color", DESIGN.TEXT)
+		button.add_theme_color_override("font_disabled_color", DESIGN.DISABLED_TEXT)
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.custom_minimum_size.y = 44
