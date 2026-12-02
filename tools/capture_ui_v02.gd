@@ -79,6 +79,11 @@ func _run() -> void:
 			var node := get_first_node_in_group(window)
 			if node != null and node.has_method("close"):
 				node.close()
+	if _want("merc_detail"):
+		var window = load("res://scripts/merc_detail_window_3d.gd").open_in(self, "ui_review_0")
+		await _shot("merc_detail", Vector2i(1600, 900))
+		await _shot("merc_detail", Vector2i(1280, 720))
+		window.close()
 	if _want("squad"):
 		ui.toggle_squad_window()
 		await _shot("squad", Vector2i(1600, 900))

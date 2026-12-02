@@ -8,12 +8,12 @@ class_name DungeonPreparationUI
 ## Root scene node는 CanvasLayer이며 이 스크립트는 child Control에 있다.
 
 const DESIGN := preload("res://scripts/command_theme.gd")
-const WOOD_FRAME := Color("7a5a33")
+const WOOD_FRAME := Color("49504a")
 const WOOD_DARK := Color(0.11, 0.085, 0.065, 0.96)
 const CARD := Color(0.16, 0.125, 0.09, 1.0)
 const CARD_ON := Color(0.27, 0.21, 0.11, 1.0)
-const GOOD := Color("8fd18b")
-const BAD := Color("e8907a")
+const GOOD := Color("8ea578")
+const BAD := Color("cc8a7e")
 const DIM := Color(0.6, 0.57, 0.5)
 const MAX_POTIONS := 3
 const ItemIcons := preload("res://scripts/item_icons.gd")

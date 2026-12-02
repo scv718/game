@@ -118,12 +118,9 @@ func _build_ui() -> void:
 	add_child(center)
 	_counter = PanelContainer.new()
 	center.add_child(_counter)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#25312f")
-	style.border_color = Color("#998157")
-	style.set_border_width_all(2)
-	style.set_content_margin_all(16)
-	_counter.add_theme_stylebox_override("panel", style)
+	# 2026-12-03 UI v0.2: 공통 창 바탕(1px 테두리)
+	_counter.add_theme_stylebox_override("panel", preload("res://scripts/command_theme.gd").panel_box(16))
+	_counter.set_meta("keep_style", true)
 	resized.connect(_fit_counter)
 	_fit_counter()
 	var content := VBoxContainer.new()
@@ -139,11 +136,13 @@ func _build_ui() -> void:
 	heading.add_child(_host)
 	_title = Label.new()
 	_title.text = SECTION_TITLES[""]
-	_title.add_theme_font_size_override("font_size", 22)
+	_title.add_theme_font_size_override("font_size", 18)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(_title)
 	_close_button = Button.new()
-	_close_button.text = "닫기"
+	_close_button.text = "닫기  Esc"
+	_close_button.custom_minimum_size = Vector2(96, 30)
+	_close_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_close_button.pressed.connect(close)
 	heading.add_child(_close_button)
 	_stock_label = RichTextLabel.new()
@@ -511,7 +510,8 @@ func _set_section(section: String) -> void:
 
 
 func _fit_counter() -> void:
-	_counter.custom_minimum_size = (size - Vector2(20, 20)).min(Vector2(690, 400 if _section == "alchemy" else 350))
+	# 2026-12-03 UI v0.2: 1010×600 기준(목록이 한눈에 들어오게), 작은 화면에서는 줄인다.
+	_counter.custom_minimum_size = (size - Vector2(40, 140)).min(Vector2(1010, 600))
 
 
 func _set_guild_mode(mode: String) -> void:

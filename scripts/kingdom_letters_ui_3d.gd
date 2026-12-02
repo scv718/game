@@ -6,17 +6,17 @@ class_name KingdomLettersUI3D
 ## 열기: 영주 저택(거점) 선택 창의 "왕국 서신" 버튼(CommandHud3D) → KingdomLettersUI3D.open_in(tree).
 
 const GROUP := "kingdom_letters_ui"
-const GOLD := Color("b89b65")
-const GOLD2 := Color("e7c98a")
-const TEXT := Color("ded8cb")
-const MUTED := Color("8f8798")
-const PANEL := Color("13111a")
-const CARD := Color("1b1822")
-const EDGE := Color("5d503d")
-const LINE := Color("3a3240")
-const GREEN := Color("7fae62")
+const GOLD := Color("c1af87")
+const GOLD2 := Color("c1af87")
+const TEXT := Color("deded4")
+const MUTED := Color("a1a99e")
+const PANEL := Color("1b1e1d")
+const CARD := Color("1b1e1d")
+const EDGE := Color("49504a")
+const LINE := Color("2f3531")
+const GREEN := Color("8ea578")
 const AMBER := Color("d9a441")
-const RED := Color("c9483d")
+const RED := Color("cc8a7e")
 const WIN_SIZE := Vector2(920, 580)
 
 var _is_open := false
@@ -144,7 +144,7 @@ func _build() -> void:
 	_window.add_child(col)
 
 	var bar := PanelContainer.new()
-	bar.add_theme_stylebox_override("panel", _box(Color("221d29"), EDGE, 10))
+	bar.add_theme_stylebox_override("panel", _box(Color("272c29"), EDGE, 10))
 	col.add_child(bar)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
@@ -217,9 +217,9 @@ func _build() -> void:
 	_send = Button.new()
 	_send.name = "SendButton"
 	_send.focus_mode = Control.FOCUS_NONE
-	_send.add_theme_stylebox_override("normal", _box(Color("3a3020"), GOLD, 8))
-	_send.add_theme_stylebox_override("hover", _box(Color("4a3c26"), GOLD2, 8))
-	_send.add_theme_color_override("font_color", Color("f4dfac"))
+	_send.add_theme_stylebox_override("normal", _box(Color("3a3a2f"), GOLD, 8))
+	_send.add_theme_stylebox_override("hover", _box(Color("403f33"), GOLD2, 8))
+	_send.add_theme_color_override("font_color", Color("c1af87"))
 	_send.pressed.connect(_on_send)
 	left.add_child(_send)
 

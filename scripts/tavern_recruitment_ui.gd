@@ -79,7 +79,7 @@ func _build_candidate_list() -> void:
 	# 2026-11-05: 정예 용병 후보는 매일 바뀌는 여러 명(MercCandidates). 등급·외형·골드 비용이 있다.
 	var separator := Label.new()
 	separator.text = "정예 용병 · 오늘의 후보"
-	separator.add_theme_color_override("font_color", Color("b89b65"))
+	separator.add_theme_color_override("font_color", Color("c1af87"))
 	_candidate_list.add_child(separator)
 	_merc_box = VBoxContainer.new()
 	_candidate_list.add_child(_merc_box)

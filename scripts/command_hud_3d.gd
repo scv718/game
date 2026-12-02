@@ -1267,6 +1267,9 @@ func _refresh_context() -> void:
 		_window_header(merc.display_name, "Lv.%d · %s %s" % [merc.level, MercCandidates.GRADE_NAMES.get(merc.get_meta("grade", ""), ""), merc.get_class_name_ko()], portrait)
 		_window_bar(DESIGN.GOOD)
 		context_info.text = "HP"
+		var detail := _button("용병 상세 · 능력치 · 스킬 · 룬", context, func(): MercDetailWindow3D.open_in(get_tree(), selected_id))
+		detail.name = "MercDetailButton"
+		detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if is_instance_valid(actor):
 			_section("명령")
 			var row := _row(context)
@@ -2006,7 +2009,7 @@ func _draw_map_selection() -> void:
 
 
 func _modal_open() -> bool:
-	for group_name in ["recruitment_ui", "inn_roster_ui", "village_supply_ui", "world_map_overlay", OperationsBoard3D.GROUP, TavernInteriorUI.GROUP, ShopInteriorUI.GROUP]:
+	for group_name in ["recruitment_ui", "inn_roster_ui", "village_supply_ui", "world_map_overlay", OperationsBoard3D.GROUP, TavernInteriorUI.GROUP, ShopInteriorUI.GROUP, MercDetailWindow3D.GROUP]:
 		var window := get_tree().get_first_node_in_group(group_name)
 		if window is Control and window.visible:
 			return true

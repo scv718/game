@@ -11,19 +11,19 @@ class_name ExpeditionUI3D
 
 const ItemIcons := preload("res://scripts/item_icons.gd")
 
-const GOLD := Color("b89b65")
-const GOLD2 := Color("e7c98a")
-const TEXT := Color("ded8cb")
-const MUTED := Color("8f8798")
-const PANEL := Color("13111a")
-const PANEL2 := Color("1d1a24")
-const CARD := Color("1b1822")
-const EDGE := Color("5d503d")
-const LINE := Color("3a3240")
-const RED := Color("d45a4a")
-const GREEN := Color("7fae62")
+const GOLD := Color("c1af87")
+const GOLD2 := Color("c1af87")
+const TEXT := Color("deded4")
+const MUTED := Color("a1a99e")
+const PANEL := Color("1b1e1d")
+const PANEL2 := Color("1b1e1d")
+const CARD := Color("1b1e1d")
+const EDGE := Color("49504a")
+const LINE := Color("2f3531")
+const RED := Color("cc8a7e")
+const GREEN := Color("8ea578")
 const VIOLET := Color("9d7cf0")
-const ENEMY_RED := Color("c0574a")
+const ENEMY_RED := Color("cc8a7e")
 
 const WIN_SIZE := Vector2(1040, 640)
 const NODE_SIZE := 46.0
@@ -206,7 +206,7 @@ func _build() -> void:
 	col.add_theme_constant_override("separation", 0)
 	_window.add_child(col)
 	var bar := PanelContainer.new()
-	bar.add_theme_stylebox_override("panel", _box(Color("221d29"), EDGE, 10))
+	bar.add_theme_stylebox_override("panel", _box(Color("272c29"), EDGE, 10))
 	col.add_child(bar)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
@@ -315,13 +315,13 @@ func _button(text: String, parent: Node, kind: String = "") -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	match kind:
 		"gold":
-			b.add_theme_stylebox_override("normal", _box(Color("3a3020"), GOLD, 8))
-			b.add_theme_stylebox_override("hover", _box(Color("4a3c26"), GOLD2, 8))
-			b.add_theme_color_override("font_color", Color("f4dfac"))
+			b.add_theme_stylebox_override("normal", _box(Color("3a3a2f"), GOLD, 8))
+			b.add_theme_stylebox_override("hover", _box(Color("403f33"), GOLD2, 8))
+			b.add_theme_color_override("font_color", Color("c1af87"))
 		"red":
 			b.add_theme_stylebox_override("normal", _box(Color("2c1a1a"), Color("7a3a33"), 8))
 			b.add_theme_stylebox_override("hover", _box(Color("3a2020"), RED, 8))
-			b.add_theme_color_override("font_color", Color("f0b0a6"))
+			b.add_theme_color_override("font_color", Color("cc8a7e"))
 	parent.add_child(b)
 	return b
 
@@ -346,7 +346,7 @@ func _bar(parent: Node, ratio: float, color: Color, height: int = 8) -> Progress
 	b.custom_minimum_size = Vector2(0, height)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	b.add_theme_stylebox_override("background", _box(Color("29232d"), Color("453b45"), 0))
+	b.add_theme_stylebox_override("background", _box(Color("1f2321"), Color("49504a"), 0))
 	b.add_theme_stylebox_override("fill", _box(color, color, 0, 0))
 	parent.add_child(b)
 	return b
@@ -354,7 +354,7 @@ func _bar(parent: Node, ratio: float, color: Color, height: int = 8) -> Progress
 
 func _tag(text: String, parent: Node, color: Color = MUTED, icon_id: String = "") -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", _box(Color(0, 0, 0, 0), Color("49404a"), 3))
+	p.add_theme_stylebox_override("panel", _box(Color(0, 0, 0, 0), Color("49504a"), 3))
 	parent.add_child(p)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 4)
@@ -367,7 +367,7 @@ func _tag(text: String, parent: Node, color: Color = MUTED, icon_id: String = ""
 
 func _portrait(merc_id: String, parent: Node, size: int = 48) -> void:
 	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", _box(Color("2b2734"), GOLD, 1))
+	frame.add_theme_stylebox_override("panel", _box(Color("272c29"), GOLD, 1))
 	frame.custom_minimum_size = Vector2(size, size)
 	parent.add_child(frame)
 	var look := MercSprite3D.look_for(merc_id)
@@ -502,10 +502,10 @@ func _build_prep() -> void:
 			_party_card(x, colv)
 		for i in maxi(0, 2 - members.size()):
 			var empty := PanelContainer.new()
-			empty.add_theme_stylebox_override("panel", _box(Color("15131b"), Color("3a3240"), 10))
+			empty.add_theme_stylebox_override("panel", _box(Color("1b1e1d"), Color("2f3531"), 10))
 			empty.custom_minimum_size = Vector2(0, 84)
 			colv.add_child(empty)
-			var hint := _label("빈 자리 — 왼쪽에서 눌러 넣기", empty, 12, Color("5d5866"))
+			var hint := _label("빈 자리 — 왼쪽에서 눌러 넣기", empty, 12, Color("6c736b"))
 			hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_label("음식 1칸: 원정 내내 공격력 · 포션 2칸: 치유는 체력 30% 이하에서, 힘·철갑은 전투 시작에 자동 사용 (칸을 눌러 바꾸기)", right, 12, MUTED).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -533,7 +533,7 @@ func _build_prep() -> void:
 	var foot := HBoxContainer.new()
 	foot.alignment = BoxContainer.ALIGNMENT_END
 	right.add_child(foot)
-	var status := _label("", foot, 13, Color("f0b0a6"))
+	var status := _label("", foot, 13, Color("cc8a7e"))
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_live["status"] = status
 	var go := _button("출정 ▶", foot, "gold")
@@ -577,8 +577,8 @@ func _idle_card(m: MercenaryData, parent: Node, block: String) -> void:
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(0, 66)
 	b.add_theme_stylebox_override("normal", _box(CARD, LINE, 8))
-	b.add_theme_stylebox_override("hover", _box(Color("262030"), GOLD, 8))
-	b.add_theme_stylebox_override("disabled", _box(Color("17151d"), Color("2a2530"), 8))
+	b.add_theme_stylebox_override("hover", _box(Color("272c29"), GOLD, 8))
+	b.add_theme_stylebox_override("disabled", _box(Color("1b1e1d"), Color("272c29"), 8))
 	b.disabled = block != ""
 	b.tooltip_text = block
 	parent.add_child(b)
@@ -601,11 +601,11 @@ func _idle_card(m: MercenaryData, parent: Node, block: String) -> void:
 	_tag(m.get_class_name_ko(), line)
 	_grade_tag(m, line)
 	var wounded := MercCare3D.is_wounded(m)
-	_label("Lv.%d · 체력 %d/%d · 공격 %d%s" % [m.level, MercCare3D.hp(m), m.max_hp, m.attack_damage, " · 부상" if wounded else ""], v, 11, Color("e8b07a") if wounded and block == "" else MUTED)
+	_label("Lv.%d · 체력 %d/%d · 공격 %d%s" % [m.level, MercCare3D.hp(m), m.max_hp, m.attack_damage, " · 부상" if wounded else ""], v, 11, Color("c1af87") if wounded and block == "" else MUTED)
 	if wounded:
 		_bar(v, MercCare3D.hp_ratio(m), GREEN if MercCare3D.hp_ratio(m) > 0.5 else Color("d9a441"), 4)
 	if block != "":
-		_label(block, v, 11, Color("c98a6a"))
+		_label(block, v, 11, Color("cc8a7e"))
 	for c in _all_children(h):
 		if c is Control:
 			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -675,8 +675,8 @@ func _slot(parent: Node, item_id: String, empty_text: String, tip: String) -> Bu
 	b.custom_minimum_size = Vector2(36, 36)
 	b.tooltip_text = tip
 	var filled := item_id != ""
-	b.add_theme_stylebox_override("normal", _box(Color("15131b"), GOLD if filled else EDGE, 2))
-	b.add_theme_stylebox_override("hover", _box(Color("221d29"), GOLD2, 2))
+	b.add_theme_stylebox_override("normal", _box(Color("1b1e1d"), GOLD if filled else EDGE, 2))
+	b.add_theme_stylebox_override("hover", _box(Color("272c29"), GOLD2, 2))
 	parent.add_child(b)
 	var tex := ItemIcons.texture_for(item_id) if filled else null
 	if tex != null:
@@ -707,7 +707,7 @@ func _build_map() -> void:
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.add_child(left)
 	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", _box(Color("0f0d14"), LINE, 0))
+	frame.add_theme_stylebox_override("panel", _box(Color("1b1e1d"), LINE, 0))
 	frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.add_child(frame)
 	_map_canvas = Control.new()
@@ -744,20 +744,20 @@ func _map_node_button(id: int) -> void:
 	var size := BOSS_SIZE if kind == DungeonNodeMap.BOSS else NODE_SIZE
 	b.custom_minimum_size = Vector2(size, size)
 	b.size = Vector2(size, size)
-	var edge := Color("6b5e48")
+	var edge := Color("49504a")
 	if kind == DungeonNodeMap.BOSS:
 		edge = Color("a33a33")
 	if is_choice:
 		edge = GOLD2
 	if here:
 		edge = VIOLET
-	var normal := _box(Color("1e1a24"), edge, 0, 3 if (is_choice or here) else 2)
+	var normal := _box(Color("1b1e1d"), edge, 0, 3 if (is_choice or here) else 2)
 	normal.set_corner_radius_all(int(size / 2.0))
 	if is_choice or here:
 		normal.shadow_color = Color(edge, 0.55)
 		normal.shadow_size = 8
 	var hover := normal.duplicate()
-	hover.bg_color = Color("2c2534")
+	hover.bg_color = Color("272c29")
 	b.add_theme_stylebox_override("normal", normal)
 	b.add_theme_stylebox_override("hover", hover if is_choice else normal)
 	b.add_theme_stylebox_override("pressed", hover)
@@ -809,7 +809,7 @@ func _draw_map() -> void:
 	var path: Array = [-1] + e.visited
 	var choices: Array = e.choices()
 	# 입구
-	_map_canvas.draw_circle(_entrance(), 7, Color("6b5e48"))
+	_map_canvas.draw_circle(_entrance(), 7, Color("49504a"))
 	for id in map.layer_nodes(0):
 		_line(_entrance(), _node_center(id), -1 in [path.back()] and id in choices, -1 == -1 and path.size() > 1 and path[1] == id)
 	for node in map.nodes:
@@ -828,7 +828,7 @@ func _line(a: Vector2, b: Vector2, next: bool, walked: bool) -> void:
 	elif next:
 		_map_canvas.draw_dashed_line(a, b, GOLD2, 3.0, 7.0)
 	else:
-		_map_canvas.draw_line(a, b, Color("4a4050"), 2.5, true)
+		_map_canvas.draw_line(a, b, Color("49504a"), 2.5, true)
 
 
 func _side_panel(parent: Node) -> void:
@@ -937,7 +937,7 @@ func _build_node() -> void:
 	log.scroll_following = true
 	log.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	log.add_theme_font_size_override("normal_font_size", 13)
-	log.add_theme_color_override("default_color", Color("c8c1d2"))
+	log.add_theme_color_override("default_color", Color("deded4"))
 	root.add_child(log)
 	_live["log"] = log
 	_live["log_count"] = -1
@@ -952,7 +952,7 @@ func _build_node() -> void:
 		_tag("%s ×%d" % [e.loot_name(k), int(e.node_loot[k])], flow, TEXT, str(k))
 	if e.state == e.State.NODE_DONE:
 		var box := PanelContainer.new()
-		box.add_theme_stylebox_override("panel", _box(Color("1f1a14"), GOLD, 12))
+		box.add_theme_stylebox_override("panel", _box(Color("272c29"), GOLD, 12))
 		root.add_child(box)
 		var bh := HBoxContainer.new()
 		bh.add_theme_constant_override("separation", 14)
@@ -1006,9 +1006,9 @@ func _build_result() -> void:
 	root.add_theme_constant_override("separation", 10)
 	_fill(root)
 	if wiped:
-		_label("원정대가 모두 쓰러졌습니다. 들고 있던 전리품도 던전에 남았습니다.", root, 15, Color("f0b0a6"))
+		_label("원정대가 모두 쓰러졌습니다. 들고 있던 전리품도 던전에 남았습니다.", root, 15, Color("cc8a7e"))
 	elif late:
-		_label("해 질 녘까지 돌아오지 못해 서둘러 철수했습니다. 들고 있던 전리품 절반을 잃었습니다.", root, 15, Color("f0c890"))
+		_label("해 질 녘까지 돌아오지 못해 서둘러 철수했습니다. 들고 있던 전리품 절반을 잃었습니다.", root, 15, Color("c1af87"))
 	elif s.get("auto", false):
 		_label("철수 규칙에 따라 원정대가 스스로 돌아왔습니다.", root, 15)
 	_section("가져온 전리품", root)
@@ -1026,7 +1026,7 @@ func _build_result() -> void:
 		for id in fallen:
 			var fm := _merc(str(id))
 			names.append(fm.display_name if fm != null else str(id))
-		_label(", ".join(PackedStringArray(names)), root, 14, Color("e8907a"))
+		_label(", ".join(PackedStringArray(names)), root, 14, Color("cc8a7e"))
 	var survivors: Array = s.get("survivors", [])
 	if not survivors.is_empty() and not wiped:
 		_section("오늘 밤", root)
@@ -1040,7 +1040,7 @@ func _build_result() -> void:
 		_label(" · ".join(PackedStringArray(lines)), root, 13).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var fatigue := float(s.get("fatigue", 1.0))
 		if fatigue < 1.0:
-			_label("피로: 공격·이동 속도 -%d%% (노드 %d개 탐험) · 해 질 녘 전에 목욕탕에서 풀 수 있습니다" % [roundi((1.0 - fatigue) * 100), int(s.get("nodes", 0))], root, 13, Color("f0c890"))
+			_label("피로: 공격·이동 속도 -%d%% (노드 %d개 탐험) · 해 질 녘 전에 목욕탕에서 풀 수 있습니다" % [roundi((1.0 - fatigue) * 100), int(s.get("nodes", 0))], root, 13, Color("c1af87"))
 		else:
 			_label("피로 없음 (노드 %d개 이하)" % e.FATIGUE_FREE, root, 13, MUTED)
 		if late:
