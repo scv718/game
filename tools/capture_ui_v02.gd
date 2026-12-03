@@ -75,6 +75,7 @@ func _run() -> void:
 	await _frames(5)
 	ui._refresh()
 	if _want("day"):
+		await _shot("day", Vector2i(1920, 1080))
 		await _shot("day", Vector2i(1600, 900))
 		await _shot("day", Vector2i(1280, 720))
 	if _want("day_select"):
@@ -143,11 +144,12 @@ func _run() -> void:
 		time.advance(time.get_phase_duration() + 0.1)
 		await _frames(30)
 		ui._select_slot(0)
+		await _shot("night", Vector2i(1920, 1080))
 		await _shot("night", Vector2i(1600, 900))
 		await _shot("night", Vector2i(1280, 720))
 		ui.gates_open = true
 		ui._layout()
-		await _shot("night_gates", Vector2i(1600, 900))
+		await _shot("night_gates", Vector2i(1920, 1080))
 		ui.gates_open = false
 	print("CAPTURE_DONE")
 	quit(0)
