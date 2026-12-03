@@ -499,7 +499,11 @@ func _build_runes(merc: MercenaryData) -> void:
 		b.custom_minimum_size = Vector2(150, 34)
 	if not list.is_empty():
 		var fx := _label("현재 효과 · " + Runes3D.describe(list), _rune_tab, 12, DESIGN.MUTED)
+		fx.name = "RuneEffects"
 		fx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if list.size() >= slots:
+		_label("칸이 모두 찼습니다 · 칸을 눌러 빼면 다른 룬을 끼울 수 있습니다", _rune_tab, 12, DESIGN.MUTED)
+		return
 	_rune_tab.add_child(HSeparator.new())
 	var stock := Runes3D.stock(tree)
 	_label("공용 보관 룬", _rune_tab, 14)
@@ -517,7 +521,9 @@ func _build_runes(merc: MercenaryData) -> void:
 		var b := _button("+ %s ×%d" % [Runes3D.name_of(id), stock[id]], grid, func():
 			var result := Runes3D.equip(tree, merc, id, is_leader)
 			if result.get("ok", false) and str(result.get("discovered", "")) != "":
-				_label("룬 반응 발견! %s — 룬 공방에서 합성할 수 있습니다" % Runes3D.name_of(result.discovered), _rune_tab, 12, DESIGN.ACCENT)
+				var hud := tree.get_first_node_in_group("command_hud_3d")
+				if hud != null:
+					hud._event("룬 반응 발견! %s — 룬 공방에서 합성할 수 있습니다" % Runes3D.name_of(result.discovered), false)
 			_refresh())
 		b.name = "RuneEquip_" + id
 		b.disabled = block != ""

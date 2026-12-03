@@ -4,7 +4,7 @@ extends SceneTree
 ## 사용: Godot --audio-driver Dummy --path . -s res://tools/capture_ui_v02.gd -- [장면 이름 ...]
 ## 장면 이름을 주지 않으면 전부 찍는다. 창 모드(헤드리스 아님)로 실행해야 그림이 나온다.
 
-const OUTPUT := "D:/game-art/ui_v02_20261203"
+const OUTPUT := "D:/game-art/ui_v02_pc_20261203"
 var main: Node
 var ui: Control
 var only: PackedStringArray
@@ -145,5 +145,9 @@ func _run() -> void:
 		ui._select_slot(0)
 		await _shot("night", Vector2i(1600, 900))
 		await _shot("night", Vector2i(1280, 720))
+		ui.gates_open = true
+		ui._layout()
+		await _shot("night_gates", Vector2i(1600, 900))
+		ui.gates_open = false
 	print("CAPTURE_DONE")
 	quit(0)

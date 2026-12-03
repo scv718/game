@@ -94,19 +94,25 @@ func _run() -> void:
 	hud.selected_building = null
 	hud.selected_id = hero.id
 	hud._refresh_context()
-	var eq := _btn(hud, "RuneEquip_fire")
+	# 2026-12-03 UI: 룬 끼우기는 HUD 선택 창이 아니라 용병 상세창(룬 탭)에서 한다.
+	_check(hud.context.find_child("RuneSummary", true, false) != null, "the HUD window shows a rune summary line")
+	var detail: Node = load("res://scripts/merc_detail_window_3d.gd").open_in(self, hero.id)
+	await _frames(2)
+	var dbtn := func(n: String) -> Button: return detail.find_child(n, true, false) as Button
+	var eq: Button = dbtn.call("RuneEquip_fire")
 	_check(eq != null, "the mercenary window lists runes to equip")
 	eq.pressed.emit()
-	_btn(hud, "RuneEquip_water").pressed.emit()
+	dbtn.call("RuneEquip_water").pressed.emit()
 	_check(Runes3D.equipped(hero) == ["fire", "water"], "two runes are equipped (%s)" % [Runes3D.equipped(hero)])
 	_check(Runes3D.is_known(self, "steam"), "equipping fire + water discovers steam in the codex")
 	_check(hud.event_items.any(func(e): return str(e.text).contains("수증기")), "a discovery event is shown")
-	_check(_btn(hud, "RuneEquip_wind") == null, "a full rune slot hides the equip list")
-	var fx_label: Label = hud.context.find_child("RuneEffects", true, false)
+	_check(dbtn.call("RuneEquip_wind") == null, "a full rune slot hides the equip list")
+	var fx_label: Label = detail.find_child("RuneEffects", true, false)
 	_check(fx_label != null and fx_label.text.contains("수증기"), "the window shows the reaction effect, not fire and water")
-	_btn(hud, "RuneSlot1").pressed.emit()
+	dbtn.call("RuneSlot1").pressed.emit()
 	_check(Runes3D.equipped(hero) == ["fire"] and Runes3D.stock(self).get("water", 0) == 1, "clicking a slot returns the rune to the stock")
-	_btn(hud, "RuneEquip_water").pressed.emit()
+	dbtn.call("RuneEquip_water").pressed.emit()
+	detail.close()
 
 	# ── 합성: Lv.2 ──
 	hud._building_selected(smith.find_child("Interact", true, false))
