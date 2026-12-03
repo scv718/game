@@ -62,6 +62,18 @@ func _run() -> void:
 		await process_frame
 	hud._refresh_squads()
 	_check(hud.squad_window.find_child("LeaderPick", true, false) == null and hud.squad_window.find_child("SquadPhaseHint", true, false).text.contains("낮"), "night explains that leader changes are daytime only")
+	# HUD 부대 줄(2026-12-03): 정예 카드와 따로, 부대장 없는 부대도 눌러서 지휘 선택. 방향 대신 진지 이름.
+	hud._refresh_cards()
+	var squad_button: Button = hud.squad_row.find_child("SquadButton_" + str(squad.id), true, false)
+	_check(squad_button != null and squad_button.text.contains(DefensePosts3D.name_of(DefensePosts3D.post_of_squad(roster.get_squad(squad.id)))), "HUD squad row shows the squad with its post (%s)" % (squad_button.text if squad_button != null else "none"))
+	_check(not hud.squad_row.find_children("*", "Button", true, false).any(func(b): return b.text in ["북", "동", "남", "서"]), "HUD squad row has no directional buttons")
+	_check(hud.cards.all(func(c): return not hud.squad_row.is_ancestor_of(c.button)), "squad row is separate from elite cards")
+	if squad_button != null:
+		squad_button.pressed.emit()
+		await process_frame
+	var picked: Array = hud.unit_command.alive_selected()
+	var members: Array = roster.get_actors(squad.id).filter(func(a): return a.alive)
+	_check(not members.is_empty() and picked.size() == members.size() and picked.all(func(a): return a in members), "leaderless squad button selects that squad at night (%d/%d)" % [picked.size(), members.size()])
 	print("SQUAD_FORMATION_ASSERTIONS=%d/%d" % [checks - failures, checks])
 	print("SQUAD_FORMATION_RESULT=" + ("PASS" if failures == 0 else "FAIL"))
 	quit(0 if failures == 0 else 1)

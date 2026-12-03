@@ -60,6 +60,8 @@ var gate_panel: PanelContainer
 var gate_summary: Button
 var gates_open := false   # 성문 목록 펼침(평소엔 요약 한 줄만)
 var elite_title: Label
+var squad_row: HBoxContainer   # 정예 카드 아래 부대 줄(2026-12-02: 용병 카드와 부대 카드는 따로)
+var _squad_row_key := ""
 var dock_keys: Array[Label] = []
 var resource_panel: PanelContainer
 var resource_labels := {}
@@ -668,6 +670,55 @@ func _build_elites() -> void:
 		for hidden in [name_label, sub, status]:
 			hidden.hide()
 		cards.append({"panel": panel, "button": button, "portrait": button, "hp": hp, "status": status, "name": name_label, "sub": sub, "id": ""})
+	squad_row = _row(stack)
+	squad_row.name = "SquadRow"
+	squad_row.add_theme_constant_override("separation", 4)
+
+
+## 부대 줄: 부대마다 "이름 · 진지 병사수". 밤에는 눌러서 그 부대(부대장 없어도)를 지휘 선택, 낮에는 부대 창(U).
+func _refresh_squad_row() -> void:
+	var sr := _squads()
+	var list: Array = sr.squads if sr != null else []
+	var night := GameTime.get_phase() == GameTime.Phase.NIGHT
+	var key := JSON.stringify([night, list.map(func(q): return [q.id, q.name, q.soldiers, DefensePosts3D.post_of_squad(q), q.elite_id, _squad_count(sr, q, night)])])
+	if key == _squad_row_key:
+		return
+	_squad_row_key = key
+	for child in squad_row.get_children():
+		squad_row.remove_child(child)
+		child.queue_free()
+	squad_row.visible = not list.is_empty()
+	if not list.is_empty():
+		DESIGN.muted(_label("부대", squad_row), 13).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for i in list.size():
+		var q: Dictionary = list[i]
+		var title: String = str(q.name) if str(q.name) != "" else "%d부대" % (i + 1)
+		var b := _flat("%s · %s %d" % [title, DefensePosts3D.name_of(DefensePosts3D.post_of_squad(q)), _squad_count(sr, q, night)], squad_row, _select_squad.bind(q.id))
+		b.name = "SquadButton_" + str(q.id)
+		b.add_theme_font_size_override("font_size", 13)
+		var leader: String = sr.leader_name(q)
+		b.tooltip_text = "부대장 %s · 병사 %d / %d\n%s" % [leader if leader != "" else "없음", int(q.soldiers), sr.squad_size(), "눌러서 이 부대 선택 → 우클릭 이동·공격" if night else "눌러서 부대 편성(U)"]
+	_layout()
+
+
+## 밤에는 살아서 출전한 병사 수, 낮에는 편성 병사 수.
+func _squad_count(sr: Node, q: Dictionary, night: bool) -> int:
+	if not night:
+		return int(q.soldiers)
+	return sr.get_actors(q.id).filter(func(a): return a.is_in_group("squad_actors_3d") and a.alive).size()
+
+
+func _select_squad(squad_id: String) -> void:
+	var sr := _squads()
+	if sr == null:
+		return
+	if GameTime.get_phase() != GameTime.Phase.NIGHT or unit_command == null:
+		if not squad_window.visible:
+			toggle_squad_window()
+		return
+	var actors: Array = sr.get_actors(squad_id).filter(func(a): return a.alive)
+	if not actors.is_empty():
+		unit_command.select(actors)
 
 
 func _card_frame(selected: bool) -> StyleBoxFlat:
@@ -1385,6 +1436,7 @@ func _refresh_cards() -> void:
 	if mercs.is_empty():
 		cards[0].panel.visible = false
 	elite_title.text = "정예 용병 %d/%d" % [mercs.size(), cards.size()]
+	_refresh_squad_row()
 	# 명령 범위를 버튼에 적는다: 고른 정예가 땅에 있으면 그 정예만, 아니면 전체(퇴각은 늘 전체).
 	var one := not selected_id.is_empty() and is_instance_valid(roster.get_actor(selected_id))
 	for b in elite_command_buttons:
