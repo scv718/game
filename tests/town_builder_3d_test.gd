@@ -52,7 +52,7 @@ func _run() -> void:
 	_check(get_nodes_in_group("house_plots_3d").is_empty(), "no house plots: empty lots stay grass")
 	var hud := get_first_node_in_group("command_hud_3d")
 	hud._refresh()
-	_check(hud.squad_label.text == "12", "HUD shows the soldier cap")
+	_check(hud.squad_label.text.ends_with("/ 12"), "HUD shows the soldier cap (%s)" % hud.squad_label.text)  # UI v0.2: 현재 / 상한
 
 	# 민가 짓기
 	resources.add("wood", 100)

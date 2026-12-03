@@ -531,6 +531,7 @@ func _resource_amount(id: String) -> int:
 func _build_night_banner() -> void:
 	night_banner = _panel(self)
 	night_banner.name = "BattleBanner"
+	night_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE  # 보기 전용: 아래 전장 클릭을 막지 않는다
 	var stack := _column(night_banner)
 	stack.add_theme_constant_override("separation", 4)
 	battle_label = _label("", stack)
@@ -545,6 +546,8 @@ func _build_night_banner() -> void:
 	keep_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	keep_row.add_child(keep_bar)
 	keep_value = DESIGN.muted(_label("", keep_row), 12)
+	for c in night_banner.find_children("*", "Control", true, false):
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# 성문 제어(2026-11-08 "성문을 여는 기능"): 밤에 성문마다 상태·체력·열기/닫기 한 줄.
 	gate_panel = _panel(self)
 	gate_panel.name = "GatePanel"
