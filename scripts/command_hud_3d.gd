@@ -362,7 +362,7 @@ func _refresh_unit_panel() -> void:
 	row.add_theme_constant_override("separation", 6)
 	var all_drafted := drafted == list.size()
 	# 기본은 자동 전투. 버튼 이름은 고정하고 켜짐만 눌린 모양·금색 글씨로 보인다(2026-11-30).
-	var draft := _button("자리 고정: " + ("켬" if all_drafted else ("일부" if drafted > 0 else "끔")), row, unit_command.toggle_draft)
+	var draft := _button("자리 고정", row, unit_command.toggle_draft)
 	draft.toggle_mode = true
 	draft.set_pressed_no_signal(all_drafted)
 	if all_drafted:
@@ -371,7 +371,7 @@ func _refresh_unit_panel() -> void:
 	draft.tooltip_text = "켜짐: 적을 쫓지 않고 지금 자리(또는 명령한 곳)를 지킴 · 끄면 알아서 싸웁니다"
 	var fire := _button("알아서 쏘기: " + ("켬" if holding_fire == 0 else ("일부" if holding_fire < list.size() else "끔")), row, unit_command.toggle_fire)
 	fire.tooltip_text = "자리를 지키는 궁수·마법사가 사거리 안의 적을 스스로 쏠지 · 누르면 바뀝니다"
-	var back := _button("선택 병력 퇴각", row, func():
+	var back := _button("퇴각", row, func():
 		roster.retreat_actors(unit_command.alive_selected())
 		unit_command.selection_changed.emit())
 	back.tooltip_text = "퇴각 지점(푸른 깃발)으로 물러납니다. 지점이 없으면 거점 광장으로"

@@ -100,7 +100,8 @@ func _run() -> void:
 	_ui._assign_buttons[farmer_a.id].pressed.emit()
 	_check(farmer_a.get_workplace() == second_farm, "inn skips a full farm and selects the next farm")
 	_check(_ui.get_node("%FacilityList").get_parent() is ScrollContainer and _ui.get_node("%WorkerList").get_parent() is ScrollContainer, "resident lists scroll inside their existing reserved areas")
-	_check(_ui.get_node("%MercenaryList").get_parent().name == "Panel", "mercenary section retains its existing parent and layout")
+	# 2026-12-03 UI v0.2: 용병 목록은 '용병 명단' 탭의 스크롤 안으로 옮겼다.
+	_check(_ui.get_node("%MercenaryList").get_parent() is ScrollContainer and _ui.get_node("%MercenaryList").get_parent().get_parent().name == "InnTabs", "mercenary list scrolls inside the roster tab")
 	farm.free()
 	_roster.cleanup_freed_workplaces()
 	await process_frame

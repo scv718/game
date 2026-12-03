@@ -97,22 +97,20 @@ func _ready() -> void:
 	visible = false
 
 
-func _scroll(child: Control, name_text: String) -> ScrollContainer:
+func _scroll(child: Control, name_text: String, target: Node) -> ScrollContainer:
 	var scroll := ScrollContainer.new()
 	scroll.name = name_text
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	if child.get_parent() != null:
-		child.get_parent().remove_child(child)
-	scroll.add_child(child)
+	target.add_child(scroll)
+	child.reparent(scroll, false)  # reparent는 owner를 지켜 %이름 조회가 유지된다
 	child.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return scroll
 
 
 func _move(node: Control, parent: Node) -> Control:
-	node.get_parent().remove_child(node)
-	parent.add_child(node)
+	node.reparent(parent, false)  # owner 유지(%InnLevelLabel 등)
 	return node
 
 
@@ -172,10 +170,8 @@ func _build_layout() -> void:
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(_tabs)
 	# 1) 용병 명단
-	var roster_scroll := _scroll(_mercenary_list, "MercenaryScroll")
-	roster_scroll.name = "용병 명단"
+	var roster_scroll := _scroll(_mercenary_list, "용병 명단", _tabs)
 	_mercenary_list.add_theme_constant_override("separation", 6)
-	_tabs.add_child(roster_scroll)
 	# 2) 주민·시설(기존 배치 기능 보존)
 	var people := VBoxContainer.new()
 	people.name = "주민·시설"
