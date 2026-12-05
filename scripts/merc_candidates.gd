@@ -29,7 +29,7 @@ const CLASS_LOOKS := {
 	MercenaryData.MercClass.HEALER: ["grove_herbalist", "field_alchemist"],
 	MercenaryData.MercClass.ROGUE: ["dagger_shadow_scout"],
 	MercenaryData.MercClass.LANCER: ["polearm_lancer"],
-	MercenaryData.MercClass.WARRIOR: ["shortwand_elven_mage"],
+	MercenaryData.MercClass.WARRIOR: ["shortwand_elven_mage", "immortal_knight", "kardin_blade"],
 }
 
 
@@ -65,6 +65,7 @@ const LOOK_NAMES := {
 	"w2_spark_girl": "피오", "s2_tempest_witch": "모라", "f1_tsundere": "레나", "m1_lighter": "바스",
 	"navy_musketeer": "란",  # 2026-12-04 사용자 지정
 	"moon_selene": "셀레나",  # 2026-12-06
+	"immortal_knight": "발테르", "kardin_blade": "카르딘",  # 2026-12-06 카르딘은 가칭
 }
 ## 캐릭터별 고정 등급(2026-12-01 사용자, Mercs Dev Roster에서 분류). 여기 없는 캐릭터는 예전처럼 그날 굴린 등급.
 const LOOK_GRADES := {
@@ -73,7 +74,7 @@ const LOOK_GRADES := {
 	"iron_vanguard": "common", "shortwand_elven_mage": "common",
 	"f1_tsundere": "epic", "m1_lighter": "rare", "s2_tempest_witch": "epic", "w2_spark_girl": "common",
 	"greatstaff_mage": "common", "mothbound_scholar": "rare", "crossbow_ranger": "rare",
-	"navy_musketeer": "legendary", "moon_selene": "legendary",
+	"navy_musketeer": "legendary", "moon_selene": "legendary", "immortal_knight": "legendary", "kardin_blade": "legendary",
 }
 
 

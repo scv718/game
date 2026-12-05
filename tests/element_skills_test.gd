@@ -164,6 +164,103 @@ func _run() -> void:
 	await create_timer(1.5).timeout
 	_check(b.get_node_or_null("RuneBurn") != null, "fire rune adds a fire burst after the collapse")
 	sel.set_meta("runes", "")
+	# 2026-12-06 발테르(불멸의 기사): 갑주·반격·맹세·불멸·분쇄
+	_check(E.slot_ids("void", "legendary", "immortal_knight") == ["k_aegis", "k_counter", "k_smash", "k_oath", "k_undying"], "legendary Valter gets five knight skills")
+	var kn: MercenaryActor3D = load("res://scenes/mercenary_3d.tscn").instantiate()
+	kn.merc_data = MercenaryData.new("t_valter", "발테르", MercenaryData.MercClass.WARRIOR)
+	kn.merc_data.set_meta("grade", "legendary")
+	kn.merc_data.level = 10
+	kn.merc_data.max_hp = 1000
+	MercSprite3D.assign_look(kn.merc_data.id, "immortal_knight")
+	var al: MercenaryActor3D = load("res://scenes/mercenary_3d.tscn").instantiate()
+	al.merc_data = MercenaryData.new("t_ally", "아군", MercenaryData.MercClass.SWORDSMAN)
+	main.add_child(kn)
+	main.add_child(al)
+	await process_frame
+	for x in [kn, al]:
+		x.set_physics_process(false)
+	kn.global_position = origin
+	al.global_position = origin + Vector3(-3, 0, 0)
+	kn.current_hp = 1000
+	a.global_position = origin + Vector3(2, 0, 0)
+	a.current_hp = 4000
+	_check(is_equal_approx(ImmortalKnight3D.shield(kn), 300.0), "Valter's aegis is 30% of his max HP")
+	kn.take_damage(200)
+	_check(kn.current_hp == 1000 and is_equal_approx(ImmortalKnight3D.shield(kn), 100.0), "the aegis takes the hit first")
+	kn.take_damage(150)
+	_check(kn.current_hp == 950 and a.current_hp < 4000 and float(kn._skill_cds.get("k_counter", 0.0)) > 0.0, "breaking the aegis triggers the ruin counter")
+	var al_hp: int = al.current_hp
+	var kn_hp: int = kn.current_hp
+	al.remove_meta(ImmortalKnight3D.ALLY_UNTIL_META) if al.has_meta(ImmortalKnight3D.ALLY_UNTIL_META) else null   # 맹세만 따로 본다
+	al.take_damage(100)
+	_check(al_hp - al.current_hp == 70 and kn_hp - kn.current_hp == 30, "the knight's oath takes 30% of an ally's damage")
+	# 2026-12-06 갑주 범위 확장: 16 안 아군은 최대 체력 10% 보호막
+	for key in [ImmortalKnight3D.SHIELD_META, ImmortalKnight3D.LAST_HIT_META]:
+		if al.has_meta(key):
+			al.remove_meta(key)
+	ImmortalKnight3D.tick(kn, 0.1)
+	var ally_cap := roundi(al.merc_data.max_hp * 0.1)
+	_check(is_equal_approx(float(al.get_meta(ImmortalKnight3D.SHIELD_META, 0.0)), float(ally_cap)), "allies near Valter get a 10% aegis")
+	var al_hp2: int = al.current_hp
+	al.take_damage(ally_cap)
+	_check(al.current_hp == al_hp2, "the ally aegis takes the hit first")
+	al.global_position = origin + Vector3(40, 0, 0)
+	ImmortalKnight3D.tick(kn, 0.1)
+	await create_timer(1.2).timeout   # 사라지는 기준 0.5초(벽시계)보다 넉넉히
+	_check(ImmortalKnight3D.ally_shield_max(al) == 0, "the ally aegis fades outside the range")
+	al.global_position = origin + Vector3(-3, 0, 0)
+	kn.current_hp = 10
+	kn.take_damage(500)
+	_check(kn.current_hp == 1 and ImmortalKnight3D.undying_active(kn), "a lethal hit starts the undying state")
+	kn.take_damage(500)
+	_check(kn.current_hp == 1 and kn.alive, "undying keeps him at 1 HP")
+	a.set_meta("stun_until", 0)
+	_check(E.try_cast(kn.merc_data, {}, origin, 100, 3.0, main) == "대지 분쇄" and E.is_stunned(a), "earth smash knocks down the enemy in front")
+	kn.queue_free()
+	al.queue_free()
+	# 2026-12-06 카르딘(흑철의 검귀): 처형·살육 본능·흑철참·만인의 참수
+	_check(E.slot_ids("void", "legendary", "kardin_blade") == ["c_instinct", "c_wave", "c_execute", "c_afterimage", "c_behead"], "legendary Kardin gets five blade skills")
+	var kd: MercenaryActor3D = load("res://scenes/mercenary_3d.tscn").instantiate()
+	kd.merc_data = MercenaryData.new("t_kardin", "카르딘", MercenaryData.MercClass.WARRIOR)
+	kd.merc_data.set_meta("grade", "legendary")
+	kd.merc_data.level = 10
+	MercSprite3D.assign_look(kd.merc_data.id, "kardin_blade")
+	main.add_child(kd)
+	await process_frame
+	kd.set_physics_process(false)
+	var ko := origin + Vector3(0, 0, 30)
+	kd.global_position = ko
+	var low := _enemy(main, ko + Vector3(2, 0, 0))
+	var boss := _enemy(main, ko + Vector3(2.5, 0, 1))
+	boss.set_meta("tier", "boss")
+	low.current_hp = 1000   # 20%
+	boss.current_hp = 4000  # 80%: 처형 대상은 체력 비율이 가장 낮은 적
+	kd._attack_cd = 2.0
+	KardinBlade3D.execute(E.SKILLS.c_execute, ko, 100, 3.0, main, kd)
+	_check(not low.alive, "execute kills a weak normal enemy outright")
+	_check(kd._attack_cd == 0.0 and KardinBlade3D.basic_damage(kd, 100) == 150 and KardinBlade3D.basic_damage(kd, 100) == 100, "a kill resets the attack and empowers only the next hit")
+	boss.current_hp = 1000
+	KardinBlade3D.execute(E.SKILLS.c_execute, ko, 100, 3.0, main, kd)
+	_check(boss.alive and boss.current_hp == 1000 - 375, "execute only deals bonus damage to a boss")
+	var w1 := _enemy(main, ko + Vector3(5, 0, 0))
+	var w2 := _enemy(main, ko + Vector3(10, 0, 0.5))
+	boss.global_position = ko + Vector3(0, 0, -20)
+	for i in 3:   # 새 적이 적 격자(EnemyGrid3D)에 올라갈 때까지
+		await physics_frame
+	_check(KardinBlade3D.wave(E.SKILLS.c_wave, ko, 100, 3.0, main, kd) == 2, "black iron wave lines up the enemies ahead")
+	await create_timer(0.6).timeout
+	_check(w1.current_hp < 5000 and w2.current_hp < 5000, "the wave pierces through both")
+	var weak := []
+	for i in 3:
+		var e := _enemy(main, ko + Vector3(-2, 0, i - 1))
+		e.current_hp = 10
+		weak.append(e)
+	for i in 3:
+		await physics_frame
+	KardinBlade3D.behead(E.SKILLS.c_behead, ko, 100, 3.0, main, kd)
+	await create_timer(1.6).timeout
+	_check(weak.all(func(e): return not is_instance_valid(e) or not e.alive), "mass beheading cuts down everyone around")
+	kd.queue_free()
 	var cds := {}
 	if look_ok:
 		m.level = 10

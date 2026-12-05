@@ -163,3 +163,11 @@ v4004_test는 production depart(CLEARED에서 mark_ready 호출 없이 재진입
 - 검증(종료 0): element_skills 61/61, merc_sprite_3d, baseline_3d_health, tavern_candidates, tavern_interior 22/22, rune_system_3d, starting_soldiers. 실제 화면 캡처 tools/capture_void_space.gd·capture_arsenal_open.gd·capture_lineup.gd.
 - 원래부터 실패(이번 변경과 무관 확인): monster_roles_3d 광폭 2개(GameTime 컴파일 오류 줄), advanced_vfx_3d 11개(효과 개수 18 고정 + 새 캐릭터 시각 프로필 없음).
 - 미커밋으로 남긴 것: Godot import가 만든 `docs/design/**/*.svg.import`, 다른 작업의 `.uid`(tests/ui_v02_windows, tools/_tmp_quarry_capture 등).
+
+## 세션 요약 (2026-12-06 후반, 레전더리 전사 발테르·카르딘)
+
+- 발테르(immortal_knight, 전사, 무속성) `scripts/immortal_knight_3d.gd`: 불멸의 갑주(본인 30%, 반경 16 아군 10% 보호막 — 아군은 은빛 실루엣 선 `shaders/sprite_aura_outline.gdshader`) · 파멸의 반격(갑주 깨질 때) · 대지 분쇄 · 기사의 맹세(주변 아군 피해 30% 대신) · 죽음을 거부하는 자(치명상 시 5초 체력 1 유지, 끝나면 정상 사망·망령 귀환 유지). 훅: `mercenary_actor_3d.gd` take_damage·_physics_process·근접 평타.
+- 카르딘(kardin_blade, 가칭, 전사, 무속성) `scripts/kardin_blade_3d.gd`: 살육 본능 · 흑철참 · 처형(tier boss/elite는 추가 피해만) · 검귀의 잔상 · 만인의 참수(추가 참격 상한 12).
+- ElementSkills3D: kind "trigger"(조건 발동, try_cast 제외)·"smash"·"wave"·"execute"·"behead". VFX `assets/vfx/knight`·`assets/vfx/kardin`(PixelLab).
+- 주의: PixelView3D 외곽선 패스가 화면을 덮어 그려 반투명 머티리얼은 render_priority 10이 필요.
+- 검증(종료 0): element_skills 79/79(6회 연속), merc_sprite_3d, baseline_3d_health, tavern_interior 22/22, squad_tactics_3d 14/14, potion_auto_consume 13/13, tavern_candidates 25/25. 캡처 tools/capture_knight.gd·capture_kardin.gd(AI가 대치만 해서 순간을 직접 일으킴). 실제 밤 전투 AI 자동 시전 장면은 아직 미확인.

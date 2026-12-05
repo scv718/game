@@ -16,6 +16,8 @@ const LOOK_ELEMENTS := {
 	"w2_spark_girl": "lightning", "s2_tempest_witch": "lightning", "f1_tsundere": "fire", "m1_lighter": "fire",
 	"navy_musketeer": "arcane",  # 2026-12-04 란 전용(마탄: 등 뒤 마법진 + 떠오른 조총)
 	"moon_selene": "void",  # 2026-12-06 셀레나 전용(무속성 공간 마법, VoidSpace3D)
+	"immortal_knight": "void",  # 2026-12-06 발테르(무속성, ImmortalKnight3D)
+	"kardin_blade": "void",  # 2026-12-06 카르딘(무속성, KardinBlade3D)
 }
 const ELEMENT_NAMES := {"lightning": "번개", "fire": "불", "water": "물", "ice": "얼음", "arcane": "마탄", "void": "무속성"}
 const ELEMENT_COLORS := {"lightning": Color("c69bff"), "fire": Color("ffb066"), "water": Color("7cc8ff"), "ice": Color("bfeaff"), "arcane": Color("ffd27a"), "void": Color("b48cff")}
@@ -29,6 +31,8 @@ const UNIQUE_SLOTS := {"common": [], "rare": [0], "unique": [0, 3], "epic": [0, 
 const LOOK_SKILLS := {
 	"navy_musketeer": {0: "r_arsenal", 1: "r_sentence", 2: "r_barrage", 3: "r_zone", 4: "r_judgment"},
 	"moon_selene": {0: "s_cut", 1: "s_prison", 2: "s_compress", 3: "s_veil", 4: "s_collapse"},
+	"immortal_knight": {0: "k_aegis", 1: "k_counter", 2: "k_smash", 3: "k_oath", 4: "k_undying"},
+	"kardin_blade": {0: "c_instinct", 1: "c_wave", 2: "c_execute", 3: "c_afterimage", 4: "c_behead"},
 }
 ## 2026-12-01 사용자 "새 표". 레전더리는 란(마탄)뿐.
 const SLOT_TIERS := {
@@ -95,6 +99,29 @@ const SKILLS := {
 		"note": "주변 아군에게 오는 적 원거리 공격을 1.2초마다 하나 공간 너머로 지운다"},
 	"s_collapse": {"name": "차원 붕괴", "element": "void", "tier": "unique", "kind": "collapse", "power": 3.2, "radius": 8.0, "delay": 1.0,
 		"cooldown": 20.0, "vfx": "void_collapse", "note": "범위 공간을 붕괴시켜 막대한 광역 피해 · 불 룬: 이어서 화염 폭발"},
+	# 발테르(immortal_knight) 고유 — 불멸의 기사(2026-12-06 사용자 초안, 칸 순서는 규칙에 맞춰 맹세·분쇄 맞바꿈). 규칙 ImmortalKnight3D.
+	# kind "trigger" = 조건이 맞을 때 스스로 발동(try_cast가 쓰지 않음).
+	"k_aegis": {"name": "불멸의 갑주", "element": "void", "tier": "unique", "kind": "passive", "cooldown": 0.0,
+		"note": "최대 체력 30%의 보호막(주변 16 안 우리 용병·부대 병사는 각자 10%). 3초 동안 맞지 않으면 다시 차오른다"},
+	"k_counter": {"name": "파멸의 반격", "element": "void", "tier": "unique", "kind": "trigger", "power": 2.2, "radius": 5.5, "cooldown": 4.0,
+		"note": "보호막이 깨지는 순간 주변 모든 적에게 대검 참격"},
+	"k_smash": {"name": "대지 분쇄", "element": "void", "tier": "unique", "kind": "smash", "power": 1.8, "reach": 7.0, "angle": 100.0, "stun": 1.2,
+		"cooldown": 12.0, "vfx": "knight_smash", "note": "대검으로 땅을 내려쳐 앞쪽 적을 넘어뜨리고(1.2초) 광역 피해"},
+	"k_oath": {"name": "기사의 맹세", "element": "void", "tier": "unique", "kind": "passive", "cooldown": 0.0,
+		"note": "주변(8) 아군이 받는 피해의 30%를 대신 받는다(보호막으로 받아 반격으로 돌려준다)"},
+	"k_undying": {"name": "죽음을 거부하는 자", "element": "void", "tier": "unique", "kind": "trigger", "seconds": 5.0, "power": 1.0, "radius": 4.0,
+		"cooldown": 90.0, "note": "치명상을 받으면 5초 동안 체력이 1 아래로 내려가지 않고 평타가 광역 참격. 끝나면 보통처럼 죽을 수 있다"},
+	# 카르딘(kardin_blade, 가칭) 고유 — 흑철의 검귀(2026-12-06 사용자 초안, 칸 순서 그대로). 규칙 KardinBlade3D.
+	"c_instinct": {"name": "살육 본능", "element": "void", "tier": "unique", "kind": "passive", "power": 1.5, "cooldown": 0.0,
+		"note": "적을 처치하면 평타 대기시간 초기화, 다음 평타 +50%"},
+	"c_wave": {"name": "흑철참", "element": "void", "tier": "unique", "kind": "wave", "power": 1.6, "length": 13.0, "width": 1.8, "speed": 30.0,
+		"cooldown": 8.0, "note": "대검을 휘둘러 앞으로 검기를 날린다. 직선 위 적 모두 관통"},
+	"c_execute": {"name": "처형", "element": "void", "tier": "unique", "kind": "execute", "reach": 5.0, "threshold": 0.3, "power": 2.5, "boss_bonus": 1.5,
+		"cooldown": 6.0, "note": "체력 30% 이하 일반 적은 즉사. 보스·정예는 큰 피해(+50%)"},
+	"c_afterimage": {"name": "검귀의 잔상", "element": "void", "tier": "unique", "kind": "passive", "power": 0.4, "delay": 0.15, "cooldown": 0.0,
+		"note": "평타마다 검의 잔상이 뒤따라 한 번 더 벤다(40%)"},
+	"c_behead": {"name": "만인의 참수", "element": "void", "tier": "unique", "kind": "behead", "radius": 6.0, "power": 1.2, "strikes": 5, "max_strikes": 12,
+		"gap": 0.12, "cooldown": 18.0, "note": "주변 적을 차례로 5번 벤다. 처치할 때마다 한 번 더(한 번에 최대 12번)"},
 }
 
 
@@ -171,7 +198,7 @@ static func casts_on_ground(merc: MercenaryData) -> bool:
 
 ## 쿨타임이 끝난 열린 액티브 중 높은 칸부터 하나 쓴다. cds = {스킬 id: 남은 초}. 쓰면 그 스킬 이름, 못 쓰면 "".
 static func try_cast(merc: MercenaryData, cds: Dictionary, origin: Vector3, base_damage: int, reach: float, parent: Node, caster: Node3D = null) -> String:
-	var list := unlocked(merc).filter(func(s): return s.def.get("kind", "") != "passive")
+	var list := unlocked(merc).filter(func(s): return not s.def.get("kind", "") in ["passive", "trigger"])
 	list.reverse()
 	var dmg := roundi(base_damage * passive_mod(merc, "power"))
 	for s in list:
@@ -187,6 +214,14 @@ static func try_cast(merc: MercenaryData, cds: Dictionary, origin: Vector3, base
 			hits = VoidSpace3D.compress(def, origin, dmg, reach, parent, merc)
 		elif str(def.get("kind", "")) == "collapse":
 			hits = VoidSpace3D.collapse(def, origin, dmg, reach, parent, merc)
+		elif str(def.get("kind", "")) == "smash":
+			hits = ImmortalKnight3D.smash(def, merc, origin, dmg, reach, parent)
+		elif str(def.get("kind", "")) == "wave":
+			hits = KardinBlade3D.wave(def, origin, dmg, reach, parent, caster)
+		elif str(def.get("kind", "")) == "execute":
+			hits = KardinBlade3D.execute(def, origin, dmg, reach, parent, caster)
+		elif str(def.get("kind", "")) == "behead":
+			hits = KardinBlade3D.behead(def, origin, dmg, reach, parent, caster)
 		elif str(def.get("element", "")) == "arcane":
 			hits = Arsenal3D.cast(def, merc, origin, dmg, reach, parent, caster)
 		else:

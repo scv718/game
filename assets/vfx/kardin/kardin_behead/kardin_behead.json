@@ -1,0 +1,55 @@
+{
+ "frames": [
+  {
+   "filename": "kardin_behead 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 128,
+    "h": 128
+   },
+   "duration": 40
+  },
+  {
+   "filename": "kardin_behead 1.png",
+   "frame": {
+    "x": 128,
+    "y": 0,
+    "w": 128,
+    "h": 128
+   },
+   "duration": 50
+  },
+  {
+   "filename": "kardin_behead 2.png",
+   "frame": {
+    "x": 256,
+    "y": 0,
+    "w": 128,
+    "h": 128
+   },
+   "duration": 60
+  },
+  {
+   "filename": "kardin_behead 3.png",
+   "frame": {
+    "x": 384,
+    "y": 0,
+    "w": 128,
+    "h": 128
+   },
+   "duration": 70
+  }
+ ],
+ "meta": {
+  "app": "PixelLab Pro + pixminimax (Claude 2026-12-06)",
+  "size": {
+   "w": 512,
+   "h": 128
+  },
+  "anchor": {
+   "x": 64,
+   "y": 64
+  }
+ }
+}

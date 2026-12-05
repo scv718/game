@@ -25,6 +25,19 @@ const EFFECTS := {
 	"void_prison": {"base": "res://assets/vfx/void_space/void_prison/void_prison", "directional": false, "scale": 1.4},
 	"void_cut": {"base": "res://assets/vfx/void_space/void_cut/void_cut", "directional": false, "scale": 0.9},
 	"void_veil": {"base": "res://assets/vfx/void_space/void_veil/void_veil", "directional": true, "source_angle": 180.0, "scale": 0.7},
+	# 2026-12-06 발테르 불멸의 기사(PixelLab, D:/game-art/.../legend_knight/knight_vfx/build_knight_vfx.py)
+	"knight_aegis": {"base": "res://assets/vfx/knight/knight_aegis/knight_aegis", "directional": false, "scale": 0.5},
+	"knight_counter": {"base": "res://assets/vfx/knight/knight_counter/knight_counter", "directional": false, "scale": 1.0},
+	"knight_smash": {"base": "res://assets/vfx/knight/knight_smash/knight_smash", "directional": true, "source_angle": 0.0, "scale": 0.7},
+	"knight_oath": {"base": "res://assets/vfx/knight/knight_oath/knight_oath", "directional": false, "scale": 0.45},
+	"knight_undying": {"base": "res://assets/vfx/knight/knight_undying/knight_undying", "directional": false, "scale": 0.45},
+	# 2026-12-06 카르딘 흑철의 검귀(PixelLab, D:/game-art/.../legend_knight/kardin_vfx/build_kardin_vfx.py)
+	"kardin_wave": {"base": "res://assets/vfx/kardin/kardin_wave/kardin_wave", "directional": true, "source_angle": 0.0, "scale": 0.6},
+	"kardin_execute": {"base": "res://assets/vfx/kardin/kardin_execute/kardin_execute", "directional": false, "scale": 0.55},
+	"kardin_afterimage": {"base": "res://assets/vfx/kardin/kardin_afterimage/kardin_afterimage", "directional": false, "scale": 0.5},
+	"kardin_behead": {"base": "res://assets/vfx/kardin/kardin_behead/kardin_behead", "directional": true, "source_angle": 0.0, "scale": 0.6},
+	"kardin_instinct": {"base": "res://assets/vfx/kardin/kardin_instinct/kardin_instinct", "directional": false, "scale": 0.45},
+	"knight_undying_burst": {"base": "res://assets/vfx/knight/knight_undying/knight_undying", "directional": false, "scale": 0.9},
 	# 2026-12-01 속성 스킬(PixelLab /vfx, D:/game-art/vfx_aoe_20261130/final)
 	"aoe_lightning": {"base": "res://assets/vfx/element_skills/aoe_lightning/aoe_lightning", "directional": false},
 	"chain_hit": {"base": "res://assets/vfx/element_skills/chain_hit/chain_hit", "directional": false},

@@ -199,6 +199,7 @@ func _physics_process(delta: float) -> void:
 	_attack_cd = maxf(0.0, _attack_cd - delta)
 	ElementSkills3D.tick(_skill_cds, delta)
 	Arsenal3D.keep_idle(self, merc_data)   # 란: 등 뒤 무기고(다른 용병은 바로 돌아간다)
+	ImmortalKnight3D.tick(self, delta)   # 발테르: 갑주 재생·그림(다른 용병은 바로 돌아간다)
 	_unreachable_cooldown = maxf(0.0, _unreachable_cooldown - delta)
 	_tick_hit_flash(delta)
 	if on_wall:
@@ -450,10 +451,16 @@ func _attack_step() -> void:
 				else RangedSkills3D.shot(from, impact_position, get_parent(), color)
 			get_tree().create_timer(flight).timeout.connect(_land_hit.bind(hit_target, dmg, attack_effect, attack_direction))
 			return
+		if ImmortalKnight3D.undying_active(self):   # 발테르 불멸 중: 평타가 주변 광역 참격
+			ImmortalKnight3D.undying_sweep(self, dmg)
+			return
+		dmg = KardinBlade3D.basic_damage(self, dmg)   # 2026-12-06 카르딘 살육 본능: 처치 뒤 다음 평타 강화
+		var was_alive: bool = hit_target.get("alive") == true
 		if hit_target.has_method("take_damage"):
 			hit_target.take_damage(dmg)
 		Runes3D.on_hit(rune_fx, self, hit_target, dmg)
 		VFX.play(attack_effect, impact_position, get_parent(), 1, attack_direction)
+		KardinBlade3D.after_basic(self, hit_target, dmg, was_alive)   # 처치 확인 + 검귀의 잔상
 
 
 ## 힐러(2026-11-21): 사거리 안에서 체력 비율이 가장 낮은 다친 아군을 공격력 x HEAL_POWER만큼 치료한다.
@@ -629,6 +636,9 @@ func take_damage(amount: int) -> void:
 		amount -= absorbed
 		if amount <= 0:
 			return
+	amount = ImmortalKnight3D.on_damage(self, amount)   # 2026-12-06 발테르 갑주·불멸 / 다른 용병은 기사의 맹세
+	if amount <= 0:
+		return
 	current_hp = maxi(0, current_hp - amount)
 	_apply_hit_visual()
 	hit_taken.emit(amount)
