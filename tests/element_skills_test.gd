@@ -37,12 +37,14 @@ func _run() -> void:
 		await process_frame
 	var E := ElementSkills3D
 	# 칸 구성
-	_check(E.slot_ids("fire", "common") == ["f_lance", "f_fireball", "f_ignite"], "common gets three basics")
-	_check(E.slot_ids("lightning", "epic") == ["l_bolt", "l_chain", "l_storm"], "epic gets basic/mid/high")
-	_check(E.slot_ids("water", "unique") == ["w_bolt", "w_geyser", "w_wave"], "unique fills two different mids")
-	for el in E.ELEMENT_NAMES:
+	# 2026-12-04 5칸: 패시브 · 액티브 · 액티브 · 패시브 · 액티브(고유 스킬이 없는 캐릭터는 공용)
+	_check(E.slot_ids("fire", "common") == ["p_mastery", "f_lance", "f_fireball", "p_focus", "f_ignite"], "common gets passives and three basics")
+	_check(E.slot_ids("lightning", "epic") == ["p_mastery", "l_bolt", "l_chain", "p_focus", "l_storm"], "epic gets basic/mid/high actives")
+	_check(E.slot_ids("water", "unique") == ["p_mastery", "w_bolt", "w_geyser", "p_focus", "w_wave"], "unique fills two different mids")
+	for el in ["fire", "water", "ice", "lightning"]:
 		for g in E.SLOT_TIERS:
-			_check(E.slot_ids(el, g).size() == 3, "%s %s has three slots" % [el, g])
+			_check(E.slot_ids(el, g).size() == 5 and not E.slot_ids(el, g).has(""), "%s %s has five slots" % [el, g])
+	_check(E.slot_ids("arcane", "legendary", "navy_musketeer") == ["r_arsenal", "r_sentence", "r_barrage", "r_zone", "r_judgment"], "legendary Ran gets five unique skills")
 	# 열림
 	var m := MercenaryData.new("t_witch", "모라", MercenaryData.MercClass.MAGE)
 	m.set_meta("grade", "epic")
@@ -52,9 +54,10 @@ func _run() -> void:
 		m.level = 1
 		_check(E.unlocked(m).size() == 1, "Lv1 opens one slot")
 		m.level = 5
-		_check(E.unlocked(m).size() == 2, "Lv5 opens two slots")
+		_check(E.unlocked(m).size() == 3, "Lv5 opens three slots")
 		m.level = 10
-		_check(E.unlocked(m).size() == 3, "Lv10 opens all three")
+		_check(E.unlocked(m).size() == 5, "Lv10 opens all five")
+		_check(is_equal_approx(E.passive_mod(m, "power"), 1.1) and is_equal_approx(E.passive_mod(m, "cooldown"), 0.85), "common passives change power and cooldown")
 	var legacy := MercenaryData.new("t_old", "옛", MercenaryData.MercClass.ARCHER)
 	legacy.set_meta("grade", "rare")
 	MercSprite3D.assign_look(legacy.id, "rustcloak_swordsman")
@@ -81,6 +84,86 @@ func _run() -> void:
 	await create_timer(1.2).timeout
 	_check(after_hit < hp_a and a.current_hp < after_hit, "ignite burns over time")
 	_check(far.current_hp == 5000, "enemies out of reach are untouched")
+	# 란(마총술사): 무기고 총 수, 평타 대신 무기고, 사형선고 표식
+	var ran := MercenaryData.new("t_ran", "란", MercenaryData.MercClass.ARCHER)
+	ran.set_meta("grade", "legendary")
+	MercSprite3D.assign_look(ran.id, "navy_musketeer")
+	if MercSprite3D.look_for(ran.id) == "navy_musketeer":
+		ran.level = 1
+		_check(Arsenal3D.guns(ran) == 2, "Ran starts with two guns")
+		ran.level = 10
+		_check(Arsenal3D.guns(ran) == 6, "Ran ends with six guns")
+		_check(E.casts_on_ground(ran), "Ran casts on the ground although she is an archer")
+		var hp_v: int = b.current_hp
+		_check(Arsenal3D.fire(ran, origin, 100, 15.0, main, null), "the arsenal fires instead of a normal shot")
+		_check(b.current_hp == hp_v, "arsenal shots wait to land")
+		await create_timer(1.3).timeout
+		_check(b.current_hp < hp_v and float(b.get_meta("slow_factor", 1.0)) < 1.0, "arsenal shots hit and the fire zone slows")
+		_check(Arsenal3D.cast(E.SKILLS.r_sentence, ran, origin, 100, 15.0, main, null) == 1, "death sentence picks one target")
+		var marked := [a, b].filter(func(e): return e.has_meta(Arsenal3D.MARK_META))
+		_check(marked.size() == 1, "death sentence marks the strongest enemy")
+		_check(far.current_hp == 5000, "arsenal ignores enemies out of reach")
+	else:
+		_check(false, "Ran look could not be assigned")
+	# 2026-12-06 셀레나(공간의 지배자): 5칸·절단·감옥·압축·장막
+	_check(E.slot_ids("void", "legendary", "moon_selene") == ["s_cut", "s_prison", "s_compress", "s_veil", "s_collapse"], "legendary Selena gets five space skills")
+	a.armor = 0.5
+	_check(absi(VoidSpace3D.cut_damage(a, 100) - 172) <= 1 and VoidSpace3D.cut_damage(b, 100) == 115, "space cut adds 15% and ignores half of the armor")
+	a.armor = 1.0
+	a.current_hp = 4900
+	b.current_hp = 4000
+	a.set_meta("stun_until", 0)
+	b.set_meta("stun_until", 0)
+	_check(VoidSpace3D.prison(E.SKILLS.s_prison, origin, 100, 15.0, main) == 1 and E.is_stunned(a) and not E.is_stunned(b), "dimension prison locks the strongest enemy only")
+	b.global_position = origin + Vector3(2, 0, -6)
+	a.global_position = origin + Vector3(10, 0, 5)
+	var spread := WorldCoords3D.distance_xz(a.global_position, b.global_position)
+	_check(VoidSpace3D.compress(E.SKILLS.s_compress, origin, 100, 15.0, main) >= 2, "space compression catches both enemies")
+	await create_timer(0.8).timeout
+	_check(WorldCoords3D.distance_xz(a.global_position, b.global_position) < spread * 0.4, "space compression pulls them together")
+	var veil_src := GDScript.new()
+	veil_src.source_code = "extends Node3D\nvar merc_data: MercenaryData\nvar alive := true\n"
+	veil_src.reload()
+	var sel := MercenaryData.new("t_selena", "셀레나", MercenaryData.MercClass.MAGE)
+	sel.set_meta("grade", "legendary")
+	MercSprite3D.assign_look(sel.id, "moon_selene")
+	var holder: Node3D = veil_src.new()
+	holder.merc_data = sel
+	main.add_child(holder)
+	holder.add_to_group("mercenaries_3d")
+	holder.global_position = origin
+	var ally := Node3D.new()
+	main.add_child(ally)
+	ally.global_position = origin + Vector3(3, 0, 0)
+	sel.level = 5
+	_check(not VoidSpace3D.veil_blocks(ally), "the veil is closed before its slot opens")
+	sel.level = 10
+	_check(VoidSpace3D.veil_blocks(ally) and not VoidSpace3D.veil_blocks(ally), "the veil erases one ranged attack, then waits")
+	ally.global_position = origin + Vector3(20, 0, 0)
+	holder.remove_meta(VoidSpace3D.VEIL_READY_META)
+	_check(not VoidSpace3D.veil_blocks(ally), "the veil does not reach far allies")
+	_check(E.try_cast(sel, {}, origin, 100, 15.0, main) == "차원 붕괴", "Selena opens with dimension collapse")
+	holder.remove_from_group("mercenaries_3d")
+	# 룬 연계: 합성 룬은 재료로도 센다. 대지 = 감옥 +50%, 물 = 압축 둔화, 불 = 붕괴 뒤 화염
+	sel.set_meta("runes", "steam,earth")
+	_check(VoidSpace3D.rune_power(sel, "fire") == 1.0 and VoidSpace3D.rune_power(sel, "water") == 1.0 and VoidSpace3D.rune_power(sel, "wind") == 0.0, "steam counts as fire and water")
+	for e in [a, b]:
+		e.set_meta("stun_until", 0)
+		e.global_position = origin + Vector3(5, 0, 0)
+	b.global_position = origin + Vector3(6, 0, 2)
+	a.current_hp = 4900
+	var t0 := Time.get_ticks_msec()
+	VoidSpace3D.prison(E.SKILLS.s_prison, origin, 100, 15.0, main, sel)
+	_check(int(a.get_meta("stun_until")) - t0 >= 5800, "earth rune makes the prison last 6 seconds")
+	a.set_meta("stun_until", 0)
+	var tok := int(b.get_meta("slow_token", 0))
+	VoidSpace3D.compress(E.SKILLS.s_compress, origin, 100, 15.0, main, sel)
+	await create_timer(0.1).timeout
+	_check(int(b.get_meta("slow_token", 0)) > tok and b.has_meta("base_move_speed"), "water rune slows enemies caught by compression")
+	VoidSpace3D.collapse(E.SKILLS.s_collapse, origin, 100, 15.0, main, sel)
+	await create_timer(1.5).timeout
+	_check(b.get_node_or_null("RuneBurn") != null, "fire rune adds a fire burst after the collapse")
+	sel.set_meta("runes", "")
 	var cds := {}
 	if look_ok:
 		m.level = 10

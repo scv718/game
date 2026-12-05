@@ -38,6 +38,7 @@ static func play(id: String, world_pos: Vector3, parent: Node, loops: int = 1, f
 	if not player._setup(info, loops):
 		player.free()
 		return null
+	player.pixel_size *= float(info.get("scale", 1.0))   # 2026-12-06 같은 그림을 작게/크게(셀레나 절단 타격 등)
 	parent.add_child(player)
 	player.global_position = world_pos
 	if info.get("directional", false):

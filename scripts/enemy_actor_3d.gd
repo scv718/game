@@ -737,6 +737,10 @@ func _tick_attack(delta: float) -> void:
 	if _attack_cd <= 0.0:
 		if role == MonsterRoles3D.Role.RANGED:
 			RangedSkills3D.shot(global_position + Vector3.UP * 1.2, _target.global_position + Vector3.UP, get_parent(), shot_color)
+			if VoidSpace3D.veil_blocks(_target, global_position):   # 2026-12-06 셀레나 허수의 장막: 이 한 발은 지워진다
+				attack_performed.emit(_target)
+				_attack_cd = attack_interval
+				return
 		var hit_target: Node = _target
 		if hit_target.has_method("take_damage"):
 			hit_target.take_damage(attack_damage)

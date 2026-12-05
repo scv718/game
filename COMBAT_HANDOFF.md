@@ -153,3 +153,13 @@ v4004_test는 production depart(CLEARED에서 mark_ready 호출 없이 재진입
 1. 통합 단계에서 `ai/village`의 `VillageEconomy`가 포함된 소스에 이 브랜치를 합친 뒤 `DungeonManager.set_reward_settler(VillageEconomy.new(VillageResources))`를 연결하고 `tests/v4004_test.gd`가 `V4004_REAL_ECONOMY=RUN`으로 통과하는지 확인한다.
 2. 위 “결정 필요” 항목(동시 전멸, 완료 시 음식 반환, eligible_day, 미처치 망령)에 대한 사용자 결정을 받는다.
 3. 장비는 Codex 인벤토리 API와 슬롯 설계가 확정된 뒤 시작한다.
+
+## 세션 요약 (2026-12-03 ~ 12-06, 용병 그림체·레전더리 란·셀레나)
+
+- 용병 26명 시트를 레나 그림체(88칸, 대기1·공격6·걷기6)로 교체, 망령 시트 재생성. 비앙(beastkin_archer)은 후보에서 뺌(시트는 예전 저장용으로 남김).
+- 레전더리 란(navy_musketeer, 궁수, 속성 arcane): `scripts/arsenal_3d.gd`(규칙) + `scripts/arcane_volley_3d.gd`(그림). 머리 위 일렬 소환 머스킷, 등 뒤 마법진(방향 따라 돎), 본인 사격(hand_shot), 고유 5칸.
+- 레전더리 셀레나(moon_selene, 마법사, 속성 void "무속성"): `scripts/void_space_3d.gd`. 공간 절단(패시브, 평타 위력+15%·방어 절반 무시, 구슬 없이 바로 베임) · 차원 감옥 · 공간 압축 · 허수의 장막(패시브, `enemy_actor_3d.gd` 원거리 분기에서 한 발 지움) · 차원 붕괴. 룬 연계 불·물·대지·바람(번개·자연 룬은 아직 없어 빠짐). 그림 `assets/vfx/void_space/`(PixelLab), 카탈로그 `scale` 키(`vfx_player_3d.gd`).
+- ElementSkills3D: 5칸 구조(패시브·액티브·액티브·패시브·액티브), 등급별 고유 칸, LOOK_SKILLS.
+- 검증(종료 0): element_skills 61/61, merc_sprite_3d, baseline_3d_health, tavern_candidates, tavern_interior 22/22, rune_system_3d, starting_soldiers. 실제 화면 캡처 tools/capture_void_space.gd·capture_arsenal_open.gd·capture_lineup.gd.
+- 원래부터 실패(이번 변경과 무관 확인): monster_roles_3d 광폭 2개(GameTime 컴파일 오류 줄), advanced_vfx_3d 11개(효과 개수 18 고정 + 새 캐릭터 시각 프로필 없음).
+- 미커밋으로 남긴 것: Godot import가 만든 `docs/design/**/*.svg.import`, 다른 작업의 `.uid`(tests/ui_v02_windows, tools/_tmp_quarry_capture 등).

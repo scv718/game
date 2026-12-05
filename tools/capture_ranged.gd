@@ -27,7 +27,7 @@ func _run() -> void:
 	var base: Vector3 = smith.global_position + Vector3(10, 0, 10)
 	var scene: PackedScene = load("res://scenes/mercenary_3d.tscn")
 	var shooters: Array = []
-	for s in [["cap_ra", MercenaryData.MercClass.ARCHER, "beastkin_archer", Vector3(0, 0, -3)], ["cap_rm", MercenaryData.MercClass.MAGE, "greatstaff_mage", Vector3(0, 0, 4)]]:
+	for s in [["cap_ra", MercenaryData.MercClass.ARCHER, "crossbow_ranger", Vector3(0, 0, -3)], ["cap_rm", MercenaryData.MercClass.MAGE, "greatstaff_mage", Vector3(0, 0, 4)]]:
 		var m := MercenaryData.new(s[0], s[0], s[1])
 		MercSprite3D.assign_look(s[0], s[2])
 		var a: MercenaryActor3D = scene.instantiate()

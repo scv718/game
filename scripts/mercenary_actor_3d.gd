@@ -198,6 +198,7 @@ func _physics_process(delta: float) -> void:
 	_tick_tactics(delta)
 	_attack_cd = maxf(0.0, _attack_cd - delta)
 	ElementSkills3D.tick(_skill_cds, delta)
+	Arsenal3D.keep_idle(self, merc_data)   # 란: 등 뒤 무기고(다른 용병은 바로 돌아간다)
 	_unreachable_cooldown = maxf(0.0, _unreachable_cooldown - delta)
 	_tick_hit_flash(delta)
 	if on_wall:
@@ -413,15 +414,34 @@ func _attack_step() -> void:
 		var hit_target: Node = _target
 		var dmg := _get_attack_damage()
 		_attack_cd = _get_attack_interval()
+		# 2026-12-04 란(마총술사, 고유 스킬 캐릭터): 스킬 먼저, 없으면 본인이 총을 쏘고 무기고 총들이 뒤따라 쏜다.
+		if merc_data != null and ElementSkills3D.LOOK_SKILLS.has(MercSprite3D.look_for(merc_data.id)):
+			var skill_name := ElementSkills3D.try_cast(merc_data, _skill_cds, global_position, dmg, _attack_range(), get_parent(), self)
+			if skill_name != "":
+				last_skill = skill_name
+				attack_performed.emit(_target)   # 스킬 쓸 때만 지휘(사격) 동작
+				return
+			if Arsenal3D.fire(merc_data, global_position, dmg, _attack_range(), get_parent(), self):
+				_attack_cd = _get_attack_interval() * Arsenal3D.rate(merc_data)
+				attack_performed.emit(_target)
+				ArcaneVolley3D.hand_shot(self, hit_target, func(t: Node3D, _i: int): _land_hit(t, dmg, attack_effect, attack_direction))
+				return
 		attack_performed.emit(_target)
 		if merc_data != null and merc_data.merc_class == MercenaryData.MercClass.HEALER and _try_heal(dmg):
 			return
 		if merc_data != null and merc_data.merc_class == MercenaryData.MercClass.MAGE:
 			# 2026-12-01: 땅에서도 열린 스킬을 쓴다(쿨타임이 끝난 높은 칸부터). 쓰면 이번 평타 대신.
-			var cast := ElementSkills3D.try_cast(merc_data, _skill_cds, global_position, dmg, _attack_range(), get_parent())
+			var cast := ElementSkills3D.try_cast(merc_data, _skill_cds, global_position, dmg, _attack_range(), get_parent(), self)
 			if cast != "":
 				last_skill = cast
 				return
+		if merc_data != null and ElementSkills3D.has_unlocked(merc_data, "s_cut"):   # 2026-12-06 셀레나 공간 절단(평타 강화)
+			dmg = VoidSpace3D.cut_damage(hit_target, dmg)
+			attack_effect = "void_cut"
+		if attack_effect == "void_cut":
+			# 2026-12-06 사용자: 셀레나 공간 절단은 날아가는 구슬 없이 적 자리의 공간이 바로 베인다(지팡이 휘두르는 칸에 맞춤).
+			get_tree().create_timer(VoidSpace3D.CUT_DELAY).timeout.connect(_land_hit.bind(hit_target, dmg, attack_effect, attack_direction))
+			return
 		if merc_data != null and merc_data.is_ranged():
 			# 2026-11-19: 화살·마력 구슬이 눈에 보이게 날아가고, 맞는 순간에 피해가 들어간다.
 			var color: Color = RangedSkills3D.SHOT_COLORS.get(merc_data.merc_class, Color.WHITE)
@@ -477,6 +497,9 @@ func _land_hit(hit_target: Variant, dmg: int, attack_effect: String, attack_dire
 	if is_instance_valid(self) and is_inside_tree():
 		Runes3D.on_hit(rune_fx, self, hit_target, dmg)
 	var parent := (hit_target as Node3D).get_parent()
+	if attack_effect == "void_cut":   # 셀레나 절단: 공용 타격 불꽃과 적 그림에 묻히지 않게 위에 그린다
+		ElementSkills3D._fx(attack_effect, (hit_target as Node3D).global_position + Vector3.UP * 4.0, parent)   # 크게 키워서 몸통 높이로
+		return
 	VFX.play(attack_effect, (hit_target as Node3D).global_position + Vector3.UP * VFX_PROFILES.impact_height(attack_effect), parent, 1, attack_direction)
 
 

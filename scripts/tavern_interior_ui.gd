@@ -591,7 +591,7 @@ func info_text(c: Dictionary) -> String:
 	var element := ElementSkills3D.element_of_look(str(c.get("look", "")))
 	if element != "":
 		lines.append("%s 속성" % ElementSkills3D.ELEMENT_NAMES[element])
-		for row in ElementSkills3D.describe(element, grade):
+		for row in ElementSkills3D.describe(element, grade, str(c.get("look", ""))):
 			lines.append("[color=%s]%s[/color]" % [dim, row])
 		lines.append("[color=%s]밤을 넘길 때마다 Lv+1, 땅·감시탑 모두에서 자동[/color]" % dim)
 	elif not skill.is_empty():

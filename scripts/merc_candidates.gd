@@ -23,9 +23,9 @@ const CLASS_WEIGHTS := {
 }
 ## 검사 외 직업의 외형. 여기 없는 외형은 모두 검사다.
 const CLASS_LOOKS := {
-	MercenaryData.MercClass.ARCHER: ["beastkin_archer", "crossbow_ranger"],
+	MercenaryData.MercClass.ARCHER: ["crossbow_ranger", "navy_musketeer"],   # 2026-12-03 짐승귀 궁수(비앙) 뺌(사용자: 수인 싫음). 예전 저장용 시트·이름은 남김
 	MercenaryData.MercClass.MAGE: ["greatstaff_mage", "dusk_cartographer", "mothbound_scholar", "rune_artificer", "temple_healer", "battle_medic",
-		"w2_spark_girl", "s2_tempest_witch", "f1_tsundere", "m1_lighter"],
+		"w2_spark_girl", "s2_tempest_witch", "f1_tsundere", "m1_lighter", "moon_selene"],
 	MercenaryData.MercClass.HEALER: ["grove_herbalist", "field_alchemist"],
 	MercenaryData.MercClass.ROGUE: ["dagger_shadow_scout"],
 	MercenaryData.MercClass.LANCER: ["polearm_lancer"],
@@ -63,15 +63,17 @@ const LOOK_NAMES := {
 	# 2026-12-01 새 용병. 이름은 임시(사용자가 정하면 바꾼다).
 	"m1_bastard": "루드", "m2_veteran": "가렛", "m3_knight": "세릭", "f2_wanderer": "리아",
 	"w2_spark_girl": "피오", "s2_tempest_witch": "모라", "f1_tsundere": "레나", "m1_lighter": "바스",
+	"navy_musketeer": "란",  # 2026-12-04 사용자 지정
+	"moon_selene": "셀레나",  # 2026-12-06
 }
 ## 캐릭터별 고정 등급(2026-12-01 사용자, Mercs Dev Roster에서 분류). 여기 없는 캐릭터는 예전처럼 그날 굴린 등급.
-## 레전더리 캐릭터는 아직 없다.
 const LOOK_GRADES := {
 	"m3_knight": "epic", "f2_wanderer": "epic", "m2_veteran": "rare", "m1_bastard": "rare",
 	"rustcloak_swordsman": "common", "night_courier": "common", "mountain_warder": "common", "fortress_guardian": "rare",
 	"iron_vanguard": "common", "shortwand_elven_mage": "common",
 	"f1_tsundere": "epic", "m1_lighter": "rare", "s2_tempest_witch": "epic", "w2_spark_girl": "common",
 	"greatstaff_mage": "common", "mothbound_scholar": "rare", "crossbow_ranger": "rare",
+	"navy_musketeer": "legendary", "moon_selene": "legendary",
 }
 
 

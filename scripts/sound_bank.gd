@@ -28,6 +28,7 @@ const DEFS := {
 	"build_place": {"dir": "sfx", "n": 1, "bus": "SFX", "db": -4.0, "pitch": 0.04, "max": 2, "cd": 0.1, "pri": 1, "pos": false},
 	# 전투 — 아군
 	"merc_sword_swing": {"dir": "sfx", "n": 1, "bus": "SFX", "db": -9.0, "pitch": 0.08, "max": 4, "cd": 0.07, "pri": 0, "pos": true},
+	"musket_shot": {"dir": "sfx", "n": 2, "bus": "SFX", "db": -9.0, "pitch": 0.1, "max": 5, "cd": 0.04, "pri": 1, "pos": true},   # 2026-12-04 란 무기고(합성음)
 	"merc_bow_shot": {"dir": "sfx", "n": 2, "bus": "SFX", "db": -10.0, "pitch": 0.08, "max": 4, "cd": 0.07, "pri": 0, "pos": true},
 	"merc_magic_cast": {"dir": "sfx", "n": 2, "bus": "SFX", "db": -11.0, "pitch": 0.05, "max": 3, "cd": 0.08, "pri": 0, "pos": true},
 	"merc_death": {"dir": "sfx", "n": 1, "bus": "SFX", "db": 0.0, "pitch": 0.0, "max": 2, "cd": 0.0, "pri": 2, "pos": true},

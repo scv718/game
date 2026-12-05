@@ -32,7 +32,7 @@ func _run() -> void:
 	root.get_node("MercenaryRoster").add_mercenary(mage)
 	var archer := MercenaryData.new("cap_archer", "궁수 리아", MercenaryData.MercClass.ARCHER)
 	archer.set_meta("grade", "rare")
-	MercSprite3D.assign_look("cap_archer", "beastkin_archer")
+	MercSprite3D.assign_look("cap_archer", "crossbow_ranger")
 	root.get_node("MercenaryRoster").add_mercenary(archer)
 	var tower: WatchTower3D = WatchTower3D.towers(self)[1]
 	tower.station_elite("cap_mage")

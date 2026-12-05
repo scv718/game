@@ -6,12 +6,14 @@ class_name MercSprite3D
 
 const SHEET_DIR := "res://assets/production/ai_mercs/sheets/"
 const LOOKS := ["dusk_cartographer", "rustcloak_swordsman", "mothbound_scholar", "rose_sash_duelist", "night_courier",
-	"beastkin_archer", "mountain_warder", "field_alchemist", "rune_artificer", "crimson_berserker",
+	"mountain_warder", "field_alchemist", "rune_artificer", "crimson_berserker",
 	"temple_healer", "battle_medic", "grove_herbalist", "fortress_guardian", "iron_vanguard",
 	"greatstaff_mage", "shortwand_elven_mage", "crossbow_ranger", "dagger_shadow_scout", "polearm_lancer",
-	"shield_bulwark",
-	# 2026-12-01 새 용병(칸 128px 시트 — 공격 때 무기가 88칸 밖으로 나간다)
-	"m1_bastard", "m2_veteran", "m3_knight", "f2_wanderer", "w2_spark_girl", "s2_tempest_witch", "f1_tsundere", "m1_lighter"]
+	"shield_bulwark",  # 2026-12-03 beastkin_archer(비앙)는 뺌. 예전 저장에 남은 비앙은 시트가 있어 그대로 보인다.
+	# 2026-12-01 새 용병(2026-12-03 정면 다시 만들며 88칸 시트로 바뀜)
+	"m1_bastard", "m2_veteran", "m3_knight", "f2_wanderer", "w2_spark_girl", "s2_tempest_witch", "f1_tsundere", "m1_lighter",
+	"navy_musketeer",  # 2026-12-04 첫 레전더리(조총 사수, 궁수 직업)
+	"moon_selene"]  # 2026-12-06 레전더리 달 마법사(셀레나, 마법사 직업)
 ## 막기 칸(2026-11-30, 방패병): 시트 폭이 19칸이면 13칸부터 막기 6칸(0 유지 + 1~5 피격, 흰 효과). 맞을 때만 재생한다.
 const BLOCK_COL := 13
 const BLOCK_FRAMES := 6
@@ -119,7 +121,7 @@ static func _cell(sheet: Texture2D, col: int, row: int, cell: int = CELL) -> Atl
 	return atlas
 
 
-## 시트 한 칸 크기(행 = 8방향). 예전 시트 88, 2026-12-01 새 용병 128. 그림은 칸 가로 가운데, 발은 칸 아래에서 FEET_OFFSET.
+## 시트 한 칸 크기(행 = 8방향). 지금 시트는 모두 88(128 시트도 읽는다). 그림은 칸 가로 가운데, 발은 칸 아래에서 FEET_OFFSET.
 static func cell_of(sheet: Texture2D) -> int:
 	return int(sheet.get_height() / DIRS.size()) if sheet != null else CELL
 

@@ -76,7 +76,7 @@ func _run() -> void:
 	var setups := [
 		["cap_r1", "불·바람", MercenaryData.MercClass.SWORDSMAN, "fire,wind", Vector3(-8, 0, -5), "crimson_berserker"],
 		["cap_r2", "수증기", MercenaryData.MercClass.MAGE, "steam", Vector3(-1, 0, -5), "greatstaff_mage"],
-		["cap_r3", "모래폭풍", MercenaryData.MercClass.ARCHER, "wind,earth", Vector3(6, 0, -5), "beastkin_archer"],
+		["cap_r3", "모래폭풍", MercenaryData.MercClass.ARCHER, "wind,earth", Vector3(6, 0, -5), "crossbow_ranger"],
 	]
 	for s in setups:
 		var a: MercenaryActor3D = scene.instantiate()

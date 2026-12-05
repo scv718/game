@@ -43,7 +43,7 @@ func _run() -> void:
 	_check(MercSprite3D.dir_name(MercSprite3D.facing_from_yaw(atan2(-1.0, 0.0))) == "east", "yaw convention maps to east")
 	_check(MercSprite3D.look_for("merc_a") == MercSprite3D.look_for("merc_a"), "same merc keeps the same look")
 	_merc = (load("res://scenes/mercenary_3d.tscn") as PackedScene).instantiate() as MercenaryActor3D
-	_merc.model_look = "beastkin_archer"
+	_merc.model_look = "crossbow_ranger"
 	root.add_child(_merc)
 	_sprite = _merc._sprite
 	_check(_sprite != null, "mercenary uses a sprite")

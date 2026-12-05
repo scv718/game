@@ -3,7 +3,9 @@ class_name ElementSkills3D
 
 ## 속성 스킬(2026-12-01 사용자 확정, 노트 02 결정 기록).
 ## - 캐릭터(외형)마다 속성이 정해져 있다. 속성이 없는 캐릭터(노엘·테오·하람·비앙 등)는 예전 등급 스킬(RangedSkills3D.SKILLS)을 쓴다.
-## - 정예마다 스킬 칸 3개, Lv1·Lv5·Lv10에 하나씩 열린다. 등급이 칸에 들어가는 단계를 정한다(SLOT_TIERS).
+## - 2026-12-04 사용자 확정: 정예마다 스킬 5칸. 1 패시브 · 2 액티브 · 3 액티브 · 4 패시브 · 5 액티브(SLOT_KINDS).
+##   등급이 고유 칸 수를 정한다(UNIQUE_SLOTS, 고유는 패시브 칸부터). 나머지는 속성 공용 스킬.
+##   공용 액티브 3칸(2·3·5)의 단계는 예전 등급표(SLOT_TIERS) 그대로. 고유 스킬이 아직 없는 캐릭터의 고유 칸은 공용으로 채운다.
 ## - 단계: basic(기본, 속성마다 3개) · mid(중급) · high(상급). 궁극은 아직 없다.
 ## - 대지 속성은 맡은 캐릭터가 없어 이번엔 넣지 않았다(돌벽은 길막기라 따로 작업).
 
@@ -12,18 +14,30 @@ const VFX := preload("res://scripts/vfx_player_3d.gd")
 const LOOK_ELEMENTS := {
 	"mothbound_scholar": "water", "greatstaff_mage": "water", "crossbow_ranger": "ice",
 	"w2_spark_girl": "lightning", "s2_tempest_witch": "lightning", "f1_tsundere": "fire", "m1_lighter": "fire",
+	"navy_musketeer": "arcane",  # 2026-12-04 란 전용(마탄: 등 뒤 마법진 + 떠오른 조총)
+	"moon_selene": "void",  # 2026-12-06 셀레나 전용(무속성 공간 마법, VoidSpace3D)
 }
-const ELEMENT_NAMES := {"lightning": "번개", "fire": "불", "water": "물", "ice": "얼음"}
-const ELEMENT_COLORS := {"lightning": Color("c69bff"), "fire": Color("ffb066"), "water": Color("7cc8ff"), "ice": Color("bfeaff")}
-const UNLOCK_LEVELS := [1, 5, 10]
-## 2026-12-01 사용자 "새 표". 레전더리 캐릭터는 아직 없다.
+const ELEMENT_NAMES := {"lightning": "번개", "fire": "불", "water": "물", "ice": "얼음", "arcane": "마탄", "void": "무속성"}
+const ELEMENT_COLORS := {"lightning": Color("c69bff"), "fire": Color("ffb066"), "water": Color("7cc8ff"), "ice": Color("bfeaff"), "arcane": Color("ffd27a"), "void": Color("b48cff")}
+## shortcut: 레벨 상한·경험치가 미정이라 지금 최대 Lv10 안에서 임시로 1·3·5·7·10. 레벨 체계가 정해지면 바꾼다.
+const UNLOCK_LEVELS := [1, 3, 5, 7, 10]
+const SLOT_KINDS := ["passive", "active", "active", "passive", "active"]
+const ACTIVE_SLOTS := [1, 2, 4]
+## 등급별 고유 칸(칸 번호 0~4). 일반 5/0 · 레어 4/1 · 유니크 3/2 · 에픽 2/3 · 레전더리 0/5.
+const UNIQUE_SLOTS := {"common": [], "rare": [0], "unique": [0, 3], "epic": [0, 3, 4], "legendary": [0, 1, 2, 3, 4]}
+## 캐릭터 고유 스킬(칸 번호 → 스킬 id). 여기 없는 고유 칸은 공용으로 채운다.
+const LOOK_SKILLS := {
+	"navy_musketeer": {0: "r_arsenal", 1: "r_sentence", 2: "r_barrage", 3: "r_zone", 4: "r_judgment"},
+	"moon_selene": {0: "s_cut", 1: "s_prison", 2: "s_compress", 3: "s_veil", 4: "s_collapse"},
+}
+## 2026-12-01 사용자 "새 표". 레전더리는 란(마탄)뿐.
 const SLOT_TIERS := {
 	"common": ["basic", "basic", "basic"], "rare": ["basic", "basic", "mid"], "unique": ["basic", "mid", "mid"],
 	"epic": ["basic", "mid", "high"], "legendary": ["mid", "high", "high"],
 }
 ## 레벨업: 정예가 밤을 넘기면 아침에 1 오른다(MercenaryRoster3D). 최대 레벨.
 const MAX_LEVEL := 10
-const TIER_NAMES := {"basic": "기본", "mid": "중급", "high": "상급"}
+const TIER_NAMES := {"basic": "기본", "mid": "중급", "high": "상급", "passive": "패시브", "unique": "고유"}
 
 ## kind: single(한 명) · proj_aoe(맞은 자리 소폭발) · self_aoe(시전자 주변) · area(가장 붐비는 곳) · chain(튀는 번개)
 ##       cone(앞 부채꼴) · line(직선 관통)
@@ -56,6 +70,31 @@ const SKILLS := {
 	"i_burst": {"name": "서리 분출", "element": "ice", "tier": "basic", "kind": "self_aoe", "power": 0.8, "radius": 4.5, "slow": [0.5, 3.0], "cooldown": 9.0, "vfx": "fx_frost_burst"},
 	"i_spikes": {"name": "얼음 송곳", "element": "ice", "tier": "mid", "kind": "area", "power": 1.6, "radius": 4.5, "slow": [0.5, 3.0], "delay": 0.5, "cooldown": 11.0, "vfx": "aoe_ice_spikes"},
 	"i_prison": {"name": "서리 감옥", "element": "ice", "tier": "high", "kind": "area", "power": 2.0, "radius": 5.0, "stun": 1.2, "slow": [0.4, 4.0], "cooldown": 15.0, "vfx": "frost_prison_unique"},
+	# 공용 패시브(속성마다 칸 1·칸 4). 새 그림 없이 스킬 수치만 바꾼다. mod: power(위력 배수) · cooldown(쿨타임 배수)
+	"p_mastery": {"name": "속성 숙련", "tier": "passive", "kind": "passive", "slot": 0, "mod": {"power": 1.1}, "cooldown": 0.0, "note": "스킬 위력 +10%"},
+	"p_focus": {"name": "속성 집중", "tier": "passive", "kind": "passive", "slot": 3, "mod": {"cooldown": 0.85}, "cooldown": 0.0, "note": "스킬 쿨타임 -15%"},
+	# 란(navy_musketeer) 고유 — 마총술사: 등 뒤 황금 무기고(총 2~6정)를 스킬마다 다른 형태로 운용한다.
+	"r_arsenal": {"name": "황금 무기고", "element": "arcane", "tier": "unique", "kind": "passive", "cooldown": 0.0,
+		"note": "등 뒤 마법진과 머스킷 상시 소환. 평타 대신 총들이 각자 적을 쏜다. 칸이 열릴수록 총 +1(2~6정)", "power": 0.55},
+	"r_sentence": {"name": "사형선고", "element": "arcane", "tier": "unique", "kind": "sentence", "power": 0.9, "mark": [1.5, 6.0], "cooldown": 12.0,
+		"note": "가장 강한 적에 표식(받는 피해 +50%, 6초). 모든 총이 그 적을 집중 사격"},
+	"r_barrage": {"name": "황금 탄막", "element": "arcane", "tier": "unique", "kind": "barrage", "power": 1.2, "width": 1.6, "count": 8, "cooldown": 10.0,
+		"note": "총들이 머리 위에 일렬로 서서 앞으로 차례차례 관통탄"},
+	"r_zone": {"name": "절대 사수구역", "element": "arcane", "tier": "unique", "kind": "passive", "slow": [0.7, 1.5], "mod": {"arsenal_rate": 0.75}, "cooldown": 0.0,
+		"note": "무기고가 아군 가까이 온 적을 먼저 노린다. 맞은 적 감속, 사격 주기 -25%"},
+	"r_judgment": {"name": "황금의 심판", "element": "arcane", "tier": "unique", "kind": "judgment", "power": 1.6, "radius": 2.5, "cooldown": 20.0,
+		"note": "마법진이 커지고 총마다 폭발탄, 마지막에 모든 총이 일제 사격"},
+	# 셀레나(moon_selene) 고유 — 공간의 지배자(2026-12-06 사용자 초안, 칸 순서는 패시브·액티브 규칙에 맞춰 사용자 확정). 그림·규칙 VoidSpace3D.
+	"s_cut": {"name": "공간 절단", "element": "void", "tier": "unique", "kind": "passive", "power": 1.15, "pierce": 0.5, "cooldown": 0.0,
+		"note": "평타가 공간을 벤다: 위력 +15%, 적 방어의 절반 무시"},
+	"s_prison": {"name": "차원 감옥", "element": "void", "tier": "unique", "kind": "prison", "power": 0.6, "stun": 4.0, "cooldown": 14.0,
+		"note": "가장 위협적인(체력 많은) 적을 4초 동안 다른 공간에 가둔다 · 대지 룬: 시간 +50%"},
+	"s_compress": {"name": "공간 압축", "element": "void", "tier": "unique", "kind": "compress", "power": 0.5, "radius": 10.0, "pull": 0.9, "stun": 1.0,
+		"cooldown": 12.0, "vfx": "void_compress", "note": "넓게 퍼진 적을 한 점으로 끌어모은다(1초 경직) · 물 룬: 모인 적 둔화 · 바람 룬: 범위 +30%"},
+	"s_veil": {"name": "허수의 장막", "element": "void", "tier": "unique", "kind": "passive", "block_every": 1.2, "cooldown": 0.0,
+		"note": "주변 아군에게 오는 적 원거리 공격을 1.2초마다 하나 공간 너머로 지운다"},
+	"s_collapse": {"name": "차원 붕괴", "element": "void", "tier": "unique", "kind": "collapse", "power": 3.2, "radius": 8.0, "delay": 1.0,
+		"cooldown": 20.0, "vfx": "void_collapse", "note": "범위 공간을 붕괴시켜 막대한 광역 피해 · 불 룬: 이어서 화염 폭발"},
 }
 
 
@@ -63,22 +102,29 @@ static func element_of_look(look: String) -> String:
 	return str(LOOK_ELEMENTS.get(look, ""))
 
 
-## 이 속성·단계의 스킬 id(표 순서).
+## 이 속성·단계의 공용 액티브 id(표 순서).
 static func pool(element: String, tier: String) -> Array:
-	return SKILLS.keys().filter(func(id): return SKILLS[id].element == element and SKILLS[id].tier == tier)
+	return SKILLS.keys().filter(func(id): return SKILLS[id].get("element", "") == element and SKILLS[id].tier == tier and SKILLS[id].kind != "passive")
 
 
-## 등급·속성으로 정해지는 3칸(열림 여부와 관계없이). 같은 단계 칸은 표 순서대로 서로 다른 스킬을 채운다.
-static func slot_ids(element: String, grade: String) -> Array:
+## 등급·속성·캐릭터로 정해지는 5칸(열림 여부와 관계없이). 공용 액티브 칸은 같은 단계끼리 표 순서대로 서로 다른 스킬.
+static func slot_ids(element: String, grade: String, look: String = "") -> Array:
 	var tiers: Array = SLOT_TIERS.get(grade, SLOT_TIERS["common"])
+	var own: Dictionary = LOOK_SKILLS.get(look, {})
+	var unique_slots: Array = UNIQUE_SLOTS.get(grade, [])
 	var used := {}
 	var out: Array = []
-	for tier in tiers:
-		var ids := pool(element, tier)
-		var k := int(used.get(tier, 0))
-		used[tier] = k + 1
-		if not ids.is_empty():
-			out.append(ids[k % ids.size()])
+	for i in SLOT_KINDS.size():
+		if i in unique_slots and own.has(i):
+			out.append(own[i])
+		elif SLOT_KINDS[i] == "passive":
+			out.append("p_mastery" if i == 0 else "p_focus")
+		else:
+			var tier: String = tiers[ACTIVE_SLOTS.find(i)]
+			var ids := pool(element, tier)
+			var k := int(used.get(tier, 0))
+			used[tier] = k + 1
+			out.append(ids[k % ids.size()] if not ids.is_empty() else "")
 	return out
 
 
@@ -86,15 +132,17 @@ static func slot_ids(element: String, grade: String) -> Array:
 static func slots_for(merc: MercenaryData) -> Array:
 	if merc == null:
 		return []
-	var element := element_of_look(MercSprite3D.look_for(merc.id))
+	var look := MercSprite3D.look_for(merc.id)
+	var element := element_of_look(look)
 	if element == "":
 		var old := RangedSkills3D.skill_for(merc)
 		return [] if old.is_empty() else [{"id": "legacy", "def": old, "unlock": 1}]
 	var grade := str(merc.get_meta("grade", "common"))
 	var out: Array = []
-	var ids := slot_ids(element, grade)
+	var ids := slot_ids(element, grade, look)
 	for i in ids.size():
-		out.append({"id": ids[i], "def": SKILLS[ids[i]], "unlock": UNLOCK_LEVELS[i]})
+		if str(ids[i]) != "":
+			out.append({"id": ids[i], "def": SKILLS[ids[i]], "unlock": UNLOCK_LEVELS[i]})
 	return out
 
 
@@ -103,28 +151,64 @@ static func unlocked(merc: MercenaryData) -> Array:
 	return slots_for(merc).filter(func(s): return merc.level >= int(s.unlock))
 
 
-## 쿨타임이 끝난 열린 스킬 중 높은 칸부터 하나 쓴다. cds = {스킬 id: 남은 초}. 쓰면 그 스킬 이름, 못 쓰면 "".
-static func try_cast(merc: MercenaryData, cds: Dictionary, origin: Vector3, base_damage: int, reach: float, parent: Node) -> String:
-	var list := unlocked(merc)
+static func has_unlocked(merc: MercenaryData, id: String) -> bool:
+	return merc != null and unlocked(merc).any(func(s): return s.id == id)
+
+
+## 열린 패시브들의 배수(power · cooldown · arsenal_rate). 없으면 1.
+static func passive_mod(merc: MercenaryData, key: String) -> float:
+	var m := 1.0
+	for s in unlocked(merc):
+		if s.def.get("kind", "") == "passive":
+			m *= float((s.def.get("mod", {}) as Dictionary).get(key, 1.0))
+	return m
+
+
+## 땅에서 스킬을 쓰는 용병: 마법사 + 고유 스킬이 있는 캐릭터(란은 궁수지만 스킬로 싸운다).
+static func casts_on_ground(merc: MercenaryData) -> bool:
+	return merc != null and (merc.merc_class == MercenaryData.MercClass.MAGE or LOOK_SKILLS.has(MercSprite3D.look_for(merc.id)))
+
+
+## 쿨타임이 끝난 열린 액티브 중 높은 칸부터 하나 쓴다. cds = {스킬 id: 남은 초}. 쓰면 그 스킬 이름, 못 쓰면 "".
+static func try_cast(merc: MercenaryData, cds: Dictionary, origin: Vector3, base_damage: int, reach: float, parent: Node, caster: Node3D = null) -> String:
+	var list := unlocked(merc).filter(func(s): return s.def.get("kind", "") != "passive")
 	list.reverse()
+	var dmg := roundi(base_damage * passive_mod(merc, "power"))
 	for s in list:
 		if float(cds.get(s.id, 0.0)) > 0.0:
 			continue
 		var def: Dictionary = s.def
-		var hits := RangedSkills3D.cast(def, origin, base_damage, reach, parent) if s.id == "legacy" else cast(def, origin, base_damage, reach, parent)
+		var hits := 0
+		if s.id == "legacy":
+			hits = RangedSkills3D.cast(def, origin, base_damage, reach, parent)
+		elif str(def.get("kind", "")) == "prison":
+			hits = VoidSpace3D.prison(def, origin, dmg, reach, parent, merc)
+		elif str(def.get("kind", "")) == "compress":
+			hits = VoidSpace3D.compress(def, origin, dmg, reach, parent, merc)
+		elif str(def.get("kind", "")) == "collapse":
+			hits = VoidSpace3D.collapse(def, origin, dmg, reach, parent, merc)
+		elif str(def.get("element", "")) == "arcane":
+			hits = Arsenal3D.cast(def, merc, origin, dmg, reach, parent, caster)
+		else:
+			hits = cast(def, origin, dmg, reach, parent, caster)
 		if hits > 0:
-			cds[s.id] = float(def.cooldown)
+			cds[s.id] = float(def.cooldown) * passive_mod(merc, "cooldown")
 			return str(def.name)
 	return ""
 
 
-## 칸 설명 한 줄씩: "Lv5 화염구 (기본·7초)". 
-static func describe(element: String, grade: String) -> Array:
-	var ids := slot_ids(element, grade)
+## 칸 설명 한 줄씩: "Lv5 화염구 (기본·7초)" · 패시브는 "Lv1 속성 숙련 (패시브)".
+static func describe(element: String, grade: String, look: String = "") -> Array:
+	var ids := slot_ids(element, grade, look)
 	var out: Array = []
 	for i in ids.size():
-		var d: Dictionary = SKILLS[ids[i]]
-		out.append("Lv%d %s (%s · %d초)" % [UNLOCK_LEVELS[i], d.name, TIER_NAMES[d.tier], int(d.cooldown)])
+		var d: Dictionary = SKILLS.get(ids[i], {})
+		if d.is_empty():
+			continue
+		if d.kind == "passive":
+			out.append("Lv%d %s (%s)" % [UNLOCK_LEVELS[i], d.name, "고유 패시브" if d.tier == "unique" else "패시브"])
+		else:
+			out.append("Lv%d %s (%s · %d초)" % [UNLOCK_LEVELS[i], d.name, TIER_NAMES[d.tier], int(d.cooldown)])
 	return out
 
 
@@ -134,7 +218,8 @@ static func tick(cds: Dictionary, delta: float) -> void:
 
 
 ## 속성 스킬 한 번. 맞힌 적 수를 돌려준다(0이면 안 쓴 것으로 본다).
-static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: float, parent: Node) -> int:
+## caster: 그림이 따라다닐 시전자(없으면 제자리).
+static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: float, parent: Node, caster: Node3D = null) -> int:
 	if def.is_empty() or not is_instance_valid(parent) or not parent.is_inside_tree():
 		return 0
 	var tree := parent.get_tree()
@@ -226,8 +311,9 @@ static func _land(def: Dictionary, hits: Array, center: Vector3, dmg: int, dir: 
 			_burn(e, maxi(1, roundi(dmg * float(def.burn[0]))), float(def.burn[1]))
 		if def.has("push"):
 			_shove(e, e.global_position + dir * float(def.push), 0.3)
-		if def.get("pull", false):
-			_shove(e, e.global_position.lerp(Vector3(center.x, e.global_position.y, center.z), 0.6), 0.6)
+		if def.get("pull", false):   # true = 0.6, 숫자면 그만큼(공간 압축 0.9)
+			var pull = def.pull
+			_shove(e, e.global_position.lerp(Vector3(center.x, e.global_position.y, center.z), 0.6 if pull is bool else float(pull)), 0.6)
 
 
 ## 경직: 그동안 움직이지도 공격하지도 않는다(EnemyActor3D._physics_process가 stun_until을 본다).

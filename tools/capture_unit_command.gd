@@ -26,7 +26,7 @@ func _run() -> void:
 	for i in 40:
 		await process_frame
 	var mercs := root.get_node("MercenaryRoster")
-	for s in [["cap_sword", "검사 칼", MercenaryData.MercClass.SWORDSMAN, "iron_vanguard"], ["cap_archer", "궁수 리아", MercenaryData.MercClass.ARCHER, "beastkin_archer"], ["cap_mage", "마법사 엘", MercenaryData.MercClass.MAGE, "greatstaff_mage"]]:
+	for s in [["cap_sword", "검사 칼", MercenaryData.MercClass.SWORDSMAN, "iron_vanguard"], ["cap_archer", "궁수 리아", MercenaryData.MercClass.ARCHER, "crossbow_ranger"], ["cap_mage", "마법사 엘", MercenaryData.MercClass.MAGE, "greatstaff_mage"]]:
 		var m := MercenaryData.new(s[0], s[1], s[2])
 		m.set_defense_zone(MercenaryData.DefenseZone.WEST)
 		MercSprite3D.assign_look(s[0], s[3])

@@ -19,6 +19,12 @@ const EFFECTS := {
 	"solar_sanctuary_legendary": {"base": "res://assets/vfx/advanced_effects/solar_sanctuary_legendary/solar-sanctuary-legendary", "directional": false},
 	"meteor_shower_legendary": {"base": "res://assets/vfx/advanced_effects/meteor_shower_legendary/meteor-shower-legendary", "directional": false},
 	"void_rift_legendary": {"base": "res://assets/vfx/advanced_effects/void_rift_legendary/void-rift-legendary", "directional": false},
+	# 2026-12-06 셀레나 공간 마법(PixelLab Pro 핵심 그림 + pixminimax, D:/game-art/.../legend_mage/void_vfx/build_vfx.py). scale = pixel_size 배수(2026-12-06 사용자: 레전더리니까 전체 크게).
+	"void_collapse": {"base": "res://assets/vfx/void_space/void_collapse/void_collapse", "directional": false, "scale": 1.5},
+	"void_compress": {"base": "res://assets/vfx/void_space/void_compress/void_compress", "directional": false, "scale": 1.7},
+	"void_prison": {"base": "res://assets/vfx/void_space/void_prison/void_prison", "directional": false, "scale": 1.4},
+	"void_cut": {"base": "res://assets/vfx/void_space/void_cut/void_cut", "directional": false, "scale": 0.9},
+	"void_veil": {"base": "res://assets/vfx/void_space/void_veil/void_veil", "directional": true, "source_angle": 180.0, "scale": 0.7},
 	# 2026-12-01 속성 스킬(PixelLab /vfx, D:/game-art/vfx_aoe_20261130/final)
 	"aoe_lightning": {"base": "res://assets/vfx/element_skills/aoe_lightning/aoe_lightning", "directional": false},
 	"chain_hit": {"base": "res://assets/vfx/element_skills/chain_hit/chain_hit", "directional": false},
