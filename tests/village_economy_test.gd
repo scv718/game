@@ -105,8 +105,9 @@ func _run() -> void:
 	result = _economy.grant_dungeon_rewards("run:ne_ruins:1", entries)
 	_capture_changes = false
 	_check(result.ok and result.applied, "prototype dungeon reward table settles")
-	_check(_resources.get_amount("arcane_dust") == 3 and _resources.get_amount("ghost_essence") == 1, "reward quantities match the existing table")
-	_check(_events.size() == 2 and _events.all(func(event: Array) -> bool: return event[0] == 3 and event[1] == 1), "all balances are final before either change notification")
+	_check(_resources.get_amount("arcane_dust") == 3 and _resources.get_amount("ghost_essence") == 1 \
+		and _resources.get_amount("mooncap") == 1, "reward quantities match the existing table")
+	_check(_events.size() == 3 and _events.all(func(event: Array) -> bool: return event == [3, 1, 1]), "all balances are final before every change notification")
 	_check(_nested_reward.get("code") == "busy" and not _raw_spend_accepted, "change notifications cannot mutate an in-flight settlement")
 	result = second_service.grant_dungeon_rewards("run:ne_ruins:1", entries)
 	_check(result.ok and not result.applied and _resources.get_amount("arcane_dust") == 3, "duplicate settlement cannot pay again through a new service")
@@ -171,6 +172,10 @@ func _on_roster_changed() -> void:
 func _on_stock_changed(_resource_id: String, _amount: int) -> void:
 	if not _capture_changes:
 		return
-	_events.append([_resources.get_amount("arcane_dust"), _resources.get_amount("ghost_essence")])
+	_events.append([
+		_resources.get_amount("arcane_dust"),
+		_resources.get_amount("ghost_essence"),
+		_resources.get_amount("mooncap"),
+	])
 	_nested_reward = _economy.grant_dungeon_rewards("run:nested", [{"type": "material", "id": "gold", "amount": 1}])
 	_raw_spend_accepted = _resources.spend("arcane_dust", 1)
