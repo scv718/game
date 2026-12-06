@@ -1,6 +1,6 @@
 extends SceneTree
 
-const EXPECTED_CHECKS := 31
+const EXPECTED_CHECKS := 33
 
 var _checks := 0
 var _failures := 0
@@ -101,6 +101,25 @@ func _run() -> void:
 		_actors[index].harvest_interval = 0.05
 	_actors[2].gather_interval = 0.05
 	_actors[3].production_interval = 0.05
+	var crops: Array[Node] = _farm.get_crops()
+	for crop in crops:
+		crop.set_physics_process(false)
+		crop.stage = CropNode3D.GrowthStage.SEED
+	crops[0].stage = CropNode3D.GrowthStage.READY
+	for index in [0, 1]:
+		_actors[index].carry_capacity = crops[0].harvest_amount + 1
+	var partial_yield: int = crops[0].harvest_amount
+	var initial_crop_stock: int = _resources.get_amount("crop")
+	for frame in range(240):
+		if _resources.get_amount("crop") > initial_crop_stock:
+			break
+		await physics_frame
+	_check(crops[0].stage == CropNode3D.GrowthStage.HARVESTED, "a farmer harvests the only ripe crop")
+	_check(_resources.get_amount("crop") == initial_crop_stock + partial_yield, "a partial load reaches village stock before any more crops ripen")
+	for crop in crops:
+		crop.set_physics_process(true)
+	for index in [0, 1]:
+		_actors[index].carry_capacity = 2
 	for frame in range(1500):
 		if _resources.get_amount("crop") >= 10 and _resources.get_amount("wood") > 0 and _resources.get_amount("stone") > 0:
 			break

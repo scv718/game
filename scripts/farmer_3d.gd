@@ -185,8 +185,10 @@ func _tick_work() -> void:
 	if _harvest_timer > 0.0:
 		return
 	if not _acquire_harvest_target():
-		# 수확 가능한 crop이 아직 없음(성장 중). harvest_interval만큼 대기 후 재시도.
-		_harvest_timer = harvest_interval
+		if carried_amount > 0:
+			_set_state(State.RETURN_TO_FARM)
+		else:
+			_harvest_timer = harvest_interval
 		return
 	if carried_amount > 0 and carried_resource_id != target_crop.raw_resource_id:
 		_release_crop()
