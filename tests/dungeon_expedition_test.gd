@@ -61,6 +61,7 @@ func _run() -> void:
 	time = root.get_node("GameTime")
 	time.set_auto_advance(false)
 	ex = root.get_node("DungeonExpedition")
+	ex.set_auto_explore(false)
 	res = root.get_node("VillageResources")
 	roster = root.get_node("MercenaryRoster")
 	var dm: Node = root.get_node("DungeonManager")
@@ -282,6 +283,65 @@ func _run() -> void:
 	ex.begin_draft("ne_ruins")
 	ex.draft_add("exp_tank")
 	_check(ex.depart_block_reason() != "", "cannot depart at night")
+
+	# ── 자동 원정과 관전 중 명령 ──
+	_day()
+	dm.get_dungeon("ne_ruins").metadata["last_clear_day"] = -1
+	ex.begin_draft("ne_ruins")
+	ex.draft_add("exp_tank")
+	ex.set_retreat_ratio(0.0)
+	ex.set_auto_explore(true)
+	var spectator: CanvasLayer = load("res://scripts/expedition_ui_3d.gd").new()
+	root.add_child(spectator)
+	_check(ex.depart() == "", "automatic expedition departs")
+	ex.step(ex.TRAVEL)
+	ex.step(ex.AUTO_DECISION_TIME)
+	_check(not spectator.is_open() and ex.battle != null, "unwatched expedition selects a node and starts the battle")
+	var watched_battle: DungeonPanelBattle = ex.battle
+	var elapsed := watched_battle.elapsed
+	await process_frame
+	await process_frame
+	_check(watched_battle.elapsed > elapsed, "game processing advances a hidden battle")
+	spectator.open()
+	var stage := spectator.find_child("BattleStage", true, false)
+	_check(stage != null and stage._battle == watched_battle, "reopening mounts a stage for the same live battle")
+	_check(stage._actors.party.size() == watched_battle.party.size() and stage._actors.enemy.size() == watched_battle.enemies.size(), "the stage represents both formations")
+	spectator._auto_button.pressed.emit()
+	_check(not ex.auto_explore and ex.battle == watched_battle, "switching to manual routes keeps combat running")
+	spectator._auto_button.pressed.emit()
+	var target: Button = spectator.find_child("FocusTarget1", true, false)
+	target.pressed.emit()
+	_check(watched_battle.focus_target == 1 and stage._battle == watched_battle, "an on-screen command marks the real combat target")
+	watched_battle.enemies[0].hp = 50000
+	watched_battle.enemies[1].hp = 50000
+	var second_before: int = watched_battle.enemies[1].hp
+	watched_battle.party[0].cd = 0.0
+	watched_battle.step(0.05)
+	_check(watched_battle.enemies[0].hp == 50000 and watched_battle.enemies[1].hp < second_before, "AI attacks the ordered target")
+	var escape: Button = spectator.find_child("BattleRetreat", true, false)
+	escape.pressed.emit()
+	_check(ex.state == ex.State.RETURNING and ex.nodes_cleared == 0 and ex.loot.is_empty(), "battle retreat gives no victory loot and starts the trip home")
+	spectator.close()
+	_check(spectator.find_child("BattleStage", true, false) == null, "closing the window releases the battle viewport")
+	ex.step(ex.TRAVEL)
+	_check(ex.state == ex.State.IDLE, "a retreat finishes even after closing the view")
+
+	ex.begin_draft("ne_ruins")
+	ex.draft_add("exp_tank")
+	_check(ex.depart() == "", "second unattended expedition departs")
+	ex.step(ex.TRAVEL)
+	ex.step(ex.AUTO_DECISION_TIME)
+	_resolve_node()
+	_check(ex.nodes_cleared == 1 and ex.state == ex.State.NODE_DONE, "unwatched battle finishes and carries its loot")
+	ex.step(ex.AUTO_DECISION_TIME)
+	_check(ex.state == ex.State.IN_NODE and ex.visited.size() == 2, "unwatched expedition continues to the next node")
+	_resolve_node()
+	time._elapsed = time.get_phase_duration() - ex.TRAVEL - 2.0
+	ex.step(0.1)
+	_check(ex.state == ex.State.RETURNING, "automation returns without waiting out the decision timer near sunset")
+	ex.step(ex.TRAVEL)
+	_check(ex.state == ex.State.IDLE and ex.last_summary.get("returned", false), "unwatched expedition arrives and settles")
+	spectator.free()
 
 	print("dungeon_expedition_test: %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)

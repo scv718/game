@@ -21,6 +21,7 @@ const STATE_NAMES := {
 const TRAVEL := 20.0
 const NODE_TIME := 18.0
 const EVENT_TIME := 8.0
+const AUTO_DECISION_TIME := 4.0
 const LATE_DELAY := 30.0
 const MAX_PARTY := 4
 const MAX_FRONT := 2
@@ -74,6 +75,7 @@ var node_log: Array = []
 var boss_cleared := false
 var retreat_ratio := 0.4
 var auto_returned := false
+var auto_explore := true
 var last_summary: Dictionary = {}
 ## 출발 전 편성(UI가 고친다): {dungeon_id, members:[{id, front, food, potions}], retreat_ratio}
 var draft: Dictionary = {"dungeon_id": "", "members": []}
@@ -458,9 +460,14 @@ func step(seconds: float) -> void:
 		State.OUTBOUND:
 			timer -= seconds
 			if timer <= 0.0:
-				timer = 0.0
+				timer = AUTO_DECISION_TIME
 				state = State.CHOOSING
 				changed.emit()
+		State.CHOOSING, State.NODE_DONE:
+			if auto_explore:
+				timer = maxf(0.0, timer - seconds)
+				if timer <= 0.0 or time_to_sunset() <= TRAVEL + timer + 1.0:
+					_auto_decide()
 		State.IN_NODE:
 			if battle != null:
 				battle.step(seconds * battle.pace)
@@ -479,6 +486,36 @@ func step(seconds: float) -> void:
 			timer -= seconds
 			if timer <= 0.0:
 				_arrive(true)
+
+
+func set_auto_explore(enabled: bool) -> void:
+	auto_explore = enabled
+	if state in [State.CHOOSING, State.NODE_DONE]:
+		timer = AUTO_DECISION_TIME
+
+
+func _auto_decide() -> void:
+	if state == State.NODE_DONE and not continue_on():
+		return_home()
+		return
+	var preference := [DungeonNodeMap.TREASURE, DungeonNodeMap.REST, DungeonNodeMap.BATTLE,
+		DungeonNodeMap.GHOST, DungeonNodeMap.ELITE, DungeonNodeMap.BOSS]
+	if party_hp_ratio() < 0.75:
+		preference.erase(DungeonNodeMap.REST)
+		preference.push_front(DungeonNodeMap.REST)
+	var daylight := time_to_sunset()
+	var next := -1
+	var best := preference.size()
+	for id in choices():
+		var rank := preference.find(map.node_type(id))
+		if rank >= 0 and rank < best and projected_return_seconds(id) + 1.0 < daylight:
+			best = rank
+			next = id
+	if next >= 0:
+		enter_node(next)
+	else:
+		auto_returned = true
+		return_home()
 
 
 func enter_node(node_id: int) -> bool:
@@ -512,6 +549,7 @@ func continue_on() -> bool:
 	if not can_continue():
 		return false
 	state = State.CHOOSING
+	timer = AUTO_DECISION_TIME
 	changed.emit()
 	return true
 
@@ -525,6 +563,15 @@ func return_home() -> bool:
 	battle = null
 	changed.emit()
 	return true
+
+
+func retreat_from_battle() -> bool:
+	if state != State.IN_NODE or battle == null or battle.is_over():
+		return false
+	_sync_battle()
+	_record_battle_losses()
+	state = State.NODE_DONE
+	return return_home()
 
 
 func _alive_party() -> Array:
@@ -605,8 +652,7 @@ func _sync_battle() -> void:
 
 func _finish_battle() -> void:
 	var won := battle.result == DungeonPanelBattle.Result.VICTORY
-	for merc_id in battle.fallen:
-		_kill(str(merc_id))
+	_record_battle_losses()
 	node_log = node_log + battle.log_lines
 	if _alive_party().is_empty():
 		_wipe()
@@ -614,6 +660,11 @@ func _finish_battle() -> void:
 	if won:
 		_roll_loot(map.node_type(current_node))
 	_node_done()
+
+
+func _record_battle_losses() -> void:
+	for merc_id in battle.fallen:
+		_kill(str(merc_id))
 
 
 func _finish_event() -> void:
@@ -647,6 +698,7 @@ func _node_done() -> void:
 	for k in node_loot:
 		loot[k] = int(loot.get(k, 0)) + int(node_loot[k])
 	state = State.NODE_DONE
+	timer = AUTO_DECISION_TIME
 	var summary := {"node": current_node, "type": map.node_type(current_node), "loot": node_loot.duplicate(), "log": node_log.duplicate()}
 	node_finished.emit(current_node, summary)
 	# 철수 규칙: 원정대 체력 합이 기준 아래면 스스로 귀환한다. 보스를 잡으면 더 갈 곳이 없다.
@@ -833,6 +885,8 @@ func _on_phase_changed(phase: int, _day: int) -> void:
 	var time := _time()
 	if time != null and phase == time.Phase.NIGHT:
 		if state != State.IDLE and state != State.LATE:
+			if battle != null:
+				_record_battle_losses()
 			var lost := {}
 			var kept := {}
 			for k in loot:
@@ -868,7 +922,7 @@ func to_snapshot() -> Dictionary:
 		"state": int(state), "dungeon_id": dungeon_id, "party": party.duplicate(true),
 		"map": map.to_snapshot() if map != null else {}, "current_node": current_node,
 		"visited": visited.duplicate(), "nodes_cleared": nodes_cleared, "loot": loot.duplicate(),
-		"timer": timer, "boss_cleared": boss_cleared, "retreat_ratio": retreat_ratio,
+		"timer": timer, "boss_cleared": boss_cleared, "retreat_ratio": retreat_ratio, "auto_explore": auto_explore,
 	}
 
 
@@ -886,6 +940,7 @@ func from_snapshot(data: Dictionary) -> void:
 	timer = float(data.get("timer", 0.0))
 	boss_cleared = bool(data.get("boss_cleared", false))
 	retreat_ratio = float(data.get("retreat_ratio", 0.4))
+	auto_explore = bool(data.get("auto_explore", true))
 	state = int(data.get("state", State.IDLE)) as State
 	# 노드 진행 중에 저장된 경우(저장은 원정 중 막히지만 안전하게) 갈림길로 되돌린다.
 	if state == State.IN_NODE:

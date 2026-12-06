@@ -10,6 +10,7 @@ class_name ExpeditionUI3D
 ## 열기: P키(dungeon_prep), 원정대 회관 클릭(ServiceInteractable3D → group "expedition_ui").
 
 const ItemIcons := preload("res://scripts/item_icons.gd")
+const BattleStage := preload("res://scripts/dungeon_battle_stage.gd")
 
 const GOLD := Color("c1af87")
 const GOLD2 := Color("c1af87")
@@ -23,7 +24,6 @@ const LINE := Color("2f3531")
 const RED := Color("cc8a7e")
 const GREEN := Color("8ea578")
 const VIOLET := Color("9d7cf0")
-const ENEMY_RED := Color("cc8a7e")
 
 const WIN_SIZE := Vector2(1040, 640)
 const NODE_SIZE := 46.0
@@ -45,6 +45,7 @@ var _backdrop: ColorRect
 var _window: PanelContainer
 var _title: Label
 var _subtitle: Label
+var _auto_button: Button
 var _body: Control
 var _card: PanelContainer
 var _card_title: Label
@@ -117,6 +118,7 @@ func close() -> void:
 	_is_open = false
 	_backdrop.visible = false
 	_window.visible = false
+	_clear_view()
 	_refresh_card()
 
 
@@ -217,6 +219,14 @@ func _build() -> void:
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(gap)
+	_auto_button = _button("자동 원정", head)
+	_auto_button.name = "AutoExplore"
+	_auto_button.tooltip_text = "켜면 갈림길과 전투 결과에서 잠시 기다린 뒤 원정대가 다음 행동을 고릅니다."
+	_auto_button.pressed.connect(func():
+		var expedition := _exp()
+		if expedition != null:
+			expedition.set_auto_explore(not expedition.auto_explore)
+			_update_live())
 	var x := _button("✕", head)
 	x.custom_minimum_size = Vector2(30, 28)
 	x.pressed.connect(close)
@@ -405,11 +415,16 @@ func _grade_tag(m: MercenaryData, parent: Node) -> void:
 	_tag(str(MercCandidates.GRADE_NAMES.get(grade, "일반")), parent, Color(str(MercCandidates.GRADE_COLORS.get(grade, "c9c2b0"))))
 
 
-func _rebuild() -> void:
+func _clear_view() -> void:
 	_clear(_body)
 	_live.clear()
 	_node_buttons.clear()
 	_map_canvas = null
+	_hover_node = -1
+
+
+func _rebuild() -> void:
+	_clear_view()
 	match _view:
 		View.PREP:
 			_build_prep()
@@ -901,6 +916,11 @@ func _build_node() -> void:
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 8)
 	_fill(root)
+	if e.battle != null:
+		var stage := BattleStage.new()
+		stage.name = "BattleStage"
+		root.add_child(stage)
+		stage.setup(e.battle)
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 28)
 	root.add_child(cols)
@@ -913,19 +933,24 @@ func _build_node() -> void:
 	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_child(rv)
 	if e.battle != null:
-		_section("적", rv)
-		var ebars: Array = []
-		for u in e.battle.enemies:
-			var row := HBoxContainer.new()
-			rv.add_child(row)
-			var nm := _label(str(u.name), row, 13)
-			nm.custom_minimum_size = Vector2(96, 0)
-			var bar := _bar(row, 1.0, ENEMY_RED, 8)
-			var num := _label("", row, 11, MUTED)
-			num.custom_minimum_size = Vector2(60, 0)
-			num.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			ebars.append([u, bar, num, nm])
-		_live["enemy_bars"] = ebars
+		_section("집중 공격 대상", rv)
+		var targets := HFlowContainer.new()
+		rv.add_child(targets)
+		var target_buttons: Array[Button] = []
+		var battle: DungeonPanelBattle = e.battle
+		for index in battle.enemies.size():
+			var target := _button("", targets)
+			target.name = "FocusTarget%d" % index
+			target.toggle_mode = true
+			target.pressed.connect(func():
+				battle.set_focus_target(-1 if battle.focus_target == index else index)
+				_update_live())
+			target_buttons.append(target)
+		_live["enemy_targets"] = target_buttons
+		var retreat := _button("전투 중 철수", rv, "red")
+		retreat.name = "BattleRetreat"
+		retreat.tooltip_text = "이번 전투를 중단하고 앞서 얻은 전리품을 들고 귀환합니다."
+		retreat.pressed.connect(func(): e.retreat_from_battle())
 	else:
 		_section(DungeonNodeMap.TYPE_NAMES.get(kind, ""), rv)
 		_label(DungeonNodeMap.TYPE_HINTS.get(kind, ""), rv, 13, MUTED)
@@ -1071,6 +1096,10 @@ func _update_live() -> void:
 		_card_sub.text = "%s · %s" % [e.dungeon_name(), _state_line(e)]
 	if not _is_open:
 		return
+	_auto_button.visible = _view != View.RESULT
+	_auto_button.text = "자동 원정 켬" if e.auto_explore else "자동 원정 끔"
+	if e.auto_explore and e.state in [e.State.CHOOSING, e.State.NODE_DONE]:
+		_auto_button.text += " · %d초" % ceili(e.timer)
 	if _live.has("fit"):
 		var n: int = e.nodes_before_sunset(true)
 		(_live["fit"] as Label).text = "지금 떠나면 해 질 녘까지 노드 %d개 여유" % n
@@ -1134,11 +1163,13 @@ func _update_live() -> void:
 				hp = e.battle.party_hp(str(p.id))
 			(parts[0] as ProgressBar).value = float(hp) / float(maxi(1, int(p.max_hp)))
 			(parts[1] as Label).text = "%d/%d" % [hp, int(p.max_hp)] if p.alive and hp > 0 else "쓰러짐"
-	if _live.has("enemy_bars"):
-		for parts in _live["enemy_bars"]:
-			var u: Dictionary = parts[0]
-			(parts[1] as ProgressBar).value = float(u.hp) / float(maxi(1, int(u.max_hp)))
-			(parts[2] as Label).text = "%d/%d" % [int(u.hp), int(u.max_hp)] if u.alive else "쓰러짐"
+	if _live.has("enemy_targets") and e.battle != null:
+		var targets: Array[Button] = _live["enemy_targets"]
+		for index in targets.size():
+			var enemy: Dictionary = e.battle.enemies[index]
+			targets[index].text = "%s %d/%d" % [enemy.name, int(enemy.hp), int(enemy.max_hp)]
+			targets[index].disabled = not enemy.alive
+			targets[index].set_pressed_no_signal(e.battle.focus_target == index and enemy.alive)
 	if _live.has("event_bar") and e.battle == null and e.state == e.State.IN_NODE:
 		(_live["event_bar"] as ProgressBar).value = 1.0 - e.timer / e.EVENT_TIME
 	if _live.has("log"):

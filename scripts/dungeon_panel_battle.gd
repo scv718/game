@@ -10,6 +10,8 @@ class_name DungeonPanelBattle
 
 enum Result { RUNNING, VICTORY, DEFEAT }
 
+signal acted(attacker: Dictionary, target: Dictionary, healing: bool)
+
 const MAX_TIME := 45.0
 const HEAL_BELOW := 0.6
 const LOG_LIMIT := 60
@@ -23,6 +25,7 @@ var _rng := RandomNumberGenerator.new()
 ## 이번 전투에서 쓰러진 용병 id(호출자가 사망 처리).
 var fallen: Array = []
 var potions_used := 0
+var focus_target := -1
 ## 화면 속도: 전투 1초를 실제 몇 초에 보여 주는지의 역수(DungeonExpedition이 노드 길이에 맞춘다).
 ## 기록의 시각은 실제 시간(elapsed / pace)으로 적는다.
 var pace := 1.0
@@ -34,12 +37,14 @@ func setup(party_units: Array, enemy_units: Array, p_seed: int) -> void:
 	_rng.seed = p_seed
 	party.clear()
 	enemies.clear()
+	focus_target = -1
 	for u in party_units:
 		var unit: Dictionary = u.duplicate(true)
 		unit["alive"] = int(unit.hp) > 0
 		unit["cd"] = _rng.randf_range(0.2, float(unit.interval))
 		unit["armor"] = 1.0
 		unit["side"] = "party"
+		unit["slot"] = party.size()
 		party.append(unit)
 	for u in enemy_units:
 		var unit: Dictionary = u.duplicate(true)
@@ -48,6 +53,7 @@ func setup(party_units: Array, enemy_units: Array, p_seed: int) -> void:
 		unit["cd"] = _rng.randf_range(0.4, float(unit.interval) + 0.4)
 		unit["armor"] = 1.0
 		unit["side"] = "enemy"
+		unit["slot"] = enemies.size()
 		enemies.append(unit)
 	_battle_start_potions()
 	_check_end()
@@ -74,6 +80,15 @@ func _battle_start_potions() -> void:
 
 func is_over() -> bool:
 	return result != Result.RUNNING
+
+
+func set_focus_target(index: int) -> bool:
+	if is_over() or index < -1 or index >= enemies.size():
+		return false
+	if index >= 0 and not enemies[index].alive:
+		return false
+	focus_target = index
+	return true
 
 
 func step(dt: float) -> void:
@@ -116,6 +131,7 @@ func _party_act(u: Dictionary) -> void:
 			var amount := roundi(float(u.dmg) * MercenaryData.HEAL_POWER)
 			hurt.hp = mini(int(hurt.max_hp), int(hurt.hp) + amount)
 			_log("%s → %s 치유 +%d" % [u.name, hurt.name, amount], "heal")
+			acted.emit(u, hurt, true)
 			return
 	var target := _enemy_target(bool(u.get("ranged", false)))
 	if target.is_empty():
@@ -140,9 +156,11 @@ func _hit(attacker: Dictionary, target: Dictionary) -> void:
 			_log("%s 쓰러짐 (%s의 공격)" % [target.name, attacker.name], "death")
 		else:
 			_log("%s → %s 쓰러뜨림" % [attacker.name, target.name], "kill")
+		acted.emit(attacker, target, false)
 		return
 	if target.side == "party":
 		_try_heal_potion(target)
+	acted.emit(attacker, target, false)
 
 
 func _try_heal_potion(u: Dictionary) -> void:
@@ -169,6 +187,10 @@ func _most_hurt() -> Dictionary:
 
 
 func _enemy_target(ranged: bool) -> Dictionary:
+	if focus_target >= 0:
+		if enemies[focus_target].alive:
+			return enemies[focus_target]
+		focus_target = -1
 	var alive := enemies.filter(func(e): return e.alive)
 	if alive.is_empty():
 		return {}
