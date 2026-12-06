@@ -74,7 +74,7 @@ func _run() -> void:
 		merc._tick_attack(0.016)
 		var id := PROFILES.attack_for(look)
 		var effects := _effects(id)
-		_check(effects.size() == (2 if id == "hit_spark" else 1), "real attack spawns its own profile: " + look)
+		_check(effects.size() == 1, "real attack spawns its own profile: " + look)
 		_check(effects.any(func(effect): return effect.global_position.is_equal_approx(enemy.global_position + Vector3.UP * PROFILES.impact_height(id))), "ground/body placement follows the effect anchor: " + look)
 		_check(enemy.current_hp == hp - damage and is_equal_approx(merc._attack_cd, merc._get_attack_interval()), "visual tier does not change damage or cooldown: " + look)
 		_check(merc._sprite.animation == &"attack_east", "profile leaves target-facing character animation intact: " + look)

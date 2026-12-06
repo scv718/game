@@ -225,7 +225,6 @@ func take_damage(amount: int) -> void:
 	_hit_recent = 1.5
 	_apply_hit_visual()
 	hit_taken.emit(amount)
-	VFX.play("hit_spark", global_position + Vector3.UP * 2.5, get_parent())
 	if current_hp <= 0:
 		die()
 

@@ -985,7 +985,6 @@ func _apply_hit_visual() -> void:
 	if not MercSprite3D.play_block(_sprite, MercSprite3D.facing_from_yaw(_visual.rotation.y)):
 		MercSprite3D.set_flash(_sprite, true)
 	_hit_flash_left = 0.15
-	VFX.play("hit_spark", global_position + Vector3.UP * 2.5, get_parent())
 
 
 func _tick_hit_flash(delta: float) -> void:

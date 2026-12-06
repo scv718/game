@@ -71,7 +71,7 @@ const SKILLS := {
 	# 얼음 — 감속·빙결(진격 저지)
 	"i_lance": {"name": "서리창", "element": "ice", "tier": "basic", "kind": "single", "power": 1.8, "slow": [0.6, 2.0], "cooldown": 6.0, "hit": "frost_lance_rare"},
 	"i_bolt": {"name": "냉기탄", "element": "ice", "tier": "basic", "kind": "single", "power": 1.2, "slow": [0.45, 3.0], "cooldown": 6.0, "proj": "frost_lance_rare", "hit": "fx_frost_burst"},
-	"i_burst": {"name": "서리 분출", "element": "ice", "tier": "basic", "kind": "self_aoe", "power": 0.8, "radius": 4.5, "slow": [0.5, 3.0], "cooldown": 9.0, "vfx": "fx_frost_burst"},
+	"i_burst": {"name": "서리 분출", "element": "ice", "tier": "basic", "kind": "self_aoe", "power": 0.8, "radius": 4.5, "slow": [0.5, 3.0], "cooldown": 9.0, "vfx": "fx_frost_burst", "frost_ground": true},
 	"i_spikes": {"name": "얼음 송곳", "element": "ice", "tier": "mid", "kind": "area", "power": 1.6, "radius": 4.5, "slow": [0.5, 3.0], "delay": 0.5, "cooldown": 11.0, "vfx": "aoe_ice_spikes"},
 	"i_prison": {"name": "서리 감옥", "element": "ice", "tier": "high", "kind": "area", "power": 2.0, "radius": 5.0, "stun": 1.2, "slow": [0.4, 4.0], "cooldown": 15.0, "vfx": "frost_prison_unique"},
 	# 공용 패시브(속성마다 칸 1·칸 4). 새 그림 없이 스킬 수치만 바꾼다. mod: power(위력 배수) · cooldown(쿨타임 배수)
@@ -301,7 +301,11 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 	if vfx != "":
 		match str(def.get("kind", "")):
 			"area", "self_aoe":
-				_fx(vfx, center + Vector3.UP * 0.05, parent)
+				if def.get("frost_ground", false):
+					_frost_crystals(center, float(def.get("radius", 4.0)), parent)
+					_frost_ground(center, float(def.get("radius", 4.0)), parent)
+				else:
+					_fx(vfx, center + Vector3.UP * 0.05, parent)
 			"cone":
 				_fx(vfx, first.global_position, parent, 1, dir)
 			"chain":
@@ -413,6 +417,152 @@ static func _fly(proj: String, from: Vector3, to: Vector3, parent: Node) -> floa
 	tw.tween_property(p, "global_position", to, flight)
 	tw.tween_callback(p.queue_free)
 	return flight
+
+
+## 2026-12-07 서리 분출: 범위만큼 바닥에 서리 데칼(가장자리 페더링)이 번지고, 얼음 가루가 바깥으로 퍼진다.
+static var _frost_tex: ImageTexture
+static var _crystal_mesh: ArrayMesh
+static var _crystal_mat: ShaderMaterial
+
+
+## 2026-12-07 사용자 확정(2D 그림·매끈한 3D·도트풍 3D 비교 후): 서리 분출 본체는 도트풍 3D 결정.
+## 4면 각진 결정이 시전자 둘레에서 바깥으로 차례로 솟았다가 땅으로 꺼진다. 색은 3단 팔레트+디더링+남색 테두리.
+static func _frost_crystals(center: Vector3, radius: float, parent: Node) -> void:
+	if _crystal_mesh == null:
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.0
+		cyl.bottom_radius = 0.55
+		cyl.height = 1.0
+		cyl.radial_segments = 4
+		cyl.rings = 1
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.append_from(cyl, 0, Transform3D(Basis(), Vector3(0, 0.5, 0)))  # 밑면이 기준점(땅에서 솟게)
+		st.deindex()
+		var arr := st.commit_to_arrays()
+		# 면마다 평평한 명암(각진 결정): 삼각형마다 면 법선
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var nrm: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		for t in range(0, v.size(), 3):
+			var fn := (v[t + 2] - v[t]).cross(v[t + 1] - v[t]).normalized()
+			if fn.dot(nrm[t] + nrm[t + 1] + nrm[t + 2]) < 0.0:
+				fn = -fn  # 감는 방향과 상관없이 원래(부드러운) 법선 쪽으로
+			nrm[t] = fn
+			nrm[t + 1] = fn
+			nrm[t + 2] = fn
+		arr[Mesh.ARRAY_NORMAL] = nrm
+		_crystal_mesh = ArrayMesh.new()
+		_crystal_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		_crystal_mat = ShaderMaterial.new()
+		_crystal_mat.shader = preload("res://shaders/frost_crystal_pixel.gdshader")
+		var outline := ShaderMaterial.new()
+		outline.shader = preload("res://shaders/frost_crystal_outline.gdshader")
+		_crystal_mat.next_pass = outline
+	var mesh := _crystal_mesh
+	var mat := _crystal_mat
+	var rng := RandomNumberGenerator.new()
+	var rings := [[0.8, 4], [1.9, 7], [3.0, 10], [radius * 0.88, 13]]
+	for ring in rings:
+		var r: float = ring[0]
+		var n: int = ring[1]
+		for i in n:
+			var a := TAU * (i + rng.randf_range(-0.3, 0.3)) / n
+			var d := r + rng.randf_range(-0.25, 0.25)
+			var out := Vector3(cos(a), 0, sin(a))
+			var c := MeshInstance3D.new()
+			c.mesh = mesh
+			c.material_override = mat
+			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parent.add_child(c)
+			c.global_position = center + out * d
+			# 바깥으로 15~35도 눕히고, 바깥 결정일수록 낮게
+			c.global_basis = Basis(out.cross(Vector3.UP).normalized(), -deg_to_rad(rng.randf_range(15, 35))) * Basis(Vector3.UP, rng.randf() * TAU)
+			var h := lerpf(3.0, 1.3, d / radius) * rng.randf_range(0.75, 1.2)
+			var w := rng.randf_range(0.8, 1.3)
+			c.scale = Vector3(w * 0.3, 0.01, w * 0.3)
+			var tw := c.create_tween()
+			tw.tween_interval(d / radius * 0.22)  # 안쪽부터 바깥으로 번지며 솟는다
+			tw.tween_property(c, "scale", Vector3(w, h, w), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_interval(0.75 - d / radius * 0.22)
+			tw.tween_property(c, "scale", Vector3(w * 0.6, 0.01, w * 0.6), 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.tween_callback(c.queue_free)
+
+
+static func _frost_ground(center: Vector3, radius: float, parent: Node) -> void:
+	if _frost_tex == null:
+		var noise := FastNoiseLite.new()
+		noise.frequency = 0.09
+		var img := Image.create(96, 96, false, Image.FORMAT_RGBA8)
+		for y in 96:
+			for x in 96:
+				var d := Vector2(x - 47.5, y - 47.5).length() / 48.0
+				var a := (1.0 - smoothstep(0.55, 1.0, d)) * clampf(0.55 + noise.get_noise_2d(x, y) * 0.9, 0.0, 1.0)
+				img.set_pixel(x, y, Color(0.86, 0.95, 1.0, a))
+		_frost_tex = ImageTexture.create_from_image(img)
+	# Decal 노드는 적·이펙트 그림(Sprite3D)에도 찍혀 하얗게 뭉개져서, 바닥에 눕힌 판으로 그린다.
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(radius * 2.0, radius * 2.0)
+	var pmat := StandardMaterial3D.new()
+	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pmat.albedo_texture = _frost_tex
+	pmat.albedo_color = Color(1, 1, 1, 0)
+	pmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	pmat.render_priority = 1  # 반투명 땅보다 나중에 그린다. 캐릭터는 깊이로 앞에 남는다
+	var decal := MeshInstance3D.new()
+	decal.mesh = plane
+	decal.material_override = pmat
+	decal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(decal)
+	decal.global_position = center + Vector3.UP * 0.04
+	decal.scale = Vector3(0.35, 1, 0.35)
+	var tw := decal.create_tween()
+	tw.tween_property(pmat, "albedo_color:a", 0.8, 0.12)
+	tw.parallel().tween_property(decal, "scale", Vector3.ONE, 0.3).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_interval(1.8)
+	tw.tween_property(pmat, "albedo_color:a", 0.0, 1.2)
+	tw.tween_callback(decal.queue_free)
+
+	var dust := GPUParticles3D.new()
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 0.6
+	pm.direction = Vector3(1, 0, 0)
+	pm.spread = 180.0
+	pm.flatness = 1.0  # 바닥과 나란히 둥글게 퍼진다
+	pm.initial_velocity_min = radius * 1.4
+	pm.initial_velocity_max = radius * 2.2
+	pm.damping_min = radius * 1.6
+	pm.damping_max = radius * 2.4
+	pm.gravity = Vector3(0, 0.6, 0)
+	pm.scale_min = 0.6
+	pm.scale_max = 1.4
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1, 1, 1, 1))
+	ramp.set_color(1, Color(0.6, 0.85, 1.0, 0))
+	var ramp_tex := GradientTexture1D.new()
+	ramp_tex.gradient = ramp
+	pm.color_ramp = ramp_tex
+	dust.process_material = pm
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.24, 0.24)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.vertex_color_use_as_albedo = true
+	quad.material = mat
+	dust.draw_pass_1 = quad
+	dust.amount = 120
+	dust.lifetime = 1.2
+	dust.one_shot = true
+	dust.explosiveness = 0.85
+	dust.local_coords = false
+	parent.add_child(dust)
+	dust.global_position = center + Vector3.UP * 0.4
+	dust.emitting = true
+	dust.finished.connect(dust.queue_free)
 
 
 ## 이펙트 그림은 카메라를 향해 기울어 서 있어, 기준점 아래(바닥 원·물결 아래쪽)가 땅에 묻혀 잘렸다. 땅에 가려지지 않게 그린다.
