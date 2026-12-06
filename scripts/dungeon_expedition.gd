@@ -142,6 +142,18 @@ func can_return() -> bool:
 	return state in [State.CHOOSING, State.NODE_DONE, State.OUTBOUND]
 
 
+func projected_return_seconds(node_id: int = -1) -> float:
+	if not can_return():
+		return -1.0
+	if node_id == -1:
+		return TRAVEL - timer if state == State.OUTBOUND else TRAVEL
+	if state != State.CHOOSING or map == null or not node_id in map.next_of(current_node):
+		return -1.0
+	var kind := map.node_type(node_id)
+	var duration := EVENT_TIME if kind in [DungeonNodeMap.REST, DungeonNodeMap.TREASURE] else _battle_target(kind)
+	return duration + TRAVEL
+
+
 func can_continue() -> bool:
 	return state == State.NODE_DONE and not boss_cleared and map != null and not map.next_of(current_node).is_empty()
 
@@ -420,7 +432,7 @@ func depart() -> String:
 	var time := _time()
 	var day: int = time.get_day_number() if time != null else 1
 	_rng.seed = hash("%s:%d:%d" % [dungeon_id, day, Time.get_ticks_usec()])
-	map = DungeonNodeMap.generate(_rng.randi())
+	map = DungeonNodeMap.generate(_rng.randi(), dungeon_id == "ne_ruins")
 	current_node = -1
 	visited.clear()
 	nodes_cleared = 0
@@ -508,7 +520,7 @@ func return_home() -> bool:
 	if not can_return():
 		return false
 	# 가는 길에 돌아서면 이미 걸은 만큼만 되돌아간다.
-	timer = (TRAVEL - timer) if state == State.OUTBOUND else TRAVEL
+	timer = projected_return_seconds()
 	state = State.RETURNING
 	battle = null
 	changed.emit()
@@ -541,11 +553,11 @@ func _start_battle(enemy_units: Array) -> void:
 	var twin := DungeonPanelBattle.new()
 	twin.setup(units, enemy_units, battle_seed)
 	twin.step(DungeonPanelBattle.MAX_TIME)
-	battle.pace = maxf(0.05, twin.elapsed) / _battle_target()
+	battle.pace = maxf(0.05, twin.elapsed) / _battle_target(map.node_type(current_node))
 
 
-func _battle_target() -> float:
-	match map.node_type(current_node) if map != null else "":
+func _battle_target(kind: String) -> float:
+	match kind:
 		DungeonNodeMap.ELITE:
 			return NODE_TIME * 1.25
 		DungeonNodeMap.BOSS:

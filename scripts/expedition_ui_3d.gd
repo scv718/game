@@ -863,7 +863,7 @@ func _side_panel(parent: Node) -> void:
 	if e.state == e.State.NODE_DONE:
 		var back := _button("노드 결과 보기", side)
 		back.pressed.connect(func(): _set_view(View.NODE))
-	var home := _button("⟲ 지금 귀환 (%d초, 전리품 모두 가져감)" % int(e.TRAVEL), side, "red")
+	var home := _button("⟲ 지금 귀환", side, "red")
 	home.disabled = not e.can_return()
 	home.pressed.connect(func(): e.return_home())
 	_live["home"] = home
@@ -1084,14 +1084,24 @@ func _update_live() -> void:
 		var total: float = maxf(1.0, GameTime.get_phase_duration())
 		var left: float = e.time_to_sunset()
 		(_live["sun"] as ProgressBar).value = left / total
-		(_live["sun_line"] as Label).text = "%s 남음 · 귀환 길 %d초 포함하면 노드 %d개 더" % [_clock(left), int(e.TRAVEL), e.nodes_before_sunset(false)]
+		(_live["sun_line"] as Label).text = "%s 남음" % _clock(left)
 		(_live["potions"] as Label).text = "포션 남음 %d개" % e.potions_left()
 		var step: Label = _live["step"]
+		var home: Button = _live["home"]
+		var home_seconds: float = e.projected_return_seconds()
+		if home_seconds >= 0.0:
+			home.text = "⟲ 지금 귀환 · %s" % _return_forecast(home_seconds, left)
+			home.tooltip_text = "늦으면 전리품 절반을 잃고 밤이 시작된 뒤 %d초 후에 합류합니다." % int(e.LATE_DELAY)
 		match e.state:
 			e.State.OUTBOUND:
 				step.text = "던전으로 가는 길 — %s 남음" % _clock(e.timer)
 			e.State.CHOOSING:
-				step.text = "지도에서 빛나는 다음 노드를 누르거나 귀환하세요."
+				var routes := PackedStringArray()
+				for id in e.choices():
+					var kind: String = e.map.node_type(id)
+					var seconds: float = e.projected_return_seconds(id)
+					routes.append("%s · %s" % [DungeonNodeMap.TYPE_NAMES[kind], _return_forecast(seconds, left, true)])
+				step.text = "노드 진행 후 바로 귀환\n" + "\n".join(routes)
 			e.State.IN_NODE:
 				step.text = "노드 진행 중…"
 			e.State.NODE_DONE:
@@ -1141,6 +1151,14 @@ func _update_live() -> void:
 				text += "[color=#8f8798]%s[/color]  [color=#%s]%s[/color]\n" % [l.time, color, l.text]
 			(_live["log"] as RichTextLabel).text = text
 	if _live.has("decide_hint"):
-		(_live["decide_hint"] as Label).text = "해 질 녘까지 %s · 다음 노드 약 %d초 · 귀환 길 %d초 · 원정대 체력 %d%%" % [_clock(e.time_to_sunset()), int(e.NODE_TIME), int(e.TRAVEL), roundi(e.party_hp_ratio() * 100)]
+		var left: float = e.time_to_sunset()
+		var home_seconds: float = e.projected_return_seconds()
+		(_live["decide_hint"] as Label).text = "해 질 녘까지 %s · 지금 귀환 %s · 체력 %d%%" % [_clock(left), _return_forecast(home_seconds, left), roundi(e.party_hp_ratio() * 100)]
 	if _subtitle != null and _view == View.NODE and e.battle != null:
 		_subtitle.text = "자동 전투 · %d초 경과" % int(e.battle.shown_elapsed())
+
+
+static func _return_forecast(seconds: float, until_sunset: float, estimated: bool = false) -> String:
+	var duration := "%s%d초" % ["약 " if estimated else "", ceili(seconds)]
+	var timing := "해 지기 전" if seconds < until_sunset else "늦음 예상"
+	return "%s (%s)" % [duration, timing]

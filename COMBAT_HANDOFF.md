@@ -183,3 +183,11 @@ v4004_test는 production depart(CLEARED에서 mark_ready 호출 없이 재진입
 - 검증(종료 0): monster_sprite_3d, monster_roles_3d PASS, monster_pack_3d PASS, baseline_3d_health PASS. 캡처 tools/capture_new_monsters.gd(MON·ELITE·TAG)·capture_monster_pose.gd(LOOK·TIER).
 - 남은 한계: 투창·불덩이는 별도 탄 그림 없이 기존 원거리 탄. 일부 공격 칸에 작은 이펙트 흔적. 라인업의 새 기능 몬스터(망령·응시자·기생 망자·리치·지네·종지기·균열술사)와 보스는 미제작.
 - 이 커밋에 넣지 않은 것: 다른 작업의 `ranged_skills_3d.gd`·`tavern_interior_ui.gd`·`watch_tower_3d_test.gd` 변경(등급 스킬 한 단계 내림), `docs/design/**/*.svg.import`, 다른 도구 `.uid`.
+
+## 2026-12-06 북동 유적 원정
+
+새 북동 유적 원정의 4층에서는 모든 3층 경로에서 쉼터와 정예 전투로 갈 수 있다. 기존 시드만 들어 있는 지도 저장은 이전 생성 규칙으로 복원한다. 새 지도는 분기 사용 여부도 스냅샷에 저장한다.
+
+`DungeonExpedition.projected_return_seconds()`는 즉시 귀환 소요 시간을 계산한다. 진입 가능한 노드 ID를 주면 해당 노드를 진행한 뒤 귀환하기까지의 추정 시간을 반환하며 사용할 수 없는 선택은 -1이다. 지도는 이 값과 일몰까지 남은 시간을 비교한다. 현재 원정 창과 보상 규칙을 사용하므로 별도 씬 연결은 필요 없다.
+
+Godot에서 원정 테스트 77개와 3D baseline을 통과했다. 전체 저장 테스트는 단독 스크립트 실행에서 `GameTime` 해석 오류로 시작하지 못했다. 지도 스냅샷의 이전 형식과 새 형식 복원은 원정 테스트에서 확인했다.

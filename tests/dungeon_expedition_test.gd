@@ -91,6 +91,13 @@ func _run() -> void:
 	_check(map.is_revealed(l1, 0) and not map.is_revealed(l3, 0), "only the next layer's types are revealed")
 	_check(map.is_revealed(last[0], -1), "boss is always visible")
 	_check(DungeonNodeMap.generate(12345).nodes.map(func(n): return n.type) == map.nodes.map(func(n): return n.type), "same seed, same map")
+	var legacy := DungeonNodeMap.from_snapshot({"seed": 12345})
+	_check(legacy.nodes == map.nodes, "old seed-only maps keep their original layout")
+	var ruins := DungeonNodeMap.generate(12345, true)
+	var fork := ruins.layer_nodes(DungeonNodeMap.RUINS_FORK_LAYER)
+	_check(fork.map(func(id): return ruins.node_type(id)) == [DungeonNodeMap.REST, DungeonNodeMap.ELITE], "the ruins fork offers a rest and an elite")
+	_check(ruins.layer_nodes(DungeonNodeMap.RUINS_FORK_LAYER - 1).all(func(id): return ruins.next_of(id) == fork), "both routes are reachable from every previous node")
+	_check(DungeonNodeMap.from_snapshot(ruins.to_snapshot()).nodes == ruins.nodes, "the ruins fork survives snapshot restore")
 
 	# ── 편성 ──
 	dm.create_dungeon("ne_ruins")
@@ -125,6 +132,7 @@ func _run() -> void:
 	# ── 진행 ──
 	ex.step(10.0)
 	_check(ex.state == ex.State.OUTBOUND, "still travelling after 10s")
+	_check(is_equal_approx(ex.projected_return_seconds(), 10.0), "outbound return estimate uses distance already travelled")
 	ex.step(10.5)
 	_check(ex.state == ex.State.CHOOSING, "reaches the first fork after 20s")
 	_check(ex.choices() == ex.map.layer_nodes(0), "first choices are the first layer")
@@ -140,6 +148,24 @@ func _run() -> void:
 	while ex.state == ex.State.NODE_DONE and ex.can_continue() and guard < 10:
 		guard += 1
 		ex.continue_on()
+		if ex.current_layer() == DungeonNodeMap.RUINS_FORK_LAYER - 1:
+			var routes: Array = ex.choices()
+			var rest_eta: float = ex.projected_return_seconds(routes[0])
+			var elite_eta: float = ex.projected_return_seconds(routes[1])
+			var previous_elapsed: float = time._elapsed
+			time._elapsed = time.get_phase_duration() - 35.0
+			_check(rest_eta == ex.EVENT_TIME + ex.TRAVEL and rest_eta < ex.time_to_sunset(), "rest and return fit into the remaining daylight")
+			_check(elite_eta == ex.NODE_TIME * 1.25 + ex.TRAVEL and elite_eta > ex.time_to_sunset(), "elite and return can run past sunset")
+			_check(ex.projected_return_seconds(ex.map.layer_nodes(DungeonNodeMap.LAYERS - 1)[0]) < 0.0, "unreachable nodes have no return forecast")
+			var ui: CanvasLayer = load("res://scripts/expedition_ui_3d.gd").new()
+			root.add_child(ui)
+			ui.open()
+			ui._update_live()
+			var forecast: String = ui._live["step"].text
+			_check(forecast.contains("쉼터 · 약 28초 (해 지기 전)") and forecast.contains("정예 · 약 43초 (늦음 예상)"), "the map compares both routes at the same decision point")
+			_check(ui._live["home"].text.contains("20초 (해 지기 전)"), "the map also shows the immediate return option")
+			ui.free()
+			time._elapsed = previous_elapsed
 		ex.enter_node(ex.choices()[0])
 		_resolve_node()
 	_check(ex.boss_cleared, "boss cleared on the last layer")
@@ -206,12 +232,21 @@ func _run() -> void:
 	ex.set_retreat_ratio(0.0)
 	_check(ex.depart() == "", "late-test departure")
 	ex.step(20.5)
-	ex.enter_node(ex.choices()[0])
+	for layer in DungeonNodeMap.RUINS_FORK_LAYER:
+		_check(ex.enter_node(ex.choices()[0]), "advances towards the ruins fork")
+		_resolve_node()
+		ex.continue_on()
+	time._elapsed = time.get_phase_duration() - 35.0
+	var elite: int = ex.choices()[1]
+	_check(ex.enter_node(elite) and ex.battle != null, "the risky branch starts a real elite battle")
 	_resolve_node()
+	_check(int(ex.node_loot.get("arcane_dust", 0)) == 2, "the elite grants its extra loot")
 	var late_loot: Dictionary = ex.loot.duplicate()
 	var late_gold := int(late_loot.get("gold", 0))
-	time._phase = time.Phase.NIGHT
-	time.phase_changed.emit(time.Phase.NIGHT, 3)
+	time.advance(ex.NODE_TIME * 1.25)
+	_check(ex.return_home(), "the party starts returning after taking the elite route")
+	ex.step(12.5)
+	time.advance(12.5)
 	_check(ex.state == ex.State.LATE, "sunset while away -> late retreat")
 	_check(int(ex.loot.get("gold", 0)) == late_gold - (late_gold + 1) / 2, "half the carried loot is lost")
 	_check(ex.away_ids().has("exp_bow"), "late party still away at night start")

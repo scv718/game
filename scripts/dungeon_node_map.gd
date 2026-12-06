@@ -8,6 +8,7 @@ class_name DungeonNodeMap
 ## - 같은 seed면 같은 지도(저장·테스트용).
 
 const LAYERS := 7
+const RUINS_FORK_LAYER := 3
 
 const BATTLE := "battle"
 const ELITE := "elite"
@@ -41,11 +42,13 @@ const WEIGHTS := {BATTLE: 45, ELITE: 14, TREASURE: 15, REST: 10, GHOST: 16}
 ## nodes[i] = {id, layer, slot, count, type, links: Array[int]}
 var nodes: Array = []
 var seed_value := 0
+var _ruins_fork := false
 
 
-static func generate(p_seed: int) -> DungeonNodeMap:
+static func generate(p_seed: int, ruins_fork: bool = false) -> DungeonNodeMap:
 	var map := DungeonNodeMap.new()
 	map.seed_value = p_seed
+	map._ruins_fork = ruins_fork
 	map._build()
 	return map
 
@@ -57,6 +60,8 @@ func _build() -> void:
 	var layers: Array = []
 	for layer in LAYERS:
 		var count := 1 if layer == LAYERS - 1 else (2 if layer == 0 else rng.randi_range(2, 4))
+		if _ruins_fork and layer == RUINS_FORK_LAYER:
+			count = 2
 		var ids: Array = []
 		for slot in count:
 			var id := nodes.size()
@@ -68,6 +73,10 @@ func _build() -> void:
 		var here: Array = layers[layer]
 		var there: Array = layers[layer + 1]
 		for id in here:
+			if _ruins_fork and layer + 1 == RUINS_FORK_LAYER:
+				for destination in there:
+					_link(id, destination)
+				continue
 			var pos := _pos(id)
 			var sorted := there.duplicate()
 			sorted.sort_custom(func(a, b): return absf(_pos(a) - pos) < absf(_pos(b) - pos))
@@ -91,7 +100,12 @@ func _build() -> void:
 			node.type = BATTLE
 		else:
 			node.type = _roll(rng, layer)
-	_ensure(layers[3], REST, rng)
+	if _ruins_fork:
+		var fork: Array = layers[RUINS_FORK_LAYER]
+		nodes[fork[0]].type = REST
+		nodes[fork[1]].type = ELITE
+	else:
+		_ensure(layers[3], REST, rng)
 	_ensure(layers[LAYERS - 2], REST if rng.randf() < 0.5 else TREASURE, rng)
 
 
@@ -176,8 +190,8 @@ func is_revealed(id: int, current_layer: int) -> bool:
 
 
 func to_snapshot() -> Dictionary:
-	return {"seed": seed_value}
+	return {"seed": seed_value, "ruins_fork": _ruins_fork}
 
 
 static func from_snapshot(data: Dictionary) -> DungeonNodeMap:
-	return generate(int(data.get("seed", 0)))
+	return generate(int(data.get("seed", 0)), bool(data.get("ruins_fork", false)))
