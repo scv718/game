@@ -12,6 +12,7 @@ class_name MonsterRoles3D
 ## | 구울 | 광전사 | 체력이 줄수록 빠르고 세진다(분노 표시) |
 ## | 오염 슬라임 | 공성병 | 용병보다 성벽·건물·성문을 먼저 노리고, 건물에 큰 피해 |
 ## | 오크 방패병 | 호위병 | 단단하다(받는 피해 감소). 곁의 공성병·원거리를 노리는 용병을 먼저 막는다 |
+## | 2026-12-06 리자드맨 창병·썩은 리자드맨·부패 멧돼지 / 투창병·화염 임프 / 임프·썩은 임프·기생 사냥개 | 돌격병 / 원거리 / 암살자 | 위와 같음 |
 ## | 트롤(정예) | 지휘관 | 1단계는 돌격병처럼 싸운다. 무리 지휘는 2단계 |
 
 enum Role { CHARGER, RANGED, ASSASSIN, BERSERKER, SIEGE, GUARD, COMMANDER, BOSS }
@@ -30,6 +31,24 @@ const LOOK_ROLE := {
 	"ghoul": Role.BERSERKER,
 	"corrupted_slime": Role.SIEGE,
 	"orc_shieldbearer": Role.GUARD,
+	"lizardman_spearman": Role.CHARGER,
+	"rotten_lizardman": Role.CHARGER,
+	"dire_boar": Role.CHARGER,
+	"lizardman_javelin": Role.RANGED,
+	"flame_imp": Role.RANGED,
+	"imp": Role.ASSASSIN,
+	"rotten_imp": Role.ASSASSIN,
+	"parasite_hound": Role.ASSASSIN,
+	"dead_kobold": Role.SIEGE,
+	"rot_beetle": Role.GUARD,
+	"hollow_armor": Role.GUARD,
+	"starved_gnoll": Role.BERSERKER,
+	"rift_stalker": Role.ASSASSIN,
+	# 정예: 지휘관(무리 대장)은 트롤·전쟁군주, 나머지는 강한 단독 역할
+	"rotten_minotaur": Role.CHARGER,
+	"wallbreaker": Role.SIEGE,
+	"headless_knight": Role.GUARD,
+	"lizardman_warlord": Role.COMMANDER,
 	"giant_troll": Role.COMMANDER,
 	"ragged_flesh_golem": Role.BOSS,
 	"crawling_flesh_mass": Role.BOSS,

@@ -139,11 +139,11 @@ func _run() -> void:
 	# ── 광전사: 체력이 줄면 빠르고 세진다 ──
 	var ghoul := _enemy("ghoul", base + Vector3(-30, 0, -20))
 	ghoul.set_physics_process(false)
-	ghoul._physics_process(0.016)
+	ghoul._tick_role(0.016)   # _physics_process는 몇 틱에 한 번만 판단해서(CALM_SLICE) 프레임 번호에 따라 건너뛴다
 	var speed0: float = ghoul.move_speed
 	var dmg0: int = ghoul.attack_damage
 	ghoul.current_hp = int(ghoul.max_hp * 0.15)
-	ghoul._physics_process(0.016)
+	ghoul._tick_role(0.016)
 	_check(ghoul.is_enraged() and ghoul.move_speed > speed0 * 1.25 and ghoul.attack_damage > dmg0, "wounded ghoul enrages (speed %.1f→%.1f, dmg %d→%d)" % [speed0, ghoul.move_speed, dmg0, ghoul.attack_damage])
 	_check(ghoul.get_intent_text() == "!!", "berserker shows !! when enraged")
 	ghoul.queue_free()

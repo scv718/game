@@ -171,3 +171,15 @@ v4004_test는 production depart(CLEARED에서 mark_ready 호출 없이 재진입
 - ElementSkills3D: kind "trigger"(조건 발동, try_cast 제외)·"smash"·"wave"·"execute"·"behead". VFX `assets/vfx/knight`·`assets/vfx/kardin`(PixelLab).
 - 주의: PixelView3D 외곽선 패스가 화면을 덮어 그려 반투명 머티리얼은 render_priority 10이 필요.
 - 검증(종료 0): element_skills 79/79(6회 연속), merc_sprite_3d, baseline_3d_health, tavern_interior 22/22, squad_tactics_3d 14/14, potion_auto_consume 13/13, tavern_candidates 25/25. 캡처 tools/capture_knight.gd·capture_kardin.gd(AI가 대치만 해서 순간을 직접 일으킴). 실제 밤 전투 AI 자동 시전 장면은 아직 미확인.
+
+## 세션 요약 (2026-12-06, 새 몬스터 17종)
+
+- 방향(사용자 결정): 종족(리자드맨·임프·마수·인간형 등) 위에 부패·오염 상태를 덧씌운다. 사교도는 뺀다(살아 있는 인간이라 망자 세계관과 어긋남).
+- 1차 8종(일반): lizardman_spearman·rotten_lizardman·dire_boar=돌격병, lizardman_javelin·flame_imp=원거리, imp·rotten_imp·parasite_hound=암살자.
+- 2차 9종(ChatGPT 라인업 중 새 기능 없이 들어가는 것): 일반 dead_kobold=공성병, rot_beetle·hollow_armor=호위병, starved_gnoll=광전사, rift_stalker=암살자 / 정예(96px) rotten_minotaur=돌격병, wallbreaker=공성병, headless_knight=호위병, lizardman_warlord=지휘관(트롤처럼 무리 대장).
+- 배선: `MonsterSprite3D.LOOKS`(등급·발 여백) + `MonsterRoles3D.LOOK_ROLE`. 시트 `assets/production/ai_monsters/sprites/<look>.png`(8행 x 대기1+걷기6), 공격 `attacks/<look>/<5방향>.png`(7칸). 습격 spawner가 등급 풀에서 자동으로 섞는다(역할 해금 웨이브 규칙 그대로).
+- 원본·스크립트: `D:/game-art/mercs_ai/pixellab/monsters_20261206`(monster_batch.py·qa.py·redo.py·front.py). 참수기사는 큰 목 연기 버전(칸 가장자리 흐림)을 사용자 선택으로 씀(짧은 연기 버전 headless_knight_v2는 미사용).
+- 테스트 고침: monster_sprite_3d 풀 수(일반 21, 정예 5). monster_roles_3d 구울 분노 확인은 `_physics_process` 대신 `_tick_role` 직접 호출 — CALM_SLICE 때문에 프레임 번호에 따라 판단을 건너뛰어 우연히 실패하던 것(위 '원래부터 실패' 광폭 2개가 이것).
+- 검증(종료 0): monster_sprite_3d, monster_roles_3d PASS, monster_pack_3d PASS, baseline_3d_health PASS. 캡처 tools/capture_new_monsters.gd(MON·ELITE·TAG)·capture_monster_pose.gd(LOOK·TIER).
+- 남은 한계: 투창·불덩이는 별도 탄 그림 없이 기존 원거리 탄. 일부 공격 칸에 작은 이펙트 흔적. 라인업의 새 기능 몬스터(망령·응시자·기생 망자·리치·지네·종지기·균열술사)와 보스는 미제작.
+- 이 커밋에 넣지 않은 것: 다른 작업의 `ranged_skills_3d.gd`·`tavern_interior_ui.gd`·`watch_tower_3d_test.gd` 변경(등급 스킬 한 단계 내림), `docs/design/**/*.svg.import`, 다른 도구 `.uid`.
