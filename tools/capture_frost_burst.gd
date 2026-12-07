@@ -1,9 +1,9 @@
 extends SceneTree
 
 ## 2026-12-07 냉기탄·서리 분출 확인: 적 무리 옆에서 쓰고 0.15·0.4·0.9초에 찍는다(서리 분출 = 도트풍 3D 결정).
-## 실행: godot --path . --audio-driver Dummy -s tools/capture_frost_burst.gd -- <출력 폴더>
-const SKILLS := ["i_bolt", "i_burst"]
-const TIMES := [9, 24, 54]  # 프레임(60fps)
+## 실행: godot --path . --audio-driver Dummy -s tools/capture_frost_burst.gd -- <출력 폴더> [스킬 id,스킬 id]
+const DEFAULT_SKILLS := ["i_bolt", "i_burst"]
+const TIMES := [9, 24, 54, 90]  # 1/60초 단위(0.15·0.4·0.9·1.5초)
 
 
 func _initialize() -> void:
@@ -13,6 +13,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var out: String = args[0] if not args.is_empty() else "D:/game-art/frost_burst_capture"
+	var skills: Array = Array(args[1].split(",")) if args.size() > 1 else DEFAULT_SKILLS
 	DirAccess.make_dir_recursive_absolute(out)
 	root.size = Vector2i(1280, 720)
 	DisplayServer.window_set_size(root.size)
@@ -25,7 +26,7 @@ func _run() -> void:
 	var origin := Vector3(-75, 0, 44)
 	var cam: Node = main.get_node("CameraController3D")
 	# 두 바퀴 돈다: 첫 바퀴의 셰이더 컴파일 멈춤이 캡처 타이밍을 밀지 않게, 둘째 바퀴 그림이 남는다.
-	for sid in SKILLS + SKILLS:
+	for sid in skills + skills:
 		var foes: Array = []
 		for i in 8:
 			var e: Node3D = (load("res://scenes/enemy_3d.tscn") as PackedScene).instantiate()
@@ -46,8 +47,7 @@ func _run() -> void:
 		print(sid, " hits=", ElementSkills3D.cast(ElementSkills3D.SKILLS[sid], origin, 50, 15.0, main))
 		var done := 0
 		for t in TIMES:
-			for i in t - done:
-				await process_frame
+			await create_timer((t - done) / 60.0).timeout  # 프레임 수가 아니라 게임 시간으로 기다린다(프레임이 빨리 돌면 어긋났다)
 			done = t
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png("%s/%s_%02d.png" % [out, sid, t])

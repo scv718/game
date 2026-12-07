@@ -1,0 +1,755 @@
+{
+ "frames": [
+  {
+   "filename": "aoe-root-eruption2 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 1.png",
+   "frame": {
+    "x": 170,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 2.png",
+   "frame": {
+    "x": 340,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 3.png",
+   "frame": {
+    "x": 510,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 4.png",
+   "frame": {
+    "x": 680,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 5.png",
+   "frame": {
+    "x": 850,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 6.png",
+   "frame": {
+    "x": 0,
+    "y": 117,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 7.png",
+   "frame": {
+    "x": 170,
+    "y": 117,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 8.png",
+   "frame": {
+    "x": 340,
+    "y": 117,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 9.png",
+   "frame": {
+    "x": 510,
+    "y": 117,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 10.png",
+   "frame": {
+    "x": 680,
+    "y": 117,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 11.png",
+   "frame": {
+    "x": 850,
+    "y": 117,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 12.png",
+   "frame": {
+    "x": 0,
+    "y": 234,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 13.png",
+   "frame": {
+    "x": 170,
+    "y": 234,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 14.png",
+   "frame": {
+    "x": 340,
+    "y": 234,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 15.png",
+   "frame": {
+    "x": 510,
+    "y": 234,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 16.png",
+   "frame": {
+    "x": 680,
+    "y": 234,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 17.png",
+   "frame": {
+    "x": 850,
+    "y": 234,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 18.png",
+   "frame": {
+    "x": 0,
+    "y": 351,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 19.png",
+   "frame": {
+    "x": 170,
+    "y": 351,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 20.png",
+   "frame": {
+    "x": 340,
+    "y": 351,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 21.png",
+   "frame": {
+    "x": 510,
+    "y": 351,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 22.png",
+   "frame": {
+    "x": 680,
+    "y": 351,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 23.png",
+   "frame": {
+    "x": 850,
+    "y": 351,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 24.png",
+   "frame": {
+    "x": 0,
+    "y": 468,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 25.png",
+   "frame": {
+    "x": 170,
+    "y": 468,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 26.png",
+   "frame": {
+    "x": 340,
+    "y": 468,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-root-eruption2 27.png",
+   "frame": {
+    "x": 510,
+    "y": 468,
+    "w": 170,
+    "h": 117
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 170,
+    "h": 117
+   },
+   "sourceSize": {
+    "w": 170,
+    "h": 117
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5213675213675214
+   },
+   "duration": 50
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "aoe-root-eruption2.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 1020,
+   "h": 585
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 85,
+   "y": 61
+  },
+  "frameTags": [
+   {
+    "name": "aoe-root-eruption2",
+    "from": 0,
+    "to": 27,
+    "direction": "forward"
+   }
+  ]
+ }
+}

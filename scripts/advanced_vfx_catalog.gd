@@ -55,4 +55,10 @@ const EFFECTS := {
 	"water_vortex": {"base": "res://assets/vfx/element_skills/water_vortex/water_vortex", "directional": false},
 	"fx_frost_burst": {"base": "res://assets/vfx/element_skills/fx_frost_burst/fx_frost_burst", "directional": false},
 	"aoe_ice_spikes": {"base": "res://assets/vfx/element_skills/aoe_ice_spikes/aoe_ice_spikes", "directional": false},
+	# 2026-12-07 자연 속성(PixelLab /vfx pro, D:/game-art/vfx_nature_20261207)
+	"bolt_thorn_seed": {"base": "res://assets/vfx/element_skills/bolt_thorn_seed/bolt_thorn_seed", "directional": true},
+	"fx_leaf_hit": {"base": "res://assets/vfx/element_skills/fx_leaf_hit/fx_leaf_hit", "directional": false},
+	"fx_vine_bind": {"base": "res://assets/vfx/element_skills/fx_vine_bind/fx_vine_bind", "directional": false},
+	"aoe_pollen_burst": {"base": "res://assets/vfx/element_skills/aoe_pollen_burst/aoe_pollen_burst", "directional": false},
+	"aoe_root_eruption": {"base": "res://assets/vfx/element_skills/aoe_root_eruption/aoe_root_eruption", "directional": false},
 }

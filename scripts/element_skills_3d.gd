@@ -19,8 +19,8 @@ const LOOK_ELEMENTS := {
 	"immortal_knight": "void",  # 2026-12-06 발테르(무속성, ImmortalKnight3D)
 	"kardin_blade": "void",  # 2026-12-06 카르딘(무속성, KardinBlade3D)
 }
-const ELEMENT_NAMES := {"lightning": "번개", "fire": "불", "water": "물", "ice": "얼음", "arcane": "마탄", "void": "무속성"}
-const ELEMENT_COLORS := {"lightning": Color("c69bff"), "fire": Color("ffb066"), "water": Color("7cc8ff"), "ice": Color("bfeaff"), "arcane": Color("ffd27a"), "void": Color("b48cff")}
+const ELEMENT_NAMES := {"lightning": "번개", "fire": "불", "water": "물", "ice": "얼음", "nature": "자연", "arcane": "마탄", "void": "무속성"}
+const ELEMENT_COLORS := {"lightning": Color("c69bff"), "fire": Color("ffb066"), "water": Color("7cc8ff"), "ice": Color("bfeaff"), "nature": Color("8fd16a"), "arcane": Color("ffd27a"), "void": Color("b48cff")}
 ## shortcut: 레벨 상한·경험치가 미정이라 지금 최대 Lv10 안에서 임시로 1·3·5·7·10. 레벨 체계가 정해지면 바꾼다.
 const UNLOCK_LEVELS := [1, 3, 5, 7, 10]
 const SLOT_KINDS := ["passive", "active", "active", "passive", "active"]
@@ -50,30 +50,36 @@ const TIER_NAMES := {"basic": "기본", "mid": "중급", "high": "상급", "pass
 ## power는 정예 공격력 배수. 수치는 프로토타입(조정 가능).
 const SKILLS := {
 	# 번개 — 순간 피해·경직·연쇄
-	"l_bolt": {"name": "전격탄", "element": "lightning", "tier": "basic", "kind": "single", "power": 1.7, "cooldown": 5.0, "proj": "bolt_lightning", "hit": "chain_hit"},
-	"l_shock": {"name": "전기 충격", "element": "lightning", "tier": "basic", "kind": "single", "power": 1.2, "stun": 0.8, "cooldown": 7.0, "hit": "chain_hit"},
-	"l_discharge": {"name": "방전", "element": "lightning", "tier": "basic", "kind": "self_aoe", "power": 1.0, "radius": 4.0, "cooldown": 8.0, "vfx": "fx_discharge", "hit": "chain_hit"},
-	"l_chain": {"name": "라이트닝 체인", "element": "lightning", "tier": "mid", "kind": "chain", "power": 1.6, "count": 6, "cooldown": 10.0, "vfx": "chain_strike", "hit": "chain_hit"},
-	"l_storm": {"name": "보라 낙뢰", "element": "lightning", "tier": "high", "kind": "area", "power": 2.6, "radius": 5.5, "stun": 0.5, "delay": 0.3, "cooldown": 15.0, "vfx": "aoe_lightning"},
+	"l_bolt": {"name": "전격탄", "element": "lightning", "tier": "basic", "kind": "single", "power": 1.7, "cooldown": 5.0, "proj": "bolt_lightning", "hit": "chain_hit", "light": [0.75, 0.5, 1.0, 5.0, 5.0, 0.0, 0.3]},
+	"l_shock": {"name": "전기 충격", "element": "lightning", "tier": "basic", "kind": "single", "power": 1.2, "stun": 0.8, "cooldown": 7.0, "hit": "chain_hit", "light": [0.75, 0.5, 1.0, 6.0, 5.0, 0.0, 0.3]},
+	"l_discharge": {"name": "방전", "element": "lightning", "tier": "basic", "kind": "self_aoe", "power": 1.0, "radius": 4.0, "cooldown": 8.0, "vfx": "fx_discharge", "hit": "chain_hit", "light": [0.75, 0.5, 1.0, 10.0, 9.0, 0.08, 0.5]},
+	"l_chain": {"name": "라이트닝 체인", "element": "lightning", "tier": "mid", "kind": "chain", "power": 1.6, "count": 6, "cooldown": 10.0, "vfx": "chain_strike", "hit": "chain_hit", "light": [0.75, 0.5, 1.0, 8.0, 7.0, 0.06, 0.4]},
+	"l_storm": {"name": "보라 낙뢰", "element": "lightning", "tier": "high", "kind": "area", "power": 2.6, "radius": 5.5, "stun": 0.5, "delay": 0.3, "cooldown": 15.0, "vfx": "aoe_lightning", "ground3d": "storm"},
 	# 불 — 폭발·화상·지속 범위
-	"f_lance": {"name": "화염창", "element": "fire", "tier": "basic", "kind": "single", "power": 2.0, "cooldown": 6.0, "hit": "fire_lance_rare"},
-	"f_fireball": {"name": "화염구", "element": "fire", "tier": "basic", "kind": "proj_aoe", "power": 1.4, "radius": 2.5, "cooldown": 7.0, "proj": "fire_lance_rare", "vfx": "fx_fire_burst"},
-	"f_ignite": {"name": "발화", "element": "fire", "tier": "basic", "kind": "single", "power": 0.8, "burn": [0.5, 4.0], "cooldown": 7.0, "hit": "fx_burn"},
-	"f_wall": {"name": "불장막", "element": "fire", "tier": "mid", "kind": "area", "power": 1.3, "radius": 4.5, "burn": [0.35, 3.0], "cooldown": 11.0, "vfx": "aoe_fire_wall"},
-	"f_meteor": {"name": "메테오", "element": "fire", "tier": "high", "kind": "area", "power": 3.0, "radius": 6.0, "delay": 0.75, "cooldown": 16.0, "vfx": "aoe_meteor"},
+	"f_lance": {"name": "화염창", "element": "fire", "tier": "basic", "kind": "single", "power": 2.0, "cooldown": 6.0, "hit": "fire_lance_rare", "light": [1.0, 0.55, 0.2, 6.0, 5.0, 0.0, 0.4]},
+	"f_fireball": {"name": "화염구", "element": "fire", "tier": "basic", "kind": "proj_aoe", "power": 1.4, "radius": 2.5, "cooldown": 7.0, "proj": "fire_lance_rare", "vfx": "fx_fire_burst", "mark": [0.14, 0.08, 0.05, 1.6, 1.5], "light": [1.0, 0.55, 0.2, 10.0, 7.0, 0.06, 0.6]},
+	"f_ignite": {"name": "발화", "element": "fire", "tier": "basic", "kind": "single", "power": 0.8, "burn": [0.5, 4.0], "cooldown": 7.0, "hit": "fx_burn", "light": [1.0, 0.55, 0.2, 4.0, 4.0, 0.0, 0.6]},
+	"f_wall": {"name": "불장막", "element": "fire", "tier": "mid", "kind": "area", "power": 1.3, "radius": 4.5, "burn": [0.35, 3.0], "cooldown": 11.0, "vfx": "aoe_fire_wall", "mark": [0.14, 0.08, 0.05, 4.0, 2.5], "light": [1.0, 0.55, 0.2, 10.0, 11.0, 0.06, 1.6]},
+	"f_meteor": {"name": "메테오", "element": "fire", "tier": "high", "kind": "area", "power": 3.0, "radius": 6.0, "delay": 0.75, "cooldown": 16.0, "vfx": "aoe_meteor", "ground3d": "meteor"},
 	# 물 — 밀치기·끌어모으기·관통(진형 붕괴)
 	"w_bolt": {"name": "물탄", "element": "water", "tier": "basic", "kind": "single", "power": 1.6, "cooldown": 5.0, "proj": "bolt_water", "hit": "fx_water_splash"},
 	"w_spray": {"name": "물보라", "element": "water", "tier": "basic", "kind": "cone", "power": 1.0, "reach": 9.0, "angle": 70.0, "cooldown": 7.0, "hit": "fx_water_splash"},
 	"w_jet": {"name": "물줄기", "element": "water", "tier": "basic", "kind": "line", "power": 1.2, "count": 6, "width": 1.4, "cooldown": 7.0, "proj": "bolt_water", "hit": "fx_water_splash"},
-	"w_geyser": {"name": "물기둥", "element": "water", "tier": "mid", "kind": "single", "power": 1.8, "stun": 1.5, "cooldown": 9.0, "hit": "water_geyser"},
+	"w_geyser": {"name": "물기둥", "element": "water", "tier": "mid", "kind": "single", "power": 1.8, "stun": 1.5, "cooldown": 9.0, "hit": "water_geyser", "mark": [0.1, 0.2, 0.35, 1.4, 2.0]},
 	"w_wave": {"name": "해일", "element": "water", "tier": "mid", "kind": "cone", "power": 1.4, "reach": 11.0, "angle": 60.0, "push": 5.0, "delay": 0.4, "cooldown": 11.0, "vfx": "water_wave"},
-	"w_vortex": {"name": "소용돌이", "element": "water", "tier": "high", "kind": "area", "power": 2.2, "radius": 5.5, "pull": true, "cooldown": 15.0, "vfx": "water_vortex"},
+	"w_vortex": {"name": "소용돌이", "element": "water", "tier": "high", "kind": "area", "power": 2.2, "radius": 5.5, "pull": true, "cooldown": 15.0, "vfx": "water_vortex", "mark": [0.1, 0.2, 0.35, 4.5, 2.5]},
 	# 얼음 — 감속·빙결(진격 저지)
-	"i_lance": {"name": "서리창", "element": "ice", "tier": "basic", "kind": "single", "power": 1.8, "slow": [0.6, 2.0], "cooldown": 6.0, "hit": "frost_lance_rare"},
-	"i_bolt": {"name": "냉기탄", "element": "ice", "tier": "basic", "kind": "single", "power": 1.2, "slow": [0.45, 3.0], "cooldown": 6.0, "proj": "frost_lance_rare", "hit": "fx_frost_burst"},
-	"i_burst": {"name": "서리 분출", "element": "ice", "tier": "basic", "kind": "self_aoe", "power": 0.8, "radius": 4.5, "slow": [0.5, 3.0], "cooldown": 9.0, "vfx": "fx_frost_burst", "frost_ground": true},
-	"i_spikes": {"name": "얼음 송곳", "element": "ice", "tier": "mid", "kind": "area", "power": 1.6, "radius": 4.5, "slow": [0.5, 3.0], "delay": 0.5, "cooldown": 11.0, "vfx": "aoe_ice_spikes"},
-	"i_prison": {"name": "서리 감옥", "element": "ice", "tier": "high", "kind": "area", "power": 2.0, "radius": 5.0, "stun": 1.2, "slow": [0.4, 4.0], "cooldown": 15.0, "vfx": "frost_prison_unique"},
+	"i_lance": {"name": "서리창", "element": "ice", "tier": "basic", "kind": "single", "power": 1.8, "slow": [0.6, 2.0], "cooldown": 6.0, "hit": "frost_lance_rare", "light": [0.55, 0.8, 1.0, 5.0, 5.0, 0.0, 0.35]},
+	"i_bolt": {"name": "냉기탄", "element": "ice", "tier": "basic", "kind": "single", "power": 1.2, "slow": [0.45, 3.0], "cooldown": 6.0, "proj": "frost_lance_rare", "hit": "fx_frost_burst", "light": [0.55, 0.8, 1.0, 6.0, 5.0, 0.0, 0.4]},
+	"i_burst": {"name": "서리 분출", "element": "ice", "tier": "basic", "kind": "self_aoe", "power": 0.8, "radius": 4.5, "slow": [0.5, 3.0], "cooldown": 9.0, "vfx": "fx_frost_burst", "ground3d": "frost_burst", "light": [0.55, 0.8, 1.0, 9.0, 10.0, 0.05, 0.7]},
+	"i_spikes": {"name": "얼음 송곳", "element": "ice", "tier": "mid", "kind": "area", "power": 1.6, "radius": 4.5, "slow": [0.5, 3.0], "delay": 0.5, "cooldown": 11.0, "vfx": "aoe_ice_spikes", "ground3d": "spikes", "light": [0.55, 0.8, 1.0, 9.0, 10.0, 0.05, 0.7]},
+	"i_prison": {"name": "서리 감옥", "element": "ice", "tier": "high", "kind": "area", "power": 2.0, "radius": 5.0, "stun": 1.2, "slow": [0.4, 4.0], "cooldown": 15.0, "vfx": "frost_prison_unique", "ground3d": "prison", "light": [0.55, 0.8, 1.0, 10.0, 11.0, 0.06, 1.2]},
+	# 2026-12-07 자연 속성(유나 예정, 아직 맡은 캐릭터 없음). 잎·꽃가루·덩굴·뿌리는 2D(PixelLab /vfx pro), 가시·바닥은 도트풍 3D.
+	"n_seed": {"name": "가시 씨앗", "element": "nature", "tier": "basic", "kind": "single", "power": 1.4, "slow": [0.7, 1.5], "cooldown": 6.0, "proj": "bolt_thorn_seed", "hit": "fx_leaf_hit"},
+	"n_vine": {"name": "덩굴 휘감기", "element": "nature", "tier": "basic", "kind": "single", "power": 0.9, "stun": 1.2, "cooldown": 8.0, "hit": "fx_vine_bind", "mark": [0.2, 0.38, 0.14, 1.2, 1.2]},
+	"n_pollen": {"name": "꽃가루 폭발", "element": "nature", "tier": "basic", "kind": "self_aoe", "power": 0.8, "radius": 4.5, "slow": [0.6, 2.5], "cooldown": 9.0, "vfx": "aoe_pollen_burst", "mark": [0.55, 0.62, 0.22, 4.0, 1.5]},
+	"n_thorns": {"name": "가시덤불", "element": "nature", "tier": "mid", "kind": "area", "power": 1.5, "radius": 4.5, "slow": [0.5, 3.0], "cooldown": 11.0, "vfx": "fx_leaf_hit", "ground3d": "thorns"},
+	"n_roots": {"name": "고목의 분노", "element": "nature", "tier": "high", "kind": "area", "power": 2.4, "radius": 5.5, "stun": 1.2, "delay": 0.3, "cooldown": 15.0, "vfx": "aoe_root_eruption", "mark": [0.24, 0.18, 0.1, 5.0, 2.5]},
 	# 공용 패시브(속성마다 칸 1·칸 4). 새 그림 없이 스킬 수치만 바꾼다. mod: power(위력 배수) · cooldown(쿨타임 배수)
 	"p_mastery": {"name": "속성 숙련", "tier": "passive", "kind": "passive", "slot": 0, "mod": {"power": 1.1}, "cooldown": 0.0, "note": "스킬 위력 +10%"},
 	"p_focus": {"name": "속성 집중", "tier": "passive", "kind": "passive", "slot": 3, "mod": {"cooldown": 0.85}, "cooldown": 0.0, "note": "스킬 쿨타임 -15%"},
@@ -301,11 +307,27 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 	if vfx != "":
 		match str(def.get("kind", "")):
 			"area", "self_aoe":
-				if def.get("frost_ground", false):
-					_frost_crystals(center, float(def.get("radius", 4.0)), parent)
-					_frost_ground(center, float(def.get("radius", 4.0)), parent)
-				else:
-					_fx(vfx, center + Vector3.UP * 0.05, parent)
+				# 2026-12-07 도트풍 3D(단단한 모양·바닥)와 2D 그림(빛·불꽃·물)을 섞는다. 사용자 기준.
+				var r := float(def.get("radius", 4.0))
+				var delay0 := float(def.get("delay", 0.0))
+				match str(def.get("ground3d", "")):
+					"frost_burst":
+						_frost_crystals(center, r, parent)
+						_frost_ground(center, r, parent)
+					"storm":
+						_lightning_storm(center, r, delay0, parent)
+					"spikes":
+						_ice_spikes(center, r, delay0, parent)
+					"prison":
+						_frost_prison(center, r, float(def.get("stun", 1.0)), parent)
+					"thorns":
+						_thorn_field(center, r, 1.2, parent)
+					"meteor":
+						_fx(vfx, center + Vector3.UP * 0.05, parent)
+						_effect_light(center, Color(1.0, 0.35, 0.1), 5.0, r * 1.6, delay0, 0.05, parent)  # 떨어지는 동안 땅이 붉게 달아오른다
+						tree.create_timer(delay0).timeout.connect(func(): if is_instance_valid(parent): _meteor_ground(center, r, parent))
+					_:
+						_fx(vfx, center + Vector3.UP * 0.05, parent)
 			"cone":
 				_fx(vfx, first.global_position, parent, 1, dir)
 			"chain":
@@ -331,6 +353,16 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 static func _land(def: Dictionary, hits: Array, center: Vector3, dmg: int, dir: Vector3, parent: Node) -> void:
 	if not is_instance_valid(parent):
 		return
+	if def.has("light") and not hits.is_empty():  # 2026-12-07 맞는 순간 주변을 밝힌다(사용자: 메테오 전후 비교에서 "아래가 훨 좋다")
+		var lt: Array = def.light
+		var area := str(def.get("kind", "")) in ["area", "proj_aoe", "self_aoe"]
+		var at: Vector3 = center if area or not is_instance_valid(hits[0]) else (hits[0] as Node3D).global_position
+		_impact_glow(at, Color(lt[0], lt[1], lt[2]), float(lt[3]), float(lt[4]), float(lt[5]), float(lt[6]), parent)
+	if def.has("mark"):  # 바닥 자국(그을음·젖은 땅): 범위 스킬은 가운데, 단일 스킬은 맞은 적 발밑
+		var m: Array = def.mark
+		var spots: Array = [center] if def.get("kind", "") in ["area", "proj_aoe", "self_aoe"] else hits.filter(func(e): return is_instance_valid(e)).map(func(e): return e.global_position)
+		for at in spots:
+			_ground_patch(at, float(m[3]), parent, _patch_tex(), Color(m[0], m[1], m[2]), 1.0, 0.15, float(m[4]), 1.0)
 	var hit_vfx := str(def.get("hit", ""))
 	for e in hits:
 		if not is_instance_valid(e) or not e.get("alive"):
@@ -425,88 +457,16 @@ static var _crystal_mesh: ArrayMesh
 static var _crystal_mat: ShaderMaterial
 
 
-## 2026-12-07 사용자 확정(2D 그림·매끈한 3D·도트풍 3D 비교 후): 서리 분출 본체는 도트풍 3D 결정.
-## 4면 각진 결정이 시전자 둘레에서 바깥으로 차례로 솟았다가 땅으로 꺼진다. 색은 3단 팔레트+디더링+남색 테두리.
-static func _frost_crystals(center: Vector3, radius: float, parent: Node) -> void:
-	if _crystal_mesh == null:
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.0
-		cyl.bottom_radius = 0.55
-		cyl.height = 1.0
-		cyl.radial_segments = 4
-		cyl.rings = 1
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		st.append_from(cyl, 0, Transform3D(Basis(), Vector3(0, 0.5, 0)))  # 밑면이 기준점(땅에서 솟게)
-		st.deindex()
-		var arr := st.commit_to_arrays()
-		# 면마다 평평한 명암(각진 결정): 삼각형마다 면 법선
-		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-		var nrm: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
-		for t in range(0, v.size(), 3):
-			var fn := (v[t + 2] - v[t]).cross(v[t + 1] - v[t]).normalized()
-			if fn.dot(nrm[t] + nrm[t + 1] + nrm[t + 2]) < 0.0:
-				fn = -fn  # 감는 방향과 상관없이 원래(부드러운) 법선 쪽으로
-			nrm[t] = fn
-			nrm[t + 1] = fn
-			nrm[t + 2] = fn
-		arr[Mesh.ARRAY_NORMAL] = nrm
-		_crystal_mesh = ArrayMesh.new()
-		_crystal_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-		_crystal_mat = ShaderMaterial.new()
-		_crystal_mat.shader = preload("res://shaders/frost_crystal_pixel.gdshader")
-		var outline := ShaderMaterial.new()
-		outline.shader = preload("res://shaders/frost_crystal_outline.gdshader")
-		_crystal_mat.next_pass = outline
-	var mesh := _crystal_mesh
-	var mat := _crystal_mat
-	var rng := RandomNumberGenerator.new()
-	var rings := [[0.8, 4], [1.9, 7], [3.0, 10], [radius * 0.88, 13]]
-	for ring in rings:
-		var r: float = ring[0]
-		var n: int = ring[1]
-		for i in n:
-			var a := TAU * (i + rng.randf_range(-0.3, 0.3)) / n
-			var d := r + rng.randf_range(-0.25, 0.25)
-			var out := Vector3(cos(a), 0, sin(a))
-			var c := MeshInstance3D.new()
-			c.mesh = mesh
-			c.material_override = mat
-			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			parent.add_child(c)
-			c.global_position = center + out * d
-			# 바깥으로 15~35도 눕히고, 바깥 결정일수록 낮게
-			c.global_basis = Basis(out.cross(Vector3.UP).normalized(), -deg_to_rad(rng.randf_range(15, 35))) * Basis(Vector3.UP, rng.randf() * TAU)
-			var h := lerpf(3.0, 1.3, d / radius) * rng.randf_range(0.75, 1.2)
-			var w := rng.randf_range(0.8, 1.3)
-			c.scale = Vector3(w * 0.3, 0.01, w * 0.3)
-			var tw := c.create_tween()
-			tw.tween_interval(d / radius * 0.22)  # 안쪽부터 바깥으로 번지며 솟는다
-			tw.tween_property(c, "scale", Vector3(w, h, w), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			tw.tween_interval(0.75 - d / radius * 0.22)
-			tw.tween_property(c, "scale", Vector3(w * 0.6, 0.01, w * 0.6), 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-			tw.tween_callback(c.queue_free)
-
-
-static func _frost_ground(center: Vector3, radius: float, parent: Node) -> void:
-	if _frost_tex == null:
-		var noise := FastNoiseLite.new()
-		noise.frequency = 0.09
-		var img := Image.create(96, 96, false, Image.FORMAT_RGBA8)
-		for y in 96:
-			for x in 96:
-				var d := Vector2(x - 47.5, y - 47.5).length() / 48.0
-				var a := (1.0 - smoothstep(0.55, 1.0, d)) * clampf(0.55 + noise.get_noise_2d(x, y) * 0.9, 0.0, 1.0)
-				img.set_pixel(x, y, Color(0.86, 0.95, 1.0, a))
-		_frost_tex = ImageTexture.create_from_image(img)
-	# Decal 노드는 적·이펙트 그림(Sprite3D)에도 찍혀 하얗게 뭉개져서, 바닥에 눕힌 판으로 그린다.
+## 바닥에 눕힌 판(서리 자국·경고 원·그을음). Decal 노드는 적·이펙트 그림(Sprite3D)에도 찍혀 뭉개져서 판으로 그린다.
+## grow초 동안 35%→100%로 번지며 peak_a까지 진해지고, hold초 머문 뒤 fade초에 걸쳐 사라진다.
+static func _ground_patch(center: Vector3, radius: float, parent: Node, tex: Texture2D, tint: Color, peak_a: float, grow: float, hold: float, fade: float) -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(radius * 2.0, radius * 2.0)
 	var pmat := StandardMaterial3D.new()
 	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	pmat.albedo_texture = _frost_tex
-	pmat.albedo_color = Color(1, 1, 1, 0)
+	pmat.albedo_texture = tex
+	pmat.albedo_color = Color(tint, 0.0)
 	pmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	pmat.render_priority = 1  # 반투명 땅보다 나중에 그린다. 캐릭터는 깊이로 앞에 남는다
 	var decal := MeshInstance3D.new()
@@ -517,12 +477,345 @@ static func _frost_ground(center: Vector3, radius: float, parent: Node) -> void:
 	decal.global_position = center + Vector3.UP * 0.04
 	decal.scale = Vector3(0.35, 1, 0.35)
 	var tw := decal.create_tween()
-	tw.tween_property(pmat, "albedo_color:a", 0.8, 0.12)
-	tw.parallel().tween_property(decal, "scale", Vector3.ONE, 0.3).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	tw.tween_interval(1.8)
-	tw.tween_property(pmat, "albedo_color:a", 0.0, 1.2)
+	tw.tween_property(pmat, "albedo_color:a", peak_a, minf(0.12, grow))
+	tw.parallel().tween_property(decal, "scale", Vector3.ONE, grow).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_interval(hold)
+	tw.tween_property(pmat, "albedo_color:a", 0.0, fade)
 	tw.tween_callback(decal.queue_free)
 
+
+## 2026-12-07 보라 낙뢰(사용자 확정: 2D 번개 + 3D 바닥): 떨어지기 전(delay) 범위만큼 도트 경고 원이 그려지고,
+## 닿는 순간 범위 안 다섯 곳에 2D 번개(chain_strike)가 차례로 내리꽂히며 자리마다 섬광과 그을음이 남는다.
+static var _ring_tex: ImageTexture
+
+
+static func _lightning_storm(center: Vector3, radius: float, delay: float, parent: Node) -> void:
+	if _ring_tex == null:  # 바깥 두 겹 테 + 안쪽 바둑판 점(도트 경고 원)
+		var img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+		for y in 128:
+			for x in 128:
+				var d := Vector2(x - 63.5, y - 63.5).length() / 64.0
+				var a := 0.0
+				if d <= 1.0 and d > 0.93:
+					a = 1.0
+				elif d <= 0.88 and d > 0.85:
+					a = 0.8
+				elif d <= 0.85 and (x + y) % 4 == 0:
+					a = 0.35
+				img.set_pixel(x, y, Color(1, 1, 1, a))
+		_ring_tex = ImageTexture.create_from_image(img)
+	_ground_patch(center, radius, parent, _ring_tex, Color(0.75, 0.45, 1.0), 0.9, maxf(delay, 0.05), 0.25, 0.35)
+	var tree := parent.get_tree()
+	var rng := RandomNumberGenerator.new()
+	var count := 5
+	for i in count:
+		var at := center
+		if i > 0:
+			var a := TAU * (i + rng.randf_range(-0.25, 0.25)) / (count - 1)
+			at = center + Vector3(cos(a), 0, sin(a)) * radius * rng.randf_range(0.35, 0.8)
+		tree.create_timer(delay + i * 0.06).timeout.connect(_bolt.bind(at, parent))
+
+
+static func _bolt(at: Vector3, parent: Node) -> void:
+	if not is_instance_valid(parent):
+		return
+	_fx("chain_strike", at + Vector3.UP * 0.05, parent)  # 번개 줄기는 2D 그림(3D 기둥은 굵은 관처럼 보였다)
+	_impact_glow(at, Color(0.75, 0.5, 1.0), 10.0, 7.0, 0.0, 0.3, parent)
+	_ground_patch(at, 1.8, parent, _patch_tex(), Color(1.0, 0.92, 1.0), 1.0, 0.04, 0.06, 0.18)  # 닿는 순간 섬광
+	_ground_patch(at, 1.3, parent, _patch_tex(), Color(0.16, 0.08, 0.22), 0.75, 0.08, 1.2, 0.8)  # 그을음
+
+
+## 2026-12-07 사용자 확정(2D 그림·매끈한 3D·도트풍 3D 비교 후): 서리 분출 본체는 도트풍 3D 결정.
+## 4면 각진 결정이 시전자 둘레에서 바깥으로 차례로 솟았다가 땅으로 꺼진다. 색은 3단 팔레트+디더링+남색 테두리.
+static func _frost_crystals(center: Vector3, radius: float, parent: Node) -> void:
+	var rng := RandomNumberGenerator.new()
+	var rings := [[0.8, 4], [1.9, 7], [3.0, 10], [radius * 0.88, 13]]
+	for ring in rings:
+		var r: float = ring[0]
+		var n: int = ring[1]
+		for i in n:
+			var a := TAU * (i + rng.randf_range(-0.3, 0.3)) / n
+			var d := r + rng.randf_range(-0.25, 0.25)
+			var out := Vector3(cos(a), 0, sin(a))
+			# 바깥으로 15~35도 눕히고, 바깥 결정일수록 낮게. 안쪽부터 바깥으로 번지며 솟는다.
+			var basis := Basis(out.cross(Vector3.UP).normalized(), -deg_to_rad(rng.randf_range(15, 35))) * Basis(Vector3.UP, rng.randf() * TAU)
+			var h := lerpf(3.0, 1.3, d / radius) * rng.randf_range(0.75, 1.2)
+			_crystal(parent, center + out * d, basis, rng.randf_range(0.8, 1.3), h, d / radius * 0.22, 0.75 - d / radius * 0.22)
+
+
+## 각진 결정 하나를 pos에 세워 rise초 뒤 솟게 하고 hold초 머문 뒤 땅으로 꺼뜨린다. kind: ice(얼음) · rock(갈색 바위) · thorn(초록 가시).
+static func _crystal(parent: Node, pos: Vector3, basis: Basis, w: float, h: float, rise: float, hold: float, kind := "ice") -> MeshInstance3D:
+	_ensure_crystal()
+	var c := MeshInstance3D.new()
+	c.mesh = _rock_mesh if kind == "rock" else _crystal_mesh
+	c.material_override = {"rock": _rock_mat, "thorn": _thorn_mat}.get(kind, _crystal_mat)
+	c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(c)
+	c.global_position = pos
+	c.global_basis = basis
+	c.scale = Vector3(w * 0.3, 0.01, w * 0.3)
+	var tw := c.create_tween()
+	tw.tween_interval(rise)
+	tw.tween_property(c, "scale", Vector3(w, h, w), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(maxf(hold, 0.0))
+	tw.tween_property(c, "scale", Vector3(w * 0.6, 0.01, w * 0.6), 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(c.queue_free)
+	return c
+
+
+## 결정(4면 원뿔)·바위(낮은 다면체) 메시와 도트 재질. 면마다 평평한 법선이라 면 단위로 색이 끊긴다.
+static var _rock_mesh: ArrayMesh
+static var _rock_mat: ShaderMaterial
+static var _thorn_mat: ShaderMaterial
+
+
+static func _ensure_crystal() -> void:
+	if _crystal_mesh != null:
+		return
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.0
+	cyl.bottom_radius = 0.55
+	cyl.height = 1.0
+	cyl.radial_segments = 4
+	cyl.rings = 1
+	_crystal_mesh = _flat_mesh(cyl, Vector3(0, 0.5, 0))  # 밑면이 기준점(땅에서 솟게)
+	var ball := SphereMesh.new()
+	ball.radius = 0.5
+	ball.height = 0.8
+	ball.radial_segments = 6
+	ball.rings = 3
+	_rock_mesh = _flat_mesh(ball, Vector3(0, 0.3, 0))
+	var outline := ShaderMaterial.new()
+	outline.shader = preload("res://shaders/frost_crystal_outline.gdshader")
+	_crystal_mat = ShaderMaterial.new()
+	_crystal_mat.shader = preload("res://shaders/frost_crystal_pixel.gdshader")
+	_crystal_mat.next_pass = outline
+	var rock_line := ShaderMaterial.new()
+	rock_line.shader = outline.shader
+	rock_line.set_shader_parameter("color", Color(0.14, 0.09, 0.06))
+	rock_line.set_shader_parameter("width", 0.06)
+	_rock_mat = ShaderMaterial.new()
+	_rock_mat.shader = _crystal_mat.shader
+	_rock_mat.set_shader_parameter("dark", Color(0.27, 0.19, 0.13))
+	_rock_mat.set_shader_parameter("mid", Color(0.45, 0.35, 0.26))
+	_rock_mat.set_shader_parameter("light", Color(0.62, 0.53, 0.42))
+	_rock_mat.set_shader_parameter("tip", Color(0.62, 0.53, 0.42))
+	_rock_mat.next_pass = rock_line
+	var thorn_line := ShaderMaterial.new()
+	thorn_line.shader = outline.shader
+	thorn_line.set_shader_parameter("color", Color(0.05, 0.12, 0.05))
+	_thorn_mat = ShaderMaterial.new()
+	_thorn_mat.shader = _crystal_mat.shader
+	_thorn_mat.set_shader_parameter("dark", Color(0.12, 0.29, 0.13))
+	_thorn_mat.set_shader_parameter("mid", Color(0.25, 0.56, 0.23))
+	_thorn_mat.set_shader_parameter("light", Color(0.56, 0.82, 0.42))
+	_thorn_mat.set_shader_parameter("tip", Color(0.86, 0.9, 0.55))
+	_thorn_mat.next_pass = thorn_line
+
+
+static func _flat_mesh(src: PrimitiveMesh, offset: Vector3) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.append_from(src, 0, Transform3D(Basis(), offset))
+	st.deindex()
+	var arr := st.commit_to_arrays()
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var nrm: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	for t in range(0, v.size(), 3):
+		var fn := (v[t + 2] - v[t]).cross(v[t + 1] - v[t]).normalized()
+		if fn.dot(nrm[t] + nrm[t + 1] + nrm[t + 2]) < 0.0:
+			fn = -fn  # 감는 방향과 상관없이 원래(부드러운) 법선 쪽으로
+		nrm[t] = fn
+		nrm[t + 1] = fn
+		nrm[t + 2] = fn
+	arr[Mesh.ARRAY_NORMAL] = nrm
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return mesh
+
+
+## 2026-12-07 얼음 송곳 도트풍 3D: 떨어지는 동안(delay) 범위에 옅은 서리가 깔리고, 하늘에서 거꾸로 선 고드름이 범위 곳곳에
+## 내리꽂힌다. 꽂힌 자리마다 결정 세 개가 솟고 서리가 남는다.
+static func _ice_spikes(center: Vector3, radius: float, delay: float, parent: Node) -> void:
+	_ensure_crystal()
+	_ground_patch(center, radius, parent, _patch_tex(), Color(0.8, 0.92, 1.0), 0.45, maxf(delay, 0.1), 1.0, 0.8)
+	var rng := RandomNumberGenerator.new()
+	var count := 9
+	for i in count:
+		var spot := center
+		if i > 0:
+			var a := TAU * (i + rng.randf_range(-0.3, 0.3)) / (count - 1)
+			spot = center + Vector3(cos(a), 0, sin(a)) * radius * rng.randf_range(0.35, 0.85)
+		var h := rng.randf_range(2.2, 3.0)
+		var lag := rng.randf_range(0.0, 0.12)
+		var ice := _crystal(parent, spot + Vector3.UP * 10.0, Basis(Vector3.RIGHT, PI), 1.1, h, 0.0, delay + lag + 0.45)
+		var tw := ice.create_tween()  # 거꾸로 선 고드름이 떨어져 끝이 땅에 박힌다
+		tw.tween_interval(lag)
+		tw.tween_property(ice, "global_position", spot + Vector3.UP * h * 0.75, maxf(delay, 0.1)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		for k in 3:
+			var out := Vector3(cos(k * TAU / 3.0 + i), 0, sin(k * TAU / 3.0 + i))
+			_crystal(parent, spot + out * 0.45, Basis(out.cross(Vector3.UP).normalized(), -0.5) , 0.7, rng.randf_range(0.8, 1.3), delay + lag, 0.6)
+
+
+## 2026-12-07 서리 감옥 도트풍 3D: 범위 가장자리를 따라 높은 결정 벽이 안쪽으로 기울어 솟아 가두고(경직 동안), 깨지듯 꺼진다.
+static func _frost_prison(center: Vector3, radius: float, hold: float, parent: Node) -> void:
+	_ensure_crystal()
+	var rng := RandomNumberGenerator.new()
+	var n := 18
+	for i in n:
+		var a := TAU * (i + rng.randf_range(-0.2, 0.2)) / n
+		var out := Vector3(cos(a), 0, sin(a))
+		var basis := Basis(out.cross(Vector3.UP).normalized(), deg_to_rad(rng.randf_range(12, 25))) * Basis(Vector3.UP, rng.randf() * TAU)
+		_crystal(parent, center + out * radius * rng.randf_range(0.82, 0.92), basis, rng.randf_range(1.1, 1.5), rng.randf_range(3.2, 4.2), i * 0.012, hold + 0.3)
+	for i in 6:  # 안쪽 작은 결정
+		var a := rng.randf() * TAU
+		_crystal(parent, center + Vector3(cos(a), 0, sin(a)) * radius * rng.randf_range(0.2, 0.6), Basis(Vector3.UP, rng.randf() * TAU), 0.8, rng.randf_range(1.0, 1.6), 0.1, hold)
+	_ground_patch(center, radius, parent, _patch_tex(), Color.WHITE, 0.85, 0.25, hold + 0.6, 1.2)
+	_frost_dust(center, radius, parent)
+
+
+## 2026-12-07 가시덤불(자연 중급) 도트풍 3D: 범위 곳곳에 초록 가시가 안쪽부터 바깥으로 솟아 머물고, 이끼가 깔리며 잎이 튄다.
+static func _thorn_field(center: Vector3, radius: float, hold: float, parent: Node) -> void:
+	_ensure_crystal()
+	_ground_patch(center, radius, parent, _patch_tex(), Color(0.22, 0.42, 0.16), 1.0, 0.25, hold + 0.4, 1.0)
+	var rng := RandomNumberGenerator.new()
+	for i in 24:
+		var d := radius * sqrt(rng.randf()) * 0.9
+		var a := rng.randf() * TAU
+		var out := Vector3(cos(a), 0, sin(a))
+		var basis := Basis(out.cross(Vector3.UP).normalized(), -deg_to_rad(rng.randf_range(10, 40))) * Basis(Vector3.UP, rng.randf() * TAU)
+		_crystal(parent, center + out * d, basis, rng.randf_range(0.45, 0.7), rng.randf_range(1.2, 2.1), d / radius * 0.25, hold, "thorn")
+	for i in 3:
+		var a := rng.randf() * TAU
+		_fx("fx_leaf_hit", center + Vector3(cos(a), 0.6, sin(a)) * radius * 0.5, parent)
+
+
+## 이펙트가 주변을 밝히는 빛: rise초 동안 peak까지 밝아졌다가 fall초에 걸쳐 꺼진다(그림자 없음, 땅·캐릭터를 물들인다).
+static func _effect_light(pos: Vector3, color: Color, peak: float, light_range: float, rise: float, fall: float, parent: Node) -> void:
+	var l := OmniLight3D.new()
+	l.light_color = color
+	l.omni_range = light_range
+	l.omni_attenuation = 1.2
+	l.light_energy = 0.0
+	l.shadow_enabled = false
+	parent.add_child(l)
+	l.global_position = pos + Vector3.UP * 2.0
+	var tw := l.create_tween()
+	tw.tween_property(l, "light_energy", peak, maxf(rise, 0.01)).set_ease(Tween.EASE_IN)
+	tw.tween_property(l, "light_energy", 0.0, fall).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.tween_callback(l.queue_free)
+
+
+## 맞는 순간 빛 한 벌: 땅을 물들이는 빛 + (센 스킬은) 번지는 광채 + (wash>0이면) 화면 물듦.
+static func _impact_glow(at: Vector3, color: Color, peak: float, light_range: float, wash: float, fall: float, parent: Node) -> void:
+	_effect_light(at, color, peak, light_range, 0.03, fall, parent)
+	if peak >= 8.0:
+		_glow_card(at + Vector3.UP * 1.0, color, light_range * 0.8, minf(fall, 0.6), parent)
+	if wash > 0.0:
+		_screen_wash(parent, color, wash, 0.4)
+
+
+## 번지는 광채: 카메라를 보는 둥근 빛 판을 더하기 혼합으로 그려 밝은 가운데가 하얗게 날아가 보이게 한다.
+static var _glow_tex: GradientTexture2D
+
+
+static func _glow_card(pos: Vector3, color: Color, size: float, dur: float, parent: Node) -> void:
+	if _glow_tex == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		g.add_point(0.35, Color(1, 1, 1, 0.45))
+		_glow_tex = GradientTexture2D.new()
+		_glow_tex.gradient = g
+		_glow_tex.fill = GradientTexture2D.FILL_RADIAL
+		_glow_tex.fill_from = Vector2(0.5, 0.5)
+		_glow_tex.fill_to = Vector2(1.0, 0.5)
+		_glow_tex.width = 64
+		_glow_tex.height = 64
+	var quad := QuadMesh.new()
+	quad.size = Vector2(size, size)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.albedo_texture = _glow_tex
+	m.albedo_color = color
+	m.no_depth_test = true
+	m.render_priority = 11  # 이펙트 그림(10) 위에 더한다
+	var card := MeshInstance3D.new()
+	card.mesh = quad
+	card.material_override = m
+	card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(card)
+	card.global_position = pos
+	card.scale = Vector3.ONE * 0.5
+	var tw := card.create_tween()
+	tw.tween_property(card, "scale", Vector3.ONE, 0.12).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(m, "albedo_color:a", 0.0, dur).set_ease(Tween.EASE_IN)
+	tw.tween_callback(card.queue_free)
+
+
+## 화면 전체가 잠깐 그 색으로 물든다(더하기 혼합, HUD 아래 · 게임 화면 위).
+static func _screen_wash(parent: Node, color: Color, alpha: float, dur: float) -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = -9  # PixelView3D 화면(-10) 바로 위, HUD 아래
+	var rect := ColorRect.new()
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rect.color = Color(color, alpha)
+	var cm := CanvasItemMaterial.new()
+	cm.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	rect.material = cm
+	layer.add_child(rect)
+	parent.get_tree().root.add_child(layer)
+	var tw := rect.create_tween()
+	tw.tween_property(rect, "color:a", 0.0, dur).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(layer.queue_free)
+
+
+## 2026-12-07 메테오 바닥(2D 불덩이는 그대로): 떨어지는 순간 패인 그을음과 붉은 불씨가 깔리고 바위 조각이 사방으로 튀었다 가라앉는다.
+static func _meteor_ground(center: Vector3, radius: float, parent: Node) -> void:
+	_ensure_crystal()
+	# 2026-12-07 참고 게임(Triangle Strategy·Songs of Conquest)처럼 터지는 순간 주변을 밝힌다: 빛 · 번지는 광채 · 화면 물듦.
+	_effect_light(center, Color(1.0, 0.55, 0.2), 18.0, radius * 2.6, 0.04, 1.1, parent)
+	_glow_card(center + Vector3.UP * 1.2, Color(1.0, 0.6, 0.25), radius * 2.4, 0.7, parent)
+	_screen_wash(parent, Color(1.0, 0.4, 0.1), 0.14, 0.45)
+	_ground_patch(center, radius * 0.6, parent, _patch_tex(), Color(0.08, 0.05, 0.03), 1.0, 0.1, 2.5, 1.2)
+	_ground_patch(center, radius * 0.42, parent, _patch_tex(), Color(1.0, 0.45, 0.1), 0.85, 0.08, 0.5, 1.0)
+	var rng := RandomNumberGenerator.new()
+	for i in 10:
+		var a := TAU * (i + rng.randf_range(-0.3, 0.3)) / 10.0
+		var out := Vector3(cos(a), 0, sin(a))
+		var land := center + out * radius * rng.randf_range(0.45, 0.85)
+		var rock := _crystal(parent, center + out * 0.6, Basis(Vector3(rng.randf(), rng.randf(), rng.randf()).normalized(), rng.randf() * TAU), rng.randf_range(0.7, 1.2), rng.randf_range(0.7, 1.1), 0.0, 1.6, "rock")
+		var up := center.lerp(land, 0.5) + Vector3.UP * rng.randf_range(2.0, 3.5)
+		var tw := rock.create_tween()  # 위로 튀었다가 떨어진다
+		tw.tween_property(rock, "global_position", up, 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		tw.tween_property(rock, "global_position", land, 0.26).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+
+
+static func _frost_ground(center: Vector3, radius: float, parent: Node) -> void:
+	_ground_patch(center, radius, parent, _patch_tex(), Color.WHITE, 0.8, 0.3, 1.8, 1.2)
+	_frost_dust(center, radius, parent)
+
+
+## 가장자리가 노이즈로 번지는 둥근 얼룩(흰색, tint로 서리·그을음 색을 입힌다).
+static func _patch_tex() -> ImageTexture:
+	if _frost_tex == null:
+		var noise := FastNoiseLite.new()
+		noise.frequency = 0.09
+		var img := Image.create(96, 96, false, Image.FORMAT_RGBA8)
+		for y in 96:
+			for x in 96:
+				var d := Vector2(x - 47.5, y - 47.5).length() / 48.0
+				var a := (1.0 - smoothstep(0.55, 1.0, d)) * clampf(0.55 + noise.get_noise_2d(x, y) * 0.9, 0.0, 1.0)
+				img.set_pixel(x, y, Color(0.86, 0.95, 1.0, a))
+		_frost_tex = ImageTexture.create_from_image(img)
+	return _frost_tex
+
+
+static func _frost_dust(center: Vector3, radius: float, parent: Node) -> void:
 	var dust := GPUParticles3D.new()
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
