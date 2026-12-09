@@ -14,6 +14,42 @@ extends Node3D
 const ZONE_DIR := "res://assets/production/map_zones/"
 const CORRUPT_DIR := "res://assets/production/corruption/"
 const DUNGEON_RUINS := preload("res://assets/production/map_zones/dungeon_old_ruins.glb")
+const DUNGEON_CENTER := Vector2(501, -614)
+const DUNGEON_TRAIL := [
+	Vector2(382, 9.9), Vector2(398, 8.4), Vector2(397, -36), Vector2(351, -105),
+	Vector2(306, -178), Vector2(283, -239), Vector2(292, -310),
+	Vector2(325, -385), Vector2(363, -457), Vector2(393, -526),
+	Vector2(421, -562), Vector2(480, -576), Vector2(501, -608),
+]
+const SOUTH_TRAIL := [
+	Vector2(0.5, 300), Vector2(10, 364), Vector2(32, 422),
+	Vector2(66, 482), Vector2(58, 540), Vector2(87, 609),
+	Vector2(102, 684), Vector2(112, 711),
+]
+const TRAIL_SHADER := """
+shader_type spatial;
+render_mode cull_disabled, specular_disabled;
+uniform sampler2D dirt : source_color, filter_nearest, repeat_enable;
+uniform float opacity = 0.9;
+uniform float fade_in = 0.03;
+uniform float fade_out = 0.03;
+varying vec2 ground;
+void vertex() {
+	ground = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+}
+void fragment() {
+	vec3 soil = texture(dirt, ground / 28.0).rgb;
+	float grain = texture(dirt, ground / 15.5).r;
+	float side = abs(UV.x * 2.0 - 1.0);
+	float edge = 1.0 - smoothstep(0.48, 0.98, side + (grain - 0.38) * 0.65);
+	float ends = smoothstep(0.0, fade_in, UV.y) * (1.0 - smoothstep(1.0 - fade_out, 1.0, UV.y));
+	vec2 cell = floor(ground * 3.5);
+	float stipple = fract(sin(dot(cell, vec2(41.37, 93.53))) * 43758.54);
+	if (edge * ends * opacity < stipple) discard;
+	ALBEDO = vec3(0.22, 0.145, 0.088) * mix(0.75, 1.23, smoothstep(0.02, 0.16, soil.r));
+	ROUGHNESS = 1.0;
+}
+"""
 ## 도트 밀도: 나무(128px ≈ 12~20유닛)와 맞춘다.
 const PX_PER_UNIT := 7.0
 const SEED := 551208
@@ -28,6 +64,7 @@ func _ready() -> void:
 	name = "MapZones3D"
 	rng.seed = SEED
 	_royal_road()
+	_trail("SouthernWoodlandTrail", SOUTH_TRAIL, 7.2, 0.92, 0.16)
 	_dungeon_ruins()
 	_stone_zone()
 	_production_belt()
@@ -174,13 +211,15 @@ func _royal_road() -> void:
 # ── 북동 고대 던전 ────────────────────────────────────────
 
 func _dungeon_ruins() -> void:
-	var c := Vector3(501, 0, -614)
+	var c := Vector3(DUNGEON_CENTER.x, 0, DUNGEON_CENTER.y)
 	var ruins := DUNGEON_RUINS.instantiate() as Node3D
 	ruins.name = "DungeonEntrance"
 	ruins.position = c
 	add_child(ruins)
 	BuildingDressing3D._toon_no_shadow(ruins)
 	placed += 1
+	_trail("DungeonApproachTrail", DUNGEON_TRAIL, 7.5, 0.95, 0.02)
+	_ruins_foothill()
 
 	var entrance := ServiceInteractable3D.new()
 	entrance.name = "DungeonEntranceInteract"
@@ -195,6 +234,126 @@ func _dungeon_ruins() -> void:
 	volume.shape = shape
 	entrance.add_child(volume)
 	add_child(entrance)
+
+
+static func trail_distance(point: Vector2, points: Array) -> float:
+	var distance := INF
+	for i in range(1, points.size()):
+		var nearest := Geometry2D.get_closest_point_to_segment(point, points[i - 1], points[i])
+		distance = minf(distance, point.distance_squared_to(nearest))
+	return sqrt(distance)
+
+
+func _trail(label: String, points: Array, width: float, opacity: float, fade_out: float) -> void:
+	var curve := Curve3D.new()
+	curve.bake_interval = 4.0
+	for i in points.size():
+		var here: Vector2 = points[i]
+		var before: Vector2 = points[maxi(0, i - 1)]
+		var after: Vector2 = points[mini(i + 1, points.size() - 1)]
+		var tangent := (after - before) * 0.16
+		var handle := Vector3(tangent.x, 0.0, tangent.y)
+		curve.add_point(Vector3(here.x, 0.12, here.y), -handle, handle)
+	var length := curve.get_baked_length()
+	var steps := ceili(length / 4.0)
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in range(steps + 1):
+		var t := float(i) / steps
+		var offset := t * length
+		var center := curve.sample_baked(offset)
+		var direction := curve.sample_baked(minf(length, offset + 2.0)) - curve.sample_baked(maxf(0.0, offset - 2.0))
+		var side := Vector3(-direction.z, 0.0, direction.x).normalized()
+		var radius := width * (0.96 + 0.12 * sin(offset * 0.033) + 0.07 * sin(offset * 0.105))
+		for edge in [1.0, -1.0]:
+			surface.set_normal(Vector3.UP)
+			surface.set_uv(Vector2(edge * 0.5 + 0.5, t))
+			surface.add_vertex(center + side * radius * edge)
+	var shader := Shader.new()
+	shader.code = TRAIL_SHADER
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter("dirt", preload("res://assets/production/ground/dirt_track.png"))
+	material.set_shader_parameter("opacity", opacity)
+	material.set_shader_parameter("fade_out", fade_out)
+	var trail := MeshInstance3D.new()
+	trail.name = label
+	trail.mesh = surface.commit()
+	trail.material_override = material
+	trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(trail)
+
+
+func _ruins_foothill() -> void:
+	# A low, irregular outcrop wraps the masonry behind the open south-facing steps.
+	var material := world.terrain_material.duplicate() as ShaderMaterial
+	material.set_shader_parameter("ridge_mode", 3)
+	var source := PlaneMesh.new()
+	source.size = Vector2(126, 86)
+	source.subdivide_width = 42
+	source.subdivide_depth = 30
+	var arrays := source.get_mesh_arrays()
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var noise := FastNoiseLite.new()
+	noise.seed = SEED + 3
+	noise.frequency = 0.107
+	for i in vertices.size():
+		var v := vertices[i]
+		var left := 1.0 - (Vector2(v.x + 18, v.z + 5) / Vector2(45, 30)).length()
+		var right := 1.0 - (Vector2(v.x - 26, v.z - 1) / Vector2(31, 21)).length()
+		var height := maxf(left * 17.0, right * 11.0)
+		height += noise.get_noise_2d(v.x, v.z) * 4.0
+		v.y = maxf(0.0, height - 1.5)
+		# Keep the arch recess and the approach visibly open.
+		if absf(v.x) < 12.0:
+			v.y *= 1.0 - smoothstep(-2.0, 14.0, v.z)
+		vertices[i] = v
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = null
+	arrays[Mesh.ARRAY_TANGENT] = null
+	var raw := ArrayMesh.new()
+	raw.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var surface := SurfaceTool.new()
+	surface.create_from(raw, 0)
+	surface.generate_normals()
+	var outcrop := MeshInstance3D.new()
+	outcrop.name = "DungeonFoothill"
+	outcrop.mesh = surface.commit()
+	outcrop.material_override = material
+	outcrop.position = Vector3(DUNGEON_CENTER.x, 0.0, DUNGEON_CENTER.y - 16.0)
+	outcrop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(outcrop)
+	_foothill_footprint(outcrop.position, vertices, source.subdivide_width + 2, source.subdivide_depth + 2)
+
+
+func _foothill_footprint(center: Vector3, vertices: PackedVector3Array, cols: int, rows: int) -> void:
+	var body := StaticBody3D.new()
+	body.name = "DungeonFoothillFootprint"
+	body.position = center
+	body.collision_layer = CollisionLayers3D.BUILDING
+	body.collision_mask = 0
+	body.add_to_group("terrain_footprints_3d")
+	var step := absf(vertices[1].x - vertices[0].x)
+	var row_depth := absf(vertices[cols].z - vertices[0].z)
+	for row in rows - 1:
+		var run := -1
+		for col in cols:
+			var i := row * cols + col
+			var blocked := col < cols - 1 and (
+				vertices[i].y + vertices[i + 1].y + vertices[i + cols].y + vertices[i + cols + 1].y
+			) * 0.25 > 1.8
+			if blocked and run == -1:
+				run = col
+			elif not blocked and run != -1:
+				var collision := CollisionShape3D.new()
+				var shape := BoxShape3D.new()
+				shape.size = Vector3((col - run) * step, 4.2, row_depth)
+				collision.shape = shape
+				collision.position = Vector3((vertices[row * cols + run].x + vertices[i].x) * 0.5, 2.02,
+					(vertices[i].z + vertices[i + cols].z) * 0.5)
+				body.add_child(collision)
+				run = -1
+	add_child(body)
 
 
 # ── 남동 석재 지대 ────────────────────────────────────────

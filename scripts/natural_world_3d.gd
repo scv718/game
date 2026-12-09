@@ -9,6 +9,7 @@ const RIVER_END := WorldCoords3D.WORLD_HALF_UNITS + 5
 const SEED := 731904
 const PIXEL_TREE := preload("res://scripts/pixel_tree_visual_3d.gd")
 const MAP_ART := preload("res://scripts/map_pixel_art_3d.gd")
+const MAP_ZONES := preload("res://scripts/map_zones_3d.gd")
 var rng := RandomNumberGenerator.new()
 var models: Dictionary = {}
 var bounds: Dictionary = {}
@@ -29,7 +30,7 @@ func _ready() -> void:
 	_rocklands()
 	_corruption()
 	_abyss()
-	var zones := preload("res://scripts/map_zones_3d.gd").new()
+	var zones := MAP_ZONES.new()
 	zones.world = self
 	add_child(zones)
 	var camp := preload("res://scripts/lumber_camp_site_3d.gd").new()
@@ -559,7 +560,14 @@ func _ground() -> void:
 	vec3 faded_water = mix(vec3(.12,.26,.29),vec3(.28,.38,.39),smoothstep(1201.0,1295.0,north));
 	terrain = mix(terrain,faded_water,water_path*beyond_wet);
 	if (ridge_mode != 0) {
-		terrain = massif_surface(world, massif_normal, terrain, dead);
+		vec3 surface_position = world;
+		if (ridge_mode == 3) surface_position.y *= 2.4;
+		terrain = massif_surface(surface_position, massif_normal, terrain, dead);
+		if (ridge_mode == 3) {
+			float shelf_stone = smoothstep(1.6, 7.0, world.y + (n-.5)*2.4);
+			vec3 limestone = mix(vec3(.20,.22,.205), vec3(.37,.36,.31), floor(fine*5.0)*.25);
+			terrain = mix(terrain, limestone, shelf_stone*.66);
+		}
 		glow *= 1.0 - smoothstep(0.0, 13.0, world.y);
 	}
 	ALBEDO = terrain;
@@ -769,7 +777,7 @@ func _outer_forests() -> void:
 				continue
 			if absf(pt.x - river_x(pt.y)) < river_width(pt.y) * 0.5 + 12.0:
 				continue
-			if pt.distance_to(Vector2(501, -614)) < 80.0 or pt.distance_to(Vector2(284, 142)) < 80.0:
+			if pt.distance_to(MAP_ZONES.DUNGEON_CENTER) < 80.0 or pt.distance_to(Vector2(284, 142)) < 80.0:
 				continue
 			if pt.x > 100.0 and pt.x < 460.0 and absf(pt.y - 10.0) < 45.0:
 				continue
@@ -787,8 +795,63 @@ func _outer_forests() -> void:
 			if in_lumber_camp(pt):
 				continue
 			var species := 0 if pt.y < 120.0 + d * 200.0 else 3
+			if pt.y > 55.0 and pt.y < 420.0:
+				var broadleaf_chance := smoothstep(55.0, 420.0, pt.y + d * 105.0)
+				var blend := float(posmod(hash(Vector2i(pt)), 1000)) / 1000.0
+				species = 3 if blend < broadleaf_chance else 0
 			var size := clampi(local_rng.randi_range(0, 3) - int(d < 0.05), 0, 2)
 			_add_tree(batches, species + size, Vector3(pt.x, 0.0, pt.y), (9.0 + size * 4.0) * local_rng.randf_range(0.9, 1.12), 3)
+	# Keep the seed and draw order of the other outer groves.
+	for variant in batches.size():
+		var kept := []
+		for tree: Transform3D in batches[variant]:
+			var p := Vector2(tree.origin.x, tree.origin.z)
+			var dungeon_lane := p.x > 258.0 and p.x < 534.0 and p.y > -630.0 and p.y < 20.0 \
+				and MAP_ZONES.trail_distance(p, MAP_ZONES.DUNGEON_TRAIL) < 22.0
+			var replaces_south := p.y > 565.0 + 76.0 * sin(p.x * 0.009) and p.y > 500.0
+			if dungeon_lane or replaces_south:
+				forest_count -= 1
+			else:
+				kept.append(tree)
+		batches[variant] = kept
+	_draw_trees(batches)
+	var south_spawn := WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["south"])
+	_southern_woodland(routes, Vector2(south_spawn.x, south_spawn.z))
+
+
+func _southern_woodland(routes: Array, spawn: Vector2) -> void:
+	var local_rng := RandomNumberGenerator.new()
+	local_rng.seed = SEED + 97
+	var cover := FastNoiseLite.new()
+	cover.seed = SEED + 98
+	cover.frequency = 0.004
+	var batches := _tree_batches()
+	# An open meadow separates two broad stands. The canopy fades both at
+	# the riverbank and at the last camera-visible rows behind the play edge.
+	for x in range(-825, 1201, 13):
+		for z in range(487, 1391, 13):
+			var point := Vector2(x, z) + Vector2(local_rng.randf_range(-6.2, 6.2), local_rng.randf_range(-6.2, 6.2))
+			var north_edge := 565.0 + 76.0 * sin(point.x * 0.009)
+			var depth := smoothstep(north_edge - 45.0, north_edge + 80.0, point.y)
+			var grain := cover.get_noise_2dv(point)
+			var back_edge := 1260.0 + 103.0 * sin(point.x * 0.006) + grain * 55.0
+			var taper := 1.0 - smoothstep(back_edge - 90.0, back_edge + 55.0, point.y)
+			var side_fade := smoothstep(-820.0, -670.0, point.x) * (1.0 - smoothstep(970.0, 1180.0, point.x))
+			var meadow_center := Vector2(122, 701)
+			var meadow := ((point - meadow_center) / Vector2(117, 170)).length() + grain * 0.16
+			var edge := smoothstep(0.72, 1.2, meadow)
+			var density := depth * taper * side_fade * edge * clampf(0.92 + grain * 0.65, 0.32, 1.0)
+			if local_rng.randf() >= density:
+				continue
+			if absf(point.x - river_x(point.y)) < river_width(point.y) * 0.5 + 18.0:
+				continue
+			if point.distance_to(spawn) < 60.0 or _near_forest_route(point, routes):
+				continue
+			if MAP_ZONES.trail_distance(point, MAP_ZONES.SOUTH_TRAIL) < 18.0:
+				continue
+			var size := clampi(local_rng.randi_range(0, 3) - int(density < 0.48), 0, 2)
+			var height := (11.0 + size * 4.5) * local_rng.randf_range(0.88, 1.16)
+			_add_tree(batches, 3 + size, Vector3(point.x, 0.0, point.y), height)
 	_draw_trees(batches)
 
 
