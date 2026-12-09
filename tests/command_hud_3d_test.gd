@@ -93,7 +93,9 @@ func _run() -> void:
 	_check(ui.elite_panel.visible, "mercenary button opens the portrait column by day")
 	ui.toggle_elites()
 	ui._layout()
-	_check(not ui.elite_panel.visible and not ui.map.visible and ui.battle_label.text.begins_with("오늘 밤"), "day screen keeps clock, resources, dock and tonight's raid preview")
+	_check(not ui.elite_panel.visible and not ui.map.visible and not ui.gate_summary.visible, "day hides night controls")
+	_check(ui.time_label.tooltip_text.begins_with("오늘 밤"), "day clock tooltip retains the raid forecast")
+	_check(not ui.has_node("BattleBanner"), "central raid banner is absent")
 	_check(ui.cycle_progress() < 0.5, "clock hand stays in the day half")
 	var options := main.get_node("OptionsMenu")
 	options.speed_buttons[0].pressed.emit()
@@ -130,8 +132,18 @@ func _run() -> void:
 	await _frames(15)
 	ui._refresh()
 	_check(time.get_phase() == time.Phase.NIGHT, "actual day to night transition")
-	_check(ui.cycle_progress() >= 0.5 and ui.night_banner.visible, "night HUD state: clock in night half, raid banner shown")
-	_check(ui.elite_panel.visible and ui.map.visible, "night shows mercenary portraits and minimap")
+	_check(ui.cycle_progress() >= 0.5 and ui.gate_summary.visible and ui.gate_summary.text.begins_with("거점"), "night clock and corner defense status are visible")
+	_check(ui.gate_summary.tooltip_text.begins_with("남은 적"), "night defense tooltip lists remaining enemies")
+	ui.gate_summary.pressed.emit()
+	_check(ui.gate_panel.visible, "night defense status opens the gate controls")
+	ui.gate_summary.pressed.emit()
+	var settings := root.get_node("GameSettings")
+	var previous_minimap: bool = settings.show_minimap
+	settings.show_minimap = true
+	ui._layout()
+	_check(ui.elite_panel.visible and ui.map.visible, "night shows mercenary portraits and an enabled minimap")
+	settings.show_minimap = previous_minimap
+	ui._layout()
 	_check(ui.management_buttons[0].disabled, "day facility commands disabled at night")
 	var actor: Node = roster.get_actor(ui.selected_id)
 	_check(is_instance_valid(actor), "selected roster mercenary has actual night actor")
@@ -158,7 +170,8 @@ func _run() -> void:
 		var old: bool = ui.selected_building.is_open()
 		ui._toggle_gate()
 		_check(ui.selected_building.is_open() != old, "gate command applies to actual gate")
-	_check(ui.event_items.any(func(entry): return entry.text.contains("夜") or entry.text.contains("야간")), "phase event recorded")
+	var raid_notices: Array = ui.event_items.filter(func(entry): return entry.text.contains("습격"))
+	_check(raid_notices.size() == 1 and raid_notices[0].text == "야간 습격이 시작됐습니다", "night raid shows one unnumbered notice")
 	ui._select_slot(0)
 	ui._refresh()
 	for resolution in [Vector2i(1920, 1080), Vector2i(1280, 720)]:
@@ -248,7 +261,7 @@ func _run() -> void:
 
 func _check_layout(resolution: Vector2i) -> void:
 	var bounds := Rect2(Vector2.ZERO, Vector2(resolution))
-	var shown := [ui.top, ui.resource_panel, ui.dock, ui.elite_panel, ui.context_panel, ui.night_banner, ui.map].filter(func(panel): return panel.visible)
+	var shown := [ui.top, ui.resource_panel, ui.dock, ui.elite_panel, ui.context_panel, ui.gate_summary, ui.map].filter(func(panel): return panel.visible)
 	for panel in shown:
 		_check(bounds.encloses(panel.get_global_rect()), "panel inside %s: %s" % [resolution, panel.name])
 	for a in shown.size():

@@ -2,12 +2,12 @@ extends Control
 
 ## 지휘 HUD. 2026-12-03 UI v0.2(docs/design/screens/01_hud_day, 02_hud_night) 적용:
 ## 위 고정 바(날짜·남은 시간·배속·자원·일반병·설정), 아래 고정 바(아이콘+이름+단축키 기능 줄),
-## 왼쪽 아래 정예 목록(낮 Tab, 밤 항상), 오른쪽 아래 선택 정보, 위 가운데 습격 예고/전투 현황, 밤 오른쪽 성문 제어.
+## 왼쪽 아래 정예 목록(낮 Tab, 밤 항상), 오른쪽 아래 선택 정보, 밤 오른쪽 방어 상태와 성문 제어.
 ## (이전) 지휘 HUD (2026-11-04 간소화). 화면 대부분을 게임에 내주고, 필요한 정보만 상황에 맞춰 띄운다.
 ## - 왼쪽 위: 낮·밤 반원 시계(바늘이 한 바퀴의 절반을 돈다) + N일차.
 ## - 오른쪽 위: 자원(아이콘 + 숫자).
 ## - 아래 가운데: 기능 버튼 줄(건설·고용·여관·생산·원정·지도·기록·용병·메뉴).
-## - 밤: 위 가운데 습격 현황(웨이브·적·성문·거점 체력), 왼쪽 용병 초상 열과 전체 명령, 미니맵.
+## - 밤: 오른쪽 거점 체력과 성문 상태, 왼쪽 용병 초상 열과 전체 명령, 미니맵.
 ## - 낮: 용병 초상 열은 '용병' 버튼(Tab)으로 열고 닫는다.
 ## - 게임 속도(일시정지·배속)는 ESC 설정 창으로 옮겼다. Space로 일시정지를 토글한다.
 ## 지원되지 않는 기능(부대 편성·스킬 등)의 자리 표시 버튼은 화면에 두지 않는다.
@@ -33,7 +33,6 @@ const PALETTE := {
 	"HOVER_PRESSED": Color("634a33"),
 	"TRACK": Color("211912"),
 }
-const NIGHT_BANNER_BG := Color(0.21, 0.14, 0.12, 0.96)
 const TOP_H := 40.0
 const BOTTOM_H := 46.0
 const RIGHT_W := 340.0          # 오른쪽 아래 선택 창 폭
@@ -55,10 +54,6 @@ var context_title: Label
 var context_key := ""
 var events: VBoxContainer
 var event_items: Array[Dictionary] = []
-var battle_label: Label          # 원문(테스트·툴팁용, 숨김)
-var battle_rich: RichTextLabel   # 화면 표시: 웨이브·방향·숫자 강조
-var keep_bar: ProgressBar
-var night_banner: PanelContainer
 var clock_label: Label
 var dial: Control
 var top: PanelContainer
@@ -87,8 +82,6 @@ var _squad_key := ""
 var elite_panel: PanelContainer
 var elite_commands: HBoxContainer
 var elite_command_buttons: Array[Button] = []
-var keep_row: HBoxContainer
-var keep_value: Label
 var retreat_flag_button: Button
 var gate_list: VBoxContainer
 var _gate_key := ""
@@ -142,7 +135,7 @@ func _ready() -> void:
 	_adopt_build_catalog.call_deferred()
 	_build_clock()
 	_build_resources()
-	_build_night_banner()
+	_build_gate_controls()
 	_build_elites()
 	_build_context()
 	_build_squad_window()
@@ -176,7 +169,7 @@ func _ready() -> void:
 	if selection != null:
 		selection.selection_changed.connect(_building_selected)
 	GameTime.phase_changed.connect(_phase_changed)
-	WaveManager.wave_triggered.connect(func(index: int, _night: int): _event("%d웨이브 습격" % index, true))
+	WaveManager.wave_triggered.connect(func(_index: int, _night: int): _event("야간 습격이 시작됐습니다", true))
 	DeathLedger.record_added.connect(_death_event)
 	DeathLedger.record_status_changed.connect(_ghost_event)
 	get_viewport().size_changed.connect(_layout)
@@ -496,6 +489,7 @@ func _build_clock() -> void:
 	clock_label = date_label
 	time_label = _muted(_label("", row), 13)
 	time_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	time_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	var speeds := _row(row)
 	speeds.add_theme_constant_override("separation", 2)
 	row.move_child(speeds, row.get_child_count() - 1)
@@ -578,51 +572,13 @@ func _resource_amount(id: String) -> int:
 	return VillageResources.get_amount(id)
 
 
-# ── 위 가운데: 낮 습격 예고 / 밤 전투 현황, 오른쪽 성문 제어 ─────────
+# ── 오른쪽 위 방어 상태 및 성문 제어 ─────────────────────
 
-func _build_night_banner() -> void:
-	night_banner = _panel(self)
-	night_banner.name = "BattleBanner"
-	var style := DESIGN.box(Color(PALETTE.BG, 0.94), PALETTE.ACCENT, 0)
-	style.set_border_width_all(0)
-	style.border_width_top = 2   # 밤은 붉은 선, 낮은 금색 선(_refresh_battle)
-	style.content_margin_left = 12
-	style.content_margin_right = 12
-	style.content_margin_top = 6
-	style.content_margin_bottom = 6
-	night_banner.add_theme_stylebox_override("panel", style)
-	var stack := _column(night_banner)
-	stack.add_theme_constant_override("separation", 4)
-	battle_label = _label("", stack)
-	battle_label.hide()
-	battle_rich = RichTextLabel.new()
-	battle_rich.name = "BattleText"
-	battle_rich.bbcode_enabled = true
-	battle_rich.fit_content = true
-	battle_rich.scroll_active = false
-	battle_rich.autowrap_mode = TextServer.AUTOWRAP_OFF
-	battle_rich.add_theme_font_size_override("normal_font_size", 14)
-	battle_rich.add_theme_font_size_override("bold_font_size", 15)
-	battle_rich.add_theme_color_override("default_color", PALETTE.TEXT)
-	stack.add_child(battle_rich)
-	keep_row = _row(stack)
-	keep_bar = ProgressBar.new()
-	keep_bar.custom_minimum_size = Vector2(0, 3)
-	keep_bar.show_percentage = false
-	keep_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	keep_row.add_child(keep_bar)
-	keep_value = _label("", keep_row)   # 수치는 글자 줄에 함께 적는다(보기 전용)
-	keep_value.hide()
-	# 보기 전용: 아래 전장 클릭을 막지 않는다
-	night_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for c in night_banner.find_children("*", "Control", true, false):
-		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# 성문(2026-11-08 "성문을 여는 기능"): 평소엔 "성문 4/4" 요약만, 누르면 목록(열기/닫기).
+func _build_gate_controls() -> void:
 	gate_summary = _button("", self, func(): gates_open = not gates_open; _layout())
 	gate_summary.name = "GateSummary"
 	gate_summary.add_theme_font_size_override("font_size", 12)
 	gate_summary.custom_minimum_size = Vector2(0, 26)
-	gate_summary.tooltip_text = "성문 목록 펼치기 / 접기"
 	gate_panel = _panel(self)
 	gate_panel.name = "GatePanel"
 	gate_panel.add_theme_stylebox_override("panel", DESIGN.box(Color(PALETTE.BG, 0.94), PALETTE.EDGE, 8))
@@ -1178,14 +1134,8 @@ func _layout() -> void:
 	dock.position = Vector2(0, size.y - BOTTOM_H)
 	dock.size = Vector2(size.x, BOTTOM_H)
 	_fit_dock(size.x)
-	# 위: 가운데 전투 현황, 오른쪽 성문 요약(→ 펼친 목록) → 미니맵, 왼쪽 이벤트 로그
-	night_banner.visible = true
-	keep_row.visible = night
-	night_banner.size = Vector2.ZERO
-	var banner_w := minf(560.0, size.x - 2.0 * (margin + 220.0)) if night else maxf(360.0, night_banner.get_combined_minimum_size().x)
-	night_banner.size = Vector2(banner_w, 0)
-	night_banner.position = Vector2((size.x - banner_w) / 2.0, TOP_H + 8)
-	gate_summary.visible = night and not _town_gates().is_empty()
+	# 오른쪽 방어 요약과 성문 목록·미니맵, 왼쪽 이벤트 로그.
+	gate_summary.visible = night and not gate_summary.text.is_empty()
 	gate_summary.size = Vector2.ZERO
 	var gs := gate_summary.get_combined_minimum_size() + Vector2(16, 0)
 	gate_summary.size = gs
@@ -1201,7 +1151,8 @@ func _layout() -> void:
 	map.size = Vector2(184, 140)
 	map.position = Vector2(size.x - 184 - margin, right_top)
 	events.position = Vector2(margin, TOP_H + 8)
-	events.size = Vector2(minf(360.0, night_banner.position.x - margin - 8.0), 0)
+	var events_width := minf(360.0, maxf(0.0, size.x * 0.5 - 2.0 * margin))
+	events.size = Vector2(events_width, 0)
 	# 왼쪽 아래 로스터
 	elite_panel.visible = elites_visible()
 	elite_commands.visible = night
@@ -1270,6 +1221,7 @@ func _refresh() -> void:
 	var left := maxf(0.0, GameTime.get_phase_duration() - GameTime.get_phase_elapsed())
 	date_label.text = "%d일차 · %s" % [GameTime.get_day_number(), "밤" if night else "낮"]
 	time_label.text = "%s %d:%02d" % ["새벽까지" if night else "해 질 녘까지", int(left) / 60, int(left) % 60]
+	time_label.tooltip_text = "" if night else " · ".join(_tonight_preview())
 	dial.texture = MOON if night else SUN
 	dial.tooltip_text = "%s · %d초 남음" % ["밤" if night else "낮", int(left)]
 	var scale := GameTime.get_time_scale()
@@ -1284,7 +1236,7 @@ func _refresh() -> void:
 	squad_label.text = "%d / %d" % [squads.total_soldiers() if squads != null else 0, SquadCapacity.soldier_cap(get_tree())]
 	squad_label.get_parent().tooltip_text = "민가 %d채 · 일반병 상한 %d명
 민가 1채당 %d명 · U키로 부대 편성" % [houses, houses * SquadCapacity.SOLDIERS_PER_HOUSE, SquadCapacity.SOLDIERS_PER_HOUSE]
-	_refresh_battle(night)
+	_refresh_defense_status(night)
 	_refresh_cards()
 	var key := _context_signature()
 	if context_key != key:
@@ -1315,80 +1267,57 @@ func _refresh() -> void:
 	_layout()
 
 
-func _refresh_gate_summary(gates: Array, weakest: Node) -> void:
-	if gate_summary == null:
-		return
-	var standing := gates.filter(func(g): return is_instance_valid(g) and not g.is_breached()).size()
-	gate_summary.text = "성문 %d/%d" % [standing, gates.size()]
-	var hurt := weakest != null and float(weakest.current_hp) / maxf(weakest.max_hp, 1) < 0.5
-	gate_summary.add_theme_color_override("font_color", PALETTE.BAD if standing < gates.size() or hurt else PALETTE.TEXT)
-
-
-func _refresh_battle(night: bool) -> void:
+func _refresh_defense_status(night: bool) -> void:
 	var gates := get_tree().get_nodes_in_group("gates_3d")
 	if not night:
 		gate_warnings.clear()
-	var weakest: Node = null
+	var standing := 0
+	var critical := false
 	for gate in gates:
 		if not gate.breached.is_connected(_gate_breached):
 			gate.breached.connect(_gate_breached)
-		# 2026-11-21 긴박감: 성문 체력이 75·50·25%를 지날 때마다 알린다(전에는 30% 한 번).
 		var ratio := float(gate.current_hp) / maxf(gate.max_hp, 1)
 		var band := 3 if ratio < 0.25 else (2 if ratio < 0.5 else (1 if ratio < 0.75 else 0))
 		if band > int(gate_warnings.get(gate.get_instance_id(), 0)):
 			gate_warnings[gate.get_instance_id()] = band
 			_event("%s %s (%d%%)" % [_gate_name(gate.get_direction()), ["", "공격받는 중", "흔들린다", "곧 뚫린다!"][band], int(ratio * 100.0)], true)
-		if weakest == null or float(gate.current_hp) / maxf(gate.max_hp, 1) < float(weakest.current_hp) / maxf(weakest.max_hp, 1):
-			weakest = gate
-	var parts: Array[String] = ["%d웨이브" % maxi(1, WaveManager.get_wave_index()), "적 %d" % get_tree().get_nodes_in_group("enemies_3d").size()]
-	# 2026-11-21 고비·새벽: "2/3차 · 다음 습격 0:12(대기 14)" / "새벽까지 1:05"
-	var spawner := get_tree().get_first_node_in_group("first_encounter_spawner_3d")
-	if night and spawner != null and spawner.has_method("surge_status"):
-		var ss: Dictionary = spawner.surge_status()
-		if int(ss.total) > 0:
-			parts.append("%d/%d차" % [int(ss.surge), int(ss.total)])
-			if float(ss.next_in) >= 0.0:
-				parts.append("다음 습격 %d:%02d (대기 %d)" % [int(ss.next_in) / 60, int(ss.next_in) % 60, int(ss.waiting)])
-	if night:
-		var left := maxf(0.0, GameTime.get_phase_duration() - GameTime.get_phase_elapsed())
-		parts.append("%02d:%02d" % [int(left) / 60, int(left) % 60])
-	# 성문 상태는 오른쪽 위 요약("성문 3/4")으로 옮겼다.
-	_refresh_gate_summary(gates, weakest)
+		var breached: bool = gate.is_breached()
+		standing += int(not breached)
+		critical = critical or breached or ratio < 0.5
+	var status: Array[String] = []
 	var core := _defense_core()
 	if core != null:
 		if not core.defense_failed.is_connected(_core_failed):
 			core.defense_failed.connect(_core_failed)
-		parts.append("거점 %d/%d" % [core.current_hp, core.max_hp])
-		keep_bar.max_value = core.max_hp
-		keep_bar.value = core.current_hp
-		keep_value.text = "%d / %d" % [core.current_hp, core.max_hp]
-		keep_bar.add_theme_stylebox_override("fill", DESIGN.bar_fill(PALETTE.BAD if core.current_hp < core.max_hp * 0.35 else PALETTE.GOOD))
+		status.append("거점 %d/%d" % [core.current_hp, core.max_hp])
+		critical = critical or core.current_hp < core.max_hp * 0.35
 		core_alert.visible = not core.alive and not _alert_dismissed
-	if not night:
-		parts = _tonight_preview()
-	battle_label.text = "  ·  ".join(parts)
-	battle_rich.text = "[center]%s[/center]" % ("[color=#%s]  ·  [/color]" % PALETTE.MUTED.to_html(false)).join(parts.map(_battle_part))
-	var banner_style := night_banner.get_theme_stylebox("panel") as StyleBoxFlat
-	banner_style.bg_color = NIGHT_BANNER_BG if night else Color(PALETTE.BG, 0.94)
-	banner_style.border_color = PALETTE.BAD if night else PALETTE.ACCENT
+	if not gates.is_empty():
+		status.append("성문 %d/%d" % [standing, gates.size()])
+	gate_summary.text = " · ".join(status)
+	gate_summary.disabled = gates.is_empty()
+	var status_color: Color = PALETTE.BAD if critical else PALETTE.TEXT
+	gate_summary.add_theme_color_override("font_color", status_color)
+	gate_summary.add_theme_color_override("font_disabled_color", status_color)
+	if night:
+		var details := _raid_details()
+		if not gates.is_empty():
+			details.append("클릭하면 성문 목록을 펼칩니다")
+		gate_summary.tooltip_text = "\n".join(details)
 
 
-## 전투 현황 한 조각: 첫 조각(웨이브)은 금색 굵게, "서쪽 3"·"적 3"·"강적 2"는 숫자를 붉게 굵게.
-func _battle_part(part: String) -> String:
-	var bad: String = PALETTE.BAD.to_html(false)
-	if part.contains("웨이브"):
-		return "[b][color=#%s]%s[/color][/b]" % [PALETTE.ACCENT.to_html(false), part]
-	var space := part.rfind(" ")
-	if space > 0 and part.substr(space + 1).is_valid_int():
-		var head := part.substr(0, space)
-		if head in ["서쪽", "북쪽", "동쪽", "남쪽", "적", "강적"]:
-			return "%s [b][color=#%s]%s[/color][/b]" % [head, bad, part.substr(space + 1)]
-	if part.begins_with("거점"):
-		return "[color=#%s]%s[/color]" % [PALETTE.MUTED.to_html(false), part]
-	return part
+func _raid_details() -> Array[String]:
+	var details: Array[String] = ["남은 적 %d" % get_tree().get_nodes_in_group("enemies_3d").size()]
+	var spawner := get_tree().get_first_node_in_group("first_encounter_spawner_3d")
+	if spawner != null and spawner.has_method("surge_status"):
+		var surge: Dictionary = spawner.surge_status()
+		if int(surge.total) > 0 and float(surge.next_in) >= 0.0:
+			var seconds := int(surge.next_in)
+			details.append("다음 습격 %d:%02d (대기 %d)" % [seconds / 60, seconds % 60, int(surge.waiting)])
+	return details
 
 
-## 낮: 오늘 밤 습격 예고(Thronefall처럼 방향과 수를 미리 보여 준다).
+## 낮 시간 표시의 툴팁에 습격 방향과 수를 표시한다.
 func _tonight_preview() -> Array[String]:
 	var out: Array[String] = []
 	var wave_mgr := get_tree().root.get_node_or_null("WaveManager")
@@ -1405,7 +1334,7 @@ func _tonight_preview() -> Array[String]:
 		counts[entry.dir] = int(counts.get(entry.dir, 0)) + 1
 		if entry.tier != "common":
 			strong += 1
-	out.append("오늘 밤 %d웨이브" % next)
+	out.append("오늘 밤 습격 예상")
 	for dir in counts:
 		out.append("%s %d" % [{"west": "서쪽", "north": "북쪽", "east": "동쪽", "south": "남쪽"}.get(dir, dir), counts[dir]])
 	if strong > 0:
@@ -2116,7 +2045,10 @@ func _global_command(command: int) -> void:
 
 
 func _phase_changed(phase: int, _day: int) -> void:
-	_event("밤이 되었습니다 · 야간 습격 대비" if phase == GameTime.Phase.NIGHT else "아침이 밝았습니다", phase == GameTime.Phase.NIGHT)
+	if phase == GameTime.Phase.DAY:
+		_event("아침이 밝았습니다", false)
+	elif not WaveManager.is_wave_night():
+		_event("밤이 되었습니다", false)
 	_refresh_context()
 	_layout()
 
