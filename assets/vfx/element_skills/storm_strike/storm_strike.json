@@ -1,0 +1,339 @@
+{
+ "frames": [
+  {
+   "filename": "storm-strike 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 180
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 180
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 180
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8777777777777778
+   },
+   "duration": 50
+  },
+  {
+   "filename": "storm-strike 1.png",
+   "frame": {
+    "x": 72,
+    "y": 0,
+    "w": 72,
+    "h": 180
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 180
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 180
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8777777777777778
+   },
+   "duration": 50
+  },
+  {
+   "filename": "storm-strike 2.png",
+   "frame": {
+    "x": 144,
+    "y": 0,
+    "w": 72,
+    "h": 180
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 180
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 180
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8777777777777778
+   },
+   "duration": 50
+  },
+  {
+   "filename": "storm-strike 3.png",
+   "frame": {
+    "x": 216,
+    "y": 0,
+    "w": 72,
+    "h": 180
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 180
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 180
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8777777777777778
+   },
+   "duration": 50
+  },
+  {
+   "filename": "storm-strike 4.png",
+   "frame": {
+    "x": 0,
+    "y": 180,
+    "w": 72,
+    "h": 180
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 180
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 180
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8777777777777778
+   },
+   "duration": 50
+  },
+  {
+   "filename": "storm-strike 5.png",
+   "frame": {
+    "x": 72,
+    "y": 180,
+    "w": 72,
+    "h": 180
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 180
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 180
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8777777777777778
+   },
+   "duration": 50
+  },
+  {
+   "filename": "storm-strike 6.png",
+   "frame": {
+    "x": 144,
+    "y": 180,
+    "w": 72,
+    "h": 180
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 180
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 180
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8777777777777778
+   },
+   "duration": 50
+  },
+  {
+   "filename": "storm-strike 7.png",
+   "frame": {
+    "x": 216,
+    "y": 180,
+    "w": 72,
+    "h": 180
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 180
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 180
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8777777777777778
+   },
+   "duration": 50
+  },
+  {
+   "filename": "storm-strike 8.png",
+   "frame": {
+    "x": 0,
+    "y": 360,
+    "w": 72,
+    "h": 180
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 180
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 180
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8777777777777778
+   },
+   "duration": 50
+  },
+  {
+   "filename": "storm-strike 9.png",
+   "frame": {
+    "x": 72,
+    "y": 360,
+    "w": 72,
+    "h": 180
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 180
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 180
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8777777777777778
+   },
+   "duration": 50
+  },
+  {
+   "filename": "storm-strike 10.png",
+   "frame": {
+    "x": 144,
+    "y": 360,
+    "w": 72,
+    "h": 180
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 180
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 180
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8777777777777778
+   },
+   "duration": 50
+  },
+  {
+   "filename": "storm-strike 11.png",
+   "frame": {
+    "x": 216,
+    "y": 360,
+    "w": 72,
+    "h": 180
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 180
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 180
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8777777777777778
+   },
+   "duration": 50
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "storm-strike.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 288,
+   "h": 540
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 36,
+   "y": 158
+  },
+  "frameTags": [
+   {
+    "name": "storm-strike",
+    "from": 0,
+    "to": 11,
+    "direction": "forward"
+   }
+  ]
+ }
+}

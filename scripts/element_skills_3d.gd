@@ -50,14 +50,14 @@ const TIER_NAMES := {"basic": "기본", "mid": "중급", "high": "상급", "pass
 ## power는 정예 공격력 배수. 수치는 프로토타입(조정 가능).
 const SKILLS := {
 	# 번개 — 순간 피해·경직·연쇄
-	"l_bolt": {"name": "전격탄", "element": "lightning", "tier": "basic", "kind": "single", "power": 1.7, "cooldown": 5.0, "proj": "bolt_lightning", "hit": "chain_hit", "light": [0.75, 0.5, 1.0, 5.0, 5.0, 0.0, 0.3]},
+	"l_bolt": {"name": "전격탄", "element": "lightning", "tier": "basic", "kind": "single", "power": 1.7, "cooldown": 5.0, "proj": "bolt_lightning", "hit": "fx_spark_hit", "light": [0.75, 0.5, 1.0, 5.0, 5.0, 0.0, 0.3]},
 	"l_shock": {"name": "전기 충격", "element": "lightning", "tier": "basic", "kind": "single", "power": 1.2, "stun": 0.8, "cooldown": 7.0, "hit": "chain_hit", "light": [0.75, 0.5, 1.0, 6.0, 5.0, 0.0, 0.3]},
 	"l_discharge": {"name": "방전", "element": "lightning", "tier": "basic", "kind": "self_aoe", "power": 1.0, "radius": 4.0, "cooldown": 8.0, "vfx": "fx_discharge", "hit": "chain_hit", "light": [0.75, 0.5, 1.0, 10.0, 9.0, 0.08, 0.5]},
 	"l_chain": {"name": "라이트닝 체인", "element": "lightning", "tier": "mid", "kind": "chain", "power": 1.6, "count": 6, "cooldown": 10.0, "vfx": "chain_strike", "hit": "chain_hit", "light": [0.75, 0.5, 1.0, 8.0, 7.0, 0.06, 0.4]},
 	"l_storm": {"name": "보라 낙뢰", "element": "lightning", "tier": "high", "kind": "area", "power": 2.6, "radius": 5.5, "stun": 0.5, "delay": 0.3, "cooldown": 15.0, "vfx": "aoe_lightning", "ground3d": "storm"},
 	# 불 — 폭발·화상·지속 범위
 	"f_lance": {"name": "화염창", "element": "fire", "tier": "basic", "kind": "single", "power": 2.0, "cooldown": 6.0, "hit": "fire_lance_rare", "light": [1.0, 0.55, 0.2, 6.0, 5.0, 0.0, 0.4]},
-	"f_fireball": {"name": "화염구", "element": "fire", "tier": "basic", "kind": "proj_aoe", "power": 1.4, "radius": 2.5, "cooldown": 7.0, "proj": "fire_lance_rare", "vfx": "fx_fire_burst", "mark": [0.14, 0.08, 0.05, 1.6, 1.5], "light": [1.0, 0.55, 0.2, 10.0, 7.0, 0.06, 0.6]},
+	"f_fireball": {"name": "화염구", "element": "fire", "tier": "basic", "kind": "proj_aoe", "power": 1.4, "radius": 2.5, "cooldown": 7.0, "proj": "bolt_fireball", "vfx": "fx_fire_burst", "mark": [0.14, 0.08, 0.05, 1.6, 1.5], "light": [1.0, 0.55, 0.2, 10.0, 7.0, 0.06, 0.6]},
 	"f_ignite": {"name": "발화", "element": "fire", "tier": "basic", "kind": "single", "power": 0.8, "burn": [0.5, 4.0], "cooldown": 7.0, "hit": "fx_burn", "light": [1.0, 0.55, 0.2, 4.0, 4.0, 0.0, 0.6]},
 	"f_wall": {"name": "불장막", "element": "fire", "tier": "mid", "kind": "area", "power": 1.3, "radius": 4.5, "burn": [0.35, 3.0], "cooldown": 11.0, "vfx": "aoe_fire_wall", "mark": [0.14, 0.08, 0.05, 4.0, 2.5], "light": [1.0, 0.55, 0.2, 10.0, 11.0, 0.06, 1.6]},
 	"f_meteor": {"name": "메테오", "element": "fire", "tier": "high", "kind": "area", "power": 3.0, "radius": 6.0, "delay": 0.75, "cooldown": 16.0, "vfx": "aoe_meteor", "ground3d": "meteor"},
@@ -497,7 +497,7 @@ static func _ground_patch(center: Vector3, radius: float, parent: Node, tex: Tex
 
 
 ## 2026-12-07 보라 낙뢰(사용자 확정: 2D 번개 + 3D 바닥): 떨어지기 전(delay) 범위만큼 도트 경고 원이 그려지고,
-## 닿는 순간 범위 안 다섯 곳에 2D 번개(chain_strike)가 차례로 내리꽂히며 자리마다 섬광과 그을음이 남는다.
+## 닿는 순간 범위 안 다섯 곳에 2D 번개(storm_strike, 체인 낙뢰보다 굵은 기둥)가 차례로 내리꽂히며 자리마다 섬광과 그을음이 남는다.
 static var _ring_tex: ImageTexture
 
 
@@ -531,7 +531,7 @@ static func _lightning_storm(center: Vector3, radius: float, delay: float, paren
 static func _bolt(at: Vector3, parent: Node) -> void:
 	if not is_instance_valid(parent):
 		return
-	_fx("chain_strike", at + Vector3.UP * 0.05, parent)  # 번개 줄기는 2D 그림(3D 기둥은 굵은 관처럼 보였다)
+	_fx("storm_strike", at + Vector3.UP * 0.05, parent)  # 번개 줄기는 2D 그림(3D 기둥은 굵은 관처럼 보였다)
 	_impact_glow(at, Color(0.75, 0.5, 1.0), 10.0, 7.0, 0.0, 0.3, parent)
 	_ground_patch(at, 1.8, parent, _patch_tex(), Color(1.0, 0.92, 1.0), 1.0, 0.04, 0.06, 0.18)  # 닿는 순간 섬광
 	_ground_patch(at, 1.3, parent, _patch_tex(), Color(0.16, 0.08, 0.22), 0.75, 0.08, 1.2, 0.8)  # 그을음

@@ -61,10 +61,14 @@ const EFFECTS := {
 	"fx_vine_bind": {"base": "res://assets/vfx/element_skills/fx_vine_bind/fx_vine_bind", "directional": false},
 	"aoe_pollen_burst": {"base": "res://assets/vfx/element_skills/aoe_pollen_burst/aoe_pollen_burst", "directional": false},
 	"aoe_root_eruption": {"base": "res://assets/vfx/element_skills/aoe_root_eruption/aoe_root_eruption", "directional": false},
+	# 2026-12-09 겹치던 그림 분리(PixelLab /vfx pro, D:/game-art/vfx_fix_20261209): 화염구 투사체 · 전격탄 맞은 자리 · 보라 낙뢰 줄기
+	"bolt_fireball": {"base": "res://assets/vfx/element_skills/bolt_fireball/bolt_fireball", "directional": true},
+	"fx_spark_hit": {"base": "res://assets/vfx/element_skills/fx_spark_hit/fx_spark_hit", "directional": false},
+	"storm_strike": {"base": "res://assets/vfx/element_skills/storm_strike/storm_strike", "directional": false},
 	# 2026-12-09 대지 속성(2026-11-30 PixelLab /vfx pro 후보, D:/game-art/vfx_aoe_20261130)
 	"bolt_earth": {"base": "res://assets/vfx/element_skills/bolt_earth/bolt_earth", "directional": true},
 	"fx_rock_impact": {"base": "res://assets/vfx/element_skills/fx_rock_impact/fx_rock_impact", "directional": false},
 	"fx_rock_hit": {"base": "res://assets/vfx/element_skills/fx_rock_impact/fx_rock_impact", "directional": false, "scale": 0.55},
-	"aoe_earthquake": {"base": "res://assets/vfx/element_skills/aoe_earthquake/aoe_earthquake", "directional": false, "scale": 0.7},
-	"aoe_earthquake_small": {"base": "res://assets/vfx/element_skills/aoe_earthquake/aoe_earthquake", "directional": false, "scale": 0.35},
+	"aoe_earthquake": {"base": "res://assets/vfx/element_skills/aoe_earthquake/aoe_earthquake", "directional": false, "scale": 0.5},
+	"aoe_earthquake_small": {"base": "res://assets/vfx/element_skills/aoe_earthquake/aoe_earthquake", "directional": false, "scale": 0.28},
 }
