@@ -90,7 +90,12 @@ func _run() -> void:
 		archer_ghost._target = target
 		archer_ghost.state = EnemyActor3D.EnemyState.ATTACK
 		archer_ghost._attack_cd = 0.0
-		await _frames(3)
+		# 적은 판단(공격 포함)을 CALM_SLICE(3) 물리 틱에 한 번, 적마다 엇갈려 한다. 처리 프레임 3개로는 판단 틱이 안 올 수 있어
+		# 맞을 때까지 물리 틱으로 기다린다(2026-12-10).
+		for k in 30:
+			await physics_frame
+			if target.current_hp < hp0:
+				break
 		var dist := WorldCoords3D.distance_xz(archer_ghost.global_position, target.global_position)
 		_check(target.current_hp < hp0 and dist > EnemyActor3D.ATTACK_RANGE * 2.0, "archer ghost shoots a soldier from %.1f away (hp %d -> %d)" % [dist, hp0, target.current_hp])
 		target.set_physics_process(true)

@@ -6,13 +6,13 @@ extends SceneTree
 ##   - 여러 eligible death: ENEMY + MERCENARY 다수 eligible death가 후보 큐에 등록된다.
 ##   - duplicate lethal signal: 같은 source_uid가 재사망해도(중복 lethal signal) record는
 ##     1개만 유지된다(one-return). 실제 Actor die() 경로로도 lethal death가 정확히 1회 기록된다.
-##   - cleanup/despawn: DAY 복귀 시 ghost/enemy despawn이 record를 만들지 않는다.
+##   - DAY 복귀: 망령 정리와 남은 포탈 적 처치가 새 기록을 만들지 않는다.
 ##   - candidate queue: GhostSpawnMix FIFO 큐가 PENDING record를 한 번씩 소비한다.
 ##   - mixed wave: ghost + regular enemy 혼합 wave에서 budget(count)을 점유한다(합계=count).
 ##   - one-return: 각 candidate는 1회만 spawn되고 RESOLVED 후 재삽입되지 않는다.
 ##   - ghost death: ghost 사망이 신규 record를 만들지 않는다(재귀 방지).
 ##   - repeated nights: 반복 NIGHT에서 다음 candidate만 1회 spawn된다.
-##   - Threat/Wave: spawner의 NIGHT spawn / DAY despawn이 direction(WEST=main threat)과
+##   - Threat/Wave: spawner의 NIGHT spawn / DAY carry-over가 direction(WEST=main threat)과
 ##     함께 정상 동작한다.
 ##   - Death Ledger: record 수/상태(PENDING/ACTIVE/RESOLVED)가 일관된다.
 ##   - freed reference / duplicate actor: 반복 cycle 후 spawner/mix에 stale reference나
@@ -94,6 +94,11 @@ func _force_phase(target_phase: int) -> void:
 		if _game_time.get_phase() == target_phase:
 			return
 		_game_time.advance(0.5)
+
+
+func _clear_portal_wave() -> void:
+	for enemy in _spawner.get_enemies():
+		enemy.take_damage(99999)
 
 
 ## eligible death(ENEMY)를 snapshot으로 등록하고 record_id를 반환한다.
@@ -326,10 +331,11 @@ func _process(_delta: float) -> bool:
 				return false
 			elif _sub == 1:
 				_check(_game_time.get_phase() == GameTime.Phase.DAY, "phase is DAY")
-				_check(_spawner.get_enemy_count() == 0, "regular enemies despawned on DAY (cleanup)")
+				_check(_spawner.has_lingering() and _spawner.lingering_count() == 2, "both surviving portal enemies carry into the day")
 				_check(_mix.get_alive_ghost_count() == 0, "ghosts despawned on DAY (cleanup)")
+				_clear_portal_wave()
 				_check(_ledger.get_all_records().size() == 4, \
-					"DAY cleanup created no records (despawn is record-free)")
+					"day transition and defeating the surviving portal enemies leave no new records")
 				_check(_spawner._enemies.size() == 0, \
 					"spawner holds no stale enemy references after cleanup")
 				_check(_mix._spawned_ghosts.size() == 0, \
@@ -374,6 +380,7 @@ func _process(_delta: float) -> bool:
 				_check(_ledger.get_all_records().size() == 4, "no recursion (5 records)")
 				_check(_group_count("ghosts_3d") == 0, "no ghosts remain")
 				# DAY로 돌아가 다음 NIGHT에서 C를 소비한다.
+				_clear_portal_wave()
 				_force_phase(GameTime.Phase.DAY)
 				_wait_frames(3)
 				_sub = 4
@@ -412,6 +419,7 @@ func _process(_delta: float) -> bool:
 				_record_ids[3] = _register_mercenary_death("merc_cand_D", "Ghost Knight")
 				_check(_record_ids[3] != "", "MERCENARY eligible death recorded")
 				# DAY로 돌아가 다음 NIGHT에서 마지막 candidate D(MERCENARY ghost)를 소비한다.
+				_clear_portal_wave()
 				_force_phase(GameTime.Phase.DAY)
 				_wait_frames(3)
 				_sub = 8
@@ -456,6 +464,7 @@ func _process(_delta: float) -> bool:
 				_check(_status_of(_record_ids[3]) == DeathRecord.Status.RESOLVED, \
 					"candidate D RESOLVED on ghost death")
 				_check(_group_count("ghosts_3d") == 0, "no ghosts remain")
+				_clear_portal_wave()
 				_force_phase(GameTime.Phase.DAY)
 				_wait_frames(3)
 				_sub = 12
@@ -491,6 +500,7 @@ func _process(_delta: float) -> bool:
 					"live-enemy candidate RESOLVED on ghost death")
 				_check(_ledger.get_all_records().size() == 5, "no recursion (5 records)")
 				_check(_group_count("ghosts_3d") == 0, "no ghosts remain")
+				_clear_portal_wave()
 				_force_phase(GameTime.Phase.DAY)
 				_wait_frames(3)
 				_sub = 4
@@ -521,6 +531,7 @@ func _process(_delta: float) -> bool:
 					"total ghosts over all nights == 5 (exactly one per candidate) got %d" % _total_spawned_over_nights)
 				_sub = 2
 			elif _sub == 2:
+				_clear_portal_wave()
 				_force_phase(GameTime.Phase.DAY)
 				_wait_frames(3)
 			elif _sub == 3 and not _waited():

@@ -12,8 +12,13 @@ func _run() -> void:
 	var settings: Node = root.get_node("GameSettings")
 	var original_locale: String = settings.locale
 	var original_speed: float = settings.camera_speed_multiplier
+	var original_minimap: bool = settings.show_minimap
+	settings.set_show_minimap(true)
+	var time := root.get_node("GameTime")
+	time.set_auto_advance(false)
 	var main: Node = load("res://scenes/main_3d.tscn").instantiate()
 	root.add_child(main)
+	current_scene = main
 	await process_frame
 	await process_frame
 	var camera: Node = main.get_node("CameraController3D")
@@ -26,9 +31,8 @@ func _run() -> void:
 		"top edge pans north")
 	_check(camera.edge_scroll_direction_for_position(Vector2(1279, 719), Vector2(1280, 720)).is_equal_approx(Vector2(1, 1).normalized()),
 		"corner edge pan is normalized diagonally")
-	var minimap := main.get_node_or_null("HUD/MiniMap3D") as Control
-	_check(minimap != null and minimap.visible and minimap.size.x >= 220.0,
-		"persistent minimap is visible in HUD")
+	var minimap := main.get_node_or_null("HUD/CommandHUD/MiniMap3D") as Control
+	_check(minimap != null and not minimap.is_visible_in_tree(), "the command HUD minimap stays hidden by day even when enabled")
 	var map: Node = main.get_node("WorldMapOverlay/Control")
 	map.open()
 	await process_frame
@@ -54,6 +58,35 @@ func _run() -> void:
 		"English selection translates other gameplay panels")
 	options.close()
 	_check(not paused, "closing options resumes gameplay")
+	var minimap_option := options.find_child("ShowMinimap", true, false) as CheckBox
+	_check(minimap_option != null, "options exposes the minimap checkbox")
+	if minimap != null and minimap_option != null:
+		time.advance(time.get_phase_duration() + 0.1)
+		await create_timer(0.3).timeout
+		_check(time.get_phase() == time.Phase.NIGHT and minimap.is_visible_in_tree(), "the enabled minimap appears when night begins")
+		var rect := minimap.get_global_rect()
+		_check(rect.has_area() and root.get_visible_rect().encloses(rect) and rect.get_center().x > root.get_visible_rect().get_center().x,
+			"the night minimap fits in the right side of the HUD")
+		_check(minimap.mouse_filter == Control.MOUSE_FILTER_IGNORE, "the minimap does not consume world clicks")
+		options.open()
+		_check(minimap_option.button_pressed, "the options checkbox reflects the enabled minimap")
+		minimap_option.button_pressed = false
+		var saved_settings := ConfigFile.new()
+		_check(saved_settings.load(settings.SETTINGS_PATH) == OK and saved_settings.get_value("display", "show_minimap", true) == false,
+			"turning the minimap off is saved to display settings")
+		options.close()
+		await create_timer(0.3).timeout
+		_check(not minimap.is_visible_in_tree(), "turning off the option hides the minimap during the same night")
+		options.open()
+		_check(not minimap_option.button_pressed, "reopening options keeps the minimap unchecked")
+		minimap_option.button_pressed = true
+		options.close()
+		await create_timer(0.3).timeout
+		_check(minimap.is_visible_in_tree(), "re-enabling the option restores the minimap during the same night")
+		time.advance(time.get_phase_duration() + 0.1)
+		await create_timer(0.3).timeout
+		_check(time.get_phase() == time.Phase.DAY and not minimap.is_visible_in_tree(), "the minimap hides again at dawn")
+	settings.set_show_minimap(original_minimap)
 	settings.set_camera_speed(original_speed)
 	settings.set_language(original_locale)
 	print("CAMERA_MINIMAP_OPTIONS_3D_RESULT=", "PASS" if failures == 0 else "FAIL")

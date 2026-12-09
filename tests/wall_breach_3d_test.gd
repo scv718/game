@@ -49,12 +49,19 @@ func _wall_line(wall_x: float, center_z: float, count: int) -> Array:
 	return out
 
 
+## 재굽기(비동기, 이 맵에서 약 8~10초)와 그 뒤 길찾기 맵 반영(물리 프레임 100여 번)을 실제 시간으로 기다린다.
+## 2026-12-10: 예전엔 1500프레임만 기다려, 느릴 때 긴 벽 구간이 앞 단계 짧은 벽의 길(86)로 재여 실패했다.
+const NAV_WAIT_MS := 60000
+
 func _wait_nav(a: Vector3, b: Vector3, min_len: float) -> void:
 	NavigationPolicy3D.request_rebuild_debounced(self)
-	for i in 1500:
-		await process_frame
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < NAV_WAIT_MS:
+		await physics_frame
 		if _path_len(a, b) > min_len:
+			print("nav ready in %d ms (path %.0f)" % [Time.get_ticks_msec() - t0, _path_len(a, b)])
 			return
+	print("nav not ready after %d ms (path %.0f)" % [NAV_WAIT_MS, _path_len(a, b)])
 
 
 func _spawn(pos: Vector3, dest: Vector3, damage: int) -> EnemyActor3D:

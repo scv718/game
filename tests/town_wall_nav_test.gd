@@ -7,8 +7,9 @@ extends SceneTree
 ## 광장 남쪽 보행 고리(가운데는 분수대 collider가 막는다).
 const PLAZA := Vector3(0.0, 0.0, 7.8)
 const KEEP_FRONT := Vector3(0.0, 0.0, -42.0)
-## 3D 분지 배치(MapLayout3D)의 적 출현 지점: 북(북쪽 고개 너머)·남·동(열린 후방)·서(서쪽 고개 너머)
-const SPAWNS := [Vector3(-18, 0, -318), Vector3(94.5, 0, 680.4), Vector3(680.4, 0, -94.5), Vector3(-322.5, 0, 18)]
+## 3D 분지 배치(MapLayout3D)의 적 출현 지점: 북·남·동·서. 2026-12-10: 마을 넓이 2배(11-29) 뒤 좌표가 바뀌어
+## 하드코딩 대신 MapLayout3D.outer_spawn_candidates()에서 읽는다(서쪽이 마지막).
+var SPAWNS: Array = []
 
 var _frame := 0
 var _fails := 0
@@ -25,11 +26,14 @@ func _initialize() -> void:
 	ground.collision_layer = CollisionLayers3D.GROUND
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(1000, 1, 1000)
+	box.size = Vector3(WorldCoords3D.WORLD_HALF_UNITS * 2.0, 1, WorldCoords3D.WORLD_HALF_UNITS * 2.0)
 	shape.shape = box
 	shape.position = Vector3(0, -0.5, 0)
 	ground.add_child(shape)
 	_world.add_child(ground)
+	var cands := MapLayout3D.outer_spawn_candidates()
+	for dir in ["north", "south", "east", "west"]:
+		SPAWNS.append(WorldCoords3D.to_world_xz(cands[dir]))
 	_wall = TownWall3D.new()
 	_world.add_child(_wall)
 	_fill = TownFill3D.new()
@@ -46,10 +50,11 @@ func _physics_process(_d: float) -> bool:
 	if _frame < 60:
 		return false
 	_check(_wall.get_segment_count() > 10, "town wall and estate wall build segments (got %d)" % _wall.get_segment_count())
-	_check(_wall.get_gate_centers().size() == 5, "4 town gates + estate gate (got %d)" % _wall.get_gate_centers().size())
-	var expected := MapLayout3D.outer_spawn_candidates()
-	_check(WorldCoords3D.to_world_xz(expected["west"]).is_equal_approx(SPAWNS[3]),
-		"test spawns match MapLayout3D outer-ring spawn candidates")
+	# 성채 담장 성문은 둘(a287fe1 영주 저택 담장: 서쪽 앞문·동쪽 뒷문).
+	_check(_wall.get_gate_centers().size() == FortressLayout3D.TOWN_GATES.size() + FortressLayout3D.ESTATE_GATES.size(),
+		"4 town gates + 2 estate gates (got %d)" % _wall.get_gate_centers().size())
+	_check(SPAWNS.size() == 4 and SPAWNS.all(func(p): return absf(p.x) < WorldCoords3D.WORLD_HALF_UNITS and absf(p.z) < WorldCoords3D.WORLD_HALF_UNITS),
+		"MapLayout3D outer-ring spawn candidates lie inside the world (%s)" % str(SPAWNS))
 	_check(_fill.get_skipped_count() == 0, "town fill places every layout entry off roads/core (skipped %d)" % _fill.get_skipped_count())
 	var map: RID = _nav.get_navigation_map()
 	for sp in SPAWNS:
