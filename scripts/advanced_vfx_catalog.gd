@@ -61,4 +61,10 @@ const EFFECTS := {
 	"fx_vine_bind": {"base": "res://assets/vfx/element_skills/fx_vine_bind/fx_vine_bind", "directional": false},
 	"aoe_pollen_burst": {"base": "res://assets/vfx/element_skills/aoe_pollen_burst/aoe_pollen_burst", "directional": false},
 	"aoe_root_eruption": {"base": "res://assets/vfx/element_skills/aoe_root_eruption/aoe_root_eruption", "directional": false},
+	# 2026-12-09 대지 속성(2026-11-30 PixelLab /vfx pro 후보, D:/game-art/vfx_aoe_20261130)
+	"bolt_earth": {"base": "res://assets/vfx/element_skills/bolt_earth/bolt_earth", "directional": true},
+	"fx_rock_impact": {"base": "res://assets/vfx/element_skills/fx_rock_impact/fx_rock_impact", "directional": false},
+	"fx_rock_hit": {"base": "res://assets/vfx/element_skills/fx_rock_impact/fx_rock_impact", "directional": false, "scale": 0.55},
+	"aoe_earthquake": {"base": "res://assets/vfx/element_skills/aoe_earthquake/aoe_earthquake", "directional": false, "scale": 0.7},
+	"aoe_earthquake_small": {"base": "res://assets/vfx/element_skills/aoe_earthquake/aoe_earthquake", "directional": false, "scale": 0.35},
 }

@@ -1,0 +1,443 @@
+{
+ "frames": [
+  {
+   "filename": "aoe-fx2-rock-impact-pro 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 72
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 72
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 72
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6388888888888888
+   },
+   "duration": 37
+  },
+  {
+   "filename": "aoe-fx2-rock-impact-pro 1.png",
+   "frame": {
+    "x": 80,
+    "y": 0,
+    "w": 80,
+    "h": 72
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 72
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 72
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6388888888888888
+   },
+   "duration": 37
+  },
+  {
+   "filename": "aoe-fx2-rock-impact-pro 2.png",
+   "frame": {
+    "x": 160,
+    "y": 0,
+    "w": 80,
+    "h": 72
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 72
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 72
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6388888888888888
+   },
+   "duration": 37
+  },
+  {
+   "filename": "aoe-fx2-rock-impact-pro 3.png",
+   "frame": {
+    "x": 240,
+    "y": 0,
+    "w": 80,
+    "h": 72
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 72
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 72
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6388888888888888
+   },
+   "duration": 37
+  },
+  {
+   "filename": "aoe-fx2-rock-impact-pro 4.png",
+   "frame": {
+    "x": 0,
+    "y": 72,
+    "w": 80,
+    "h": 72
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 72
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 72
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6388888888888888
+   },
+   "duration": 37
+  },
+  {
+   "filename": "aoe-fx2-rock-impact-pro 5.png",
+   "frame": {
+    "x": 80,
+    "y": 72,
+    "w": 80,
+    "h": 72
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 72
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 72
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6388888888888888
+   },
+   "duration": 37
+  },
+  {
+   "filename": "aoe-fx2-rock-impact-pro 6.png",
+   "frame": {
+    "x": 160,
+    "y": 72,
+    "w": 80,
+    "h": 72
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 72
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 72
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6388888888888888
+   },
+   "duration": 37
+  },
+  {
+   "filename": "aoe-fx2-rock-impact-pro 7.png",
+   "frame": {
+    "x": 240,
+    "y": 72,
+    "w": 80,
+    "h": 72
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 72
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 72
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6388888888888888
+   },
+   "duration": 37
+  },
+  {
+   "filename": "aoe-fx2-rock-impact-pro 8.png",
+   "frame": {
+    "x": 0,
+    "y": 144,
+    "w": 80,
+    "h": 72
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 72
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 72
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6388888888888888
+   },
+   "duration": 37
+  },
+  {
+   "filename": "aoe-fx2-rock-impact-pro 9.png",
+   "frame": {
+    "x": 80,
+    "y": 144,
+    "w": 80,
+    "h": 72
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 72
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 72
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6388888888888888
+   },
+   "duration": 37
+  },
+  {
+   "filename": "aoe-fx2-rock-impact-pro 10.png",
+   "frame": {
+    "x": 160,
+    "y": 144,
+    "w": 80,
+    "h": 72
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 72
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 72
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6388888888888888
+   },
+   "duration": 37
+  },
+  {
+   "filename": "aoe-fx2-rock-impact-pro 11.png",
+   "frame": {
+    "x": 240,
+    "y": 144,
+    "w": 80,
+    "h": 72
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 72
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 72
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6388888888888888
+   },
+   "duration": 37
+  },
+  {
+   "filename": "aoe-fx2-rock-impact-pro 12.png",
+   "frame": {
+    "x": 0,
+    "y": 216,
+    "w": 80,
+    "h": 72
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 72
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 72
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6388888888888888
+   },
+   "duration": 37
+  },
+  {
+   "filename": "aoe-fx2-rock-impact-pro 13.png",
+   "frame": {
+    "x": 80,
+    "y": 216,
+    "w": 80,
+    "h": 72
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 72
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 72
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6388888888888888
+   },
+   "duration": 37
+  },
+  {
+   "filename": "aoe-fx2-rock-impact-pro 14.png",
+   "frame": {
+    "x": 160,
+    "y": 216,
+    "w": 80,
+    "h": 72
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 72
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 72
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6388888888888888
+   },
+   "duration": 37
+  },
+  {
+   "filename": "aoe-fx2-rock-impact-pro 15.png",
+   "frame": {
+    "x": 240,
+    "y": 216,
+    "w": 80,
+    "h": 72
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 80,
+    "h": 72
+   },
+   "sourceSize": {
+    "w": 80,
+    "h": 72
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.6388888888888888
+   },
+   "duration": 37
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "aoe-fx2-rock-impact-pro.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 320,
+   "h": 288
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 40,
+   "y": 46
+  },
+  "frameTags": [
+   {
+    "name": "aoe-fx2-rock-impact-pro",
+    "from": 0,
+    "to": 15,
+    "direction": "forward"
+   }
+  ]
+ }
+}

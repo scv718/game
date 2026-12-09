@@ -20,20 +20,26 @@ const ORB_SPEED := 22.0
 
 ## 등급별 스킬. kind: pierce(일직선 관통) / multi(가까운 N명) / rain(가장 붐비는 곳 범위) /
 ## single(한 명에게 큰 피해) / chain(튀는 번개) / nova(범위 피해 + 둔화) / meteor(큰 범위)
+## 2026-12-06 사용자: 레전더리는 고유 스킬 캐릭터(란·셀레나·발테르·카르딘) 몫이라 예전 표를 한 단계씩 내림.
+## 예전 유니크(다중 사격·연쇄 번개)는 뺌(연발 다중 사격·번개 속성 공용과 겹침). 레전더리는 에픽 스킬을 쓴다(skill_of).
 const SKILLS := {
 	MercenaryData.MercClass.ARCHER: {
 		"rare": {"name": "관통 사격", "kind": "pierce", "power": 2.0, "count": 3, "cooldown": 8.0, "vfx": "piercing_thrust"},
-		"unique": {"name": "다중 사격", "kind": "multi", "power": 1.4, "count": 3, "cooldown": 9.0, "vfx": "piercing_thrust"},
-		"epic": {"name": "연발 다중 사격", "kind": "multi", "power": 1.6, "count": 5, "cooldown": 10.0, "vfx": "piercing_thrust"},
-		"legendary": {"name": "화살비", "kind": "rain", "power": 2.5, "radius": 5.0, "cooldown": 14.0, "vfx": "arrow_rain"},
+		"unique": {"name": "연발 다중 사격", "kind": "multi", "power": 1.6, "count": 5, "cooldown": 10.0, "vfx": "piercing_thrust"},
+		"epic": {"name": "화살비", "kind": "rain", "power": 2.5, "radius": 5.0, "cooldown": 14.0, "vfx": "arrow_rain"},
 	},
 	MercenaryData.MercClass.MAGE: {
 		"rare": {"name": "화염창", "kind": "single", "power": 3.5, "cooldown": 8.0, "vfx": "fire_lance_rare"},
-		"unique": {"name": "연쇄 번개", "kind": "chain", "power": 1.8, "count": 4, "cooldown": 10.0, "vfx": "chain_lightning_rare"},
-		"epic": {"name": "서리 감옥", "kind": "nova", "power": 1.6, "radius": 4.5, "slow": 0.5, "slow_time": 3.0, "cooldown": 12.0, "vfx": "frost_prison_unique"},
-		"legendary": {"name": "유성우", "kind": "meteor", "power": 3.0, "radius": 6.0, "cooldown": 16.0, "vfx": "meteor_shower_legendary"},
+		"unique": {"name": "서리 감옥", "kind": "nova", "power": 1.6, "radius": 4.5, "slow": 0.5, "slow_time": 3.0, "cooldown": 12.0, "vfx": "frost_prison_unique"},
+		"epic": {"name": "유성우", "kind": "meteor", "power": 3.0, "radius": 6.0, "cooldown": 16.0, "vfx": "meteor_shower_legendary"},
 	},
 }
+
+
+## 직업·등급의 예전 스킬. 레전더리 줄은 없어서 에픽 것을 쓴다(고정 등급 없는 캐릭터가 레전더리로 나올 때).
+static func skill_of(merc_class: int, grade: String) -> Dictionary:
+	var by: Dictionary = SKILLS.get(merc_class, {})
+	return by.get(grade, by.get("epic", {}) if grade == "legendary" else {})
 const SHOT_COLORS := {MercenaryData.MercClass.ARCHER: Color("e8d9a8"), MercenaryData.MercClass.MAGE: Color("8fc8ff"), MercenaryData.MercClass.HEALER: Color("9ff0a8")}
 
 
@@ -44,8 +50,7 @@ static func range_for(merc_class: int) -> float:
 static func skill_for(merc: MercenaryData) -> Dictionary:
 	if merc == null or not merc.is_shooter():
 		return {}
-	var grade := str(merc.get_meta("grade", "common"))
-	return (SKILLS.get(merc.merc_class, {}) as Dictionary).get(grade, {})
+	return skill_of(merc.merc_class, str(merc.get_meta("grade", "common")))
 
 
 static func living_enemies(tree: SceneTree) -> Array:

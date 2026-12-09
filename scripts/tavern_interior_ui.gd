@@ -587,7 +587,7 @@ func info_text(c: Dictionary) -> String:
 	lines.append("감시탑  %s" % ("올릴 수 있음 (사거리 %.0f)" % RangedSkills3D.TOWER_RANGE if shooter else "올릴 수 없음"))
 	lines.append("")
 	lines.append("[color=%s]스킬[/color]" % gold)
-	var skill: Dictionary = (RangedSkills3D.SKILLS.get(merc_class, {}) as Dictionary).get(grade, {})
+	var skill: Dictionary = RangedSkills3D.skill_of(merc_class, grade)
 	var element := ElementSkills3D.element_of_look(str(c.get("look", "")))
 	if element != "":
 		lines.append("%s 속성" % ElementSkills3D.ELEMENT_NAMES[element])

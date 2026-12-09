@@ -7,7 +7,7 @@ class_name ElementSkills3D
 ##   등급이 고유 칸 수를 정한다(UNIQUE_SLOTS, 고유는 패시브 칸부터). 나머지는 속성 공용 스킬.
 ##   공용 액티브 3칸(2·3·5)의 단계는 예전 등급표(SLOT_TIERS) 그대로. 고유 스킬이 아직 없는 캐릭터의 고유 칸은 공용으로 채운다.
 ## - 단계: basic(기본, 속성마다 3개) · mid(중급) · high(상급). 궁극은 아직 없다.
-## - 대지 속성은 맡은 캐릭터가 없어 이번엔 넣지 않았다(돌벽은 길막기라 따로 작업).
+## - 2026-12-09 대지 속성 넣음(2026-11-30 사용자 단계표). 맡은 캐릭터는 아직 없다. 돌벽(길막기)은 규칙이 정해지지 않아 뺐다.
 
 const VFX := preload("res://scripts/vfx_player_3d.gd")
 
@@ -19,8 +19,8 @@ const LOOK_ELEMENTS := {
 	"immortal_knight": "void",  # 2026-12-06 발테르(무속성, ImmortalKnight3D)
 	"kardin_blade": "void",  # 2026-12-06 카르딘(무속성, KardinBlade3D)
 }
-const ELEMENT_NAMES := {"lightning": "번개", "fire": "불", "water": "물", "ice": "얼음", "nature": "자연", "arcane": "마탄", "void": "무속성"}
-const ELEMENT_COLORS := {"lightning": Color("c69bff"), "fire": Color("ffb066"), "water": Color("7cc8ff"), "ice": Color("bfeaff"), "nature": Color("8fd16a"), "arcane": Color("ffd27a"), "void": Color("b48cff")}
+const ELEMENT_NAMES := {"lightning": "번개", "fire": "불", "water": "물", "ice": "얼음", "nature": "자연", "earth": "대지", "arcane": "마탄", "void": "무속성"}
+const ELEMENT_COLORS := {"lightning": Color("c69bff"), "fire": Color("ffb066"), "water": Color("7cc8ff"), "ice": Color("bfeaff"), "nature": Color("8fd16a"), "earth": Color("c8a070"), "arcane": Color("ffd27a"), "void": Color("b48cff")}
 ## shortcut: 레벨 상한·경험치가 미정이라 지금 최대 Lv10 안에서 임시로 1·3·5·7·10. 레벨 체계가 정해지면 바꾼다.
 const UNLOCK_LEVELS := [1, 3, 5, 7, 10]
 const SLOT_KINDS := ["passive", "active", "active", "passive", "active"]
@@ -81,6 +81,13 @@ const SKILLS := {
 	"n_thorns": {"name": "가시덤불", "element": "nature", "tier": "mid", "kind": "area", "power": 1.5, "radius": 4.5, "slow": [0.5, 3.0], "cooldown": 11.0, "vfx": "fx_leaf_hit", "ground3d": "thorns"},
 	"n_roots": {"name": "고목의 분노", "element": "nature", "tier": "high", "kind": "area", "power": 2.4, "radius": 5.5, "stun": 1.2, "delay": 0.3, "cooldown": 15.0, "vfx": "aoe_root_eruption", "mark": [0.24, 0.18, 0.1, 5.0, 2.5]},
 	# 공용 패시브(속성마다 칸 1·칸 4). 새 그림 없이 스킬 수치만 바꾼다. mod: power(위력 배수) · cooldown(쿨타임 배수)
+	# 대지 — 전선 통제(2026-11-30 단계표: 기본 돌 탄환·낙석·지면 충격 / 중급 대지 가시 / 상급 어스퀘이크). 수치는 프로토타입.
+	"e_bolt": {"name": "돌 탄환", "element": "earth", "tier": "basic", "kind": "single", "power": 1.7, "cooldown": 6.0, "proj": "bolt_earth", "hit": "fx_rock_hit"},
+	"e_rockfall": {"name": "낙석", "element": "earth", "tier": "basic", "kind": "area", "power": 1.5, "radius": 2.5, "delay": 0.35, "cooldown": 7.0, "vfx": "fx_rock_impact", "mark": [0.24, 0.18, 0.1, 1.8, 1.5]},
+	"e_slam": {"name": "지면 충격", "element": "earth", "tier": "basic", "kind": "cone", "power": 1.1, "reach": 6.0, "angle": 90.0, "stun": 0.8, "cooldown": 8.0, "vfx": "aoe_earthquake_small"},
+	"e_spikes": {"name": "대지 가시", "element": "earth", "tier": "mid", "kind": "area", "power": 1.7, "radius": 4.5, "stun": 0.6, "delay": 0.3, "cooldown": 11.0, "vfx": "fx_rock_impact", "ground3d": "earth_spikes"},
+	"e_quake": {"name": "어스퀘이크", "element": "earth", "tier": "high", "kind": "area", "power": 2.4, "radius": 6.0, "stun": 1.0, "delay": 0.4, "cooldown": 15.0, "vfx": "aoe_earthquake", "ground3d": "quake"},
+
 	"p_mastery": {"name": "속성 숙련", "tier": "passive", "kind": "passive", "slot": 0, "mod": {"power": 1.1}, "cooldown": 0.0, "note": "스킬 위력 +10%"},
 	"p_focus": {"name": "속성 집중", "tier": "passive", "kind": "passive", "slot": 3, "mod": {"cooldown": 0.85}, "cooldown": 0.0, "note": "스킬 쿨타임 -15%"},
 	# 란(navy_musketeer) 고유 — 마총술사: 등 뒤 황금 무기고(총 2~6정)를 스킬마다 다른 형태로 운용한다.
@@ -322,6 +329,11 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 						_frost_prison(center, r, float(def.get("stun", 1.0)), parent)
 					"thorns":
 						_thorn_field(center, r, 1.2, parent)
+					"earth_spikes":
+						_earth_spikes(center, r, delay0, parent)
+					"quake":
+						_fx(vfx, center + Vector3.UP * 0.05, parent)
+						_earthquake(center, r, delay0, parent)
 					"meteor":
 						_fx(vfx, center + Vector3.UP * 0.05, parent)
 						_effect_light(center, Color(1.0, 0.35, 0.1), 5.0, r * 1.6, delay0, 0.05, parent)  # 떨어지는 동안 땅이 붉게 달아오른다
@@ -548,7 +560,7 @@ static func _crystal(parent: Node, pos: Vector3, basis: Basis, w: float, h: floa
 	_ensure_crystal()
 	var c := MeshInstance3D.new()
 	c.mesh = _rock_mesh if kind == "rock" else _crystal_mesh
-	c.material_override = {"rock": _rock_mat, "thorn": _thorn_mat}.get(kind, _crystal_mat)
+	c.material_override = {"rock": _rock_mat, "stone": _rock_mat, "thorn": _thorn_mat}.get(kind, _crystal_mat)
 	c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(c)
 	c.global_position = pos
@@ -688,6 +700,52 @@ static func _thorn_field(center: Vector3, radius: float, hold: float, parent: No
 	for i in 3:
 		var a := rng.randf() * TAU
 		_fx("fx_leaf_hit", center + Vector3(cos(a), 0.6, sin(a)) * radius * 0.5, parent)
+
+
+## 2026-12-09 대지 가시(대지 중급) 도트풍 3D: 흙 자국 위로 뾰족한 돌 가시가 안쪽부터 솟았다 가라앉는다(단단한 모양 = 3D, 먼지 = 2D).
+static func _earth_spikes(center: Vector3, radius: float, delay: float, parent: Node) -> void:
+	_ensure_crystal()
+	_ground_patch(center, radius, parent, _patch_tex(), Color(0.24, 0.18, 0.1), 1.0, maxf(delay, 0.1), 1.2, 1.0)
+	var rng := RandomNumberGenerator.new()
+	for i in 14:
+		var d := radius * sqrt(rng.randf()) * 0.85
+		var a := rng.randf() * TAU
+		var out := Vector3(cos(a), 0, sin(a))
+		var basis := Basis(out.cross(Vector3.UP).normalized(), -deg_to_rad(rng.randf_range(5, 25))) * Basis(Vector3.UP, rng.randf() * TAU)
+		_crystal(parent, center + out * d, basis, rng.randf_range(0.8, 1.2), rng.randf_range(1.6, 2.6), delay + d / radius * 0.2, 0.8, "stone")
+	for i in 2:
+		var a := rng.randf() * TAU
+		_fx("fx_rock_hit", center + Vector3(cos(a), 0.4, sin(a)) * radius * 0.45, parent)
+
+
+## 2026-11-30 사용자: 어스퀘이크는 진짜 땅이 갈라져 보이게 — 균열 흔적(2D 균열·먼지 + 흙 자국이 남았다 사라짐)
+## + 흙·바위 조각이 솟았다 가라앉음(도트풍 3D 바위) + 화면 흔들림. 지형 자체는 길찾기 때문에 바꾸지 않는다.
+static func _earthquake(center: Vector3, radius: float, delay: float, parent: Node) -> void:
+	_ensure_crystal()
+	_ground_patch(center, radius, parent, _patch_tex(), Color(0.2, 0.15, 0.09), 1.0, maxf(delay, 0.1), 2.5, 1.5)
+	var rng := RandomNumberGenerator.new()
+	for i in 16:
+		var d := radius * sqrt(rng.randf()) * 0.9
+		var a := rng.randf() * TAU
+		_crystal(parent, center + Vector3(cos(a), 0, sin(a)) * d, Basis(Vector3(rng.randf(), 1.0, rng.randf()).normalized(), rng.randf() * TAU),
+			rng.randf_range(0.7, 1.3), rng.randf_range(0.6, 1.2), delay + rng.randf_range(0.0, 0.35), 0.9, "rock")
+	_shake(parent, 0.35, 0.9, delay)
+
+
+## 화면 흔들림: 지금 카메라의 h/v_offset만 잠깐 흔든다(카메라 위치·조작은 건드리지 않음).
+static func _shake(parent: Node, strength: float, seconds: float, after: float = 0.0) -> void:
+	var cam := parent.get_viewport().get_camera_3d() if is_instance_valid(parent) and parent.is_inside_tree() else null
+	if cam == null:
+		return
+	var tw := cam.create_tween()
+	tw.tween_interval(after)
+	var steps := int(seconds / 0.05)
+	for i in steps:
+		var k := strength * (1.0 - float(i) / steps)
+		tw.tween_property(cam, "h_offset", randf_range(-k, k), 0.05)
+		tw.parallel().tween_property(cam, "v_offset", randf_range(-k, k), 0.05)
+	tw.tween_property(cam, "h_offset", 0.0, 0.05)
+	tw.parallel().tween_property(cam, "v_offset", 0.0, 0.05)
 
 
 ## 이펙트가 주변을 밝히는 빛: rise초 동안 peak까지 밝아졌다가 fall초에 걸쳐 꺼진다(그림자 없음, 땅·캐릭터를 물들인다).

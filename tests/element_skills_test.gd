@@ -41,7 +41,7 @@ func _run() -> void:
 	_check(E.slot_ids("fire", "common") == ["p_mastery", "f_lance", "f_fireball", "p_focus", "f_ignite"], "common gets passives and three basics")
 	_check(E.slot_ids("lightning", "epic") == ["p_mastery", "l_bolt", "l_chain", "p_focus", "l_storm"], "epic gets basic/mid/high actives")
 	_check(E.slot_ids("water", "unique") == ["p_mastery", "w_bolt", "w_geyser", "p_focus", "w_wave"], "unique fills two different mids")
-	for el in ["fire", "water", "ice", "lightning", "nature"]:
+	for el in ["fire", "water", "ice", "lightning", "nature", "earth"]:
 		for g in E.SLOT_TIERS:
 			_check(E.slot_ids(el, g).size() == 5 and not E.slot_ids(el, g).has(""), "%s %s has five slots" % [el, g])
 	_check(E.slot_ids("arcane", "legendary", "navy_musketeer") == ["r_arsenal", "r_sentence", "r_barrage", "r_zone", "r_judgment"], "legendary Ran gets five unique skills")
@@ -84,6 +84,15 @@ func _run() -> void:
 	await create_timer(1.2).timeout
 	_check(after_hit < hp_a and a.current_hp < after_hit, "ignite burns over time")
 	_check(far.current_hp == 5000, "enemies out of reach are untouched")
+	# 2026-12-09 대지: 지면 충격 경직, 어스퀘이크는 땅이 흔들린 뒤 경직
+	_check(E.slot_ids("earth", "epic") == ["p_mastery", "e_bolt", "e_spikes", "p_focus", "e_quake"], "earth epic gets bolt/spikes/quake")
+	var hp_q: int = b.current_hp
+	_check(E.cast(E.SKILLS.e_quake, origin, 100, 15.0, main) >= 1 and b.current_hp == hp_q, "earthquake waits before damage")
+	await create_timer(0.6).timeout
+	_check(b.current_hp < hp_q and E.is_stunned(b), "earthquake damages and stuns")
+	for id in ["e_bolt", "e_rockfall", "e_slam", "e_spikes"]:
+		_check(E.cast(E.SKILLS[id], origin, 100, 15.0, main) >= 1, "%s casts" % id)
+	await create_timer(0.5).timeout
 	# 란(마총술사): 무기고 총 수, 평타 대신 무기고, 사형선고 표식
 	var ran := MercenaryData.new("t_ran", "란", MercenaryData.MercClass.ARCHER)
 	ran.set_meta("grade", "legendary")
@@ -235,6 +244,8 @@ func _run() -> void:
 	boss.set_meta("tier", "boss")
 	low.current_hp = 1000   # 20%
 	boss.current_hp = 4000  # 80%: 처형 대상은 체력 비율이 가장 낮은 적
+	for i in 3:
+		await physics_frame
 	kd._attack_cd = 2.0
 	KardinBlade3D.execute(E.SKILLS.c_execute, ko, 100, 3.0, main, kd)
 	_check(not low.alive, "execute kills a weak normal enemy outright")

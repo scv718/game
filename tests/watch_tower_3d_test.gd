@@ -89,6 +89,7 @@ func _run() -> void:
 	_check(a.station_elite("tower_archer") and a.get_elite() == archer, "archer stationed on the tower")
 	_check(not b.eligible_elites().has(archer), "a stationed elite cannot be in two towers")
 	_check(RangedSkills3D.skill_for(archer).name == "관통 사격", "rare archer gets the pierce skill")
+	_check(RangedSkills3D.skill_of(MercenaryData.MercClass.ARCHER, "unique").name == "연발 다중 사격" and RangedSkills3D.skill_of(MercenaryData.MercClass.ARCHER, "epic").name == "화살비" and RangedSkills3D.skill_of(MercenaryData.MercClass.MAGE, "unique").name == "서리 감옥", "2026-12-06 grade skills shifted down one step")
 	var mage := MercenaryData.new("tower_mage", "마법사 엘", MercenaryData.MercClass.MAGE)
 	mage.set_meta("grade", "legendary")
 	_check(RangedSkills3D.skill_for(mage).name == "유성우" and RangedSkills3D.skill_for(sword).is_empty(), "grade skills: legendary mage meteor, swordsman none")
