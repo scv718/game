@@ -32,6 +32,23 @@ const DEFAULT_PALETTE := {
 	"TRACK": Color("1f2321"),
 }
 
+const WOOD_PALETTE := {
+	"BG": Color("2d241c"),
+	"PANEL": Color("392d22"),
+	"CARD": Color("49382a"),
+	"EDGE": Color("70573e"),
+	"TEXT": Color("eee4d1"),
+	"MUTED": Color("c1ad91"),
+	"ACCENT": Color("e7bd80"),
+	"GOOD": Color("a6b47c"),
+	"BAD": Color("eba18b"),
+	"DISABLED_TEXT": Color("928271"),
+	"HOVER": Color("564330"),
+	"PRESSED": Color("58412d"),
+	"HOVER_PRESSED": Color("634a33"),
+	"TRACK": Color("211912"),
+}
+
 static func box(fill: Color, edge: Color, margin: int = 8) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = fill

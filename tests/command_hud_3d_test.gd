@@ -151,18 +151,17 @@ func _run() -> void:
 		actor.take_damage(9)
 		ui._refresh()
 		_check(int(ui.cards[0].hp.value) == actor.current_hp, "HP bar responds to actual damage")
-		ui._individual_command(true)
+		ui.unit_command.select([actor])
+		ui.unit_panel.find_child("SelectedRetreat", true, false).pressed.emit()
 		_check(actor.get_state() == MercenaryActor3D.MercState.RETREAT, "individual retreat changes selected actor AI")
 		# 2026-11-05: 집결은 지점 고르기 모드를 켜고, 클릭한 곳으로 보낸다.
-		ui._individual_command(false)
+		ui.unit_panel.find_child("SelectedRally", true, false).pressed.emit()
 		_check(roster.is_move_order_active() and roster.move_order_ids == [ui.selected_id], "individual rally waits for a ground click")
 		var point: Vector3 = actor.global_position + Vector3(6, 0, 3)
 		roster.cancel_move_order()
 		_check(roster.order_move([ui.selected_id], point) == 1, "rally order sent to the clicked point")
 		_check(actor.get_state() == MercenaryActor3D.MercState.REGROUP and absf(actor.defense_point.x - point.x) < 0.01 and absf(actor.defense_point.z - point.z) < 0.01, "selected elite heads to the clicked point and holds there")
-		ui._global_command(TacticalCommandUI.Command.REGROUP)
-		_check(roster.move_order_ids == [ui.selected_id], "global rally with a selected elite sends only that elite")
-		roster.cancel_move_order()
+		_check(not ui.elite_commands.visible, "individual selection hides global commands")
 	ui._cycle_gate()
 	ui._refresh()
 	_check(ui.selected_building is Gate3D, "gate selection context")
@@ -255,6 +254,28 @@ func _run() -> void:
 		await _frames(3)
 		_check(get_nodes_in_group("lumberyards_3d").size() == before + 1, "main world construction creates actual lumberyard")
 		_check(resources.get_amount("wood") == wood_before - 10, "main construction charges actual inventory once")
+	var farm := (load("res://scenes/farm_3d.tscn") as PackedScene).instantiate() as Farm3D
+	farm.position = Vector3(65, 0, 85)
+	main.get_node("World3D").add_child(farm)
+	var farmer := WorkerData.new("hud_farm_resident", "대기 농부", WorkerData.Job.FARMER)
+	_check(workers.add_worker(farmer), "a hired farmer can wait on the worker roster")
+	ui._building_selected(farm.get_node("Interact"))
+	var picker := ui.context.find_child("WorkSiteCandidates", true, false) as OptionButton
+	_check(picker != null and picker.item_count == 1 and picker.get_selected_metadata() == farmer.id, "farm shows only compatible waiting farmers")
+	if picker != null:
+		ui.context.find_child("WorkSiteAssign", true, false).pressed.emit()
+	_check(farmer.get_workplace() == farm and farm.get_filled_slots() == 1, "assigning in the farm panel starts the actual farmer")
+	var crops := ui.context.find_child("FarmCropSelect", true, false) as OptionButton
+	if crops != null:
+		for i in crops.item_count:
+			if crops.get_item_metadata(i) == "carrot":
+				crops.item_selected.emit(i)
+				break
+	_check(farm.crop_definition.id == "carrot" and farm.get_crops().size() == 3, "crop control replants the farm with carrots")
+	var release := ui.context.find_child("WorkSiteRelease_" + farmer.id, true, false) as Button
+	if release != null:
+		release.pressed.emit()
+	_check(not farmer.is_assigned() and workers.get_worker(farmer.id) == farmer, "release leaves the farmer available for later work")
 	print("COMMAND_HUD_ASSERTIONS=%d/%d" % [checks - failures, checks])
 	print("COMMAND_HUD_RESULT=" + ("PASS" if failures == 0 else "FAIL"))
 	quit(0 if failures == 0 else 1)

@@ -218,6 +218,20 @@ func _run() -> void:
 	var free_before: Vector3 = free_actors[0].defense_point
 	await _click(_ground(base + Vector3(5, 0, -5)), MOUSE_BUTTON_RIGHT)
 	_check(free_actors.all(func(a): return a.drafted) and free_actors[0].defense_point != free_before, "right-click moves the leaderless squad")
+	cmd.select(free_actors)
+	_check(not hud.elite_commands.visible and hud.unit_panel.visible, "selected orders occupy one panel")
+	var rally_button := hud.unit_panel.find_child("SelectedRally", true, false) as Button
+	var attack_button := hud.unit_panel.find_child("SelectedAttack", true, false) as Button
+	_check(rally_button != null and attack_button != null, "the leaderless squad has rally and attack controls")
+	if rally_button != null and attack_button != null:
+		var rally_point := base + Vector3(5, 0, -9)
+		rally_button.pressed.emit()
+		await _click(_ground(rally_point))
+		_check(free_actors.all(func(a): return WorldCoords3D.distance_xz(a.defense_point, rally_point) < 12.0), "rally button sends the selected squad to the clicked ground")
+		attack_button = hud.unit_panel.find_child("SelectedAttack", true, false)
+		attack_button.pressed.emit()
+		await _click(_ground(base + Vector3(3, 0, -12)))
+		_check(free_actors.all(func(a): return a.attack_moving) and not a_archer.attack_moving, "attack button orders only the selected squad to advance")
 	squads.command_squad(squads.squads[1].id, false)
 	_check(free_actors[0].state == MercenaryActor3D.MercState.REGROUP, "per-squad rally includes a leaderless squad")
 	var attack_point := base + Vector3(2, 0, -3)

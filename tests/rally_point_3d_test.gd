@@ -35,6 +35,7 @@ func _click(pos: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
 
 
 func _run() -> void:
+	root.size = Vector2i(1280, 720)
 	var time := root.get_node("GameTime")
 	time.set_auto_advance(false)
 	var main: Node = load("res://scenes/main_3d.tscn").instantiate()
@@ -66,8 +67,10 @@ func _run() -> void:
 	var target := actor_a.global_position + Vector3(10, 0, 6)
 
 	# 정예 하나 고르고 집결 → 클릭
-	hud.selected_id = "rally_a"
-	hud._individual_command(false)
+	hud.unit_command.select([actor_a])
+	await _frames(3)
+	var rally := hud.unit_panel.find_child("SelectedRally", true, false) as Button
+	await _click(rally.get_global_rect().get_center())
 	_check(roster.is_move_order_active(), "rally mode waits for a ground click")
 	await _click(camera.unproject_position(target))
 	_check(not roster.is_move_order_active(), "ground click ends rally mode")
@@ -81,13 +84,15 @@ func _run() -> void:
 	_check(dist < 2.0, "elite walked to the clicked spot (%.1f left)" % dist)
 
 	# 우클릭 취소
-	hud._individual_command(false)
+	await _click(rally.get_global_rect().get_center())
 	await _click(camera.unproject_position(target + Vector3(5, 0, 0)), MOUSE_BUTTON_RIGHT)
 	_check(not roster.is_move_order_active() and actor_a.defense_point.distance_to(target) < 1.5, "right click cancels without moving")
 
 	# 선택 없이 전체 집결 → 둘 다 클릭 지점 둘레로
-	hud.selected_id = ""
-	hud._global_command(TacticalCommandUI.Command.REGROUP)
+	hud.unit_command.clear_selection()
+	await _frames(3)
+	var global_rally := hud.elite_commands.get_node("GlobalRally") as Button
+	await _click(global_rally.get_global_rect().get_center())
 	_check(roster.move_order_ids.size() == 2, "global rally without selection takes every elite out")
 	var spot := target + Vector3(5, 0, -3)
 	await _click(camera.unproject_position(spot))

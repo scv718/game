@@ -33,8 +33,11 @@ const FORMATION_ROW := 5
 const RING_GREEN := Color(0.45, 1.0, 0.45)
 const RING_GOLD := Color(1.0, 0.82, 0.3)
 
+enum TargetOrder { NONE, RALLY, ATTACK }
+
 var selected: Array = []
 var groups := {}
+var target_order := TargetOrder.NONE
 var _left_down := false
 var _left_start := Vector2.ZERO
 var _left_now := Vector2.ZERO
@@ -181,6 +184,7 @@ func clear_selection() -> void:
 
 
 func _set_selection(next: Array) -> void:
+	cancel_target_order()
 	for u in selected:
 		if is_instance_valid(u) and not u in next:
 			_ring(u, false)
@@ -194,6 +198,8 @@ func alive_selected() -> Array:
 	var keep := selected.filter(func(u): return is_instance_valid(u) and u.alive and SquadRoster3D.commandable_actor(get_tree(), u))
 	if keep.size() != selected.size():
 		selected = keep
+		if selected.is_empty():
+			cancel_target_order()
 		selection_changed.emit()
 	return selected
 
@@ -220,7 +226,7 @@ func recall_group(n: int) -> void:
 # ── 명령 ─────────────────────────────────────────────────────
 
 ## 선택한 유닛을 point 둘레 대형으로 보낸다. facing = 대형이 바라볼 방향(없으면 무리 중심→목적지).
-func order_move(point: Vector3, facing := Vector3.ZERO) -> void:
+func order_move(point: Vector3, facing := Vector3.ZERO, attack := false) -> void:
 	var list := alive_selected()
 	if list.is_empty():
 		return
@@ -232,8 +238,8 @@ func order_move(point: Vector3, facing := Vector3.ZERO) -> void:
 	facing.y = 0.0
 	facing = facing.normalized() if facing.length_squared() > 0.01 else Vector3.FORWARD
 	var spots := formation(point, facing, list.size())
-	_assign(list, spots)
-	_marker(point, RING_GOLD)
+	_assign(list, spots, attack)
+	_marker(point, Color(1.0, 0.3, 0.25) if attack else RING_GOLD)
 
 
 ## 드래그한 선(a→b)을 따라 한 줄로 세운다.
@@ -295,7 +301,7 @@ static func formation(point: Vector3, facing: Vector3, count: int) -> Array:
 
 
 ## 가까운 유닛부터 가까운 자리를 고른다(서로 엇갈려 지나가지 않게).
-func _assign(list: Array, spots: Array) -> void:
+func _assign(list: Array, spots: Array, attack := false) -> void:
 	var free := spots.duplicate()
 	var order := list.duplicate()
 	var centroid := Vector3.ZERO
@@ -308,7 +314,10 @@ func _assign(list: Array, spots: Array) -> void:
 		for k in free.size():
 			if u.global_position.distance_to(free[k]) < u.global_position.distance_to(free[best]):
 				best = k
-		u.order_move(free[best])
+		if attack:
+			u.attack_move_to(free[best])
+		else:
+			u.order_move(free[best])
 		free.remove_at(best)
 	_refresh_rings()
 	selection_changed.emit()
@@ -316,13 +325,30 @@ func _assign(list: Array, spots: Array) -> void:
 
 # ── 입력 ─────────────────────────────────────────────────────
 
+func begin_target_order(attack: bool) -> bool:
+	if not active() or alive_selected().is_empty():
+		return false
+	target_order = TargetOrder.ATTACK if attack else TargetOrder.RALLY
+	_left_down = false
+	_right_down = false
+	_box.hide()
+	return true
+
+
+func cancel_target_order() -> void:
+	target_order = TargetOrder.NONE
+
+
 ## Esc: 선택이 있으면 선택만 풀고 메뉴는 열지 않는다(림월드처럼 선택이 없을 때만 메뉴).
 func _input(event: InputEvent) -> void:
 	var options := get_tree().get_first_node_in_group("options_menu")
 	if options != null and (options.visible or options._other_window() != null):
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE 			and active() and not alive_selected().is_empty():
-		clear_selection()
+		if target_order != TargetOrder.NONE:
+			cancel_target_order()
+		else:
+			clear_selection()
 		get_viewport().set_input_as_handled()
 
 
@@ -345,6 +371,15 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _mouse_button(event: InputEventMouseButton) -> void:
+	if target_order != TargetOrder.NONE:
+		if event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+			cancel_target_order()
+			get_viewport().set_input_as_handled()
+			return
+		if event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			_apply_target_order(event.position)
+			get_viewport().set_input_as_handled()
+			return
 	if event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			if event.double_click:
@@ -395,6 +430,22 @@ func _mouse_button(event: InputEventMouseButton) -> void:
 				elif a != Vector3.INF:
 					order_move(a)
 		get_viewport().set_input_as_handled()
+
+
+func _apply_target_order(screen: Vector2) -> void:
+	var attack := target_order == TargetOrder.ATTACK
+	if attack:
+		var enemy := enemy_at(screen)
+		if enemy != null:
+			cancel_target_order()
+			order_attack(enemy)
+			return
+	var controller := get_tree().get_first_node_in_group("camera_controller_3d")
+	if controller != null:
+		var point: Vector3 = controller.ground_point_from_screen(screen)
+		if point != Vector3.INF:
+			cancel_target_order()
+			order_move(point, Vector3.ZERO, attack)
 
 
 func _key(event: InputEventKey) -> void:
