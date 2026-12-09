@@ -104,6 +104,9 @@ func _spawn_stone_deposit() -> void:
 	# 2026-11-13: 광산 건물을 짓는 대신 채석장을 누르면 창이 뜬다. 작업장은 처음부터 붙어 있다.
 	# (마을 남쪽의 두 번째 광맥은 사용자 결정으로 없앴다.)
 	site.get_script().make_workplace(self, deposit)
+	# The authored quarry covers the resource anchor. Keep the yard clear for workers.
+	deposit.hide()
+	(deposit.get_node("Block/CollisionShape3D") as CollisionShape3D).disabled = true
 	add_child(preload("res://scripts/worker_night_shift_3d.gd").new())
 
 

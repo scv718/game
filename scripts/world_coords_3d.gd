@@ -39,6 +39,8 @@ const WORLD_HALF_UNITS := 1152.0
 ## West rift threshold and the visible edge enclosing its entry lanes.
 const WEST_GATE_THRESHOLD_X := -WORLD_HALF_UNITS + 29.0
 const WEST_VIEW_EDGE_X := WEST_GATE_THRESHOLD_X - 10.0
+## Camera can frame the northern scenery beyond the physical world.
+const NORTH_VIEW_EDGE_Z := -WORLD_HALF_UNITS - 408.0
 const WORLD_BOUNDS_XZ := AABB(
 	Vector3(-WORLD_HALF_UNITS, GROUND_Y, -WORLD_HALF_UNITS),
 	Vector3(WORLD_HALF_UNITS * 2.0, 0.0, WORLD_HALF_UNITS * 2.0))

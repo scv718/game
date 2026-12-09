@@ -231,7 +231,7 @@ func _parse_world(nav_mesh: NavigationMesh, root_node: Node) -> NavigationMeshSo
 ## 2026-11-22 사용자: "건물을 뚫고 NPC들이 지나간다 → 건물 자체를 못 지나가게".
 ## 일부 시설(훈련장·시장·대장간·장비점)은 충돌 상자가 있어도 길찾기 면이 바닥에 남아 길이 건물을 가로질렀다.
 ## 건물(마을 건물·핵심 건물·시설)의 충돌 상자 발자국을 길찾기 면에서 확실히 도려낸다(물리 충돌과 같은 크기).
-const CARVE_GROUPS := ["town_buildings_3d", "core_buildings_3d", "service_buildings_3d"]
+const CARVE_GROUPS := ["town_buildings_3d", "core_buildings_3d", "service_buildings_3d", "terrain_footprints_3d"]
 ## 길·마당처럼 걸어 다녀야 하는 낮은 것은 도려내지 않는다(이 높이보다 낮은 상자는 건너뜀).
 const CARVE_MIN_HEIGHT := 1.5
 
@@ -243,7 +243,7 @@ func _carve_buildings(out: NavigationMeshSourceGeometryData3D, root_node: Node) 
 	var seen := {}
 	for group in CARVE_GROUPS:
 		for b in get_tree().get_nodes_in_group(group):
-			if not b is Node3D or seen.has(b) or not (b as Node3D).is_inside_tree():
+			if not b is Node3D or (b != root_node and not root_node.is_ancestor_of(b)) or seen.has(b) or not (b as Node3D).is_inside_tree():
 				continue
 			seen[b] = true
 			for child in (b as Node).find_children("*", "CollisionShape3D", true, false):

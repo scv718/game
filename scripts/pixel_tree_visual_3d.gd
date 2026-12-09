@@ -3,6 +3,9 @@ extends RefCounted
 const DIRECTORY := "res://assets/production/map_trees/"
 ## 2026-11-20 외부 고퀄 시안: PixelLab generate-with-style 나무(내부 그림 질감 참고). 끄면 예전 나무.
 const HQ_DIRECTORY := "res://assets/production/map_trees_hq/"
+const SELECTED_DIRECTORY := "res://assets/production/map_trees_selected/"
+const WIND := preload("res://shaders/village_tree_wind.gdshader")
+const WINTER := preload("res://assets/production/northern_terrain/winter_pines.gdshader")
 static var use_hq := true
 const FILES := [
 	"tree_small_pine_01", "tree_medium_pine_01", "tree_large_pine_01",
@@ -17,8 +20,11 @@ static func mesh_for(variant: int, ash := false) -> QuadMesh:
 	var key := variant + (FILES.size() if ash else 0)
 	if not _meshes.has(key):
 		var material := ShaderMaterial.new()
-		material.shader = preload("res://shaders/village_tree_wind.gdshader")
+		material.shader = WINTER if variant < 3 and not ash else WIND
 		var hq: String = HQ_DIRECTORY + FILES[variant] + ".png"
+		var selected: String = SELECTED_DIRECTORY + FILES[variant] + ".png"
+		if variant >= 3 and ResourceLoader.exists(selected):
+			hq = selected
 		var high_detail := use_hq and ResourceLoader.exists(hq)
 		material.set_shader_parameter("foliage", load(hq if high_detail else DIRECTORY + FILES[variant] + ".png"))
 		var tint := Color(0.80, 0.80, 0.76) if variant < 3 else Color(0.77, 0.68, 0.76)

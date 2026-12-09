@@ -63,16 +63,18 @@ const FAR_BLEND := Vector2(315.0, 430.5)
 
 ## 2026-11-05: PixelLab 바닥 텍스처(D:/game-art/ground_pixellab). 끄면 예전 단색 얼룩 지면.
 static var use_pixel_textures := true
-const GROUND_TEXTURES := {"tex_grass": "res://assets/production/ground/grass.png", "tex_dirt": "res://assets/production/ground/dirt.png", "tex_cobble": "res://assets/production/ground/cobble.png"}
-## 32px 텍스처 한 장이 덮는 유닛(픽셀 렌더에서 1유닛 = 약 8px).
-const TEXTURE_UNITS := 4.0
-## 2026-11-08 컨셉아트 색감: 풀 그림을 조금 밝고 싱그럽게(원경 지면과 같은 값).
-const GRASS_TINT := Vector3(1.1, 1.16, 0.96)
-## 2026-11-20 외부 고퀄 시안(사용자: "월드 잔디·나무도 내부처럼 고퀄로"): PixelLab tiles-pro 풀(이음새 없는 32px 한 장. 4장을 섞으면 색 차이로 바둑판이 보였다).
-## 끄면 예전 32px 풀.
+const GROUND_TEXTURES := {
+	"tex_grass": "res://assets/production/ground/grass.png",
+	"tex_dirt": "res://assets/production/northern_terrain/packed_earth.png",
+	"tex_cobble": "res://assets/production/ground/cobblestone.png",
+	"tex_road": "res://assets/production/ground/dirt_track.png",
+	"tex_stone_dust": "res://assets/production/ground/quarry_dust.png",
+}
+const TEXTURE_UNITS := 17.6
+const GRASS_TINT := Vector3(1.0, 1.045, 1.0)
 static var use_hq_grass := true
-const GRASS_HQ := "res://assets/production/ground/grass_hq.png"
-const GRASS_HQ_UNITS := 4.0
+const GRASS_HQ := "res://assets/production/northern_terrain/meadow.png"
+const GRASS_HQ_UNITS := 56.0
 
 const GROUND_SHADER := """
 shader_type spatial;
@@ -137,21 +139,13 @@ uniform vec2 far_blend;
 uniform sampler2D tex_grass : source_color, filter_nearest, repeat_enable;
 uniform sampler2D tex_dirt : source_color, filter_nearest, repeat_enable;
 uniform sampler2D tex_cobble : source_color, filter_nearest, repeat_enable;
+uniform sampler2D tex_road : source_color, filter_nearest, repeat_enable;
+uniform sampler2D tex_stone_dust : source_color, filter_nearest, repeat_enable;
 uniform float tex_units = 4.0;
 // 2026-11-20 고퀄 풀(64px = 32px 이음새 없는 타일 4장)은 한 장이 덮는 유닛을 따로 둔다.
 uniform float grass_units = 4.0;
 uniform float use_tex = 0.0;
 uniform vec3 grass_tint = vec3(1.0);
-// 칸마다 좌우·상하 뒤집어 같은 그림이 줄지어 반복되는 느낌을 줄인다.
-vec3 ground_tex_u(sampler2D s, vec2 xz, float units){
-	vec2 cell = floor(xz / units);
-	vec2 f = fract(xz / units);
-	float h = fract(sin(dot(cell, vec2(41.3, 289.1))) * 15731.7);
-	if (h > 0.5) f.x = 1.0 - f.x;
-	if (fract(h * 7.0) > 0.5) f.y = 1.0 - f.y;
-	return texture(s, f).rgb;
-}
-vec3 ground_tex(sampler2D s, vec2 xz){ return ground_tex_u(s, xz, tex_units); }
 float hash(vec2 c){ return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
 vec3 stone_tone(float h){
 	if (h < 0.22) return c_cob_dark;
@@ -192,7 +186,7 @@ vec3 far_color(vec2 xz){
 	vec2 p = xz / 3.0;
 	float n = texture(far_noise, p * 0.045 * 0.025).r * 0.65 + texture(far_noise, p * 0.12 * 0.025).r * 0.35;
 	// 2026-11-08: 원경 지면이 같은 풀 그림을 쓰므로 같은 공식으로 섞는다.
-	vec3 g = ground_tex_u(tex_grass, xz, grass_units) * grass_tint * mix(0.86, 1.1, n);
+	vec3 g = texture(tex_grass, xz / grass_units).rgb * grass_tint * mix(0.86, 1.1, n);
 	return mix(g, g * vec3(1.1, 1.06, 0.82), smoothstep(0.55, 0.8, n) * 0.5);
 }
 varying vec3 world;
@@ -207,11 +201,11 @@ void fragment(){
 	vec3 col = c_base;
 	if (use_tex > 0.5) {
 		// 그림 풀 + 아주 약한 큰 명암(얼룩무늬 대신 완만한 밝기 차이)
-		col = ground_tex_u(tex_grass, xz, grass_units) * grass_tint * mix(0.9, 1.08, smoothstep(0.2, 0.8, t));
+		col = texture(tex_grass, xz / grass_units).rgb * grass_tint * mix(0.9, 1.08, smoothstep(0.2, 0.8, t));
 	} else if (t < 0.30) col = c_dark;
 	else if (t < 0.40) col = c_mid;
 	else if (t > 0.66) col = c_light;
-	vec3 dirt_t = (use_tex > 0.5) ? ground_tex(tex_dirt, xz) : c_dirt;
+	vec3 dirt_t = (use_tex > 0.5) ? texture(tex_dirt, xz / 43.0).rgb : c_dirt;
 	vec3 glow = vec3(0.0);
 	if (has_far > 0.5) {
 		float r = length((xz - center) / vec2(1.05, 1.0)) + (mid - 0.5) * 18.0;
@@ -299,6 +293,14 @@ void fragment(){
 			rut = abs(cd - road_w[i] * 0.45);
 		}
 	}
+	// Extend the north gate road to overlap the far terrain at the edge of this mesh.
+	float north = -xz.y;
+	float trail_center = mix(-20.8,-18.0,smoothstep(363.6,470.0,north));
+	float trail_width = mix(2.4,8.5,smoothstep(363.6,490.0,north));
+	if (north >= 363.6 && abs(xz.x-trail_center)-trail_width < ddirt) {
+		ddirt = abs(xz.x-trail_center)-trail_width;
+		rut = abs(abs(xz.x-trail_center)-trail_width*.45);
+	}
 	float dplaza = length(xz - plaza.xy) - plaza.z;
 	float dapron = 1e9;
 	for (int i = 0; i < apron_count; i++) {
@@ -312,7 +314,10 @@ void fragment(){
 		if (yard_edge < 0.0) {
 			col = c_dirt;
 			// 마을 안 흙길은 고르게(얼룩 없이), 바깥 길만 얼룩진 흙
-			if (use_tex > 0.5) col = dirt_t * ((vill < 0.5 && mid < 0.30) ? 0.85 : 1.0);
+			if (use_tex > 0.5) {
+				vec3 track = texture(tex_road, xz / 38.0).rgb;
+				col = mix(dirt_t, track, 1.0 - smoothstep(-0.62, 0.57, ddirt + wob2)) * mix(0.94, 1.05, mid);
+			}
 			else if (vill > 0.5) col = mix(c_dirt, c_dirt_light, 0.2 + step(0.72, edge) * 0.2);
 			else if (mid < 0.30) col = c_dirt_dark;
 			else if (edge > 0.68) col = c_dirt_light;
@@ -328,7 +333,7 @@ void fragment(){
 		}
 	}
 	if (min(dpave, dplaza) < 0.0) {
-		col = (use_tex > 0.5) ? ground_tex(tex_cobble, xz) : ((dplaza < 0.0) ? radial_cobble(xz, plaza.xy) : cobble(xz));
+		col = (use_tex > 0.5) ? texture(tex_cobble, xz / tex_units).rgb : ((dplaza < 0.0) ? radial_cobble(xz, plaza.xy) : cobble(xz));
 		float lip = min(dpave, dplaza) + (edge - 0.5)*0.60;
 		col = mix(col, dirt_t * 0.89, 0.76*smoothstep(-0.85, 0.15, lip));
 	}
@@ -336,16 +341,13 @@ void fragment(){
 	vec2 d = (xz - center) / radius;
 	if (length(d) > 1.0 - 0.12 * mid) discard;
 	if (quarry_floor_enabled) {
-		vec2 q = xz - quarry_floor_origin - vec2(-3.5, 0.0);   // 2026-11-13: 입구가 서쪽
-		float border = length(q / vec2(22.7, 20.8)) + (mid - 0.5) * 0.19 + (edge - 0.5) * 0.1;
-		float pit = 1.0 - smoothstep(0.79, 1.04, border);
-		float grain = dot(dirt_t, vec3(0.299, 0.587, 0.114));
-		float speck = hash(floor(xz * 3.2));
-		vec3 packed = vec3(0.29, 0.245, 0.192) * (0.74 + floor(grain * 8.0) * 0.12);
-		packed *= 0.84 + min(length(q) / 24.0, 1.0) * 0.24;
-		packed = mix(packed, vec3(0.37, 0.35, 0.31), step(0.93, speck) * 0.46);
+		vec2 q = xz - quarry_floor_origin - vec2(-1.45, 2.0);
+		float border = length(q / vec2(22.25, 13.35)) + (mid - 0.5) * 0.11 + (edge - 0.5) * 0.11;
+		float pit = 1.0 - smoothstep(0.71, 1.11, border);
+		vec3 dust = use_tex > 0.5 ? texture(tex_stone_dust, xz / 42.7).rgb : c_dirt_light;
+		vec3 packed = mix(dirt_t, dust * mix(0.90, 1.04, mid), 0.8);
 		float access = 1.0 - smoothstep(-0.1, 1.1, ddirt);
-		col = mix(col, packed, pit * (1.0 - access));
+		col = mix(col, packed, pit * (1.0 - access * 0.62));
 	}
 	ALBEDO = col;
 	EMISSION = glow;
@@ -463,7 +465,6 @@ func _build_ground() -> void:
 		for k in GROUND_TEXTURES:
 			mat.set_shader_parameter(k, load(GROUND_TEXTURES[k]))
 		mat.set_shader_parameter("tex_units", TEXTURE_UNITS)
-		mat.set_shader_parameter("grass_units", TEXTURE_UNITS)
 		if use_hq_grass and ResourceLoader.exists(GRASS_HQ):
 			mat.set_shader_parameter("tex_grass", load(GRASS_HQ))
 			mat.set_shader_parameter("grass_units", GRASS_HQ_UNITS)
@@ -495,7 +496,7 @@ func _build_ground() -> void:
 	mat.set_shader_parameter("mountain_count", mcount)
 	mat.set_shader_parameter("c_bedrock", BEDROCK)
 	mat.set_shader_parameter("c_bedrock_dark", BEDROCK_DARK)
-	mat.set_shader_parameter("relief", 0.8)
+	mat.set_shader_parameter("relief", 0.42)
 	var est := Rect2(FortressLayout3D.ESTATE[0], FortressLayout3D.ESTATE[2] - FortressLayout3D.ESTATE[0])
 	mat.set_shader_parameter("estate", Vector4(est.get_center().x, est.get_center().y, est.size.x / 2.0, est.size.y / 2.0))
 	_link_far_ground(mat)

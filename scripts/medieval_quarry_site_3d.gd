@@ -1,39 +1,39 @@
 extends Node3D
 
-const ART := preload("res://assets/production/quarry/gallery_quarry.glb")
+const ART := preload("res://assets/production/quarry/quarry_cart_yard.glb")
 
 
 func _ready() -> void:
 	var model := ART.instantiate() as Node3D
 	BuildingDressing3D._toon_no_shadow(model)
+	var cliff := model.find_child("PaintedCliff", true, false) as MeshInstance3D
+	var cliff_paint := cliff.get_active_material(0).duplicate() as StandardMaterial3D
+	cliff_paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	cliff_paint.alpha_scissor_threshold = 0.5
+	cliff_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cliff_paint.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	cliff_paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cliff.set_surface_override_material(0, cliff_paint)
 	add_child(model)
 	var blockers := StaticBody3D.new()
 	blockers.name = "QuarryObstacles"
 	blockers.collision_layer = CollisionLayers3D.BUILDING
 	blockers.collision_mask = 0
+	blockers.add_to_group("terrain_footprints_3d")
 	add_child(blockers)
-	# Bake the rock banks and gallery into the same navigation obstacles seen in the village.
-	for part in ["SlateBanks", "Gallery"]:
-		var mesh_node := model.find_child(part, true, false) as MeshInstance3D
-		var shape := mesh_node.mesh.create_trimesh_shape()
-		shape.backface_collision = true
+	# The art includes box guides for the rock banks, carts, stockpiles, and shed.
+	for marker: MeshInstance3D in model.find_children("*Collision*", "MeshInstance3D", true, false):
+		var bounds := marker.get_aabb()
+		var shape := BoxShape3D.new()
+		shape.size = bounds.size
 		var collider := CollisionShape3D.new()
-		collider.name = part
+		collider.name = marker.name
 		collider.shape = shape
-		collider.transform = blockers.global_transform.affine_inverse() * mesh_node.global_transform
+		collider.transform = blockers.global_transform.affine_inverse() * marker.global_transform
+		collider.position += collider.basis * bounds.get_center()
 		blockers.add_child(collider)
-	_add_box(blockers, "OreCart", Vector3(0, 2, -5.1), Vector3(4.6, 3.8, 4.2))
+		marker.hide()
 	_add_access_road()
-
-
-func _add_box(body: StaticBody3D, label: String, at: Vector3, dimensions: Vector3) -> void:
-	var shape := BoxShape3D.new()
-	shape.size = dimensions
-	var collider := CollisionShape3D.new()
-	collider.name = label
-	collider.position = at
-	collider.shape = shape
-	body.add_child(collider)
 
 
 func _add_access_road() -> void:
@@ -42,10 +42,12 @@ func _add_access_road() -> void:
 		return
 	# 월드 기준 좌표(노드 회전과 무관): 서쪽 입구 → 북서쪽 길
 	var road := PackedVector2Array([
-		Vector2(-15, -5), Vector2(-30, -8), Vector2(-38, -22), Vector2(-31.7, -39.05),
+		Vector2(-19.5, -6.4), Vector2(-30, -8), Vector2(-38, -22), Vector2(-31.7, -39.05),
 	])
 	var origin := Vector2(global_position.x, global_position.z)
 	ground.set_quarry_floor(origin)
+	ground.add_road(origin + road[0], origin + Vector2(-14.3, -3.75), 2.4, false)
+	ground.add_road(origin + Vector2(-14.3, -3.75), origin + Vector2(-8.6, -1.0), 3.6, false)
 	for i in range(road.size() - 1):
 		ground.add_road(origin + road[i], origin + road[i + 1], 1.95, false)
 
@@ -76,10 +78,10 @@ static func make_workplace(parent: Node3D, deposit: Node3D) -> Quarry3D:
 	q.add_to_group("work_sites_3d")
 	(q.get_node("CollisionShape3D") as CollisionShape3D).disabled = true
 	q.max_workers = LEVEL_WORKERS[0]
-	# 작업 지점: 바닥 가운데 광맥 둘레. 서쪽 입구로 드나든다.
-	var spots := {"MiningPoint": Vector3(0, 0, 3.5), "WorkPoint": Vector3(-3.5, 0, 3.0), "WorkPoint2": Vector3(-4.0, 0, -3.0),
-		"WorkPoint3": Vector3(3.5, 0, 3.5), "WorkPoint4": Vector3(-3.6, 0, -2.0), "WorkPoint5": Vector3(-6.5, 0, 0.5),
-		"WorkPoint6": Vector3(0.5, 0, 5.5), "SpawnPoint": Vector3(-17.0, 0, 0.0)}
+	# 작업 지점은 암벽 앞에 놓고, 수레가 놓인 마당 남쪽은 피한다.
+	var spots := {"MiningPoint": Vector3(3.9, 0, -4.55), "WorkPoint": Vector3(1.6, 0, -3.68), "WorkPoint2": Vector3(-4.0, 0, -3.48),
+		"WorkPoint3": Vector3(6.1, 0, -3.65), "WorkPoint4": Vector3(-7.7, 0, -3.03), "WorkPoint5": Vector3(9.3, 0, -3.38),
+		"WorkPoint6": Vector3(3.8, 0, -3.22), "SpawnPoint": Vector3(-19.0, 0, -4.9)}
 	for label in spots:
 		var m := q.get_node_or_null(label) as Marker3D
 		if m == null:
@@ -89,10 +91,10 @@ static func make_workplace(parent: Node3D, deposit: Node3D) -> Quarry3D:
 		m.position = spots[label]
 	# 채석장 어디를 눌러도 선택되게 누르는 범위를 채석장 크기로 넓힌다.
 	var box := BoxShape3D.new()
-	box.size = Vector3(40.0, 10.0, 48.0)
+	box.size = Vector3(48.0, 14.0, 34.0)
 	var area_shape := q.get_node("Interact/CollisionShape3D") as CollisionShape3D
 	area_shape.shape = box
-	area_shape.position = Vector3(1.0, 4.0, 0.0)
+	area_shape.position = Vector3(-1.0, 5.5, -1.0)
 	(q.get_node("Interact") as Interactable3D).prompt = "채석장 관리"
 	if deposit.has_method("occupy") and deposit.occupy(q):
 		q.bind_deposit(deposit)

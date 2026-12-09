@@ -3,7 +3,7 @@ extends Node3D
 ## 2026-11-13: 마을 남서쪽 가까운 숲을 깎아 낸 벌목장(Blender 키트 모델, D:/game-art/pipeline/build_lumber_camp.py).
 ## 2026-11-15: 채석장처럼 누르면 창이 뜨고 벌목꾼을 고용·업그레이드한다(보이지 않는 Lumberyard3D가 붙어 있다).
 ## 숲 나무는 NaturalWorld3D.in_lumber_camp()로 비우고, 벌목꾼이 벨 나무는 빈터 둘레에 따로 심는다.
-const ART := preload("res://assets/production/lumber_camp/lumber_camp_textured_logs.glb")
+const ART := preload("res://assets/production/lumber_camp/lumber_camp_loading.glb")
 
 
 func _ready() -> void:
@@ -26,6 +26,14 @@ func _ready() -> void:
 			collider.shape = shape
 			collider.transform = blockers.global_transform.affine_inverse() * solid.global_transform
 			blockers.add_child(collider)
+	var cart := model.find_child("TimberTransportCart", true, false) as MeshInstance3D
+	var cart_box := BoxShape3D.new()
+	cart_box.size = Vector3(3.86, 2.12, 3.0)
+	var cart_collider := CollisionShape3D.new()
+	cart_collider.name = "LoadingCart"
+	cart_collider.shape = cart_box
+	cart_collider.transform = blockers.global_transform.affine_inverse() * cart.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 1.05, 0))
+	blockers.add_child(cart_collider)
 	_ground.call_deferred()
 	_make_workplace.call_deferred()
 

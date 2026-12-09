@@ -36,9 +36,7 @@ func _ready() -> void:
 	name = "Frontier3D"
 	rng.seed = 90817
 	var north_end := _north_wall_end()
-	_wall_line(Vector2(WALL_X, WALL_Z), Vector2(north_end, WALL_Z), NORTH_GATE_X, false)
 	# 2026-11-21 사용자: "다시 평지로" → 서쪽 암붕(west_escarpments_3d.gd)은 세우지 않는다(파일은 되돌릴 때를 위해 남김).
-	_gate(Vector3(NORTH_GATE_X, 0, WALL_Z), false)
 	_dead_lands(north_end)
 	# 2026-11-22 사용자: 전선의 깃발·화톳불·말뚝 줄·천막 야영지는 "게임과 안 맞는다" → 세우지 않는다(함수는 남김).
 	# 들판의 도트 바위(natural_world·map_zones가 모아 둔 것)

@@ -13,6 +13,7 @@ extends Node3D
 
 const ZONE_DIR := "res://assets/production/map_zones/"
 const CORRUPT_DIR := "res://assets/production/corruption/"
+const DUNGEON_RUINS := preload("res://assets/production/map_zones/dungeon_old_ruins.glb")
 ## 도트 밀도: 나무(128px ≈ 12~20유닛)와 맞춘다.
 const PX_PER_UNIT := 7.0
 const SEED := 551208
@@ -174,7 +175,13 @@ func _royal_road() -> void:
 
 func _dungeon_ruins() -> void:
 	var c := Vector3(501, 0, -614)
-	_lay("dungeon_entrance", c, 2.4, 0.0, 0.08)
+	var ruins := DUNGEON_RUINS.instantiate() as Node3D
+	ruins.name = "DungeonEntrance"
+	ruins.position = c
+	add_child(ruins)
+	BuildingDressing3D._toon_no_shadow(ruins)
+	placed += 1
+
 	var entrance := ServiceInteractable3D.new()
 	entrance.name = "DungeonEntranceInteract"
 	entrance.prompt = "북동쪽 폐허 · 원정 준비"
@@ -188,12 +195,6 @@ func _dungeon_ruins() -> void:
 	volume.shape = shape
 	entrance.add_child(volume)
 	add_child(entrance)
-	var glow := OmniLight3D.new()
-	glow.light_color = Color(0.55, 0.3, 0.95)
-	glow.light_energy = 2.0
-	glow.omni_range = 34.0
-	glow.position = c + Vector3(0, 6, 0)
-	add_child(glow)
 
 
 # ── 남동 석재 지대 ────────────────────────────────────────

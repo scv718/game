@@ -190,14 +190,18 @@ func _ground_half_extent_per_unit() -> Vector2:
 
 func _world_view_rect() -> Rect2:
 	var bounds := WorldCoords3D.world_bounds_aabb()
-	var corner := Vector2(WorldCoords3D.WEST_VIEW_EDGE_X, bounds.position.z)
+	var corner := Vector2(WorldCoords3D.WEST_VIEW_EDGE_X, WorldCoords3D.NORTH_VIEW_EDGE_Z)
 	return Rect2(corner, Vector2(bounds.end.x, bounds.end.z) - corner)
 
 
 func _world_pan_rect() -> Rect2:
 	var view := _world_view_rect()
 	var half_extent := (_ground_half_extent_per_unit() * _camera.size).min(view.size * 0.5)
-	return Rect2(view.position + half_extent, view.size - half_extent * 2.0)
+	var first := view.position + half_extent
+	var last := view.end - half_extent
+	# Keep the camera pivot inside the playable map even when its view reaches the pass backdrop.
+	first.y = minf(last.y, maxf(first.y, -WorldCoords3D.WORLD_HALF_UNITS))
+	return Rect2(first, last - first)
 
 
 ## WASD로 XZ camera pan. DAY/NIGHT는 속도만 다르고 방향 축 의미는 동일하다

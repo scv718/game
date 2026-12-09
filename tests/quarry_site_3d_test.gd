@@ -31,6 +31,14 @@ func _run() -> void:
 	_check(q != null, "the map quarry has a built-in workplace")
 	_check(main.find_child("TownOreDeposit", true, false) == null, "the second ore deposit near town is gone")
 	_check(q.get_deposit() != null and q.get_deposit().is_occupied(), "workplace is bound to the quarry deposit")
+	var artwork := q.get_parent().get_node("MedievalQuarrySite")
+	_check(artwork.find_child("PaintedCliff", true, false) != null and artwork.find_child("ShedVisual", true, false) != null,
+		"the authored cliff and workshop are loaded by the main map")
+	_check(artwork.find_child("WestEmptyCart", true, false) != null and artwork.find_child("YardLoadedCart", true, false) != null,
+		"the revised quarry yard carts are loaded")
+	var bank_guide := artwork.find_child("FlatBankCollisionMain", true, false) as MeshInstance3D
+	_check(bank_guide != null and not bank_guide.visible and artwork.has_node("QuarryObstacles/FlatBankCollisionMain"),
+		"the cliff collision guide blocks movement without rendering")
 	_check(not q.is_in_group("buildings_3d"), "workplace is not a siege target or a built building")
 	var placement := main.get_node("BuildingPlacement3D")
 	_check(not placement.get_building_catalog().any(func(e): return e.asset_name == "quarry"), "mine is no longer in the build catalog")

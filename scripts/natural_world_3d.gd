@@ -38,6 +38,10 @@ func _ready() -> void:
 	var frontier := preload("res://scripts/frontier_3d.gd").new()
 	frontier.world = self
 	add_child(frontier)
+	var northern_terrain := preload("res://scripts/northern_terrain_3d.gd").new()
+	northern_terrain.name = "NorthernTerrain"
+	add_child(northern_terrain)
+	northern_terrain.build(self, terrain_material)
 
 ## 2026-11-13 v3: 사용자 참고 이미지(공간이 찢어진 균열) — 땅에 박힌 소용돌이 대신 게이트처럼 서 있는 균열.
 ## 카메라를 향하는 판(나무와 같은 빌보드)에 도트 격자로 그린다: 들쭉날쭉한 검은 구멍 + 흰 보라 테두리 +
@@ -397,8 +401,9 @@ func _ground() -> void:
 	var shader := Shader.new()
 	shader.code = """
 	shader_type spatial;
-	render_mode cull_disabled;
+	render_mode cull_disabled, specular_disabled;
 	varying vec3 world;
+	varying vec3 massif_normal;
 	uniform sampler2D terrain_noise : filter_linear_mipmap, repeat_enable;
 	uniform vec3 stream;
 	uniform float stream_half;
@@ -410,7 +415,7 @@ func _ground() -> void:
 	// 2026-11-08 컨셉아트 색감: 마을 바닥과 같은 PixelLab 풀·흙 그림을 맵 전체에 깐다.
 	uniform sampler2D tex_grass : source_color, filter_nearest, repeat_enable;
 	uniform sampler2D tex_dirt : source_color, filter_nearest, repeat_enable;
-	uniform float tex_units = 4.0;
+	uniform float grass_units = 4.0;
 	uniform vec3 grass_tint = vec3(1.0);
 	uniform float wall_x = -850.0;
 	uniform float wall_z = -660.0;
@@ -419,35 +424,40 @@ func _ground() -> void:
 	uniform vec2 west_threshold;
 	uniform vec2 portal_n;
 	uniform float north_corrupt = 1.0;
-	vec3 ground_tex(sampler2D s, vec2 xz){
-		vec2 cell = floor(xz / tex_units);
-		vec2 f = fract(xz / tex_units);
-		float h = fract(sin(dot(cell, vec2(41.3, 289.1))) * 15731.7);
-		if (h > 0.5) f.x = 1.0 - f.x;
-		if (fract(h * 7.0) > 0.5) f.y = 1.0 - f.y;
-		return texture(s, f).rgb;
+	uniform int ridge_mode = 0;
+	#include "res://assets/production/northern_terrain/frontier_surface.gdshaderinc"
+	float north_pass_x(float z) {
+		float distance_north = max(0.0,-z-1152.0);
+		float bend = 46.0*sin(distance_north*.0063)-35.0*(1.0-cos(distance_north*.0049))
+			+8.0*sin(distance_north*.0091);
+		return mix(-20.8,-18.0,smoothstep(363.6,470.0,-z))+smoothstep(0.0,145.0,distance_north)*bend;
 	}
-	void vertex(){world=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;}
+	void vertex() {
+		world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		massif_normal = MODEL_NORMAL_MATRIX * NORMAL;
+	}
 	void fragment(){
+	if (ridge_mode != 0 && world.y < .06) discard;
+	if (ridge_mode == 1 && world.z < -1165.0 + sin(world.x * .041) * 1.7) discard;
 	vec2 p=world.xz/3.0;
 	float n=noise(p*.045)*.65+noise(p*.12)*.35;
 	float fine=noise(world.xz*2.8);
-	vec3 grass=ground_tex(tex_grass, world.xz)*mix(.86,1.1,n)*grass_tint;
+	vec3 grass=texture(tex_grass, world.xz / grass_units).rgb*mix(.86,1.1,n)*grass_tint;
 	grass=mix(grass, grass*vec3(1.1,1.06,.82), smoothstep(.55,.8,n)*.5);
 	float rx=(112.0+sin(p.y*.016)*27.0+sin(p.y*.033+.7)*9.0)*3.0;
 	float rw=26.0+8.0*sin(p.y*.021+1.0);
-	vec3 dirt=ground_tex(tex_dirt, world.xz)*mix(.85,1.05,n);
+	vec3 dirt_sample=texture(tex_dirt, world.xz / 43.0).rgb;
+	vec3 dirt=dirt_sample*mix(.85,1.05,n);
 	float bank=1.0-smoothstep(rw*.5+2.0,rw*.5+9.0,abs(world.x-rx)+noise(p*.2)*2.0);
 	grass=mix(grass,dirt,bank*.85);
 	// 전선: 바깥 관문에서 마을까지 이어지는 밟힌 흙 띠(서쪽·북쪽)와 관문 길
 	float wn=(n-.5)*90.0;
 	float front=max(smoothstep(-640.0,-760.0,world.x+wn*.6),smoothstep(-300.0,-440.0,world.x+wn)*(1.0-smoothstep(110.0,230.0,abs(world.z-18.0)+wn)));
-	float nfront=max(smoothstep(-560.0,-640.0,world.z+wn*.6)*(1.0-smoothstep(north_end-40.0,north_end,world.x))*north_corrupt,smoothstep(-330.0,-440.0,world.z+wn)*(1.0-smoothstep(80.0,160.0,abs(world.x+18.0)+wn)));
+	float nfront=smoothstep(-560.0,-640.0,world.z+wn*.6)*(1.0-smoothstep(north_end-40.0,north_end,world.x))*north_corrupt;
 	grass=mix(grass,dirt,max(front,nfront)*.8);
 	float bend = sin((world.x-wall_x)*.027) * 3.4 * (1.0-smoothstep(wall_x-8.0,wall_x+4.0,world.x));
 	float road_w=(world.x<-300.0)?1.0-smoothstep(3.4,6.8,abs(world.z-18.0-bend)+(fine-.5)*3.4):0.0;
-	float road_n=(world.z<-300.0)?1.0-smoothstep(3.5,5.0,abs(world.x+18.0)+(fine-.5)*2.0):0.0;
-	grass=mix(grass,dirt*.78,max(road_w,road_n));
+	grass=mix(grass,dirt*.78,road_w);
 	// 남쪽 끝: 마른 풀
 	float dry=smoothstep(600.0,820.0,world.z+wn)*.35;
 	grass=mix(grass,dirt*1.05,dry);
@@ -462,7 +472,7 @@ func _ground() -> void:
 	float near=max(near_p,near_n);
 	// 2026-11-13: 매끈한 그라데이션 + 네온 선이 다른 지형(픽셀 그림)과 따로 놀아서 다시 만듦.
 	// 바탕 = 흙 그림을 잿빛 보라로 물들인 것(풀과 같은 픽셀 결), 균열 = 2px 격자에 맞춘 어두운 틈, 빛은 포탈 근처에서만.
-	vec3 dtex=ground_tex(tex_dirt, world.xz);
+	vec3 dtex=dirt_sample;
 	float dl=dot(dtex,vec3(.299,.587,.114));
 	vec3 ash=vec3(.58,.51,.62)*(dl*1.9)*mix(.76,1.0,n);
 	ash=mix(ash,vec3(.42,.27,.55)*(dl*1.9),near*.55);
@@ -529,7 +539,32 @@ func _ground() -> void:
 	terrain=mix(terrain,ballast*(1.-ruts*.22),road*.76);
 	terrain=mix(terrain,dirt*vec3(.92,.78,.89),reflection*.43);
 	glow += reflection * vec3(.065,.012,.092);
-	ALBEDO=terrain;EMISSION=glow;ROUGHNESS=.95;
+	float north = -world.z;
+	float wheel_span = abs(world.x-north_pass_x(world.z));
+	float wheel_grain = fine*.65+noise(world.xz*.32)*.35;
+	float trail_width = mix(2.4,8.5,smoothstep(363.6,490.0,north))+(wheel_grain-.5)*1.5;
+	float north_track_mask = (1.0-smoothstep(trail_width-1.5,trail_width+1.9,wheel_span))
+		*smoothstep(355.0,368.0,north)*(1.0-smoothstep(.15,2.1,world.y));
+	float north_wheel_rut = 1.0-smoothstep(.58,1.4,abs(wheel_span-3.1)+(wheel_grain-.5)*.8);
+	vec3 track_clay = mix(vec3(.41,.309,.215),vec3(.63,.498,.341),floor(wheel_grain*4.0)*.25);
+	terrain = mix(terrain,track_clay*(1.0-north_wheel_rut*.19),north_track_mask*.82);
+	float edge_frost = smoothstep(1125.0,1198.0,north)*(1.0-smoothstep(1254.0,1343.0,north));
+	float frost_pocket = smoothstep(.53,.78,noise(world.xz*.117+vec2(7.1,2.4)));
+	float west_foothill = 1.0-smoothstep(49.0,136.0,abs(world.x+620.0));
+	float east_foothill = 1.0-smoothstep(37.0,92.0,abs(world.x-225.0));
+	float dust = edge_frost*frost_pocket*max(west_foothill,east_foothill)*(1.0-bank)*.19;
+	terrain = mix(terrain,vec3(.50,.53,.53),dust);
+	float beyond_wet = smoothstep(1187.0,1204.0,north)*(1.0-smoothstep(1232.0,1335.0,north));
+	float water_path = 1.0-smoothstep(rw*.31,rw*.54,abs(world.x-rx));
+	vec3 faded_water = mix(vec3(.12,.26,.29),vec3(.28,.38,.39),smoothstep(1201.0,1295.0,north));
+	terrain = mix(terrain,faded_water,water_path*beyond_wet);
+	if (ridge_mode != 0) {
+		terrain = massif_surface(world, massif_normal, terrain, dead);
+		glow *= 1.0 - smoothstep(0.0, 13.0, world.y);
+	}
+	ALBEDO = terrain;
+	EMISSION = glow;
+	ROUGHNESS = ridge_mode == 0 ? .95 : 1.0;
 	}
 	"""
 	var material := ShaderMaterial.new()
@@ -544,9 +579,10 @@ func _ground() -> void:
 	texture.seamless=true
 	texture.noise=noise
 	material.set_shader_parameter("terrain_noise",texture)
-	material.set_shader_parameter("tex_grass", load(GroundTiles3D.GROUND_TEXTURES["tex_grass"]))
+	var meadow := GroundTiles3D.use_hq_grass and ResourceLoader.exists(GroundTiles3D.GRASS_HQ)
+	material.set_shader_parameter("tex_grass", load(GroundTiles3D.GRASS_HQ if meadow else GroundTiles3D.GROUND_TEXTURES["tex_grass"]))
 	material.set_shader_parameter("tex_dirt", load(GroundTiles3D.GROUND_TEXTURES["tex_dirt"]))
-	material.set_shader_parameter("tex_units", GroundTiles3D.TEXTURE_UNITS)
+	material.set_shader_parameter("grass_units", GroundTiles3D.GRASS_HQ_UNITS if meadow else 4.0)
 	material.set_shader_parameter("grass_tint", GroundTiles3D.GRASS_TINT)
 	const FRONTIER := preload("res://scripts/frontier_3d.gd")
 	material.set_shader_parameter("wall_x", FRONTIER.WALL_X)
@@ -879,6 +915,8 @@ func _rocklands() -> void:
 		var hill_h := rng.randf_range(30,50)
 		# 2026-11-21: 서쪽 끝 너머는 허공(WestVoid)이라 그쪽 능선은 세우지 않는다(허공 위로 솟아 보였다).
 		if pos.x < WALKABLE_WEST_X + 60.0:
+			continue
+		if pos.z < -WorldCoords3D.WORLD_HALF_UNITS and pos.x + hill_r >= -160.0 and pos.x - hill_r <= 51.0:
 			continue
 		_hill(pos,hill_r,hill_h,i)
 

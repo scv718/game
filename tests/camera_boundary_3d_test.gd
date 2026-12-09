@@ -54,21 +54,26 @@ func _check_visible(touch_edge: bool, direction: Vector3) -> void:
 	var viewport := root.get_visible_rect().size
 	var area: AABB = coords.world_bounds_aabb()
 	var min_x: float = coords.WEST_VIEW_EDGE_X
+	var min_z: float = coords.NORTH_VIEW_EDGE_Z
 	var low := Vector3(INF, 0, INF)
 	var high := Vector3(-INF, 0, -INF)
 	for point in [Vector2.ZERO, Vector2(viewport.x, 0), Vector2(0, viewport.y), viewport]:
 		var ground: Vector3 = controller.ground_point_from_screen(point)
 		low = low.min(ground)
 		high = high.max(ground)
-	var valid := low.x >= min_x - 0.02 and high.x <= area.end.x + 0.02 and low.z >= area.position.z - 0.02 and high.z <= area.end.z + 0.02
+	var valid := low.x >= min_x - 0.02 and high.x <= area.end.x + 0.02 and low.z >= min_z - 0.02 and high.z <= area.end.z + 0.02
 	_check(valid, "screen stays within all four edges at %s (%s to %s)" % [viewport, low, high])
 	if touch_edge:
 		var side_x: float = high.x if direction.x > 0.0 else low.x
 		var side_z: float = high.z if direction.z > 0.0 else low.z
 		_check(absf(side_x - (area.end.x if direction.x > 0.0 else min_x)) < 0.02,
 			"screen reaches the requested east/west edge")
-		_check(absf(side_z - (area.end.z if direction.z > 0.0 else area.position.z)) < 0.02,
-			"screen reaches the requested north/south edge")
+		var north_limit := maxf(min_z, area.position.z - (high.z - low.z) * 0.5)
+		_check(absf(side_z - (area.end.z if direction.z > 0.0 else north_limit)) < 0.02,
+			"screen reaches the requested north/south limit")
+		_check(controller.position.z >= area.position.z - 0.02, "camera pivot remains on playable ground")
+		if direction.z < 0.0:
+			_check(low.z < area.position.z, "north pan exposes the scenery beyond playable ground")
 
 
 func _check(ok: bool, label: String) -> void:
