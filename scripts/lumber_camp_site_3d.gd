@@ -74,7 +74,7 @@ func _make_workplace() -> void:
 	var area_shape := yard.get_node("Interact/CollisionShape3D") as CollisionShape3D
 	area_shape.shape = box
 	area_shape.position = Vector3(0.0, 4.0, 0.0)
-	(yard.get_node("Interact") as Interactable3D).prompt = "벌목장 · 벌목꾼 고용과 업그레이드"
+	(yard.get_node("Interact") as Interactable3D).prompt = "벌목장 관리"
 	# 벨 수 있는 나무(베면 그루터기가 됐다가 다시 자란다): 빈터 북쪽·동쪽·서쪽 둘레
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5521

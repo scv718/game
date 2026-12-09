@@ -47,22 +47,46 @@ func _run() -> void:
 		await process_frame
 	_check(picked != null and hud.selected_building == q, "clicking the quarry selects it")
 	_check(hud.context_panel.visible and hud.context_title.text == "채석장", "the quarry window opens")
+	_check(hud.context.find_child("WorkSiteCapacity", true, false).text == "0 / 2명", "the selection panel shows occupied quarry slots")
+	_check(hud.context.find_child("WorkSiteProduction", true, false).text == "배치 대기", "the empty quarry shows that it is waiting for workers")
 	# 고용
 	_check(SITE.miners_of(q).is_empty() and q.get_slot_capacity() == 2, "starts at level 1 with 0 of 2 miners")
 	res.spend("gold", res.get_amount("gold"))
 	_check(SITE.hire_block_reason(q) != "" and not SITE.hire(q), "cannot hire without gold")
+	hud._refresh()
+	_check(hud.context.find_child("WorkSiteHire", true, false).disabled, "the hire action is disabled without gold")
 	res.add("gold", 100)
 	var gold: int = res.get_amount("gold")
-	_check(SITE.hire(q) and res.get_amount("gold") == gold - 20, "hiring a miner costs 20 gold")
-	_check(SITE.hire(q) and SITE.miners_of(q).size() == 2, "second miner is hired")
+	hud._refresh()
+	hud.context.find_child("WorkSiteHire", true, false).pressed.emit()
+	_check(SITE.miners_of(q).size() == 1 and res.get_amount("gold") == gold - 20, "the panel hires a miner for 20 gold")
+	var waiting := WorkerData.new("quarry_test_waiting", "대기 광부", WorkerData.Job.MINER)
+	_check(roster.add_worker(waiting), "add a waiting resident")
+	hud._refresh()
+	var picker: OptionButton = hud.context.find_child("WorkSiteCandidates", true, false)
+	_check(picker != null and picker.get_selected_metadata() == waiting.id, "the panel offers the waiting resident")
+	if picker != null:
+		hud.context.find_child("WorkSiteAssign", true, false).pressed.emit()
+	_check(waiting.get_workplace() == q and SITE.miners_of(q).size() == 2 and res.get_amount("gold") == gold - 20, "assigning an existing resident fills the slot without a hiring fee")
+	var release: Button = hud.context.find_child("WorkSiteRelease_" + waiting.id, true, false)
+	if release != null:
+		release.pressed.emit()
+	_check(not waiting.is_assigned() and roster.get_worker(waiting.id) == waiting, "releasing a worker sends them to the waiting roster")
+	var reassign: Button = hud.context.find_child("WorkSiteAssign", true, false)
+	if reassign != null:
+		reassign.pressed.emit()
+	_check(waiting.get_workplace() == q, "the site can take a worker again after release")
 	_check(not SITE.hire(q) and SITE.hire_block_reason(q).begins_with("자리가 없음"), "third miner is refused at level 1")
+	_check(not hud.context.find_child("WorkSiteHire", true, false).visible, "a full quarry hides the hiring action")
 	_check(roster.get_actor_count() >= 2 and get_nodes_in_group("miners_3d").size() >= 2, "hired miners appear in the world")
 	# 업그레이드
 	res.spend("wood", res.get_amount("wood"))
 	_check(not SITE.upgrade(q), "cannot upgrade without materials")
 	res.add("wood", 30)
 	res.add("stone", 20)
-	_check(SITE.upgrade(q) and SITE.level_of(q) == 2 and q.get_slot_capacity() == 4, "level 2 raises miner slots to 4")
+	hud._refresh()
+	hud.context.find_child("WorkSiteUpgrade", true, false).pressed.emit()
+	_check(SITE.level_of(q) == 2 and q.get_slot_capacity() == 4, "the selection panel upgrades the quarry and raises miner slots to 4")
 	# 광부가 실제로 걸어 들어가 돌을 캐는지
 	var stone: int = res.get_amount("stone")
 	for i in 900:
@@ -70,6 +94,8 @@ func _run() -> void:
 		if res.get_amount("stone") > stone:
 			break
 	_check(res.get_amount("stone") > stone, "miners walk in and produce stone")
+	hud._refresh()
+	_check(hud.context.find_child("WorkSiteProduction", true, false).text.ends_with("작업 중"), "the panel reflects actual quarry production")
 	# 해고
 	var first: WorkerData = SITE.miners_of(q)[0]
 	_check(SITE.dismiss(q, first) and SITE.miners_of(q).size() == 1, "dismissing removes a miner")

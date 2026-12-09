@@ -41,6 +41,8 @@ var context_value: Label
 var context_bar: ProgressBar
 var context_title: Label
 var context_key := ""
+var work_site_production: Label
+var work_site_worker_states: Dictionary[WorkerData, Label] = {}
 var events: VBoxContainer
 var event_items: Array[Dictionary] = []
 var dial: Control
@@ -1217,6 +1219,7 @@ func _refresh() -> void:
 	var key := _context_signature()
 	if context_key != key:
 		_refresh_context()
+	_refresh_work_site_status(night)
 	if is_instance_valid(context_bar):
 		var value := 0
 		var maximum := 1
@@ -1405,6 +1408,8 @@ func _refresh_context() -> void:
 	context_info = null
 	context_bar = null
 	context_title = null
+	work_site_production = null
+	work_site_worker_states.clear()
 	for child in context.get_children():
 		context.remove_child(child)
 		child.queue_free()
@@ -1477,7 +1482,7 @@ func _refresh_context() -> void:
 			_repair_section()
 	elif is_instance_valid(selected_building) and selected_building.has_meta("work_site"):
 		context_panel.visible = true
-		_quarry_window(selected_building)
+		_work_site_window(selected_building)
 	elif is_instance_valid(selected_building) and selected_building is Farm3D:
 		context_panel.visible = true
 		_farm_window(selected_building)
@@ -1699,45 +1704,137 @@ func _farm_window(farm: Farm3D) -> void:
 	_repair_section()
 
 
-## 채석장(2026-11-13): 건물을 짓지 않고 채석장을 눌러 광부 고용·해고와 단계 올리기를 한다.
 const QUARRY_SITE := preload("res://scripts/medieval_quarry_site_3d.gd")
 
-func _quarry_window(q: Workplace3D) -> void:
-	var info: Dictionary = QUARRY_SITE.info_of(q)
-	var miners: Array = QUARRY_SITE.miners_of(q)
-	var level: int = QUARRY_SITE.level_of(q)
-	_window_header(info.title, "Lv.%d · %s %d/%d" % [level, info.worker, miners.size(), q.get_slot_capacity()], null)
-	_section("일꾼")
-	var hire_reason: String = QUARRY_SITE.hire_block_reason(q)
-	var hire := _button("%s 고용  ·  %s" % [info.worker, TownBuilder3D.cost_text(QUARRY_SITE.HIRE_COST)], context, func():
-		if QUARRY_SITE.hire(q):
-			_event("%s: %s 고용" % [info.title, info.worker], false)
+
+func _work_site_window(site: Workplace3D) -> void:
+	var info := QUARRY_SITE.info_of(site)
+	var workers := QUARRY_SITE.miners_of(site)
+	var level := QUARRY_SITE.level_of(site)
+	var night := GameTime.get_phase() == GameTime.Phase.NIGHT
+	var has_room := site.has_available_slot()
+	_window_header(info.title, "Lv.%d" % level, null)
+	var production := _panel(context)
+	production.add_theme_stylebox_override("panel", _frame())
+	var product_row := _row(production)
+	var product: String = "stone" if site is Quarry3D else "wood"
+	ItemIcons.add_icon(product_row, product, 20)
+	_label("%s 생산" % RESOURCE_NAMES[product], product_row).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	work_site_production = _muted(_label("", product_row), 13)
+	work_site_production.name = "WorkSiteProduction"
+
+	var crew := _row(context)
+	_muted(_label("작업 인원", crew), 13).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var capacity := _heading(_label("%d / %d명" % [workers.size(), site.get_slot_capacity()], crew), 14)
+	capacity.name = "WorkSiteCapacity"
+	for worker in workers:
+		_work_site_worker_row(site, worker, night)
+	if not night and has_room:
+		_work_site_assignment(site, info.title)
+	_refresh_work_site_status(night)
+
+	var hire_reason := QUARRY_SITE.hire_block_reason(site)
+	var hire := _button("%s 고용 · %s" % [info.worker, TownBuilder3D.cost_text(QUARRY_SITE.HIRE_COST)], context, func():
+		if QUARRY_SITE.hire(site):
+			_event("%s에 %s를 고용했습니다" % [info.title, info.worker], false)
 		_refresh_context())
-	hire.disabled = hire_reason != ""
+	hire.name = "WorkSiteHire"
+	hire.visible = has_room
+	hire.disabled = not hire_reason.is_empty()
 	hire.tooltip_text = hire_reason
-	hire.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var room := _label(hire_reason if hire_reason != "" else "민가 여유 %d명 · 밤에는 마을 집으로 돌아갑니다" % QUARRY_SITE.spare_housing(q), context)
-	room.add_theme_font_size_override("font_size", 12)
-	for w in miners:
-		var row := _row(context)
-		var name_label := _label(w.display_name, row)
-		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_button("해고", row, func():
-			QUARRY_SITE.dismiss(q, w)
-			_refresh_context())
-	_section("업그레이드")
-	var effect := _label("단계마다 %s 자리 +2 (최대 %d명)" % [info.worker, QUARRY_SITE.LEVEL_WORKERS[-1]], context)
-	effect.add_theme_font_size_override("font_size", 12)
-	var cost: Dictionary = QUARRY_SITE.next_cost(q)
-	var up_reason: String = QUARRY_SITE.upgrade_block_reason(q)
-	var up := _button("최고 단계" if cost.is_empty() else "Lv.%d로  ·  %s" % [level + 1, TownBuilder3D.cost_text(cost)], context, func():
-		if QUARRY_SITE.upgrade(q):
+	if not night and has_room and not hire_reason.is_empty():
+		_muted(_label(hire_reason, context), 12)
+
+	var cost := QUARRY_SITE.next_cost(site)
+	var upgrade_reason := QUARRY_SITE.upgrade_block_reason(site)
+	var upgrade := _flat("최고 단계" if cost.is_empty() else "작업장 확장 · Lv.%d" % (level + 1), context, func():
+		if QUARRY_SITE.upgrade(site):
 			SoundBank.play(self, "ui_confirm")
-			_event("%s Lv.%d" % [info.title, QUARRY_SITE.level_of(q)], false)
+			_event("%s Lv.%d" % [info.title, QUARRY_SITE.level_of(site)], false)
 		_refresh_context())
-	up.disabled = up_reason != ""
-	up.tooltip_text = up_reason
-	up.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	upgrade.name = "WorkSiteUpgrade"
+	upgrade.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	upgrade.disabled = not upgrade_reason.is_empty()
+	upgrade.tooltip_text = upgrade_reason if upgrade.disabled else "작업 자리 2개 추가"
+	if not cost.is_empty():
+		_muted(_label("%s · 작업 자리 +2" % TownBuilder3D.cost_text(cost), context), 12)
+
+
+func _work_site_worker_row(site: Workplace3D, worker: WorkerData, night: bool) -> void:
+	var row := _row(context)
+	var name_label := _label(worker.display_name, row)
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var state := _muted(_label("", row), 12)
+	state.custom_minimum_size.x = 54.0
+	work_site_worker_states[worker] = state
+	var release := _flat("배치 해제", row, func():
+		if GameTime.get_phase() == GameTime.Phase.DAY and worker.get_workplace() == site:
+			WorkerRoster.unassign(worker)
+		_refresh_context())
+	release.name = "WorkSiteRelease_" + worker.id
+	release.disabled = night
+	release.tooltip_text = "낮에만 배치 변경" if night else "광장 대기 인력으로 돌려보냅니다"
+	var more := MenuButton.new()
+	more.text = "⋯"
+	more.disabled = night
+	more.tooltip_text = "일꾼 관리"
+	more.get_popup().add_item("해고")
+	more.get_popup().id_pressed.connect(func(_id: int):
+		if GameTime.get_phase() == GameTime.Phase.DAY and worker.get_workplace() == site:
+			QUARRY_SITE.dismiss(site, worker)
+		_refresh_context())
+	row.add_child(more)
+
+
+func _work_site_assignment(site: Workplace3D, title: String) -> void:
+	var waiting := WorkerRoster.get_unassigned()
+	if waiting.is_empty():
+		_muted(_label("대기 인력 없음", context), 12)
+		return
+	var row := _row(context)
+	var picker := OptionButton.new()
+	picker.name = "WorkSiteCandidates"
+	picker.fit_to_longest_item = false
+	picker.clip_text = true
+	picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	picker.tooltip_text = "광장의 대기 인력"
+	row.add_child(picker)
+	for worker in waiting:
+		picker.add_item(worker.display_name)
+		picker.set_item_metadata(picker.item_count - 1, worker.id)
+	var assign := _button("배치", row, func():
+		var worker := WorkerRoster.get_worker(str(picker.get_selected_metadata()))
+		if GameTime.get_phase() == GameTime.Phase.DAY and worker != null and not worker.is_assigned():
+			if WorkerRoster.move_to_site(worker, site):
+				_event("%s · %s 배치" % [worker.display_name, title], false)
+			else:
+				_event("%s에 배치할 수 없습니다" % title, true)
+		_refresh_context())
+	assign.name = "WorkSiteAssign"
+	assign.add_theme_stylebox_override("normal", _frame(PALETTE.PRESSED, PALETTE.EDGE))
+
+
+func _refresh_work_site_status(night: bool) -> void:
+	if not is_instance_valid(work_site_production):
+		return
+	var active := 0
+	for worker in work_site_worker_states:
+		var actor := WorkerRoster.get_actor(worker) as WorkerActor3D
+		var working := not night and is_instance_valid(actor) and actor.home_mode == 0 and actor.is_working()
+		active += int(working)
+		var state := work_site_worker_states[worker]
+		state.text = "휴식" if night else ("작업 중" if working else "준비 중")
+	var summary := "배치 대기"
+	if not work_site_worker_states.is_empty():
+		if night:
+			summary = "야간 휴식"
+		elif active > 0:
+			summary = "%d명 작업 중" % active
+		else:
+			summary = "작업 준비 중"
+	work_site_production.text = summary
+	work_site_production.add_theme_color_override("font_color", PALETTE.GOOD if active > 0 else PALETTE.MUTED)
 
 
 ## 감시탑: 일반병(민가 상한을 부대와 나눠 씀)과 원거리 정예 1명. 배치는 낮에만.
@@ -1970,7 +2067,10 @@ func _context_signature() -> String:
 	if is_instance_valid(selected_building) and selected_building is Farm3D:
 		gate_state += "farm%s/%d/%s" % [selected_building.crop_definition.id, selected_building.get_filled_slots(), SiegeTarget3D.is_destroyed(selected_building)]
 	if is_instance_valid(selected_building) and selected_building.has_meta("work_site"):
-		gate_state += "q%d/%d/%s/%s" % [QUARRY_SITE.level_of(selected_building), QUARRY_SITE.miners_of(selected_building).size(), QUARRY_SITE.hire_block_reason(selected_building), QUARRY_SITE.upgrade_block_reason(selected_building)]
+		var crew := QUARRY_SITE.miners_of(selected_building).map(func(worker): return [worker.id, worker.display_name])
+		var waiting := WorkerRoster.get_unassigned().map(func(worker): return [worker.id, worker.display_name])
+		gate_state += "site" + JSON.stringify([QUARRY_SITE.level_of(selected_building), crew, waiting,
+			QUARRY_SITE.hire_block_reason(selected_building), QUARRY_SITE.upgrade_block_reason(selected_building)])
 	if is_instance_valid(selected_building) and CoreUpgrades.supports(selected_building):
 		gate_state += "lv%d/%s" % [CoreUpgrades.level_of(selected_building), CoreUpgrades.block_reason(selected_building)]
 	return "%s/%s/%s/%s/%s/%s" % [selected_id, selected_building.get_instance_id() if is_instance_valid(selected_building) else 0, GameTime.get_phase(), is_instance_valid(actor), gate_state, merc.defense_zone if merc != null else -1]

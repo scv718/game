@@ -93,7 +93,7 @@ static func make_workplace(parent: Node3D, deposit: Node3D) -> Quarry3D:
 	var area_shape := q.get_node("Interact/CollisionShape3D") as CollisionShape3D
 	area_shape.shape = box
 	area_shape.position = Vector3(1.0, 4.0, 0.0)
-	(q.get_node("Interact") as Interactable3D).prompt = "채석장 · 광부 고용과 업그레이드"
+	(q.get_node("Interact") as Interactable3D).prompt = "채석장 관리"
 	if deposit.has_method("occupy") and deposit.occupy(q):
 		q.bind_deposit(deposit)
 	return q
