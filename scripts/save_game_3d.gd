@@ -16,6 +16,8 @@ class_name SaveGame3D
 ## - 월드: 처음부터 있던 건물의 위치·체력·업그레이드(옮긴 성·성벽 포함),
 ##   플레이어가 지은 건물(민가·성벽 구간·생산 시설·벽·성문)과 길
 ##
+## - 아침에 남은 적(맵 위)과 포탈 안에서 다음 밤을 기다리는 적(FirstEncounterSpawner3D.to_snapshot, "enemies")
+##
 ## 담지 않는 것: 나무 벌목 상태, 낮의 일꾼 이동 위치, 시간 배율, 카메라 위치.
 
 const DIR := "user://saves"
@@ -179,6 +181,7 @@ func _autosave() -> void:
 # ── 수집 ─────────────────────────────────────────────────────
 
 func capture() -> Dictionary:
+	_sync_deployed_hp()
 	var time := _time()
 	var res := _node("VillageResources")
 	var data := {
@@ -210,10 +213,25 @@ func capture() -> Dictionary:
 	data["site_levels"] = site_levels
 	world.erase("built_nodes")
 	data["squads"] = _capture_squads()
+	var spawner := _spawner()
+	if spawner != null:
+		var enemies: Dictionary = spawner.to_snapshot()
+		if not enemies.is_empty():
+			data["enemies"] = enemies
 	var roster3d := get_tree().get_first_node_in_group("mercenary_roster_3d")
 	if roster3d != null and roster3d.has_retreat_point():
 		data["retreat_point"] = [roster3d.retreat_point.x, roster3d.retreat_point.z]
 	return data
+
+
+## 남은 적과 싸우느라 낮에도 출전 중인 용병의 지금 체력을 부상 기록에 옮긴다(평소엔 해산할 때 옮김).
+func _sync_deployed_hp() -> void:
+	var roster3d := get_tree().get_first_node_in_group("mercenary_roster_3d")
+	if roster3d == null:
+		return
+	for actor in roster3d._actors.values():
+		if is_instance_valid(actor) and actor.alive and actor.merc_data != null:
+			MercCare3D.set_hp(actor.merc_data, int(actor.current_hp))
 
 
 static func _data_to_dict(obj: Object) -> Dictionary:
@@ -400,6 +418,7 @@ func _capture_state(root: Node3D) -> Dictionary:
 		state["core"] = {"level": int(root.get_meta("upgrade_level", 1)), "max_hp": root.max_hp, "hp": root.current_hp}
 	if root is Gate3D:
 		state["gate_hp"] = (root as Gate3D).current_hp
+		state["gate_open"] = (root as Gate3D).is_open()   # 낮에 플레이어가 열고 닫은 상태(2026-12-10)
 	for node in [root] + root.find_children("*", "Node3D", true, false):
 		if EngineerWorks3D.is_engineer(node):
 			state["engineer_level"] = EngineerWorks3D.level_of(node)
@@ -477,6 +496,7 @@ func apply(data: Dictionary) -> void:
 			preload("res://scripts/medieval_quarry_site_3d.gd").set_level(site_node, int(levels[kind]))
 	_apply_workers(data.get("workers", []), built_nodes)
 	_apply_squads(data.get("squads", {}))
+	_apply_enemies(data.get("enemies", {}))
 	var roster3d := get_tree().get_first_node_in_group("mercenary_roster_3d")
 	if roster3d != null:
 		var rp: Array = data.get("retreat_point", [])
@@ -485,6 +505,26 @@ func apply(data: Dictionary) -> void:
 		else:
 			roster3d.clear_retreat_point()
 	NavigationPolicy3D.request_rebuild_debounced(get_tree())
+
+
+## 남은 적을 다시 세우고, 맵 위에 적이 있으면 아침처럼 용병·부대가 출전한 채 마지막 적이 죽을 때까지 싸운다
+## (MercenaryRoster3D·SquadRoster3D의 남은 적 규칙과 같음). 옛 저장(키 없음)은 적 없이 시작한다.
+func _apply_enemies(data: Dictionary) -> void:
+	var spawner := _spawner()
+	if spawner == null:
+		return
+	spawner.from_snapshot(data)
+	if not spawner.has_lingering():
+		return
+	var roster3d := get_tree().get_first_node_in_group("mercenary_roster_3d")
+	if roster3d != null:
+		roster3d.spawn_night_actors()
+		roster3d._defer_while_lingering(roster3d._end_of_battle)
+	var squads := _squads()
+	if squads != null:
+		squads.spawn_night()
+		if not spawner.lingering_cleared.is_connected(squads._end_of_battle):
+			spawner.lingering_cleared.connect(squads._end_of_battle, CONNECT_ONE_SHOT)
 
 
 func _apply_mercs(entries: Array) -> void:
@@ -682,6 +722,8 @@ func _apply_state(root: Node3D, state: Dictionary) -> void:
 			gate._breach()
 		else:
 			gate._sync_damage_visual()
+			if state.has("gate_open"):   # 옛 저장은 키가 없어 시작 상태 그대로
+				gate.set_open(bool(state["gate_open"]))
 	var tower := root.get_node_or_null("WatchTower")
 	if tower is WatchTower3D:
 		tower.from_snapshot(state.get("tower", {}))
@@ -787,6 +829,10 @@ func _keep() -> Node:
 		if core.get_core_type() == "keep":
 			return core
 	return null
+
+
+func _spawner() -> Node:
+	return get_tree().get_first_node_in_group("first_encounter_spawner_3d")
 
 
 func _squads() -> Node:

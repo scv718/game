@@ -104,6 +104,118 @@ func has_lingering() -> bool:
 	return GameTime.get_phase() != GameTime.Phase.NIGHT and lingering_count() > 0
 
 
+## ── 저장/불러오기(SaveGame3D, 낮에만 저장) ─────────────────────────────
+## 맵 위에 남은 적("field")과 포탈 안에서 다음 밤을 기다리는 적("carried")의 체력·위치·남은 길·역할·능력치.
+## 담지 않는 것: 경직·둔화·화상 같은 잠깐 상태, 표적, 벽 위에 올라선 상태(다시 오름), 무리 대열 자리(복원 때 다시 묶음).
+func to_snapshot() -> Dictionary:
+	var field: Array = []
+	for e in _enemies:
+		if is_instance_valid(e) and e.alive and e.is_in_group("enemies_3d"):
+			field.append(_enemy_entry(e))
+	var carried: Array = []
+	for e in _carry_hold:
+		if is_instance_valid(e) and e.alive:
+			carried.append(_enemy_entry(e))
+	if field.is_empty() and carried.is_empty():
+		return {}
+	# 습격 때문에 닫아 둔 성문(적이 다 죽으면 다시 연다). 낮에 플레이어가 연 성문은 빠진다.
+	var closed: Array = []
+	for gate in _closed_gates:
+		if is_instance_valid(gate) and gate.is_closed():
+			closed.append([gate.global_position.x, gate.global_position.z])
+	return {"field": field, "carried": carried, "closed_gates": closed}
+
+
+func _enemy_entry(e: EnemyActor3D) -> Dictionary:
+	var p := e.global_position
+	return {
+		"id": e.enemy_id, "name": e.display_name, "dir": e.direction,
+		"tier": str(e.get_meta("tier", "common")), "surge": int(e.get_meta("surge", 0)), "climber": e.can_climb,
+		"look": e.sprite_look, "model": e.model_id, "role": e.role,
+		"hp": e.current_hp, "max_hp": e.max_hp, "damage": e.attack_damage, "speed": e.move_speed,
+		"interval": e.attack_interval, "armor": e.armor, "siege": e.siege_multiplier, "range": e.attack_range,
+		"pos": [p.x, p.y, p.z], "route": e._waypoints.map(func(w: Vector3): return [w.x, w.z]),
+	}
+
+
+## 불러오기: 지금 추적 중인 적을 지우고 저장한 적을 다시 세운다. 맵 위 적이 있으면 성문을 닫는다
+## (용병·부대 재출전은 SaveGame3D가 한다). 빈 사전(옛 저장)이면 지우기만 한다. 다시 세운 수를 돌려준다.
+func from_snapshot(data: Dictionary) -> int:
+	despawn_encounter()
+	_closed_gates.clear()   # 성문 상태는 월드 저장이 이미 되돌렸다
+	for e in _carry_hold:
+		if is_instance_valid(e):
+			e.queue_free()
+	_carry_hold.clear()
+	var world := get_tree().get_first_node_in_group("world3d")
+	var scene: PackedScene = load(ENEMY_SCENE)
+	if world == null or scene == null:
+		return 0
+	var keep := world.get_node_or_null("Keep")
+	var core := get_village_core(world)
+	var groups := {}
+	for carried in [false, true]:
+		for entry in data.get("carried" if carried else "field", []):
+			var e := _restore_enemy(scene, entry)
+			e.position = Vector3(float(entry.pos[0]), float(entry.pos[1]), float(entry.pos[2]))
+			world.add_child(e)
+			e.current_hp = clampi(int(entry.hp), 1, e.max_hp)   # _ready가 max_hp로 채우므로 넣은 뒤에
+			var route: Array[Vector3] = []
+			for w in entry.get("route", []):
+				route.append(Vector3(float(w[0]), 0.0, float(w[1])))
+			e.set_route(route, core)
+			if keep is Node3D and keep.has_method("is_defense_target"):
+				e.set_core_target(keep)
+			e.died.connect(_on_enemy_died)
+			_enemies.append(e)
+			if carried:
+				_conceal(e)
+				_carry_hold.append(e)
+			var key := "%s:%d" % [carried, int(e.get_meta("surge"))]
+			if not groups.has(key):
+				groups[key] = []
+			groups[key].append(e)
+	for key in groups:
+		_form_pack(groups[key])
+	if lingering_count() > 0:
+		if data.has("closed_gates"):
+			# 성문 열림·닫힘은 월드 저장(gate_open)이 이미 되돌렸다. 여기선 적이 다 죽으면 다시 열 성문만 기억한다.
+			for gate in get_tree().get_nodes_in_group("gates_3d"):
+				if gate.get_script() == TOWN_GATE_SCRIPT and gate.is_closed() and (data.closed_gates as Array).any(
+						func(p): return Vector2(float(p[0]), float(p[1])).distance_to(Vector2(gate.global_position.x, gate.global_position.z)) < 1.0):
+					_closed_gates.append(gate)
+		else:
+			_close_town_gates()
+	else:
+		# 이미 돌던 월드에 덮어쓸 때: 출전을 미뤄 둔 용병·부대를 정리한다.
+		lingering_cleared.emit()
+	return _enemies.size()
+
+
+func _restore_enemy(scene: PackedScene, entry: Dictionary) -> EnemyActor3D:
+	var e := scene.instantiate() as EnemyActor3D
+	e.setup(str(entry.id), str(entry.name), str(entry.dir))
+	e.sprite_look = str(entry.get("look", ""))
+	e.model_id = str(entry.get("model", ""))
+	e.can_climb = bool(entry.get("climber", false))
+	e.max_hp = int(entry.max_hp)
+	e.attack_damage = int(entry.damage)
+	e.move_speed = float(entry.speed)
+	e.attack_interval = float(entry.interval)
+	e.armor = float(entry.get("armor", 1.0))
+	e.siege_multiplier = float(entry.get("siege", 1.0))
+	e.attack_range = float(entry.get("range", e.attack_range))
+	e.role = int(entry.get("role", -1))
+	if e.role >= 0:
+		e.set_meta("role", e.role)
+	e.set_meta("tier", str(entry.get("tier", "common")))
+	e.set_meta("surge", int(entry.get("surge", 0)))
+	if e.can_climb:
+		e.set_meta("climber", true)
+	e.records_death = false
+	return e
+
+
 ## 밤 시작: 지난밤 포탈 안에 남은 적을 이번 밤 첫 고비로 내보낸다(습격 없는 밤이면 바로).
 func _release_carried() -> void:
 	var carried := _carry_hold.filter(func(e): return is_instance_valid(e) and e.alive)
@@ -306,6 +418,11 @@ func _hold_for_surge(enemy: EnemyActor3D, surge: int) -> void:
 	if not _surge_wait.has(surge):
 		_surge_wait[surge] = []
 	_surge_wait[surge].append(enemy)
+	_conceal(enemy)
+
+
+## 포탈 안에서 기다리게 숨긴다(보이지 않음·충돌 없음·enemies_3d 밖). _release_surge가 되돌린다.
+func _conceal(enemy: EnemyActor3D) -> void:
 	enemy.visible = false
 	enemy.set_physics_process(false)
 	enemy.set_meta("surge_layers", Vector2i(enemy.collision_layer, enemy.collision_mask))
@@ -708,7 +825,7 @@ func _make_enemy(scene: PackedScene, tier: String, dir: String, i: int) -> Enemy
 		pool = MonsterSprite3D.pool("common")
 	if roles_enabled:
 		# 아직 안 풀린 역할의 외형은 빼고 고른다(1웨이브는 돌격병·원거리뿐).
-		var open := pool.filter(func(look): return MonsterRoles3D.unlocked(MonsterRoles3D.role_for(look, tier), _role_wave))
+		var open := pool.filter(func(look): return MonsterRoles3D.look_unlocked(look, tier, _role_wave))
 		if not open.is_empty():
 			pool = open
 	var look_index := GameTime.get_day_number() * 3 + i
