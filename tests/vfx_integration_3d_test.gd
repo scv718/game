@@ -1,7 +1,7 @@
 extends SceneTree
 
 const VFX = preload("res://scripts/vfx_player_3d.gd")
-const EXPECTED := 45
+const EXPECTED := 50
 var _checks := 0
 var _failures := 0
 var _world: Node3D
@@ -83,6 +83,23 @@ func _run() -> void:
 	var hits := _effects("hit_spark").size()
 	enemy.take_damage(0)
 	_check(_effects("hit_spark").size() == hits, "zero damage creates no extra hit effect")
+	enemy._tick_hit_flash(0.2)
+	var underlying_tint := Color(0.66, 0.64, 0.76)
+	enemy._sprite.modulate = underlying_tint
+	enemy.velocity = Vector3.RIGHT * 3.0
+	ElementSkills3D.stun(enemy, 2.0)
+	var stunned_hp := enemy.current_hp
+	enemy.take_damage(2)
+	_check(enemy.current_hp == stunned_hp - 2 and enemy._sprite.modulate != underlying_tint, "a stunned enemy still takes damage and briefly flashes")
+	enemy._physics_process(0.08)
+	_check(ElementSkills3D.is_stunned(enemy) and enemy._hit_flash_left > 0.0, "the hit flash remains visible briefly during stun")
+	enemy.take_damage(2)
+	enemy._physics_process(0.08)
+	_check(enemy._hit_flash_left > 0.0, "a second hit restarts the brief flash")
+	enemy._physics_process(0.08)
+	_check(ElementSkills3D.is_stunned(enemy) and enemy._hit_flash_left <= 0.0 and enemy._sprite.modulate.is_equal_approx(underlying_tint),
+		"the flash expires and restores the underlying tint while the enemy is still stunned")
+	_check(enemy.velocity.is_zero_approx() and _effects("hit_spark").size() == hits, "stun still stops movement and damage still creates no hit spark")
 	merc.take_damage(1)
 	_check(_effects("hit_spark").size() == hits, "mercenary damage shows no hit spark")
 	var stock := root.get_node("VillageResources")

@@ -55,20 +55,18 @@ const EFFECTS := {
 	"water_vortex": {"base": "res://assets/vfx/element_skills/water_vortex/water_vortex", "directional": false},
 	"fx_frost_burst": {"base": "res://assets/vfx/element_skills/fx_frost_burst/fx_frost_burst", "directional": false},
 	"aoe_ice_spikes": {"base": "res://assets/vfx/element_skills/aoe_ice_spikes/aoe_ice_spikes", "directional": false},
-	# 2026-12-07 자연 속성(PixelLab /vfx pro, D:/game-art/vfx_nature_20261207)
-	"bolt_thorn_seed": {"base": "res://assets/vfx/element_skills/bolt_thorn_seed/bolt_thorn_seed", "directional": true},
-	"fx_leaf_hit": {"base": "res://assets/vfx/element_skills/fx_leaf_hit/fx_leaf_hit", "directional": false},
-	"fx_vine_bind": {"base": "res://assets/vfx/element_skills/fx_vine_bind/fx_vine_bind", "directional": false},
-	"aoe_pollen_burst": {"base": "res://assets/vfx/element_skills/aoe_pollen_burst/aoe_pollen_burst", "directional": false},
-	"aoe_root_eruption": {"base": "res://assets/vfx/element_skills/aoe_root_eruption/aoe_root_eruption", "directional": false},
-	# 2026-12-09 겹치던 그림 분리(PixelLab /vfx pro, D:/game-art/vfx_fix_20261209): 화염구 투사체 · 전격탄 맞은 자리 · 보라 낙뢰 줄기
+	# 2026-12-09 겹치던 그림 분리(PixelLab /vfx pro, D:/game-art/vfx_fix_20261209): 화염구 투사체 · 전격탄 맞은 자리
 	"bolt_fireball": {"base": "res://assets/vfx/element_skills/bolt_fireball/bolt_fireball", "directional": true},
 	"fx_spark_hit": {"base": "res://assets/vfx/element_skills/fx_spark_hit/fx_spark_hit", "directional": false},
-	"storm_strike": {"base": "res://assets/vfx/element_skills/storm_strike/storm_strike", "directional": false},
+	"frost_bolt_small": {"base": "res://assets/vfx/advanced_effects/frost_lance_rare/frost-lance-rare", "directional": true, "scale": 0.6},  # 2026-11-30 사용자: 냉기탄 = 서리창 작게
+	# 2026-12-09 바람 속성 초안(PixelLab /vfx pro, D:/game-art/vfx_wind_20261209)
+	"bolt_wind": {"base": "res://assets/vfx/element_skills/bolt_wind/bolt_wind", "directional": true, "scale": 1.4},
+	"fx_wind_hit": {"base": "res://assets/vfx/element_skills/fx_wind_hit/fx_wind_hit", "directional": false, "scale": 1.3},
+	"wind_gust": {"base": "res://assets/vfx/element_skills/wind_gust/wind_gust", "directional": true, "scale": 0.7},
+	"fx_wind_swirl": {"base": "res://assets/vfx/element_skills/fx_wind_swirl/fx_wind_swirl", "directional": false, "scale": 0.6},
+	"aoe_tornado": {"base": "res://assets/vfx/element_skills/aoe_tornado/aoe_tornado", "directional": false, "scale": 0.8},
 	# 2026-12-09 대지 속성(2026-11-30 PixelLab /vfx pro 후보, D:/game-art/vfx_aoe_20261130)
 	"bolt_earth": {"base": "res://assets/vfx/element_skills/bolt_earth/bolt_earth", "directional": true},
 	"fx_rock_impact": {"base": "res://assets/vfx/element_skills/fx_rock_impact/fx_rock_impact", "directional": false},
 	"fx_rock_hit": {"base": "res://assets/vfx/element_skills/fx_rock_impact/fx_rock_impact", "directional": false, "scale": 0.55},
-	"aoe_earthquake": {"base": "res://assets/vfx/element_skills/aoe_earthquake/aoe_earthquake", "directional": false, "scale": 0.5},
-	"aoe_earthquake_small": {"base": "res://assets/vfx/element_skills/aoe_earthquake/aoe_earthquake", "directional": false, "scale": 0.28},
 }

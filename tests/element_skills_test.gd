@@ -41,7 +41,7 @@ func _run() -> void:
 	_check(E.slot_ids("fire", "common") == ["p_mastery", "f_lance", "f_fireball", "p_focus", "f_ignite"], "common gets passives and three basics")
 	_check(E.slot_ids("lightning", "epic") == ["p_mastery", "l_bolt", "l_chain", "p_focus", "l_storm"], "epic gets basic/mid/high actives")
 	_check(E.slot_ids("water", "unique") == ["p_mastery", "w_bolt", "w_geyser", "p_focus", "w_wave"], "unique fills two different mids")
-	for el in ["fire", "water", "ice", "lightning", "nature", "earth"]:
+	for el in ["fire", "water", "ice", "lightning", "earth", "wind"]:
 		for g in E.SLOT_TIERS:
 			_check(E.slot_ids(el, g).size() == 5 and not E.slot_ids(el, g).has(""), "%s %s has five slots" % [el, g])
 	_check(E.slot_ids("arcane", "legendary", "navy_musketeer") == ["r_arsenal", "r_sentence", "r_barrage", "r_zone", "r_judgment"], "legendary Ran gets five unique skills")
@@ -85,6 +85,7 @@ func _run() -> void:
 	_check(after_hit < hp_a and a.current_hp < after_hit, "ignite burns over time")
 	_check(far.current_hp == 5000, "enemies out of reach are untouched")
 	# 2026-12-09 대지: 지면 충격 경직, 어스퀘이크는 땅이 흔들린 뒤 경직
+	_check(E.pool("nature", "basic").is_empty() and not E.ELEMENT_NAMES.has("nature"), "nature element is removed")
 	_check(E.slot_ids("earth", "epic") == ["p_mastery", "e_bolt", "e_spikes", "p_focus", "e_quake"], "earth epic gets bolt/spikes/quake")
 	var hp_q: int = b.current_hp
 	_check(E.cast(E.SKILLS.e_quake, origin, 100, 15.0, main) >= 1 and b.current_hp == hp_q, "earthquake waits before damage")
@@ -92,6 +93,17 @@ func _run() -> void:
 	_check(b.current_hp < hp_q and E.is_stunned(b), "earthquake damages and stuns")
 	for id in ["e_bolt", "e_rockfall", "e_slam", "e_spikes"]:
 		_check(E.cast(E.SKILLS[id], origin, 100, 15.0, main) >= 1, "%s casts" % id)
+	# 2026-12-09 바람 초안: 돌풍은 밀고, 회오리는 띄워(경직) 끌어모은다
+	_check(E.slot_ids("wind", "epic") == ["p_mastery", "a_blade", "a_tornado", "p_focus", "a_gale"], "wind epic gets blade/tornado/gale")
+	var gx: float = b.global_position.x
+	_check(E.cast(E.SKILLS.a_gust, origin, 100, 15.0, main) >= 1, "gust casts")
+	await create_timer(0.4).timeout
+	_check(b.global_position.x > gx + 1.0, "gust pushes enemies away")
+	_check(E.cast(E.SKILLS.a_swirl, b.global_position - Vector3(1.5, 0, 0), 100, 15.0, main) >= 1, "a_swirl casts")
+	for id in ["a_blade", "a_tornado", "a_gale"]:
+		_check(E.cast(E.SKILLS[id], origin, 100, 15.0, main) >= 1, "%s casts" % id)
+	await create_timer(0.5).timeout
+	_check(E.is_stunned(b), "tornado/gale stun once they land")
 	await create_timer(0.5).timeout
 	# 란(마총술사): 무기고 총 수, 평타 대신 무기고, 사형선고 표식
 	var ran := MercenaryData.new("t_ran", "란", MercenaryData.MercClass.ARCHER)

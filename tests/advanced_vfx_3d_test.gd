@@ -2,6 +2,19 @@ extends SceneTree
 
 const VFX = preload("res://scripts/vfx_player_3d.gd")
 const PROFILES = preload("res://scripts/mercenary_vfx_profiles_3d.gd")
+const REQUIRED_EFFECT_GROUPS := {
+	"advanced set": ["arcane_bolt_rare", "arcane_vortex_unique", "astral_collapse_legendary", "fire_lance_rare",
+		"chain_lightning_rare", "holy_mend_rare", "frost_lance_rare", "thunder_field_unique", "shadow_strike_rare",
+		"meteor_impact_unique", "frost_prison_unique", "crimson_cleave_unique", "absolute_zero_legendary",
+		"aegis_barrier_unique", "thunder_judgment_legendary", "solar_sanctuary_legendary", "meteor_shower_legendary", "void_rift_legendary"],
+	"Selena": ["void_collapse", "void_compress", "void_prison", "void_cut", "void_veil"],
+	"Valter": ["knight_aegis", "knight_counter", "knight_smash", "knight_oath", "knight_undying", "knight_undying_burst"],
+	"Kardin": ["kardin_wave", "kardin_execute", "kardin_afterimage", "kardin_behead", "kardin_instinct"],
+	"wind": ["bolt_wind", "fx_wind_hit", "wind_gust", "fx_wind_swirl", "aoe_tornado"],
+	"earth": ["bolt_earth", "fx_rock_impact", "fx_rock_hit"],
+}
+const SHARED_ATTACK_LOOKS := ["m1_bastard", "m2_veteran", "m3_knight", "f2_wanderer", "w2_spark_girl",
+	"s2_tempest_witch", "f1_tsundere", "m1_lighter", "navy_musketeer", "moon_selene", "immortal_knight", "kardin_blade"]
 var _checks := 0
 var _failures := 0
 var _world: Node3D
@@ -28,13 +41,22 @@ func _clear_effects() -> void:
 	await process_frame
 
 
-func _merc(look: String) -> MercenaryActor3D:
+func _merc(look: String, merc_class := MercenaryData.MercClass.SWORDSMAN) -> MercenaryActor3D:
 	var merc: MercenaryActor3D = load("res://scenes/mercenary_3d.tscn").instantiate()
-	merc.merc_data = MercenaryData.new("profile_" + look, look, MercenaryData.MercClass.SWORDSMAN)
+	merc.merc_data = MercenaryData.new("profile_" + look, look, merc_class)
 	merc.model_look = look
 	_world.add_child(merc)
 	merc.set_physics_process(false)
 	return merc
+
+
+func _target() -> EnemyActor3D:
+	var enemy: EnemyActor3D = load("res://scenes/enemy_3d.tscn").instantiate()
+	enemy.position = Vector3.RIGHT * 2.0
+	enemy.max_hp = 1000
+	_world.add_child(enemy)
+	enemy.set_physics_process(false)
+	return enemy
 
 
 func _run() -> void:
@@ -47,32 +69,41 @@ func _run() -> void:
 	camera.position = Vector3(0, 12, 16)
 	camera.look_at(Vector3.ZERO)
 	camera.current = true
-	_check(VFX.ADVANCED_EFFECTS.size() == 18, "all eighteen exported effects are registered")
+	for group in REQUIRED_EFFECT_GROUPS:
+		var missing: Array = REQUIRED_EFFECT_GROUPS[group].filter(func(id): return not VFX.ADVANCED_EFFECTS.has(id))
+		_check(missing.is_empty(), "%s effects are registered (missing: %s)" % [group, missing])
 	for id in VFX.ADVANCED_EFFECTS:
 		var effect: Node = VFX.play(id, Vector3(2, 0, 0), _world)
-		_check(effect != null and effect.texture != null and effect._frames.size() >= 7, "real advanced PNG and metadata load: " + id)
 		if effect == null:
+			_check(false, "real advanced PNG and metadata load: " + id)
 			continue
+		effect.set_process(false)
+		var base: String = VFX.ADVANCED_EFFECTS[id].base
+		var metadata: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(base + ".json"))
+		var frames: Array = metadata.frames
+		_check(effect.texture != null and frames.size() > 1 and effect._frames.size() == frames.size() and effect._durations.size() == frames.size(), "real PNG loads every authored animation frame: " + id)
 		var duration := 0.0
-		for seconds in effect._durations:
-			duration += seconds
-		effect._process(duration + 0.001)
+		for frame in frames:
+			duration += float(frame.duration) / 1000.0
+		var first_duration := float(frames[0].duration) / 1000.0
+		effect._process(first_duration + 0.001)
+		_check(effect._frame_index == 1 and not effect.is_queued_for_deletion(), "animation advances after its first authored frame: " + id)
+		effect._process(duration - first_duration)
 		await process_frame
 		_check(not is_instance_valid(effect), "one-shot lifetime is bounded even for loop-capable art: " + id)
 	for look in MercSprite3D.LOOKS:
-		_check(PROFILES.ATTACKS.has(look), "explicit visual profile covers: " + look)
+		var id := PROFILES.attack_for(look)
+		if look in SHARED_ATTACK_LOOKS:
+			_check(id == "crescent_slash", "shared basic attack uses the common slash: " + look)
+		else:
+			_check(PROFILES.ATTACKS.has(look) and (VFX.EFFECTS.has(id) or VFX.ADVANCED_EFFECTS.has(id)), "custom basic attack resolves to a registered profile: " + look)
 		var merc := _merc(look)
-		var enemy: EnemyActor3D = load("res://scenes/enemy_3d.tscn").instantiate()
-		enemy.position = Vector3.RIGHT * 2.0
-		enemy.max_hp = 1000
-		_world.add_child(enemy)
-		enemy.set_physics_process(false)
+		var enemy := _target()
 		merc._target = enemy
 		merc._attack_cd = 0.0
 		var hp := enemy.current_hp
 		var damage := merc._get_attack_damage()
 		merc._tick_attack(0.016)
-		var id := PROFILES.attack_for(look)
 		var effects := _effects(id)
 		_check(effects.size() == 1, "real attack spawns its own profile: " + look)
 		_check(effects.any(func(effect): return effect.global_position.is_equal_approx(enemy.global_position + Vector3.UP * PROFILES.impact_height(id))), "ground/body placement follows the effect anchor: " + look)
@@ -81,6 +112,24 @@ func _run() -> void:
 		merc.free()
 		enemy.free()
 		await _clear_effects()
+	var selena := _merc("moon_selene", MercenaryData.MercClass.MAGE)
+	selena.merc_data.set_meta("grade", "legendary")
+	MercSprite3D.assign_look(selena.merc_data.id, "moon_selene")
+	var target := _target()
+	selena._target = target
+	selena._attack_cd = 0.0
+	var hp_before := target.current_hp
+	var cut_damage := VoidSpace3D.cut_damage(target, selena._get_attack_damage())
+	selena._tick_attack(0.016)
+	_check(target.current_hp == hp_before and _effects("void_cut").is_empty(), "Selena waits for the cut frame of her basic attack")
+	await create_timer(VoidSpace3D.CUT_DELAY + 0.06).timeout
+	var cuts := _effects("void_cut")
+	_check(cuts.size() == 1 and _effects("crescent_slash").is_empty(), "Selena's unlocked space cut overrides the common slash")
+	_check(cuts.any(func(effect): return effect.global_position.is_equal_approx(target.global_position + Vector3.UP * 4.0) and effect.no_depth_test), "space cut is drawn above the target without depth occlusion")
+	_check(target.current_hp == hp_before - cut_damage, "space cut deals its enhanced basic attack damage")
+	selena.free()
+	target.free()
+	await _clear_effects()
 	var healed_hp := -1
 	for look in ["rustcloak_swordsman", "temple_healer", "greatstaff_mage"]:
 		var merc := _merc(look)

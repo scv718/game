@@ -1,0 +1,651 @@
+{
+ "frames": [
+  {
+   "filename": "aoe-tornado 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8828125
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-tornado 1.png",
+   "frame": {
+    "x": 72,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8828125
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-tornado 2.png",
+   "frame": {
+    "x": 144,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8828125
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-tornado 3.png",
+   "frame": {
+    "x": 216,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8828125
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-tornado 4.png",
+   "frame": {
+    "x": 288,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8828125
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-tornado 5.png",
+   "frame": {
+    "x": 0,
+    "y": 128,
+    "w": 72,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8828125
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-tornado 6.png",
+   "frame": {
+    "x": 72,
+    "y": 128,
+    "w": 72,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8828125
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-tornado 7.png",
+   "frame": {
+    "x": 144,
+    "y": 128,
+    "w": 72,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8828125
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-tornado 8.png",
+   "frame": {
+    "x": 216,
+    "y": 128,
+    "w": 72,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8828125
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-tornado 9.png",
+   "frame": {
+    "x": 288,
+    "y": 128,
+    "w": 72,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8828125
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-tornado 10.png",
+   "frame": {
+    "x": 0,
+    "y": 256,
+    "w": 72,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8828125
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-tornado 11.png",
+   "frame": {
+    "x": 72,
+    "y": 256,
+    "w": 72,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8828125
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-tornado 12.png",
+   "frame": {
+    "x": 144,
+    "y": 256,
+    "w": 72,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8828125
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-tornado 13.png",
+   "frame": {
+    "x": 216,
+    "y": 256,
+    "w": 72,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8828125
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-tornado 14.png",
+   "frame": {
+    "x": 288,
+    "y": 256,
+    "w": 72,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8828125
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-tornado 15.png",
+   "frame": {
+    "x": 0,
+    "y": 384,
+    "w": 72,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8828125
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-tornado 16.png",
+   "frame": {
+    "x": 72,
+    "y": 384,
+    "w": 72,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8828125
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-tornado 17.png",
+   "frame": {
+    "x": 144,
+    "y": 384,
+    "w": 72,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8828125
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-tornado 18.png",
+   "frame": {
+    "x": 216,
+    "y": 384,
+    "w": 72,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8828125
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-tornado 19.png",
+   "frame": {
+    "x": 288,
+    "y": 384,
+    "w": 72,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8828125
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-tornado 20.png",
+   "frame": {
+    "x": 0,
+    "y": 512,
+    "w": 72,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8828125
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-tornado 21.png",
+   "frame": {
+    "x": 72,
+    "y": 512,
+    "w": 72,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8828125
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-tornado 22.png",
+   "frame": {
+    "x": 144,
+    "y": 512,
+    "w": 72,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8828125
+   },
+   "duration": 50
+  },
+  {
+   "filename": "aoe-tornado 23.png",
+   "frame": {
+    "x": 216,
+    "y": 512,
+    "w": 72,
+    "h": 128
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 72,
+    "h": 128
+   },
+   "sourceSize": {
+    "w": 72,
+    "h": 128
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.8828125
+   },
+   "duration": 50
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "aoe-tornado.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 360,
+   "h": 640
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 36,
+   "y": 113
+  },
+  "frameTags": [
+   {
+    "name": "aoe-tornado",
+    "from": 0,
+    "to": 23,
+    "direction": "forward"
+   }
+  ]
+ }
+}
