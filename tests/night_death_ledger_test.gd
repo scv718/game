@@ -1,180 +1,157 @@
 extends SceneTree
 
-## 반복 NIGHT 전투의 Death Ledger / Ghost 생명주기 검증.
-## - NIGHT 1: 일반 적 3명 처치 -> ENEMY record 3건(서로 다른 source_uid).
-## - NIGHT 2: 같은 spawner의 적 처치도 새 죽음으로 기록되어야 한다(이전 NIGHT id 재사용으로
-##   duplicate guard에 버려지면 안 됨). NIGHT 1 record 1건이 Ghost로 돌아오고, Ghost 처치는
-##   신규 record 없이 원본을 RESOLVED 처리한다.
-## - NIGHT 3: RESOLVED 원본은 다시 나오지 않고 다른 PENDING record가 Ghost로 나온다.
-## - 모든 record id/source_uid 고유, Ghost 사망이 record 수를 늘리지 않음.
-## 모든 stage 끝 도달을 확인하며 FAIL/TIMEOUT은 종료 코드 1.
-## 주의: -s 단독 기동이므로 autoload는 root.get_node로 접근한다.
-
-const MAX_FRAMES := 600
-const EXPECTED_STAGES := ["night1", "night2", "night2_ghost_killed", "night3"]
-
-var _frame := 0
-var _failures := 0
-var _checks := 0
-var _stage := 0
-var _wait_until := 0
-var _stages_done: Array = []
-
-var _world: Node = null
-var _game_time: Node = null
-var _ledger: Node = null
-var _spawner: Node = null
-var _mix: Node = null
-var _first_ghost_record := ""
-
-
-func _check(cond: bool, msg: String) -> void:
-	_checks += 1
-	if cond:
-		print("PASS: " + msg)
-	else:
-		print("FAIL: " + msg)
-		_failures += 1
+var checks := 0
+var failures := 0
 
 
 func _initialize() -> void:
-	var world_scene: Node = (load("res://scenes/world3d.tscn") as PackedScene).instantiate()
-	root.add_child(world_scene)
-	_world = world_scene
-	_world.add_child(load("res://scripts/navigation_manager_3d.gd").new())
-	root.add_child((load("res://scenes/camera_controller_3d.tscn") as PackedScene).instantiate())
-	_spawner = load("res://scripts/first_encounter_spawner_3d.gd").new()
-	_spawner.direction = "west"
-	root.add_child(_spawner)
-	_mix = load("res://scripts/ghost_spawn_mix.gd").new()
-	root.add_child(_mix)
+	call_deferred("_run")
 
 
-func _process(_delta: float) -> bool:
-	_frame += 1
-	if _frame > MAX_FRAMES:
-		print("NIGHT_LEDGER_ASSERTIONS=%d/%d" % [_checks - _failures, _checks])
-		print("NIGHT_LEDGER_RESULT=TIMEOUT")
-		quit(1)
-		return true
-	if _frame < 8 or _frame < _wait_until:
-		return false
-	match _stage:
-		0:
-			_night1()
-		1:
-			_night2()
-		2:
-			_night2_kill_ghost()
-		3:
-			_night3()
-		_:
-			_finish()
-			return true
-	_stage += 1
-	_wait_until = _frame + 3
-	return false
+func _check(condition: bool, message: String) -> void:
+	checks += 1
+	if not condition:
+		failures += 1
+	print(("PASS: " if condition else "FAIL: ") + message)
 
 
-func _force_phase(target_phase: int) -> void:
-	for _i in 60:
-		if _game_time.get_phase() == target_phase:
-			return
-		_game_time.advance(0.5)
-
-
-func _next_night() -> void:
-	_force_phase(GameTime.Phase.DAY)
-	_force_phase(GameTime.Phase.NIGHT)
-
-
-func _regular_enemies() -> Array:
-	var out: Array = []
-	for e in get_nodes_in_group("enemies_3d"):
-		if is_instance_valid(e) and e.get("alive") == true and not e.is_in_group("ghosts_3d"):
-			out.append(e)
-	return out
-
-
-func _ghosts() -> Array:
-	var out: Array = []
-	for g in get_nodes_in_group("ghosts_3d"):
-		if is_instance_valid(g) and g.get("alive") == true:
-			out.append(g)
-	return out
+func _frames(count: int) -> void:
+	for i in count:
+		await process_frame
 
 
 func _kill(nodes: Array) -> void:
-	for n in nodes:
-		if is_instance_valid(n):
-			n.take_damage(999999)
+	for node in nodes:
+		if is_instance_valid(node):
+			node.take_damage(999999)
 
 
-func _record_count() -> int:
-	return _ledger.get_all_records().size()
+func _spawn_ally(world: Node, id: String, cls: int, rune: String) -> MercenaryActor3D:
+	var ally: MercenaryActor3D = load("res://scenes/mercenary_3d.tscn").instantiate()
+	ally.merc_data = MercenaryData.new(id, "Same name", cls)
+	if not rune.is_empty():
+		ally.merc_data.set_meta("runes", rune)
+	world.add_child(ally)
+	ally.set_physics_process(false)
+	return ally
 
 
-func _night1() -> void:
-	_game_time = root.get_node("GameTime")
-	_ledger = root.get_node("DeathLedger")
-	_game_time.set_auto_advance(false)
-	_game_time.set_durations(3.0, 1.0)
-	var threat := root.get_node_or_null("ThreatSystem")
-	if threat != null and threat.has_method("set_auto_grow"):
-		threat.set_auto_grow(false)
-	_check(_record_count() == 0, "ledger starts empty")
-	_next_night()
-	_check(_game_time.get_phase() == GameTime.Phase.NIGHT, "night 1 reached")
-	var enemies := _regular_enemies()
-	_check(enemies.size() == 3, "night 1 spawned 3 regular enemies (%d)" % enemies.size())
-	_kill(enemies)
-	_check(_record_count() == 3, "night 1 kills recorded (3)")
-	_stages_done.append("night1")
+func _run() -> void:
+	var time := root.get_node("GameTime")
+	time.set_auto_advance(false)
+	root.get_node("ThreatSystem").set_auto_grow(false)
+	var ledger := root.get_node("DeathLedger")
+	var main: Node = load("res://scenes/main_3d.tscn").instantiate()
+	root.add_child(main)
+	current_scene = main
+	await _frames(30)
+	var world := get_first_node_in_group("world3d")
+	var spawner := main.find_child("FirstEncounterSpawner3D", true, false)
+	spawner.wave_scaling = false
+	spawner.count = 4
+	_check(ledger.get_all_records().is_empty(), "death ledger starts empty")
 
+	time.advance(time.get_phase_duration() + 0.1)
+	await _frames(3)
+	var wave: Array = spawner.get_enemies()
+	_check(wave.size() == 4 and get_nodes_in_group("ghosts_3d").is_empty(), "night 1 starts with four portal monsters")
+	_kill(wave)
+	_check(ledger.get_all_records().is_empty(), "portal monsters leave no records when killed")
+	var archer := _spawn_ally(world, "fallen_archer", MercenaryData.MercClass.ARCHER, "wind")
+	var fighter := _spawn_ally(world, "fallen_fighter", MercenaryData.MercClass.SWORDSMAN, "")
+	_kill([archer, fighter])
+	_kill([archer, fighter])
+	var fallen: Array = ledger.get_pending_records()
+	var correct_fallen := fallen.all(func(r):
+		return r.source_kind == DeathRecord.SourceKind.MERCENARY and r.death_day == 1 and r.death_phase == DeathRecord.DeathPhase.NIGHT and r.eligible_day == 2)
+	_check(fallen.size() == 2 and correct_fallen,
+		"two fallen allies with the same name each leave one pending record for the next night")
+	_check(get_nodes_in_group("ghosts_3d").is_empty(), "the fallen do not return during the night they died")
+	await _frames(2)
+	time.advance(time.get_phase_duration() + 0.1)
+	await _frames(2)
 
-func _night2() -> void:
-	_next_night()
-	_check(_game_time.get_phase() == GameTime.Phase.NIGHT and _game_time.get_day_number() == 2, \
-		"night 2 reached")
-	var ghosts := _ghosts()
-	_check(ghosts.size() == 1, "one night-1 death returns as a ghost on night 2")
-	if not ghosts.is_empty():
-		_first_ghost_record = ghosts[0].source_record_id
-	var enemies := _regular_enemies()
-	_check(enemies.size() == 2, "ghost consumes one regular slot (2 regular)")
-	_kill(enemies)
-	_check(_record_count() == 5, "night 2 regular kills are new deaths (ledger 5, got %d)" \
-		% _record_count())
-	_stages_done.append("night2")
+	var hero := MercenaryData.new("ledger_delver", "Delver", MercenaryData.MercClass.SWORDSMAN)
+	hero.max_hp = 5000
+	hero.attack_damage = 500
+	root.get_node("MercenaryRoster").add_mercenary(hero)
+	root.get_node("DungeonManager").create_dungeon("ne_ruins")
+	var ex := root.get_node("DungeonExpedition")
+	ex.set_auto_explore(false)
+	ex.set_process(false)
+	ex.begin_draft("ne_ruins")
+	ex.draft_add(hero.id)
+	var departure: String = ex.depart()
+	_check(departure.is_empty(), "the expedition departs during day 2")
+	ex.step(20.5)
+	var choices: Array = ex.choices()
+	if choices.is_empty() or not ex.enter_node(choices[0]) or ex.battle == null:
+		_check(false, "the expedition enters its real first combat node")
+		_finish()
+		return
+	_check(ledger.get_all_records().size() == 2, "the battle duration preview leaves no death records")
+	for i in 60:
+		if ex.state != ex.State.IN_NODE:
+			break
+		ex.step(0.5)
+	var dungeon_records: Array = ledger.get_pending_records().filter(func(r): return r.source_kind == DeathRecord.SourceKind.ENEMY)
+	var correct_dungeon_records := dungeon_records.all(func(r):
+		return r.death_day == 2 and r.death_phase == DeathRecord.DeathPhase.DAY and r.source_uid.begins_with("dungeon:ne_ruins:") and r.max_hp > 0 and r.attack_damage > 0)
+	_check(dungeon_records.size() == 2 and correct_dungeon_records,
+		"each slain dungeon monster leaves a separate pending record with its combat stats")
+	_check(ex.return_home(), "the expedition can head home after the fight")
+	ex.step(21.0)
+	var save := get_first_node_in_group("save_game_3d")
+	_check(save != null, "the main world has a save service")
+	if save != null:
+		var snapshot: Dictionary = save.capture()
+		var stored: Dictionary = JSON.to_native(JSON.parse_string(JSON.stringify(JSON.from_native(snapshot.ledger))))
+		save._apply_ledger(stored)
+		_check(ledger.get_pending_records().size() == 4 and ledger.get_pending_records().any(func(r): return r.get_metadata().get("runes") == "wind"),
+			"the existing save format restores pending records, including runes")
 
+	time.advance(time.get_phase_duration() + 0.1)
+	await _frames(3)
+	var ghosts := get_nodes_in_group("ghosts_3d")
+	_check(ghosts.size() == 3 and spawner.get_enemies().size() == 1,
+		"night 2 returns both allies and one dungeon monster, each replacing a regular wave slot")
+	var active: Array = ledger.get_active_records()
+	var active_sources := ghosts.map(func(g): return g.source_uid)
+	_check(active.size() == 3 and "fallen_archer" in active_sources and "fallen_fighter" in active_sources,
+		"both ally identities and one capped monster record become active")
+	var archer_ghost: Node = null
+	for ghost in ghosts:
+		if ghost.source_uid == "fallen_archer":
+			archer_ghost = ghost
+			break
+	_check(archer_ghost != null and archer_ghost.merc_look != "" and archer_ghost.role == MonsterRoles3D.Role.RANGED
+		and is_equal_approx(archer_ghost.attack_interval, 0.8 * archer_ghost.get_source_record().attack_interval)
+		and is_equal_approx(archer_ghost.move_speed, 1.15 * archer_ghost.get_source_record().move_speed * WorldCoords3D.PX_TO_UNIT),
+		"the archer ghost keeps its look, ranged attack, and wind rune speed bonuses")
+	_kill(ghosts)
+	_kill(spawner.get_enemies())
+	_check(ledger.get_all_records().size() == 4 and ledger.get_resolved_records().size() == 3
+		and ledger.get_resolved_records().all(func(r): return r.resolved_day == 2),
+		"killing ghosts resolves the source records without creating any new entries")
+	_check(root.get_node("VillageResources").get_amount("rune_wind") == 1, "the slain archer ghost returns its rune")
+	await _frames(2)
 
-func _night2_kill_ghost() -> void:
-	_kill(_ghosts())
-	_check(_record_count() == 5, "ghost death creates no new record")
-	var rec: DeathRecord = _ledger.get_record(_first_ghost_record)
-	_check(rec != null and rec.status == DeathRecord.Status.RESOLVED, \
-		"ghost death resolves its original record")
-	_stages_done.append("night2_ghost_killed")
-
-
-func _night3() -> void:
-	_next_night()
-	var ghosts := _ghosts()
-	_check(ghosts.size() == 1, "a pending record returns as a ghost on night 3")
-	_check(ghosts.size() == 1 and ghosts[0].source_record_id != _first_ghost_record, \
-		"resolved record does not return a second time")
-	var uids := {}
-	var ids := {}
-	for r in _ledger.get_all_records():
-		uids[r.source_uid] = true
-		ids[r.record_id] = true
-	_check(uids.size() == _record_count() and ids.size() == _record_count(), \
-		"all records have distinct source_uid and record_id")
-	_stages_done.append("night3")
+	time.advance(time.get_phase_duration() + 0.1)
+	await _frames(2)
+	time.advance(time.get_phase_duration() + 0.1)
+	await _frames(3)
+	ghosts = get_nodes_in_group("ghosts_3d")
+	_check(ghosts.size() == 1 and ghosts.all(func(g): return g.source_uid not in active_sources and g.get_source_record().source_kind == DeathRecord.SourceKind.ENEMY),
+		"night 3 returns only the remaining dungeon monster, never a resolved ghost")
+	var records: Array = ledger.get_all_records()
+	var source_ids := records.map(func(r): return r.source_uid)
+	var record_ids := records.map(func(r): return r.record_id)
+	_check(records.size() == 4 and source_ids.all(func(id): return source_ids.count(id) == 1)
+		and record_ids.all(func(id): return record_ids.count(id) == 1), "all source and record IDs are distinct")
+	_finish()
 
 
 func _finish() -> void:
-	_check(_stages_done == EXPECTED_STAGES, "every stage ran (%s)" % str(_stages_done))
-	print("NIGHT_LEDGER_ASSERTIONS=%d/%d" % [_checks - _failures, _checks])
-	print("NIGHT_LEDGER_RESULT=" + ("PASS" if _failures == 0 else "FAIL"))
-	quit(0 if _failures == 0 else 1)
+	print("NIGHT_LEDGER_ASSERTIONS=%d/%d" % [checks - failures, checks])
+	print("NIGHT_LEDGER_RESULT=" + ("PASS" if failures == 0 else "FAIL"))
+	quit(0 if failures == 0 else 1)

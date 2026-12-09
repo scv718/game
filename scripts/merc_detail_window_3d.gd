@@ -9,6 +9,7 @@ class_name MercDetailWindow3D
 const GROUP := "merc_detail_window"
 const DESIGN := preload("res://scripts/command_theme.gd")
 const PALETTE := DESIGN.WOOD_PALETTE
+const ItemIcons := preload("res://scripts/item_icons.gd")
 const ROLE_KO := {"elite": "정예", "leader": "부대장", "bench": "대기"}
 const FILTERS := [["", "전체"], ["elite", "정예"], ["leader", "부대장"], ["bench", "대기"]]
 
@@ -505,6 +506,8 @@ func _build_runes(merc: MercenaryData) -> void:
 				Runes3D.unequip(tree, merc, i)
 				_refresh())
 			b.add_theme_color_override("font_color", Runes3D.color_of(list[i]))
+			b.icon = ItemIcons.texture_for(Runes3D.res_key(list[i]))
+			b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			b.tooltip_text = str(Runes3D.DEFS[list[i]].desc)
 		else:
 			b = _button("빈 칸", row, Callable())
@@ -543,6 +546,8 @@ func _build_runes(merc: MercenaryData) -> void:
 		b.disabled = block != ""
 		b.tooltip_text = block if block != "" else str(Runes3D.DEFS[id].desc)
 		b.add_theme_color_override("font_color", Runes3D.color_of(id))
+		b.icon = ItemIcons.texture_for(Runes3D.res_key(id))
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 

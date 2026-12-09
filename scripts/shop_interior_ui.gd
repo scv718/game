@@ -13,6 +13,7 @@ class_name ShopInteriorUI
 ## - 낮에는 가게 안에 있는 동안 시간이 멈춘다. Esc·나가기로 마을로 돌아간다.
 
 const GROUP := "shop_interior_ui"
+const ItemIcons := preload("res://scripts/item_icons.gd")
 const DIR := "res://assets/production/shop_interiors/"
 ## 점원 그림: 정면을 보는 그림(2026-11-20, PixelLab rotate south-east → south). 마을 바깥 NPC는 없애고 안에만 둔다.
 const KEEPER_DIR := "res://assets/production/npcs/shop_front/"
@@ -557,6 +558,8 @@ func _show_rune_altar() -> void:
 		var b := _button(Runes3D.name_of(id), Runes3D.carve_block(tree, id), func(): if Runes3D.carve(tree, id): _after_action("%s을(를) 새겼다" % Runes3D.name_of(id)), "Carve_" + id)
 		b.tooltip_text = str(Runes3D.DEFS[id].desc)
 		b.add_theme_color_override("font_color", Runes3D.color_of(id))
+		b.icon = ItemIcons.texture_for(Runes3D.res_key(id))
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_line("룬 합성 (Lv.2)  ·  " + TownBuilder3D.cost_text(Runes3D.FUSE_COST), 15, GOLD)
 	for rx in Runes3D.REACTIONS + Runes3D.UPPER:
 		var short := func(id: String) -> String: return Runes3D.name_of(id).trim_suffix("의 룬")
@@ -565,6 +568,9 @@ func _show_rune_altar() -> void:
 			text = "??? (반응을 발견하세요)"
 		var b := _button(text, Runes3D.fuse_block(tree, rx[2]), func(): if Runes3D.fuse(tree, rx[2]): _after_action("%s 합성 완료" % Runes3D.name_of(rx[2])), "Fuse_" + rx[2])
 		b.tooltip_text = str(Runes3D.DEFS[rx[2]].desc)
+		if not text.begins_with("???"):
+			b.icon = ItemIcons.texture_for(Runes3D.res_key(rx[2]))
+			b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
 func _show_rune_counter() -> void:

@@ -590,11 +590,14 @@ func _start_battle(enemy_units: Array) -> void:
 			"merc_id": m.id, "name": m.display_name, "hp": int(p.hp), "max_hp": int(p.max_hp),
 			"dmg": roundi(m.attack_damage * (1.0 + food_bonus)), "interval": m.attack_interval,
 			"ranged": m.is_ranged(), "healer": m.merc_class == MercenaryData.MercClass.HEALER,
-			"front": bool(p.front), "potions": (p.potions as Array).duplicate(),
+			"front": bool(p.front), "potions": (p.potions as Array).duplicate(), "runes": Runes3D.equipped(m),
 		})
 	var battle_seed := _rng.randi()
 	battle = DungeonPanelBattle.new()
 	battle.setup(units, enemy_units, battle_seed)
+	var encounter_id := Crypto.new().generate_random_bytes(16).hex_encode()
+	for enemy in battle.enemies:
+		enemy["source_uid"] = "dungeon:%s:%s:%d" % [dungeon_id, encounter_id, int(enemy.slot)]
 	# 노드 길이 맞추기: 같은 seed로 끝까지 미리 돌려 전투 길이를 재고,
 	# 화면에서는 노드당 약 NODE_TIME초(정예·보스는 더 길게)가 걸리도록 속도를 맞춘다.
 	var twin := DungeonPanelBattle.new()
@@ -635,7 +638,7 @@ func _enemies_for(kind: String) -> Array:
 		var t: Dictionary = ENEMY_TYPES[k]
 		out.append({
 			"name": t.name, "hp": roundi(float(t.hp) * scale), "dmg": roundi(float(t.dmg) * sqrt(scale)),
-			"interval": t.interval, "ranged": t.ranged, "kind": k,
+			"interval": t.interval, "ranged": t.ranged, "kind": k, "must_defeat": k == "warden",
 		})
 	return out
 
@@ -651,13 +654,18 @@ func _sync_battle() -> void:
 
 
 func _finish_battle() -> void:
-	var won := battle.result == DungeonPanelBattle.Result.VICTORY
+	var result := battle.result
 	_record_battle_losses()
 	node_log = node_log + battle.log_lines
 	if _alive_party().is_empty():
 		_wipe()
 		return
-	if won:
+	if result == DungeonPanelBattle.Result.RETREAT:
+		auto_returned = true
+		state = State.NODE_DONE
+		return_home()
+		return
+	if result == DungeonPanelBattle.Result.VICTORY:
 		_roll_loot(map.node_type(current_node))
 	_node_done()
 
@@ -665,6 +673,26 @@ func _finish_battle() -> void:
 func _record_battle_losses() -> void:
 	for merc_id in battle.fallen:
 		_kill(str(merc_id))
+	var ledger := get_node_or_null("/root/DeathLedger")
+	if ledger == null:
+		return
+	for enemy in battle.enemies:
+		if enemy.alive or enemy.kind == "wraith":
+			continue
+		var record := DeathRecord.new()
+		record.source_uid = str(enemy.source_uid)
+		record.source_kind = DeathRecord.SourceKind.ENEMY
+		record.display_name = str(enemy.name)
+		record.class_or_type = str(enemy.kind)
+		record.max_hp = int(enemy.max_hp)
+		record.attack_damage = int(enemy.dmg)
+		record.attack_interval = float(enemy.interval)
+		record.death_day = _time().get_day_number()
+		record.death_phase = DeathRecord.DeathPhase.DAY
+		if bool(enemy.ranged):
+			record.set_metadata({"ranged": true, "attack_range": RangedSkills3D.range_for(MercenaryData.MercClass.ARCHER),
+				"shot_color": RangedSkills3D.SHOT_COLORS[MercenaryData.MercClass.ARCHER].to_html()})
+		ledger.record_death(record.to_snapshot())
 
 
 func _finish_event() -> void:

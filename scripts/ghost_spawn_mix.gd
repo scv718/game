@@ -150,12 +150,12 @@ func _try_spawn(record: DeathRecord, world: Node, spawn_point: Vector3, waypoint
 		record.record_id, record.source_uid)
 	ghost.merc_look = String(record.get_metadata().get("sprite_look", ""))
 	ghost.apply_living_attack(record.get_metadata())
-	ghost.apply_runes(String(record.get_metadata().get("runes", "")))
 	ghost.max_hp = maxi(1, record.max_hp)
 	ghost.current_hp = ghost.max_hp
 	ghost.attack_damage = record.attack_damage
 	ghost.attack_interval = record.attack_interval
 	ghost.move_speed = _resolve_move_speed(record.move_speed)
+	ghost.apply_runes(String(record.get_metadata().get("runes", "")))
 	ghost.position = spawn_point + _spawn_offset(index)
 	world.add_child(ghost)
 	ghost.set_route(waypoints, core)
@@ -168,7 +168,7 @@ func _try_spawn(record: DeathRecord, world: Node, spawn_point: Vector3, waypoint
 ## 원본 move_speed가 0(미기록)이면 기본 Enemy 속도로 대체한다.
 func _resolve_move_speed(move_speed: float) -> float:
 	if move_speed > 0.0:
-		return move_speed
+		return move_speed * WorldCoords3D.PX_TO_UNIT
 	return 90.0 * WorldCoords3D.PX_TO_UNIT
 
 

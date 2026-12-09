@@ -101,6 +101,8 @@ func _run() -> void:
 	var dbtn := func(n: String) -> Button: return detail.find_child(n, true, false) as Button
 	var eq: Button = dbtn.call("RuneEquip_fire")
 	_check(eq != null, "the mercenary window lists runes to equip")
+	var wind_button: Button = dbtn.call("RuneEquip_wind")
+	_check(wind_button != null and wind_button.tooltip_text.contains("공격 간격 -20%"), "the wind rune tooltip describes the actual attack interval reduction")
 	eq.pressed.emit()
 	dbtn.call("RuneEquip_water").pressed.emit()
 	_check(Runes3D.equipped(hero) == ["fire", "water"], "two runes are equipped (%s)" % [Runes3D.equipped(hero)])

@@ -18,7 +18,7 @@ const FUSED := ["steam", "sandstorm", "tempest"]
 const DEFS := {
 	"fire": {"name": "불의 룬", "color": Color(1.0, 0.45, 0.15), "desc": "공격하면 화상(3초간 피해의 25%씩)"},
 	"water": {"name": "물의 룬", "color": Color(0.3, 0.6, 1.0), "desc": "공격하면 적을 2초간 30% 둔화"},
-	"wind": {"name": "바람의 룬", "color": Color(0.45, 0.95, 0.55), "desc": "공격 속도 +20% · 이동 +15%"},
+	"wind": {"name": "바람의 룬", "color": Color(0.45, 0.95, 0.55), "desc": "공격 간격 -20% · 이동 속도 +15%"},
 	"earth": {"name": "대지의 룬", "color": Color(0.85, 0.65, 0.25), "desc": "받는 피해 -20%"},
 	"steam": {"name": "수증기의 룬", "color": Color(0.85, 0.9, 0.95), "desc": "안개: 적의 공격 25%가 빗나감"},
 	"sandstorm": {"name": "모래폭풍의 룬", "color": Color(0.9, 0.78, 0.45), "desc": "공격하면 곁의 적에게 35% 피해가 튀고 둔화"},
