@@ -16,6 +16,22 @@ const DISABLED_TEXT := Color("6c736b")
 const GOLD := ACCENT
 const INK := BG
 
+const DEFAULT_PALETTE := {
+	"BG": BG,
+	"PANEL": PANEL,
+	"CARD": CARD,
+	"EDGE": EDGE,
+	"TEXT": TEXT,
+	"MUTED": MUTED,
+	"ACCENT": ACCENT,
+	"GOOD": GOOD,
+	"DISABLED_TEXT": DISABLED_TEXT,
+	"HOVER": Color("363d38"),
+	"PRESSED": Color("3a3a2f"),
+	"HOVER_PRESSED": Color("403f33"),
+	"TRACK": Color("1f2321"),
+}
+
 static func box(fill: Color, edge: Color, margin: int = 8) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = fill
@@ -27,12 +43,12 @@ static func box(fill: Color, edge: Color, margin: int = 8) -> StyleBoxFlat:
 	return style
 
 ## 창·패널 공통 바탕.
-static func panel_box(margin: int = 8) -> StyleBoxFlat:
-	return box(Color(PANEL, 0.97), EDGE, margin)
+static func panel_box(margin: int = 8, palette: Dictionary = DEFAULT_PALETTE) -> StyleBoxFlat:
+	return box(Color(palette.PANEL, 0.97), palette.EDGE, margin)
 
 ## 위·아래 고정 바(가장자리 한 줄만).
-static func bar_box(top_edge: bool) -> StyleBoxFlat:
-	var style := box(Color(BG, 0.96), EDGE, 0)
+static func bar_box(top_edge: bool, palette: Dictionary = DEFAULT_PALETTE) -> StyleBoxFlat:
+	var style := box(Color(palette.BG, 0.96), palette.EDGE, 0)
 	style.set_border_width_all(0)
 	style.set_corner_radius_all(0)
 	if top_edge:
@@ -43,14 +59,14 @@ static func bar_box(top_edge: bool) -> StyleBoxFlat:
 	style.content_margin_right = 12
 	return style
 
-static func heading(label: Label, size: int = 16) -> Label:
+static func heading(label: Label, size: int = 16, color: Color = TEXT) -> Label:
 	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", TEXT)
+	label.add_theme_color_override("font_color", color)
 	return label
 
-static func muted(label: Label, size: int = 12) -> Label:
+static func muted(label: Label, size: int = 12, color: Color = MUTED) -> Label:
 	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", MUTED)
+	label.add_theme_color_override("font_color", color)
 	return label
 
 static func bar_fill(color: Color) -> StyleBoxFlat:
@@ -58,66 +74,66 @@ static func bar_fill(color: Color) -> StyleBoxFlat:
 	style.bg_color = color
 	return style
 
-static func line(vertical: bool) -> StyleBoxLine:
+static func line(vertical: bool, color: Color = EDGE) -> StyleBoxLine:
 	var style := StyleBoxLine.new()
-	style.color = EDGE
+	style.color = color
 	style.thickness = 1
 	style.vertical = vertical
 	return style
 
-static func create() -> Theme:
+static func create(palette: Dictionary = DEFAULT_PALETTE) -> Theme:
 	var result := Theme.new()
 	result.default_font_size = 14
-	result.set_color("font_color", "Label", TEXT)
+	result.set_color("font_color", "Label", palette.TEXT)
 	for type in ["Button", "OptionButton", "CheckBox", "CheckButton", "MenuButton"]:
-		result.set_color("font_color", type, TEXT)
-		result.set_color("font_hover_color", type, TEXT)
-		result.set_color("font_pressed_color", type, ACCENT)
-		result.set_color("font_hover_pressed_color", type, ACCENT)
-		result.set_color("font_focus_color", type, TEXT)
-		result.set_color("font_disabled_color", type, DISABLED_TEXT)
-	var normal := box(CARD, Color(EDGE, 0.0), 6)
+		result.set_color("font_color", type, palette.TEXT)
+		result.set_color("font_hover_color", type, palette.TEXT)
+		result.set_color("font_pressed_color", type, palette.ACCENT)
+		result.set_color("font_hover_pressed_color", type, palette.ACCENT)
+		result.set_color("font_focus_color", type, palette.TEXT)
+		result.set_color("font_disabled_color", type, palette.DISABLED_TEXT)
+	var normal := box(palette.CARD, Color(palette.EDGE, 0.0), 6)
 	normal.set_border_width_all(1)
 	for type in ["Button", "OptionButton", "MenuButton"]:
 		result.set_stylebox("normal", type, normal)
-		result.set_stylebox("hover", type, box(Color("363d38"), EDGE, 6))
-		result.set_stylebox("pressed", type, box(Color("3a3a2f"), ACCENT, 6))
-		result.set_stylebox("hover_pressed", type, box(Color("403f33"), ACCENT, 6))
-		result.set_stylebox("focus", type, box(Color.TRANSPARENT, ACCENT, 6))
-		result.set_stylebox("disabled", type, box(Color(CARD, 0.5), Color(EDGE, 0.0), 6))
-	result.set_stylebox("normal", "LineEdit", box(BG, EDGE, 6))
-	result.set_stylebox("focus", "LineEdit", box(BG, ACCENT, 6))
-	result.set_color("font_color", "LineEdit", TEXT)
-	result.set_color("font_placeholder_color", "LineEdit", DISABLED_TEXT)
-	result.set_stylebox("normal", "TextEdit", box(BG, EDGE, 6))
-	result.set_stylebox("focus", "TextEdit", box(BG, ACCENT, 6))
-	result.set_color("font_color", "TextEdit", TEXT)
-	result.set_stylebox("background", "ProgressBar", box(Color("1f2321"), Color(EDGE, 0.0), 0))
-	result.set_stylebox("fill", "ProgressBar", box(GOOD, Color(GOOD, 0.0), 0))
-	result.set_color("font_color", "ProgressBar", TEXT)
-	result.set_stylebox("panel", "PanelContainer", panel_box())
-	result.set_stylebox("panel", "Panel", panel_box())
-	result.set_stylebox("panel", "PopupPanel", box(BG, EDGE))
-	result.set_stylebox("panel", "PopupMenu", box(BG, EDGE, 4))
-	result.set_color("font_color", "PopupMenu", TEXT)
-	result.set_color("font_hover_color", "PopupMenu", ACCENT)
-	result.set_stylebox("hover", "PopupMenu", box(CARD, EDGE, 4))
-	result.set_stylebox("panel", "TooltipPanel", box(BG, EDGE, 6))
-	result.set_color("font_color", "TooltipLabel", TEXT)
-	result.set_stylebox("panel", "TabContainer", panel_box())
-	result.set_stylebox("tab_selected", "TabContainer", box(PANEL, ACCENT, 6))
-	result.set_stylebox("tab_unselected", "TabContainer", box(BG, EDGE, 6))
-	result.set_stylebox("tab_hovered", "TabContainer", box(CARD, EDGE, 6))
-	result.set_color("font_selected_color", "TabContainer", ACCENT)
-	result.set_color("font_unselected_color", "TabContainer", MUTED)
-	result.set_stylebox("tab_selected", "TabBar", box(PANEL, ACCENT, 6))
-	result.set_stylebox("tab_unselected", "TabBar", box(BG, EDGE, 6))
-	result.set_stylebox("tab_hovered", "TabBar", box(CARD, EDGE, 6))
-	result.set_color("font_selected_color", "TabBar", ACCENT)
-	result.set_color("font_unselected_color", "TabBar", MUTED)
-	result.set_stylebox("separator", "HSeparator", line(false))
+		result.set_stylebox("hover", type, box(palette.HOVER, palette.EDGE, 6))
+		result.set_stylebox("pressed", type, box(palette.PRESSED, palette.ACCENT, 6))
+		result.set_stylebox("hover_pressed", type, box(palette.HOVER_PRESSED, palette.ACCENT, 6))
+		result.set_stylebox("focus", type, box(Color.TRANSPARENT, palette.ACCENT, 6))
+		result.set_stylebox("disabled", type, box(Color(palette.CARD, 0.5), Color(palette.EDGE, 0.0), 6))
+	result.set_stylebox("normal", "LineEdit", box(palette.BG, palette.EDGE, 6))
+	result.set_stylebox("focus", "LineEdit", box(palette.BG, palette.ACCENT, 6))
+	result.set_color("font_color", "LineEdit", palette.TEXT)
+	result.set_color("font_placeholder_color", "LineEdit", palette.DISABLED_TEXT)
+	result.set_stylebox("normal", "TextEdit", box(palette.BG, palette.EDGE, 6))
+	result.set_stylebox("focus", "TextEdit", box(palette.BG, palette.ACCENT, 6))
+	result.set_color("font_color", "TextEdit", palette.TEXT)
+	result.set_stylebox("background", "ProgressBar", box(palette.TRACK, Color(palette.EDGE, 0.0), 0))
+	result.set_stylebox("fill", "ProgressBar", box(palette.GOOD, Color(palette.GOOD, 0.0), 0))
+	result.set_color("font_color", "ProgressBar", palette.TEXT)
+	result.set_stylebox("panel", "PanelContainer", panel_box(8, palette))
+	result.set_stylebox("panel", "Panel", panel_box(8, palette))
+	result.set_stylebox("panel", "PopupPanel", box(palette.BG, palette.EDGE))
+	result.set_stylebox("panel", "PopupMenu", box(palette.BG, palette.EDGE, 4))
+	result.set_color("font_color", "PopupMenu", palette.TEXT)
+	result.set_color("font_hover_color", "PopupMenu", palette.ACCENT)
+	result.set_stylebox("hover", "PopupMenu", box(palette.CARD, palette.EDGE, 4))
+	result.set_stylebox("panel", "TooltipPanel", box(palette.BG, palette.EDGE, 6))
+	result.set_color("font_color", "TooltipLabel", palette.TEXT)
+	result.set_stylebox("panel", "TabContainer", panel_box(8, palette))
+	result.set_stylebox("tab_selected", "TabContainer", box(palette.PANEL, palette.ACCENT, 6))
+	result.set_stylebox("tab_unselected", "TabContainer", box(palette.BG, palette.EDGE, 6))
+	result.set_stylebox("tab_hovered", "TabContainer", box(palette.CARD, palette.EDGE, 6))
+	result.set_color("font_selected_color", "TabContainer", palette.ACCENT)
+	result.set_color("font_unselected_color", "TabContainer", palette.MUTED)
+	result.set_stylebox("tab_selected", "TabBar", box(palette.PANEL, palette.ACCENT, 6))
+	result.set_stylebox("tab_unselected", "TabBar", box(palette.BG, palette.EDGE, 6))
+	result.set_stylebox("tab_hovered", "TabBar", box(palette.CARD, palette.EDGE, 6))
+	result.set_color("font_selected_color", "TabBar", palette.ACCENT)
+	result.set_color("font_unselected_color", "TabBar", palette.MUTED)
+	result.set_stylebox("separator", "HSeparator", line(false, palette.EDGE))
 	result.set_constant("separation", "HSeparator", 9)
-	result.set_stylebox("separator", "VSeparator", line(true))
+	result.set_stylebox("separator", "VSeparator", line(true, palette.EDGE))
 	result.set_constant("separation", "VSeparator", 9)
 	result.set_constant("separation", "HBoxContainer", 8)
 	result.set_constant("separation", "VBoxContainer", 6)

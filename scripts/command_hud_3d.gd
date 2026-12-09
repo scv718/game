@@ -17,16 +17,27 @@ const ItemIcons := preload("res://scripts/item_icons.gd")
 const STATES := ["대기", "적 탐색", "접근", "교전", "방어선 복귀", "집결", "퇴각", "사망", "자리 지킴", "성벽 위"]
 const SUN := preload("res://ui/icons/sun.png")
 const MOON := preload("res://ui/icons/moon.png")
-const WOOD_FRAME := Color("49504a")              # 테두리(DESIGN.EDGE)
-const WOOD_DARK := Color(0.153, 0.173, 0.161, 0.96)  # 패널(DESIGN.PANEL)
+const PALETTE := {
+	"BG": Color("2d241c"),
+	"PANEL": Color("392d22"),
+	"CARD": Color("49382a"),
+	"EDGE": Color("70573e"),
+	"TEXT": Color("eee4d1"),
+	"MUTED": Color("c1ad91"),
+	"ACCENT": Color("e7bd80"),
+	"GOOD": Color("a6b47c"),
+	"BAD": Color("eba18b"),
+	"DISABLED_TEXT": Color("928271"),
+	"HOVER": Color("564330"),
+	"PRESSED": Color("58412d"),
+	"HOVER_PRESSED": Color("634a33"),
+	"TRACK": Color("211912"),
+}
+const NIGHT_BANNER_BG := Color(0.21, 0.14, 0.12, 0.96)
 const TOP_H := 40.0
 const BOTTOM_H := 46.0
 const RIGHT_W := 340.0          # 오른쪽 아래 선택 창 폭
-const LOG_NORMAL := Color("c9b7a1")
-const LOG_URGENT := Color("e3a195")
 const RESOURCE_NAMES := {"gold": "골드", "wood": "목재", "stone": "석재", "food": "식재료", "meal": "요리"}
-const DAY_FILL := Color("d9a441")
-const NIGHT_FILL := Color("2f3b66")
 const TOAST_SECONDS := 8.0
 const RESOURCES := [["gold", "gold"], ["wood", "wood"], ["stone", "stone"], ["food", "food"], ["meal", "meal"]]
 
@@ -102,11 +113,12 @@ func _ready() -> void:
 	roster = get_tree().get_first_node_in_group("mercenary_roster_3d")
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	theme = DESIGN.create()
-	_style_windows(get_tree().current_scene)
+	var window_theme := DESIGN.create()
+	_style_windows(get_tree().current_scene, window_theme)
 	for child in hud.get_children():
 		if child is Control:
-			child.theme = theme
+			child.theme = window_theme
+	theme = DESIGN.create(PALETTE)
 	# 성벽·목책·성문 체력 바와 마우스 설명(2026-11-22)
 	if hud.get_node_or_null("StructureHealth") == null:
 		var health := StructureHealth3D.new()
@@ -137,7 +149,7 @@ func _ready() -> void:
 	_build_events()
 	_build_navigation()
 	core_alert = _panel(self)
-	core_alert.add_theme_stylebox_override("panel", _frame(Color("2d2421"), DESIGN.BAD))
+	core_alert.add_theme_stylebox_override("panel", _frame(Color("2d2421"), PALETTE.BAD))
 	var alert_box := _column(core_alert)
 	alert_box.add_theme_constant_override("separation", 8)
 	var alert_title := _label("성 붕괴 · 방어 실패", alert_box, true)
@@ -175,7 +187,7 @@ func _ready() -> void:
 # ── 공통 모양 ──────────────────────────────────────────────
 
 ## 나무 테두리 틀(두꺼운 테두리, 거의 각진 모서리).
-func _frame(bg: Color = WOOD_DARK, border: Color = WOOD_FRAME) -> StyleBoxFlat:
+func _frame(bg: Color = Color(PALETTE.PANEL, 0.96), border: Color = PALETTE.EDGE) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = bg
 	box.border_color = border
@@ -185,11 +197,11 @@ func _frame(bg: Color = WOOD_DARK, border: Color = WOOD_FRAME) -> StyleBoxFlat:
 	return box
 
 
-func _style_windows(node: Node) -> void:
+func _style_windows(node: Node, window_theme: Theme) -> void:
 	if node == null:
 		return
 	if node is Control:
-		node.theme = theme
+		node.theme = window_theme
 		# 지도 창의 지도 영역 Panel은 그 아래 그린 지도를 가리지 않게 투명하게 둔다.
 		if node is Panel and node.get_parent() != null and node.get_parent().name == "MapContainer":
 			node.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
@@ -198,7 +210,7 @@ func _style_windows(node: Node) -> void:
 	if node is Control or node is CanvasLayer:
 		node.process_mode = Node.PROCESS_MODE_ALWAYS
 	for child in node.get_children():
-		_style_windows(child)
+		_style_windows(child, window_theme)
 
 
 func _label(text: String, parent: Node, gold: bool = false) -> Label:
@@ -206,9 +218,17 @@ func _label(text: String, parent: Node, gold: bool = false) -> Label:
 	label.text = text
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if gold:
-		label.add_theme_color_override("font_color", DESIGN.GOLD)
+		label.add_theme_color_override("font_color", PALETTE.ACCENT)
 	parent.add_child(label)
 	return label
+
+
+func _heading(label: Label, size: int) -> Label:
+	return DESIGN.heading(label, size, PALETTE.TEXT)
+
+
+func _muted(label: Label, size: int) -> Label:
+	return DESIGN.muted(label, size, PALETTE.MUTED)
 
 
 func _panel(parent: Node) -> PanelContainer:
@@ -234,11 +254,11 @@ func _row(parent: Node) -> HBoxContainer:
 func _flat(text: String, parent: Node, callback: Callable) -> Button:
 	var b := _button(text, parent, callback)
 	b.flat = true
-	b.add_theme_color_override("font_color", DESIGN.TEXT)
-	b.add_theme_color_override("font_hover_color", DESIGN.ACCENT)
-	b.add_theme_color_override("font_pressed_color", DESIGN.ACCENT)
-	b.add_theme_color_override("font_hover_pressed_color", DESIGN.ACCENT)
-	b.add_theme_color_override("font_disabled_color", DESIGN.DISABLED_TEXT)
+	b.add_theme_color_override("font_color", PALETTE.TEXT)
+	b.add_theme_color_override("font_hover_color", PALETTE.ACCENT)
+	b.add_theme_color_override("font_pressed_color", PALETTE.ACCENT)
+	b.add_theme_color_override("font_hover_pressed_color", PALETTE.ACCENT)
+	b.add_theme_color_override("font_disabled_color", PALETTE.DISABLED_TEXT)
 	b.add_theme_font_size_override("font_size", 13)
 	return b
 
@@ -330,7 +350,7 @@ func _ensure_unit_command() -> void:
 		unit_command.selection_changed.connect(_unit_selection_changed)
 	unit_panel = _panel(self)
 	unit_panel.name = "UnitPanel"
-	unit_panel.add_theme_stylebox_override("panel", DESIGN.box(Color(DESIGN.BG, 0.94), DESIGN.EDGE, 10))
+	unit_panel.add_theme_stylebox_override("panel", DESIGN.box(Color(PALETTE.BG, 0.94), PALETTE.EDGE, 10))
 	unit_panel_box = _column(unit_panel)
 	unit_panel_box.add_theme_constant_override("separation", 4)
 	unit_panel.hide()
@@ -376,7 +396,7 @@ func _refresh_unit_panel() -> void:
 		return
 	var elites: int = list.filter(func(u): return not u.has_meta("squad_id")).size()
 	var head := _row(unit_panel_box)
-	var title := DESIGN.muted(_label("선택 병력  ·  정예 %d · 일반병 %d" % [elites, list.size() - elites], head), 12)
+	var title := _muted(_label("선택 병력  ·  정예 %d · 일반병 %d" % [elites, list.size() - elites], head), 12)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var row := _row(unit_panel_box)
 	row.add_theme_constant_override("separation", 0)
@@ -386,8 +406,8 @@ func _refresh_unit_panel() -> void:
 	draft.toggle_mode = true
 	draft.set_pressed_no_signal(all_drafted)
 	if all_drafted:
-		draft.add_theme_color_override("font_color", DESIGN.GOLD)
-		draft.add_theme_color_override("font_pressed_color", DESIGN.GOLD)
+		draft.add_theme_color_override("font_color", PALETTE.ACCENT)
+		draft.add_theme_color_override("font_pressed_color", PALETTE.ACCENT)
 	draft.tooltip_text = "켜짐: 적을 쫓지 않고 지금 자리(또는 명령한 곳)를 지킴 · 끄면 알아서 싸웁니다"
 	var fire := _flat("알아서 쏘기: " + ("켬" if holding_fire == 0 else ("일부" if holding_fire < list.size() else "끔")), row, unit_command.toggle_fire)
 	fire.tooltip_text = "자리를 지키는 궁수·마법사가 사거리 안의 적을 스스로 쏠지 · 누르면 바뀝니다"
@@ -403,7 +423,7 @@ func _refresh_unit_panel() -> void:
 	var hint := _label("우클릭 땅 이동 · 드래그 한 줄 · 적 공격 · Ctrl+숫자 부대 저장", unit_panel_box)
 	hint.add_theme_font_size_override("font_size", 11)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.add_theme_color_override("font_color", DESIGN.MUTED)
+	hint.add_theme_color_override("font_color", PALETTE.MUTED)
 	_layout()
 
 
@@ -419,7 +439,7 @@ func _adopt_build_catalog() -> void:
 		placement.feedback.connect(_on_build_feedback)
 	var panel: Control = placement.get("_catalog_panel")
 	if panel != null:
-		var box := _frame(WOOD_DARK, DESIGN.EDGE)
+		var box := _frame()
 		box.set_border_width_all(3)
 		panel.add_theme_stylebox_override("panel", box)
 
@@ -453,7 +473,7 @@ func begin_move() -> void:
 func _build_clock() -> void:
 	top_bar = PanelContainer.new()
 	top_bar.name = "TopBar"
-	top_bar.add_theme_stylebox_override("panel", DESIGN.bar_box(false))
+	top_bar.add_theme_stylebox_override("panel", DESIGN.bar_box(false, PALETTE))
 	top_bar.mouse_filter = Control.MOUSE_FILTER_STOP   # 바 위 클릭이 월드로 새지 않게
 	add_child(top_bar)
 	top = _panel(self)
@@ -471,10 +491,10 @@ func _build_clock() -> void:
 	icon.mouse_filter = Control.MOUSE_FILTER_PASS
 	row.add_child(icon)
 	dial = icon
-	date_label = DESIGN.heading(_label("", row), 17)
+	date_label = _heading(_label("", row), 17)
 	date_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	clock_label = date_label
-	time_label = DESIGN.muted(_label("", row), 13)
+	time_label = _muted(_label("", row), 13)
 	time_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var speeds := _row(row)
 	speeds.add_theme_constant_override("separation", 2)
@@ -486,13 +506,13 @@ func _build_clock() -> void:
 		b.toggle_mode = true
 		b.custom_minimum_size = Vector2(32, 28)
 		b.tooltip_text = entry[2]
-		b.add_theme_color_override("font_color", DESIGN.MUTED)
+		b.add_theme_color_override("font_color", PALETTE.MUTED)
 		b.add_theme_font_size_override("font_size", 14)
 		# 지금 배속: 금색 글자 + 밑줄 2px(배경 상자는 두지 않는다)
 		b.flat = false
 		var under := StyleBoxFlat.new()
-		under.bg_color = Color(DESIGN.ACCENT, 0.10)
-		under.border_color = DESIGN.ACCENT
+		under.bg_color = Color(PALETTE.ACCENT, 0.10)
+		under.border_color = PALETTE.ACCENT
 		under.border_width_bottom = 2
 		for state in ["normal", "hover", "focus", "disabled"]:
 			b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
@@ -524,7 +544,7 @@ func _resource_cell(parent: Node, icon_texture: Texture2D, title: String) -> Lab
 		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell.add_child(icon)
-	var name_label := DESIGN.muted(_label(title, cell), 13)
+	var name_label := _muted(_label(title, cell), 13)
 	name_label.name = "Name"
 	name_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var value := _label("0", cell)
@@ -563,7 +583,7 @@ func _resource_amount(id: String) -> int:
 func _build_night_banner() -> void:
 	night_banner = _panel(self)
 	night_banner.name = "BattleBanner"
-	var style := DESIGN.box(Color(DESIGN.BG, 0.9), DESIGN.BAD, 0)
+	var style := DESIGN.box(Color(PALETTE.BG, 0.94), PALETTE.ACCENT, 0)
 	style.set_border_width_all(0)
 	style.border_width_top = 2   # 밤은 붉은 선, 낮은 금색 선(_refresh_battle)
 	style.content_margin_left = 12
@@ -583,7 +603,7 @@ func _build_night_banner() -> void:
 	battle_rich.autowrap_mode = TextServer.AUTOWRAP_OFF
 	battle_rich.add_theme_font_size_override("normal_font_size", 14)
 	battle_rich.add_theme_font_size_override("bold_font_size", 15)
-	battle_rich.add_theme_color_override("default_color", DESIGN.TEXT)
+	battle_rich.add_theme_color_override("default_color", PALETTE.TEXT)
 	stack.add_child(battle_rich)
 	keep_row = _row(stack)
 	keep_bar = ProgressBar.new()
@@ -605,7 +625,7 @@ func _build_night_banner() -> void:
 	gate_summary.tooltip_text = "성문 목록 펼치기 / 접기"
 	gate_panel = _panel(self)
 	gate_panel.name = "GatePanel"
-	gate_panel.add_theme_stylebox_override("panel", DESIGN.box(Color(DESIGN.BG, 0.94), DESIGN.EDGE, 8))
+	gate_panel.add_theme_stylebox_override("panel", DESIGN.box(Color(PALETTE.BG, 0.94), PALETTE.EDGE, 8))
 	var column := _column(gate_panel)
 	column.add_theme_constant_override("separation", 6)
 	gate_list = _column(column)
@@ -618,12 +638,12 @@ func _build_night_banner() -> void:
 func _build_elites() -> void:
 	elite_panel = _panel(self)
 	elite_panel.name = "ElitePanel"
-	elite_panel.add_theme_stylebox_override("panel", DESIGN.box(Color(DESIGN.BG, 0.92), Color(DESIGN.BG, 0.0), 8))
+	elite_panel.add_theme_stylebox_override("panel", DESIGN.box(Color(PALETTE.BG, 0.94), PALETTE.EDGE, 8))
 	var stack := _column(elite_panel)
 	stack.add_theme_constant_override("separation", 6)
 	var head := _row(stack)
 	head.add_theme_constant_override("separation", 0)
-	elite_title = DESIGN.muted(_label("정예 용병", head), 13)
+	elite_title = _muted(_label("정예 용병", head), 13)
 	elite_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	elite_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	elite_title.tooltip_text = "Alt+1~5 선택 · Tab 접기"
@@ -689,7 +709,7 @@ func _refresh_squad_row() -> void:
 		child.queue_free()
 	squad_row.visible = not list.is_empty()
 	if not list.is_empty():
-		DESIGN.muted(_label("부대", squad_row), 13).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_muted(_label("부대", squad_row), 13).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for i in list.size():
 		var q: Dictionary = list[i]
 		var title: String = str(q.name) if str(q.name) != "" else "%d부대" % (i + 1)
@@ -722,7 +742,7 @@ func _select_squad(squad_id: String) -> void:
 
 
 func _card_frame(selected: bool) -> StyleBoxFlat:
-	var box := _frame(Color(DESIGN.CARD, 0.85) if selected else Color(DESIGN.PANEL, 0.85), DESIGN.ACCENT if selected else Color(DESIGN.EDGE, 0.7))
+	var box := _frame(PALETTE.PRESSED if selected else PALETTE.PANEL, PALETTE.ACCENT if selected else Color(PALETTE.EDGE, 0.7))
 	box.set_content_margin_all(3)
 	return box
 
@@ -733,7 +753,7 @@ func _card_frame(selected: bool) -> StyleBoxFlat:
 func _build_squad_window() -> void:
 	squad_window = _panel(self)
 	squad_window.name = "SquadWindow"
-	var box := _frame(WOOD_DARK, DESIGN.EDGE)
+	var box := _frame()
 	box.set_content_margin_all(10)
 	squad_window.add_theme_stylebox_override("panel", box)
 	box.set_content_margin_all(16)
@@ -741,8 +761,8 @@ func _build_squad_window() -> void:
 	var column := _column(squad_window)
 	column.add_theme_constant_override("separation", 10)
 	var head := _row(column)
-	DESIGN.heading(_label("부대 편성", head), 18)
-	squad_phase = DESIGN.muted(_label("", head), 12)
+	_heading(_label("부대 편성", head), 18)
+	squad_phase = _muted(_label("", head), 12)
 	squad_phase.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	squad_phase.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_button("작전판  O", head, func(): toggle_squad_window(); toggle_operations_board()).custom_minimum_size = Vector2(96, 30)
@@ -758,9 +778,9 @@ func _build_squad_window() -> void:
 		cards.add_child(card)
 		var col := _column(card)
 		col.add_theme_constant_override("separation", 0)
-		DESIGN.muted(_label(entry[1], col), 12)
-		squad_cards[entry[0]] = DESIGN.heading(_label("", col), 17)
-	squad_summary = DESIGN.muted(_label("", column), 12)
+		_muted(_label(entry[1], col), 12)
+		squad_cards[entry[0]] = _heading(_label("", col), 17)
+	squad_summary = _muted(_label("", column), 12)
 	squad_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var body := _row(column)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -821,28 +841,28 @@ func _refresh_squads() -> void:
 	for child in squad_side.get_children():
 		squad_side.remove_child(child)
 		child.queue_free()
-	DESIGN.heading(_label("개별 출전 정예 %d / %d" % [elite_names.size(), SquadRoster3D.ELITE_SLOTS], squad_side), 14)
+	_heading(_label("개별 출전 정예 %d / %d" % [elite_names.size(), SquadRoster3D.ELITE_SLOTS], squad_side), 14)
 	for m in roster.elite_list():
 		_side_merc(m, "정예")
-	var elite_line := DESIGN.muted(_label("개별 출전 정예 %d/%d: %s" % [elite_names.size(), SquadRoster3D.ELITE_SLOTS, ", ".join(elite_names) if not elite_names.is_empty() else "없음"], squad_side), 11)
+	var elite_line := _muted(_label("개별 출전 정예 %d/%d: %s" % [elite_names.size(), SquadRoster3D.ELITE_SLOTS, ", ".join(elite_names) if not elite_names.is_empty() else "없음"], squad_side), 11)
 	elite_line.name = "EliteRoster"
 	elite_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	squad_side.add_child(HSeparator.new())
-	DESIGN.heading(_label("대기 용병 %d" % bench_names.size(), squad_side), 14)
+	_heading(_label("대기 용병 %d" % bench_names.size(), squad_side), 14)
 	for m in roster.bench_list():
 		_side_merc(m, "대기")
-	var bench_line := DESIGN.muted(_label("대기 용병: %s" % [", ".join(bench_names) if not bench_names.is_empty() else "없음 · 정예 5명을 넘는 용병이 여기 머뭅니다"], squad_side), 11)
+	var bench_line := _muted(_label("대기 용병: %s" % [", ".join(bench_names) if not bench_names.is_empty() else "없음 · 정예 5명을 넘는 용병이 여기 머뭅니다"], squad_side), 11)
 	bench_line.name = "BenchRoster"
 	bench_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	squad_side.add_child(HSeparator.new())
-	DESIGN.muted(_label("성벽 수비대(자동 궁수)는 부대·정예와 따로 움직입니다. 방어 진지 변경은 작전판(O)에서.", squad_side), 11).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_muted(_label("성벽 수비대(자동 궁수)는 부대·정예와 따로 움직입니다. 방어 진지 변경은 작전판(O)에서.", squad_side), 11).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var phase_hint := _label("밤에는 편성을 볼 수 있고, 부대장 변경은 낮에 가능합니다." if night else "낮에 각 부대의 부대장을 선택하세요.", squad_list)
 	phase_hint.name = "SquadPhaseHint"
 	phase_hint.add_theme_font_size_override("font_size", 12)
 	for s in roster.squads:
 		var card := PanelContainer.new()
 		card.name = "SquadCard_" + str(s.id)
-		card.add_theme_stylebox_override("panel", _frame(DESIGN.CARD, DESIGN.EDGE))
+		card.add_theme_stylebox_override("panel", _frame(PALETTE.CARD, PALETTE.EDGE))
 		squad_list.add_child(card)
 		var col := _column(card)
 		var line := _row(col)
@@ -897,7 +917,7 @@ func _side_merc(m: MercenaryData, role: String) -> void:
 	col.add_theme_constant_override("separation", 0)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_label(m.display_name, col).add_theme_font_size_override("font_size", 13)
-	DESIGN.muted(_label("%s · %s · Lv.%d" % [MercCandidates.GRADE_NAMES.get(str(m.get_meta("grade", "common")), "일반"), m.get_class_name_ko(), m.level], col), 11)
+	_muted(_label("%s · %s · Lv.%d" % [MercCandidates.GRADE_NAMES.get(str(m.get_meta("grade", "common")), "일반"), m.get_class_name_ko(), m.level], col), 11)
 	var tag := _label(role, row, true)
 	tag.add_theme_font_size_override("font_size", 11)
 	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -939,7 +959,7 @@ func _squad_leader_picker(roster: Node, s: Dictionary, col: Node) -> void:
 func _build_context() -> void:
 	context_panel = _panel(self)
 	context_panel.name = "SelectionWindow"
-	context_panel.add_theme_stylebox_override("panel", DESIGN.box(Color(DESIGN.BG, 0.94), DESIGN.EDGE, 10))
+	context_panel.add_theme_stylebox_override("panel", DESIGN.box(Color(PALETTE.BG, 0.94), PALETTE.EDGE, 10))
 	context = _column(context_panel)
 	context.add_theme_constant_override("separation", 6)
 
@@ -957,7 +977,7 @@ func _build_events() -> void:
 		var label := _label("", events)
 		label.add_theme_font_size_override("font_size", 14)
 		label.add_theme_constant_override("outline_size", 4)
-		label.add_theme_color_override("font_outline_color", Color(DESIGN.BG, 0.85))
+		label.add_theme_color_override("font_outline_color", Color(PALETTE.BG, 0.85))
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.hide()
 
@@ -972,7 +992,7 @@ func _build_navigation() -> void:
 	dock_keys.clear()
 	dock = PanelContainer.new()
 	dock.name = "Dock"
-	dock.add_theme_stylebox_override("panel", DESIGN.bar_box(true))
+	dock.add_theme_stylebox_override("panel", DESIGN.bar_box(true, PALETTE))
 	dock.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(dock)
 	var row := _row(dock)
@@ -1015,7 +1035,7 @@ func _build_navigation() -> void:
 		var base_w := button.get_minimum_size().x
 		button.set_meta("base_w", base_w)
 		if entry[1] != "":
-			var key := DESIGN.muted(_label(entry[1], button), 12)
+			var key := _muted(_label(entry[1], button), 12)
 			key.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
 			key.offset_left = -key.get_minimum_size().x - 8
 			key.offset_right = -6
@@ -1097,15 +1117,15 @@ func _refresh_gate_list(night: bool) -> void:
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var pct := _label("파괴" if gate.is_breached() else "%d%%" % int(ratio * 100.0), top_line)
 		pct.add_theme_font_size_override("font_size", 12)
-		pct.add_theme_color_override("font_color", DESIGN.BAD if gate.is_breached() or ratio < 0.5 else DESIGN.TEXT)
-		DESIGN.muted(_label("—" if gate.is_breached() else ("열림" if gate.is_open() else "닫힘"), top_line), 12)
+		pct.add_theme_color_override("font_color", PALETTE.BAD if gate.is_breached() or ratio < 0.5 else PALETTE.TEXT)
+		_muted(_label("—" if gate.is_breached() else ("열림" if gate.is_open() else "닫힘"), top_line), 12)
 		var bar := ProgressBar.new()
 		bar.show_percentage = false
 		bar.custom_minimum_size = Vector2(0, 3)
 		bar.max_value = 1.0
 		bar.step = 0.0
 		bar.value = 0.0 if gate.is_breached() else ratio
-		bar.add_theme_stylebox_override("fill", DESIGN.bar_fill(DESIGN.BAD if ratio < 0.5 else DESIGN.GOOD))
+		bar.add_theme_stylebox_override("fill", DESIGN.bar_fill(PALETTE.BAD if ratio < 0.5 else PALETTE.GOOD))
 		info.add_child(bar)
 		var b: Button
 		if gate.is_breached():
@@ -1301,7 +1321,7 @@ func _refresh_gate_summary(gates: Array, weakest: Node) -> void:
 	var standing := gates.filter(func(g): return is_instance_valid(g) and not g.is_breached()).size()
 	gate_summary.text = "성문 %d/%d" % [standing, gates.size()]
 	var hurt := weakest != null and float(weakest.current_hp) / maxf(weakest.max_hp, 1) < 0.5
-	gate_summary.add_theme_color_override("font_color", DESIGN.BAD if standing < gates.size() or hurt else DESIGN.TEXT)
+	gate_summary.add_theme_color_override("font_color", PALETTE.BAD if standing < gates.size() or hurt else PALETTE.TEXT)
 
 
 func _refresh_battle(night: bool) -> void:
@@ -1342,27 +1362,29 @@ func _refresh_battle(night: bool) -> void:
 		keep_bar.max_value = core.max_hp
 		keep_bar.value = core.current_hp
 		keep_value.text = "%d / %d" % [core.current_hp, core.max_hp]
-		keep_bar.add_theme_stylebox_override("fill", DESIGN.bar_fill(DESIGN.BAD if core.current_hp < core.max_hp * 0.35 else DESIGN.GOOD))
+		keep_bar.add_theme_stylebox_override("fill", DESIGN.bar_fill(PALETTE.BAD if core.current_hp < core.max_hp * 0.35 else PALETTE.GOOD))
 		core_alert.visible = not core.alive and not _alert_dismissed
 	if not night:
 		parts = _tonight_preview()
 	battle_label.text = "  ·  ".join(parts)
-	battle_rich.text = "[center]%s[/center]" % ("[color=#%s]  ·  [/color]" % DESIGN.MUTED.to_html(false)).join(parts.map(_battle_part))
-	(night_banner.get_theme_stylebox("panel") as StyleBoxFlat).border_color = DESIGN.BAD if night else DESIGN.ACCENT
+	battle_rich.text = "[center]%s[/center]" % ("[color=#%s]  ·  [/color]" % PALETTE.MUTED.to_html(false)).join(parts.map(_battle_part))
+	var banner_style := night_banner.get_theme_stylebox("panel") as StyleBoxFlat
+	banner_style.bg_color = NIGHT_BANNER_BG if night else Color(PALETTE.BG, 0.94)
+	banner_style.border_color = PALETTE.BAD if night else PALETTE.ACCENT
 
 
 ## 전투 현황 한 조각: 첫 조각(웨이브)은 금색 굵게, "서쪽 3"·"적 3"·"강적 2"는 숫자를 붉게 굵게.
 func _battle_part(part: String) -> String:
-	var bad := DESIGN.BAD.to_html(false)
+	var bad: String = PALETTE.BAD.to_html(false)
 	if part.contains("웨이브"):
-		return "[b][color=#%s]%s[/color][/b]" % [DESIGN.ACCENT.to_html(false), part]
+		return "[b][color=#%s]%s[/color][/b]" % [PALETTE.ACCENT.to_html(false), part]
 	var space := part.rfind(" ")
 	if space > 0 and part.substr(space + 1).is_valid_int():
 		var head := part.substr(0, space)
 		if head in ["서쪽", "북쪽", "동쪽", "남쪽", "적", "강적"]:
 			return "%s [b][color=#%s]%s[/color][/b]" % [head, bad, part.substr(space + 1)]
 	if part.begins_with("거점"):
-		return "[color=#%s]%s[/color]" % [DESIGN.MUTED.to_html(false), part]
+		return "[color=#%s]%s[/color]" % [PALETTE.MUTED.to_html(false), part]
 	return part
 
 
@@ -1421,7 +1443,7 @@ func _refresh_cards() -> void:
 		var low: bool = card.hp.value < merc.max_hp * 0.35
 		if not card.hp.has_meta("low") or card.hp.get_meta("low") != low:
 			card.hp.set_meta("low", low)
-			card.hp.add_theme_stylebox_override("fill", DESIGN.bar_fill(DESIGN.BAD if low else DESIGN.GOOD))
+			card.hp.add_theme_stylebox_override("fill", DESIGN.bar_fill(PALETTE.BAD if low else PALETTE.GOOD))
 		var picked := selected_id == merc.id
 		if not card.panel.has_meta("picked") or card.panel.get_meta("picked") != picked:
 			card.panel.set_meta("picked", picked)
@@ -1494,7 +1516,7 @@ func _refresh_context() -> void:
 		portrait.atlas = load(MercSprite3D.sheet_path(look))
 		portrait.region = MercSprite3D.portrait_region(portrait.atlas)
 		_window_header(merc.display_name, "%s %s Lv.%d" % [MercCandidates.GRADE_NAMES.get(merc.get_meta("grade", ""), ""), merc.get_class_name_ko(), merc.level], portrait)
-		_window_bar(DESIGN.GOOD)
+		_window_bar(PALETTE.GOOD)
 		context_info.text = "HP"
 		# 명령 한 줄(집결·퇴각은 땅에 있을 때만) + 상세. 능력치·스킬·룬 끼우기는 상세창에서.
 		var row := _row(context)
@@ -1510,7 +1532,7 @@ func _refresh_context() -> void:
 		var runes: Array = Runes3D.equipped(merc).map(func(id): return Runes3D.name_of(id))
 		while runes.size() < slots:
 			runes.append("—")
-		var rune_line := DESIGN.muted(_label("룬   " + "  ·  ".join(runes) if slots > 0 else "룬 칸 없음", context), 12)
+		var rune_line := _muted(_label("룬   " + "  ·  ".join(runes) if slots > 0 else "룬 칸 없음", context), 12)
 		rune_line.name = "RuneSummary"
 	elif is_instance_valid(selected_building) and selected_building is WatchTower3D:
 		context_panel.visible = true
@@ -1519,7 +1541,7 @@ func _refresh_context() -> void:
 		context_panel.visible = true
 		if selected_building is Gate3D:
 			_window_header(_gate_name(selected_building.get_direction()), "파괴됨" if selected_building.is_breached() else ("열림" if selected_building.is_open() else "닫힘"), null)
-			_window_bar(DESIGN.ACCENT)
+			_window_bar(PALETTE.ACCENT)
 			if not selected_building.is_breached():
 				var toggle := _button("열기 / 닫기", context, _toggle_gate)
 				toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1528,7 +1550,7 @@ func _refresh_context() -> void:
 			var level := CoreUpgrades.level_of(selected_building) if CoreUpgrades.supports(selected_building) else 1
 			_window_header(selected_building.get_building_label(), "Lv.%d" % level, null)
 			if selected_building.get_core_type() == "keep":
-				_window_bar(DESIGN.BAD)
+				_window_bar(PALETTE.BAD)
 				# 2026-11-25 영주 저택 기능: 왕국 서신(KingdomLettersUI3D).
 				_section("왕국 서신")
 				var letters := KingdomLetters.service(get_tree())
@@ -1883,7 +1905,7 @@ func _window_header(title: String, subtitle: String, portrait: Texture2D) -> voi
 	head.add_theme_constant_override("separation", 8)
 	if portrait != null:
 		var frame := PanelContainer.new()
-		frame.add_theme_stylebox_override("panel", _frame(DESIGN.BG, DESIGN.EDGE))
+		frame.add_theme_stylebox_override("panel", _frame(PALETTE.BG, PALETTE.EDGE))
 		head.add_child(frame)
 		var image := TextureRect.new()
 		image.texture = portrait
@@ -1895,16 +1917,16 @@ func _window_header(title: String, subtitle: String, portrait: Texture2D) -> voi
 	var names := _column(head)
 	names.add_theme_constant_override("separation", 0)
 	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	context_title = DESIGN.heading(_label(title, names), 15)
+	context_title = _heading(_label(title, names), 15)
 	var sub := _label(subtitle, names)
 	sub.add_theme_font_size_override("font_size", 12)
-	sub.add_theme_color_override("font_color", DESIGN.MUTED)
+	sub.add_theme_color_override("font_color", PALETTE.MUTED)
 	var close := _flat("×", head, close_context)
 	close.custom_minimum_size = Vector2(24, 24)
 	close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	close.tooltip_text = "닫기 (Esc)"
 	var line := ColorRect.new()
-	line.color = WOOD_FRAME
+	line.color = PALETTE.EDGE
 	line.custom_minimum_size = Vector2(0, 1)
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	context.add_child(line)
@@ -1924,7 +1946,7 @@ func _window_bar(color: Color) -> void:
 	fill.bg_color = color
 	context_bar.add_theme_stylebox_override("fill", fill)
 	var back := StyleBoxFlat.new()
-	back.bg_color = DESIGN.BG
+	back.bg_color = PALETTE.TRACK
 	context_bar.add_theme_stylebox_override("background", back)
 	row.add_child(context_bar)
 	context_value = _label("", row)
@@ -1934,7 +1956,7 @@ func _window_bar(color: Color) -> void:
 func _section(text: String) -> void:
 	var label := _label(text, context)
 	label.add_theme_font_size_override("font_size", 12)
-	label.add_theme_color_override("font_color", DESIGN.MUTED)
+	label.add_theme_color_override("font_color", PALETTE.MUTED)
 
 
 ## 방어 위치를 나침반 모양(북·서·동·남)으로 고른다. 지금 위치는 금색.
@@ -1953,8 +1975,8 @@ func _zone_compass(current: int) -> void:
 			var b := _button(names[zone], grid, _defend.bind(zone))
 			b.custom_minimum_size = Vector2(38, 30)
 			if zone == current:
-				b.add_theme_stylebox_override("normal", _frame(Color("3a3a2f"), DESIGN.GOLD))
-				b.add_theme_color_override("font_color", DESIGN.GOLD)
+				b.add_theme_stylebox_override("normal", _frame(PALETTE.PRESSED, PALETTE.ACCENT))
+				b.add_theme_color_override("font_color", PALETTE.ACCENT)
 		elif i == 4:
 			var center := _label("◆", grid, true)
 			center.custom_minimum_size = Vector2(38, 30)
@@ -2158,7 +2180,7 @@ func _refresh_toasts() -> void:
 		if label.visible:
 			var entry: Dictionary = showing[i]
 			label.text = entry.text
-			label.add_theme_color_override("font_color", LOG_URGENT if entry.urgent else LOG_NORMAL)
+			label.add_theme_color_override("font_color", PALETTE.BAD if entry.urgent else PALETTE.MUTED)
 			label.modulate.a = 1.0 if i == 0 else 0.8
 
 
@@ -2170,7 +2192,7 @@ func _draw_marker() -> void:
 	if not is_instance_valid(actor) or camera == null or camera.is_position_behind(actor.global_position):
 		return
 	var point := camera.unproject_position(actor.global_position)
-	marker.draw_arc(point, 19, 0, TAU, 32, DESIGN.GOLD, 2.0)
+	marker.draw_arc(point, 19, 0, TAU, 32, PALETTE.ACCENT, 2.0)
 
 
 func _draw_map_selection() -> void:
@@ -2181,9 +2203,9 @@ func _draw_map_selection() -> void:
 		return
 	var origin: Vector2 = map._world_to_map(actor.global_position)
 	var destination: Vector2 = map._world_to_map(actor.defense_point)
-	map.draw_arc(origin, 5, 0, TAU, 16, DESIGN.GOLD, 1.0)
-	map.draw_line(origin, destination, Color(0.72, 0.61, 0.4, 0.65))
-	map.draw_rect(Rect2(destination - Vector2(2, 2), Vector2(4, 4)), DESIGN.GOLD, false)
+	map.draw_arc(origin, 5, 0, TAU, 16, PALETTE.ACCENT, 1.0)
+	map.draw_line(origin, destination, Color(PALETTE.ACCENT, 0.65))
+	map.draw_rect(Rect2(destination - Vector2(2, 2), Vector2(4, 4)), PALETTE.ACCENT, false)
 
 
 func _modal_open() -> bool:
