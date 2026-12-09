@@ -29,25 +29,24 @@ func _run() -> void:
 	current_scene = main
 	await _frames(30)
 	var hud: Control = get_first_node_in_group("command_hud_3d")
-	# HUD 위·아래 고정 바
-	_check(hud.top_bar.visible and hud.top_bar.size.y == hud.TOP_H, "top bar spans the top")
+	_check(not hud.has_node("TopBar") and hud.dial.visible, "clock is visible without a full-width top bar")
 	for size in [Vector2i(1920, 1080), Vector2i(1280, 720), Vector2i(1152, 648)]:
 		root.content_scale_size = Vector2i.ZERO
 		root.size = size
 		await _frames(4)
 		hud._layout()
 		await _frames(2)
-		_check(is_equal_approx(hud.dock.size.x, float(size.x)), "bottom bar spans %s (%s, row %s)" % [size, hud.dock.size, hud.dock.get_child(0).get_combined_minimum_size()])
-		_check(hud.resource_panel.position.x > hud.top.position.x + hud.top.size.x, "top bar clock and resources do not overlap at %s" % size)
+		_check(hud.dock.size.x < size.x * 0.6 and absf(hud.dock.get_rect().get_center().x - size.x * 0.5) <= 1.0, "icon dock stays compact and centered at %s" % size)
+		_check(hud.resource_panel.position.x > hud.top.position.x + hud.top.size.x, "clock and resources do not overlap at %s" % size)
 	var build_button: Button = hud.dock.get_child(0).get_child(0)
-	_check(build_button.text == "건설", "1152 wide: dock names still fit in one row")
+	_check(build_button.text.is_empty() and build_button.icon != null, "1152 wide: build is accessible as an icon")
 	root.size = Vector2i(1600, 900)
 	await _frames(4)
 	hud._layout()
-	_check(build_button.text == "건설" and hud.dock_keys[0].visible, "1600 wide: shortcut letters return")
+	_check(build_button.text.is_empty() and build_button.tooltip_text == "건설 (B)", "1600 wide: name and shortcut are shown in the tooltip")
 	_check(hud.dock.get_child(0).get_child(0).name == "Dock_build", "first dock button is build")
 	hud.speed_buttons[2].pressed.emit()
-	_check(is_equal_approx(root.get_node("GameTime").get_time_scale(), 2.0), "top bar 2x button sets GameTime")
+	_check(is_equal_approx(root.get_node("GameTime").get_time_scale(), 2.0), "clock 2x button sets GameTime")
 	hud.speed_buttons[1].pressed.emit()
 	# 용병 상세창
 	var merc := MercenaryData.new()

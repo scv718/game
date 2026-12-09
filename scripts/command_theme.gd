@@ -46,19 +46,6 @@ static func box(fill: Color, edge: Color, margin: int = 8) -> StyleBoxFlat:
 static func panel_box(margin: int = 8, palette: Dictionary = DEFAULT_PALETTE) -> StyleBoxFlat:
 	return box(Color(palette.PANEL, 0.97), palette.EDGE, margin)
 
-## 위·아래 고정 바(가장자리 한 줄만).
-static func bar_box(top_edge: bool, palette: Dictionary = DEFAULT_PALETTE) -> StyleBoxFlat:
-	var style := box(Color(palette.BG, 0.96), palette.EDGE, 0)
-	style.set_border_width_all(0)
-	style.set_corner_radius_all(0)
-	if top_edge:
-		style.border_width_top = 1
-	else:
-		style.border_width_bottom = 1
-	style.content_margin_left = 12
-	style.content_margin_right = 12
-	return style
-
 static func heading(label: Label, size: int = 16, color: Color = TEXT) -> Label:
 	label.add_theme_font_size_override("font_size", size)
 	label.add_theme_color_override("font_color", color)
