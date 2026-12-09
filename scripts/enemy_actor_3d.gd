@@ -85,6 +85,7 @@ var _nav_dest := Vector3.ZERO
 ## Vector3.ZERO를 미설정 센티널로 쓸 수 없다(mercenary_actor_3d와 동일 규약).
 var _has_nav_dest := false
 var _hit_flash_left := 0.0
+var _hit_flash_base_tint := Color.WHITE
 ## 외형 전용(전투 stat 무관): AI 몬스터 id. add_child 전에 Spawner가 설정한다.
 var model_id: String = ""
 ## 외형 전용: PixelLab 도트 몬스터 id(MonsterSprite3D.LOOKS). 비우거나 시트가 없으면 model_id의 AI 3D 몬스터를 쓴다.
@@ -332,6 +333,8 @@ var _slice_debt := 0.0
 func _physics_process(delta: float) -> void:
 	if not alive:
 		return
+	if _hit_flash_left > 0.0:
+		_tick_hit_flash(delta)
 	# 2026-12-01 속성 스킬 경직(ElementSkills3D.stun): 그동안 제자리.
 	if has_meta("stun_until") and Time.get_ticks_msec() < int(get_meta("stun_until")):
 		velocity = Vector3.ZERO
@@ -363,7 +366,6 @@ func _physics_process(delta: float) -> void:
 		_emerge_left = maxf(0.0, _emerge_left - delta)
 		_apply_emerge()
 	_attack_cd = maxf(0.0, _attack_cd - delta)
-	_tick_hit_flash(delta)
 	_tick_role(delta)
 	_tick_light(delta)
 	if _climber != null and (_climber.phase in [WallClimber3D.Phase.CLIMB, WallClimber3D.Phase.TOP] or state != EnemyState.ATTACK) and _climber.tick(delta):
@@ -710,7 +712,7 @@ func _has_line_of_fire(target: Node3D) -> bool:
 ## 정지 상태에서 interval 단위로 target(Mercenary)을 공격한다. target이 죽거나
 ## attack range 밖으로 멀어지면 기존 접근(route)으로 복귀한다.
 func _tick_attack(delta: float) -> void:
-	if role == MonsterRoles3D.Role.RANGED:
+	if _is_ranged():
 		_ranged_self_defense(delta)
 	if _target_invalid():
 		_target = null
@@ -729,12 +731,12 @@ func _tick_attack(delta: float) -> void:
 			_target = null
 			state = EnemyState.MOVE
 			return
-	if role == MonsterRoles3D.Role.RANGED and _ranged_standoff(dist, delta):
+	if _is_ranged() and _ranged_standoff(dist, delta):
 		return
 	velocity = Vector3.ZERO
 	_face_towards(_target.global_position, delta)
 	if _attack_cd <= 0.0:
-		if role == MonsterRoles3D.Role.RANGED:
+		if _is_ranged():
 			RangedSkills3D.shot(global_position + Vector3.UP * 1.2, _target.global_position + Vector3.UP, get_parent(), shot_color)
 			if VoidSpace3D.veil_blocks(_target, global_position):   # 2026-12-06 셀레나 허수의 장막: 이 한 발은 지워진다
 				attack_performed.emit(_target)
@@ -743,6 +745,8 @@ func _tick_attack(delta: float) -> void:
 		var hit_target: Node = _target
 		if hit_target.has_method("take_damage"):
 			hit_target.take_damage(attack_damage)
+		if role == MonsterRoles3D.Role.SUPPORT:   # 2026-12-09 응시자: 맞은 용병은 잠시 받는 피해가 늘어난다
+			hit_target.set_meta("exposed_until", Time.get_ticks_msec() + int(MonsterRoles3D.EXPOSE_SECONDS * 1000.0))
 		Runes3D.on_hit(rune_fx, self, hit_target, attack_damage)
 		attack_performed.emit(_target)
 		_attack_cd = attack_interval
@@ -1220,6 +1224,8 @@ func _face_yaw(desired: float, delta: float) -> void:
 
 ## hit flash placeholder. VIS가 실제 피격 표현으로 교체할 지점이다.
 func _apply_hit_visual() -> void:
+	if _sprite != null and _hit_flash_left <= 0.0:
+		_hit_flash_base_tint = _sprite.modulate
 	var mat := _body_mesh.get_surface_override_material(0)
 	if mat is StandardMaterial3D:
 		(mat as StandardMaterial3D).emission_enabled = true
@@ -1238,7 +1244,8 @@ func _tick_hit_flash(delta: float) -> void:
 		if mat is StandardMaterial3D:
 			(mat as StandardMaterial3D).emission_enabled = false
 		ActorModel3D.set_flash(_visual, false)
-		MonsterSprite3D.set_flash(_sprite, false)
+		if _sprite != null:
+			_sprite.modulate = _hit_flash_base_tint
 
 
 ## death visual placeholder(월드 제거 직전 1회). VIS 교체 지점.
@@ -1402,7 +1409,7 @@ func _guard_ward() -> Node3D:
 	for e in EnemyGrid3D.near(get_tree(), global_position, MonsterRoles3D.GUARD_WARD_RANGE):
 		if e == self or not is_instance_valid(e) or not e.alive:
 			continue
-		if e.role != MonsterRoles3D.Role.SIEGE and e.role != MonsterRoles3D.Role.RANGED:
+		if e.role != MonsterRoles3D.Role.SIEGE and not e._is_ranged():
 			continue
 		var d := WorldCoords3D.distance_xz(global_position, e.global_position)
 		if d <= best_dist:
@@ -1433,6 +1440,19 @@ func _ranged_standoff(dist: float, delta: float) -> bool:
 	return true
 
 
+## 멀리서 쏘는 역할(원거리·지원병): 대치·자기방어·탄 그림을 같이 쓴다.
+func _is_ranged() -> bool:
+	return role == MonsterRoles3D.Role.RANGED or role == MonsterRoles3D.Role.SUPPORT
+
+
+## 2026-12-09 떠도는 망령·종지기 공포 오라: 반경 안 용병의 공격력을 잠깐 떨어뜨린다(판단 틱마다 갱신, 벗어나면 곧 풀림).
+func _dread_aura(radius: float) -> void:
+	var until := Time.get_ticks_msec() + int(MonsterRoles3D.DREAD_HOLD * 1000.0)
+	for m in get_tree().get_nodes_in_group("mercenaries_3d"):
+		if is_instance_valid(m) and m.get("alive") != false 				and WorldCoords3D.distance_xz(global_position, m.global_position) <= radius:
+			m.set_meta("dread_until", until)
+
+
 func _chases() -> bool:
 	return role == MonsterRoles3D.Role.ASSASSIN or role == MonsterRoles3D.Role.GUARD
 
@@ -1451,6 +1471,9 @@ func _tick_role(delta: float) -> void:
 	# 역할·무리가 없는 적(기존 fixture·던전)은 능력치를 건드리지 않는다.
 	if role < 0 and pack == null:
 		return
+	var dread := MonsterRoles3D.dread_radius(role, sprite_look)
+	if dread > 0.0:
+		_dread_aura(dread)
 	if _base_speed < 0.0:
 		_base_speed = move_speed
 		_base_damage = attack_damage

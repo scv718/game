@@ -25,8 +25,8 @@ func _run() -> void:
 	for id in MonsterSprite3D.LOOKS:
 		_check(MonsterSprite3D.has_look(id), "sheet exists: " + id)
 	var common := MonsterSprite3D.pool("common")
-	_check(common.size() == 21, "common pool has the eight pilot monsters and thirteen 2026-12-06 monsters")
-	_check(MonsterSprite3D.pool("elite") == ["giant_troll", "headless_knight", "lizardman_warlord", "rotten_minotaur", "wallbreaker"], "elite pool is the troll and the four 2026-12-06 elites")
+	_check(common.size() == 23, "common pool has the eight pilot monsters, thirteen 2026-12-06 monsters and the 2026-12-09 wraith and watcher")
+	_check(MonsterSprite3D.pool("elite") == ["funeral_bellkeeper", "giant_troll", "headless_knight", "lizardman_warlord", "rift_gargoyle", "rotten_minotaur", "wallbreaker"], "elite pool is the troll, the four 2026-12-06 elites and the 2026-12-09 gargoyle and bellkeeper")
 	_check(MonsterSprite3D.pool("boss").size() == 2, "boss pool has two bosses")
 	_check(not MonsterSprite3D.has_look("does_not_exist"), "unknown look is rejected")
 

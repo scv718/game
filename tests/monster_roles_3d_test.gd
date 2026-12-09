@@ -83,6 +83,16 @@ func _run() -> void:
 		seen[wave] = roles
 	_check(seen[1].keys().all(func(r): return r in [MonsterRoles3D.Role.CHARGER, MonsterRoles3D.Role.RANGED]), "wave 1 only has chargers and archers (%s)" % [seen[1].keys()])
 	_check(seen[5].size() >= 5, "by wave 5 every common role appears (%d roles)" % seen[5].size())
+	_check(not seen[5].has(MonsterRoles3D.Role.DISRUPTOR) and not seen[5].has(MonsterRoles3D.Role.SUPPORT), "disruptor/support stay locked through wave 5 (2026-12-09)")
+	_check(MonsterRoles3D.unlocked(MonsterRoles3D.Role.DISRUPTOR, 6) and MonsterRoles3D.unlocked(MonsterRoles3D.Role.SUPPORT, 7), "disruptor opens at wave 6, support at 7")
+	_check(not MonsterRoles3D.look_unlocked("funeral_bellkeeper", "elite", 7) and MonsterRoles3D.look_unlocked("funeral_bellkeeper", "elite", 8) 		and not MonsterRoles3D.look_unlocked("rift_gargoyle", "elite", 4) and MonsterRoles3D.look_unlocked("giant_troll", "elite", 3), "bellkeeper waits for wave 8, gargoyle for wave 5, troll unchanged")
+	spawner._role_wave = 3
+	var elites := {}
+	for i in 40:
+		var el: EnemyActor3D = spawner._make_enemy(scene, "elite", "west", i)
+		elites[el.sprite_look] = true
+		el.free()
+	_check(not elites.has("funeral_bellkeeper") and not elites.has("rift_gargoyle"), "wave 3 elites never roll the late elites (%s)" % [elites.keys()])
 
 	# ── 용병 준비: 검사 하나, 궁수 하나 ──
 	var mercs := root.get_node("MercenaryRoster")
@@ -147,6 +157,41 @@ func _run() -> void:
 	_check(ghoul.is_enraged() and ghoul.move_speed > speed0 * 1.25 and ghoul.attack_damage > dmg0, "wounded ghoul enrages (speed %.1f→%.1f, dmg %d→%d)" % [speed0, ghoul.move_speed, dmg0, ghoul.attack_damage])
 	_check(ghoul.get_intent_text() == "!!", "berserker shows !! when enraged")
 	ghoul.queue_free()
+
+	# ── 2026-12-09 교란병(떠도는 망령): 곁의 용병 공격력이 떨어지고, 멀어지면 풀린다 ──
+	var atk0: int = a_sword._get_attack_damage()
+	var wraith := _enemy("wandering_wraith", a_sword.global_position + Vector3(-3, 0, 0))
+	wraith.set_physics_process(false)
+	_check(wraith.role == MonsterRoles3D.Role.DISRUPTOR and MonsterRoles3D.name_ko(wraith.role) == "교란병", "wandering wraith is a disruptor")
+	wraith._tick_role(0.016)
+	_check(a_sword._get_attack_damage() == roundi(atk0 * MonsterRoles3D.DREAD_ATTACK), "dread aura lowers a nearby merc's attack (%d → %d)" % [atk0, a_sword._get_attack_damage()])
+	_check(MonsterRoles3D.dread_multiplier(a_archer) == 1.0, "a merc 14 units away is not afraid")
+	a_sword._tick_debuff_ring(true)
+	_check(a_sword.is_debuff_ring_visible() and not a_archer.is_debuff_ring_visible(), "afraid merc shows a ring under its feet, the far one does not")
+	wraith.queue_free()
+	_check(MonsterRoles3D.dread_radius(MonsterRoles3D.Role.COMMANDER, "funeral_bellkeeper") == 10.0 and MonsterRoles3D.dread_radius(MonsterRoles3D.Role.COMMANDER, "giant_troll") == 0.0, "only the bellkeeper commander carries a (wider) dread aura")
+	await _physics(int(MonsterRoles3D.DREAD_HOLD * 60.0) + 10)
+	_check(a_sword._get_attack_damage() == atk0, "dread wears off once the wraith is gone")
+	a_sword._tick_debuff_ring(true)
+	_check(not a_sword.is_debuff_ring_visible(), "the ring goes away with the dread")
+
+	# ── 2026-12-09 지원병(응시자): 멀리서 노려보고, 맞은 용병은 받는 피해가 늘어난다 ──
+	var watcher := _enemy("the_watcher", a_sword.global_position + Vector3(-7, 0, 0))
+	_check(watcher.role == MonsterRoles3D.Role.SUPPORT and watcher.attack_range == 11.0 and watcher._is_ranged(), "the watcher is a ranged support")
+	a_sword.remove_meta("exposed_until")
+	await _physics(120)
+	_check(MonsterRoles3D.expose_multiplier(a_sword) == MonsterRoles3D.EXPOSE_TAKEN, "the watcher's glare exposes the swordsman")
+	_check(WorldCoords3D.distance_xz(watcher.global_position, a_sword.global_position) > 4.0, "watcher keeps its distance")
+	watcher.queue_free()
+	await _frames(2)
+	var hp_e: int = a_sword.current_hp
+	a_sword.take_damage(20)
+	_check(hp_e - a_sword.current_hp == roundi(20 * MonsterRoles3D.EXPOSE_TAKEN), "exposed merc takes +25%% damage (%d)" % (hp_e - a_sword.current_hp))
+	a_sword.set_meta("exposed_until", 0)
+	hp_e = a_sword.current_hp
+	a_sword.take_damage(20)
+	_check(hp_e - a_sword.current_hp == 20, "exposure expires back to normal damage")
+	a_sword.current_hp = a_sword.merc_data.max_hp
 
 	# ── 공성병: 붙어 있는 용병보다 건물을 먼저, 큰 피해로 ──
 	var building: Node3D = null

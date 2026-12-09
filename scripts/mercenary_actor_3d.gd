@@ -191,6 +191,7 @@ func _physics_process(delta: float) -> void:
 	var moving := alive and state != MercState.DEAD
 	MercSprite3D.update(_sprite, MercSprite3D.facing_from_yaw(_visual.rotation.y),
 		Vector2(velocity.x, velocity.z).length() if moving else 0.0)
+	_tick_debuff_ring(moving)
 	if not alive or state == MercState.DEAD:
 		velocity = Vector3.ZERO
 		return
@@ -626,6 +627,7 @@ func take_damage(amount: int) -> void:
 		return
 	if potion_damage_taken_multiplier < 1.0:
 		amount = maxi(1, roundi(amount * potion_damage_taken_multiplier))
+	amount = roundi(amount * MonsterRoles3D.expose_multiplier(self))   # 2026-12-09 응시자 약점 노출
 	if not rune_fx.is_empty():
 		if randf() < Runes3D.evade_chance(rune_fx):
 			return
@@ -883,6 +885,7 @@ func _tick_auto_potion() -> void:
 		current_hp = int(result.get("new_hp", current_hp))
 		_potion_consumed = true
 		VFX.play(VFX_PROFILES.heal_for(_vfx_look), global_position, get_parent())
+		SoundBank.play(self, "potion_drink", global_position)
 
 
 func _try_personal_potion() -> Dictionary:
@@ -1058,10 +1061,46 @@ func _arrived_near(point: Vector3, delta: float) -> bool:
 	return (d <= RETURN_LOOSE and _approach_timer >= APPROACH_PATIENCE) or (d <= RETURN_CROWDED and _approach_timer >= APPROACH_PATIENCE * 2.0)
 
 
+## 2026-12-10 몬스터 약화 표시: 발밑 고리(선택 고리보다 바깥). 공포(공격력 감소) 회청색, 약점 노출(받는 피해 증가) 보라. 둘 다면 보라.
+var _debuff_ring: MeshInstance3D = null
+const DREAD_RING := Color(0.55, 0.68, 0.85)
+const EXPOSE_RING := Color(0.78, 0.35, 1.0)
+
+
+func _tick_debuff_ring(show: bool) -> void:
+	var exposed := show and MonsterRoles3D.expose_multiplier(self) > 1.0
+	var afraid := show and MonsterRoles3D.dread_multiplier(self) < 1.0
+	if not exposed and not afraid:
+		if _debuff_ring != null:
+			_debuff_ring.visible = false
+		return
+	if _debuff_ring == null:
+		_debuff_ring = MeshInstance3D.new()
+		_debuff_ring.name = "DebuffRing"
+		var mesh := TorusMesh.new()
+		mesh.inner_radius = 0.95
+		mesh.outer_radius = 1.3
+		mesh.rings = 24
+		_debuff_ring.mesh = mesh
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_debuff_ring.material_override = mat
+		_debuff_ring.position = Vector3(0, 0.07, 0)
+		_debuff_ring.scale = Vector3(1.0, 0.15, 1.0)
+		_debuff_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_debuff_ring)
+	(_debuff_ring.material_override as StandardMaterial3D).albedo_color = EXPOSE_RING if exposed else DREAD_RING
+	_debuff_ring.visible = true
+
+
+func is_debuff_ring_visible() -> bool:
+	return _debuff_ring != null and _debuff_ring.visible
+
+
 func _get_attack_damage() -> int:
 	var base := merc_data.attack_damage if merc_data != null else 0
 	# TASK-023-2: 전역 사기 보너스 승수를 base에 곱한다. base는 변조하지 않는다.
-	return roundi(float(base) * morale_multiplier * expedition_attack_multiplier * potion_attack_multiplier * tactic_attack_multiplier)
+	return roundi(float(base) * morale_multiplier * expedition_attack_multiplier * potion_attack_multiplier * tactic_attack_multiplier 		* MonsterRoles3D.dread_multiplier(self))   # 2026-12-09 떠도는 망령 공포 오라
 
 
 ## 본인이 낀 룬으로 효과·오오라를 다시 맞춘다(장착이 바뀌면 Runes3D가 부른다).

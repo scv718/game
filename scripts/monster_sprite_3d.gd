@@ -34,11 +34,16 @@ const LOOKS := {
 	"hollow_armor": ["common", 9],
 	"starved_gnoll": ["common", 11],
 	"rift_stalker": ["common", 8],
+	# 2026-12-09 3차(라인업 중 새 기능 몬스터: 교란병·지원병, MonsterRoles3D)
+	"wandering_wraith": ["common", 5],
+	"the_watcher": ["common", 9],
 	"giant_troll": ["elite", 12],
 	"rotten_minotaur": ["elite", 11],
 	"wallbreaker": ["elite", 14],
 	"headless_knight": ["elite", 1],
 	"lizardman_warlord": ["elite", 10],
+	"rift_gargoyle": ["elite", 8],
+	"funeral_bellkeeper": ["elite", 9],
 	"ragged_flesh_golem": ["boss", 4],
 	"crawling_flesh_mass": ["boss", 46],
 }
