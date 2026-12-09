@@ -132,15 +132,23 @@ func _run() -> void:
 	_check(audio.play_id("hit_flesh", Vector3(5000, 0, 5000)) == null and audio.last_skip_reason == "offscreen", "far off-screen hit is skipped")
 	var far_death: AudioStreamPlayer = audio.play_id("merc_death", Vector3(5000, 0, 5000))
 	_check(far_death != null and far_death.volume_db >= float(SoundBank.get_def("merc_death").db) - 6.01, "far off-screen merc death still plays, at most 6 dB quieter")
-	# 포탈 환경음: 포탈 쪽으로 카메라를 옮기면 커진다
-	var portal_far = ev.portal_volume_db()
-	var portals: Array = ev._portals()
-	_check(portals.size() == 2, "both portals found for ambience (%d)" % portals.size())
-	var abyss := portals[0] as Node3D
-	cam_ctl.position = Vector3(abyss.global_position.x + 200.0, 0, abyss.global_position.z)
-	await _frames(10)
-	var portal_near = ev.portal_volume_db()
-	_check(portal_near > portal_far + 6.0, "portal hum gets louder near the portal (%.1f -> %.1f dB)" % [portal_far, portal_near])
+	# 서쪽 단일 전선: 월드의 서쪽 포탈에서만 거리 기반 환경음이 난다.
+	var west := main.get_node_or_null("World3D/WorldContent3D/DistantPortal") as Node3D
+	_check(west != null and ev._portals() == [west], "the west portal is the only portal ambience source")
+	_check(main.find_child("NorthVortex", true, false) == null, "the north portal is absent from the main scene")
+	var portal_loop := ev.get_node_or_null("Loop_amb_portal") as AudioStreamPlayer
+	_check(portal_loop != null and portal_loop.playing and portal_loop.bus == &"Ambient", "the portal loop plays on the Ambient bus")
+	if west != null and portal_loop != null:
+		var portal_far := portal_loop.volume_db
+		_check(is_equal_approx(portal_far, SE.SILENT_DB), "portal hum is silent from the village (%.1f dB)" % portal_far)
+		cam_ctl.position = Vector3(west.global_position.x + 500.0, 0, west.global_position.z)
+		await _frames(10)
+		var portal_mid := portal_loop.volume_db
+		cam_ctl.position = Vector3(west.global_position.x + 200.0, 0, west.global_position.z)
+		await _frames(10)
+		var portal_near := portal_loop.volume_db
+		_check(portal_mid > portal_far and portal_mid < portal_near, "portal hum grows as the camera approaches the west portal (%.1f -> %.1f -> %.1f dB)" % [portal_far, portal_mid, portal_near])
+		_check(is_equal_approx(portal_near, float(SoundBank.LOOPS.amb_portal.db)), "west portal hum reaches its normal volume nearby (%.1f dB)" % portal_near)
 	cam_ctl.position = Vector3(0, 0, 0)
 	await _frames(5)
 	# 일꾼 타격 프레임
@@ -184,7 +192,12 @@ func _run() -> void:
 	await _frames(2)
 	_check(not ev.dusk_active, "dusk sequence ends")
 	_check(_played_since(audio, "event_wave_horn", t0) == wave_night, "wave horn plays only on a wave night (wave night=%s)" % wave_night)
-	_check(_played_since(audio, "event_portal_surge", t0) == wave_night, "portal surge before the horn only on a wave night")
+	_check(_played_since(audio, "event_portal_surge", t0) == wave_night, "portal surge plays only on a wave night")
+	if wave_night:
+		var bell_ms := int(audio._id_last_ms.get("event_night_bell", -1))
+		var surge_ms := int(audio._id_last_ms.get("event_portal_surge", -1))
+		var horn_ms := int(audio._id_last_ms.get("event_wave_horn", -1))
+		_check(bell_ms < surge_ms and surge_ms < horn_ms, "the dusk bell is followed by the portal surge and then the wave horn")
 	var want = SE.pick_music(ev.boss_alive > 0, ev.wave_alive > 0, ev.in_dungeon, true)
 	_check(ev.get_node_or_null("Music_" + ev.current_music_id()) != null, "night music player exists for %s" % ev.current_music_id())
 	_check(ev.music_state == want, "after dusk the music follows game state (state %d, want %d, wave alive %d)" % [ev.music_state, want, ev.wave_alive])

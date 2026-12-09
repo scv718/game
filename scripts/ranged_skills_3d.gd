@@ -24,13 +24,13 @@ const ORB_SPEED := 22.0
 ## 예전 유니크(다중 사격·연쇄 번개)는 뺌(연발 다중 사격·번개 속성 공용과 겹침). 레전더리는 에픽 스킬을 쓴다(skill_of).
 const SKILLS := {
 	MercenaryData.MercClass.ARCHER: {
-		"rare": {"name": "관통 사격", "kind": "pierce", "power": 2.0, "count": 3, "cooldown": 8.0, "vfx": "piercing_thrust"},
-		"unique": {"name": "연발 다중 사격", "kind": "multi", "power": 1.6, "count": 5, "cooldown": 10.0, "vfx": "piercing_thrust"},
-		"epic": {"name": "화살비", "kind": "rain", "power": 2.5, "radius": 5.0, "cooldown": 14.0, "vfx": "arrow_rain"},
+		"rare": {"name": "관통 사격", "kind": "pierce", "sfx": "skill_arrow_volley", "power": 2.0, "count": 3, "cooldown": 8.0, "vfx": "piercing_thrust"},
+		"unique": {"name": "연발 다중 사격", "kind": "multi", "sfx": "skill_arrow_volley", "power": 1.6, "count": 5, "cooldown": 10.0, "vfx": "piercing_thrust"},
+		"epic": {"name": "화살비", "kind": "rain", "sfx": "skill_arrow_volley", "power": 2.5, "radius": 5.0, "cooldown": 14.0, "vfx": "arrow_rain"},
 	},
 	MercenaryData.MercClass.MAGE: {
 		"rare": {"name": "화염창", "kind": "single", "power": 3.5, "cooldown": 8.0, "vfx": "fire_lance_rare"},
-		"unique": {"name": "서리 감옥", "kind": "nova", "power": 1.6, "radius": 4.5, "slow": 0.5, "slow_time": 3.0, "cooldown": 12.0, "vfx": "frost_prison_unique"},
+		"unique": {"name": "서리 감옥", "kind": "nova", "sfx": "skill_ice", "power": 1.6, "radius": 4.5, "slow": 0.5, "slow_time": 3.0, "cooldown": 12.0, "vfx": "frost_prison_unique"},
 		"epic": {"name": "유성우", "kind": "meteor", "power": 3.0, "radius": 6.0, "cooldown": 16.0, "vfx": "meteor_shower_legendary"},
 	},
 }
@@ -166,10 +166,12 @@ static func cast(skill: Dictionary, origin: Vector3, base_damage: int, reach: fl
 			hits = EnemyGrid3D.near(tree, center, float(skill.get("radius", 4.0)))
 			VFX.play(vfx, center + Vector3.UP * 0.05, parent)
 	# 2026-11-24: 화염 계열 마법(화염창·유성우)은 파이어볼 소리.
-	if not hits.is_empty() and (vfx.begins_with("fire") or vfx.begins_with("meteor")):
+	# 2026-12-10: 그 밖은 표의 "sfx" 키(궁수 관통·다중·화살비, 서리 감옥).
+	var sfx := "skill_fireball" if vfx.begins_with("fire") or vfx.begins_with("meteor") else str(skill.get("sfx", ""))
+	if not hits.is_empty() and sfx != "":
 		var audio := tree.root.get_node_or_null("AudioManager")
 		if audio != null and audio.has_method("play_id"):
-			audio.play_id("skill_fireball", origin)
+			audio.play_id(sfx, origin)
 	for e in hits:
 		if not is_instance_valid(e):
 			continue

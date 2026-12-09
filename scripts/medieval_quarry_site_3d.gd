@@ -174,6 +174,7 @@ static func hire(q: Workplace3D) -> bool:
 	var res := q.get_node("/root/VillageResources")
 	for id in HIRE_COST:
 		res.spend(id, int(HIRE_COST[id]))
+	SoundBank.play(q, "hire_worker")
 	return true
 
 

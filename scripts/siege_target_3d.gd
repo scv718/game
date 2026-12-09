@@ -174,7 +174,7 @@ static func damage(node: Node3D, amount: int) -> bool:
 	VFX.play("critical_burst", node.global_position + Vector3.UP * 2.0, node.get_parent())
 	var audio := node.get_node_or_null("/root/AudioManager")
 	if audio != null:
-		audio.play_id("building_collapse", node.global_position)
+		audio.play_id("torch_snuff" if node is TorchPost3D else "building_collapse", node.global_position)
 	return true
 
 

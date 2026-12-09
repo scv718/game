@@ -182,6 +182,7 @@ static func _counter(actor: Node3D) -> void:
 		return
 	var def: Dictionary = ElementSkills3D.SKILLS["k_counter"]
 	cds["k_counter"] = float(def.cooldown)
+	ElementSkills3D._play_sound(def, actor.global_position, actor.get_tree())
 	actor.last_skill = str(def.name)
 	actor.attack_performed.emit(actor)   # 대검 휘두르는 그림
 	var dmg := maxi(1, roundi(actor._get_attack_damage() * float(def.power) * ElementSkills3D.passive_mod(m, "power")))
@@ -214,6 +215,7 @@ static func _undying_floor(actor: Node, amount: int) -> int:
 		return amount
 	var def: Dictionary = ElementSkills3D.SKILLS["k_undying"]
 	cds["k_undying"] = float(def.cooldown)
+	ElementSkills3D._play_sound(def, (actor as Node3D).global_position, actor.get_tree())
 	actor.last_skill = str(def.name)
 	actor.set_meta(UNDYING_META, Time.get_ticks_msec() + int(float(def.seconds) * 1000.0))
 	ElementSkills3D._fx("knight_undying_burst", body_center(actor), actor.get_parent())

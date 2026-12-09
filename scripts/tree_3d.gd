@@ -56,6 +56,7 @@ func _ready() -> void:
 
 func _on_depleted() -> void:
 	_set_state(State.STUMP)
+	SoundBank.play(self, "work_tree_fall", global_position if is_inside_tree() else null)
 	if _regrow_timer != null or not is_inside_tree():
 		return
 	_regrow_timer = get_tree().create_timer(regrow_time)

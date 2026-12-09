@@ -116,6 +116,7 @@ func fire() -> int:
 	var end := origin + dir * RANGE
 	RangedSkills3D.shot(origin, Vector3(end.x, WorldCoords3D.GROUND_Y + 1.0, end.z), _world_parent(), BOLT_COLOR)
 	shots += 1
+	SoundBank.play(self, "ballista_shot", origin)
 	return hit.size()
 
 

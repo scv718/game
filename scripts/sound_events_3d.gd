@@ -68,6 +68,25 @@ func _ready() -> void:
 	var waves := get_node_or_null("/root/WaveManager")
 	if waves != null:
 		waves.wave_triggered.connect(_on_wave_triggered)
+	var expedition := get_node_or_null("/root/DungeonExpedition")
+	if expedition != null and expedition.has_signal("expedition_ended"):
+		_expedition_state = int(expedition.get("state"))
+		expedition.changed.connect(_on_expedition_changed.bind(expedition))
+		expedition.expedition_ended.connect(func(_s): _play("expedition_return"))
+	if time != null and time.has_signal("time_scale_changed"):
+		time.time_scale_changed.connect(func(_s): _play("ui_time_speed"))
+	var threat := get_node_or_null("/root/ThreatSystem")
+	if threat != null:
+		threat.threat_changed.connect(_on_threat_changed)
+	var explore := get_node_or_null("/root/ExplorationManager")
+	if explore != null:
+		explore.region_discovered.connect(func(_r): _play("event_scout_return"))
+	var food := get_node_or_null("/root/PopulationConsumption")
+	if food != null and food.has_signal("consumption_tick"):
+		food.consumption_tick.connect(func(r: Dictionary): if int(r.get("shortage", 0)) > 0: _play("food_shortage"))
+	var res := get_node_or_null("/root/VillageResources")
+	if res != null:
+		res.changed.connect(func(rid: String, _a): if rid == "gold": _play("ui_coin"))
 	get_tree().node_added.connect(_on_node_added)
 	call_deferred("_late_wire")
 
@@ -355,22 +374,39 @@ func _wire(node: Node) -> void:
 	if node is MercenaryActor3D:
 		node.set_meta("_sfx_wired", true)
 		node.attack_performed.connect(func(_t): _play(merc_attack_id(node), _pos(node)))
-		node.died.connect(func(m): _play("merc_death", _pos(m)))
+		node.died.connect(func(m): _play(merc_death_id(m), _pos(m)))
+		node.hit_taken.connect(func(_a): _play("merc_hurt", _pos(node)))
 	elif node is EnemyActor3D:
 		node.set_meta("_sfx_wired", true)
-		node.hit_taken.connect(func(_a): _play("hit_flesh", _pos(node)))
+		node.hit_taken.connect(func(_a): _play(enemy_hit_id(node), _pos(node)))
 		node.died.connect(func(e): _play(enemy_death_id(e), _pos(e)))
 		_roar_if_boss.call_deferred(node)   # tier 메타는 들어온 뒤에 붙을 수 있다
 		node.attack_performed.connect(func(t):
-			var sid := structure_hit_id(t)
+			var sid := enemy_attack_id(node, t)
 			if sid != "":
-				_play(sid, _pos(t) if t is Node3D else _pos(node)))
+				_play(sid, _pos(t) if structure_hit_id(t) != "" else _pos(node)))
 	elif node is Gate3D:
 		node.set_meta("_sfx_wired", true)
 		node.breached.connect(func(g): _play("gate_breach", _pos(g)))
+		node.gate_state_changed.connect(func(g, open): _play("gate_open" if open else "gate_close", _pos(g)))
 	elif node is BaseButton:
 		node.set_meta("_sfx_wired", true)
 		node.pressed.connect(_on_button_pressed)
+		node.mouse_entered.connect(func(): if not node.disabled: _play("ui_hover"))
+	elif node is Farmer3D or node is Lumberjack3D:
+		node.set_meta("_sfx_wired", true)
+		if node is Farmer3D:
+			node.work_anim_started.connect(func(_a): _play("work_farm", _pos(node)))
+		node.carry_prop_changed.connect(func(attached, _r): if not attached: _play("resource_drop", _pos(node)))
+	elif node is GhostSpawnMix:
+		node.set_meta("_sfx_wired", true)
+		node.ghost_spawned.connect(func(_id): _play("ghost_return"))
+	elif node is WorldSelection3D:
+		node.set_meta("_sfx_wired", true)
+		node.selection_changed.connect(func(it): if it is MercenaryActor3D: _play("ui_select_unit"))
+	elif node is SaveGame3D:
+		node.set_meta("_sfx_wired", true)
+		node.saved.connect(func(_slot): _play("ui_save"))
 	elif node is TacticalCommandUI3D:
 		node.set_meta("_sfx_wired", true)
 		node.command_issued.connect(func(_c, _a): _play("ui_command"))
@@ -396,8 +432,70 @@ func _wire_window(node: Control) -> void:
 
 
 func _roar_if_boss(enemy: Node) -> void:
-	if is_instance_valid(enemy) and enemy.has_meta("tier") and str(enemy.get_meta("tier")) == "boss":
+	if not is_instance_valid(enemy):
+		return
+	if enemy.has_meta("tier") and str(enemy.get_meta("tier")) == "boss":
 		_play("troll_roar", _pos(enemy))
+	var sid: String = ARRIVAL_SFX.get(str(enemy.get("sprite_look")), "")
+	if sid != "":
+		_play(sid, _pos(enemy))
+
+
+## 2026-12-10 새 몬스터가 나타날 때(종지기 공포 종 · 망령 울음).
+const ARRIVAL_SFX := {"funeral_bellkeeper": "enemy_dread_bell", "wandering_wraith": "enemy_wraith_wail",
+	"wolf": "wolf_howl", "goblin_warrior": "goblin_shout", "goblin_archer": "goblin_shout"}
+## 2026-12-10 종류별 공격 소리(노트 11 §3-5). 여기 없는 원거리 역할은 enemy_arrow.
+const ENEMY_ATTACK_SFX := {"corrupted_slime": "slime_squish", "giant_spider": "spider_hiss", "skeleton_warrior": "skeleton_rattle",
+	"ghoul": "ghoul_moan", "the_watcher": "enemy_gaze"}
+
+
+## 적이 칠 때: 구조물 재질 > 종류별 소리 > 원거리 화살 > 그 밖의 건물(유닛 아님) 피격.
+static func enemy_attack_id(enemy: Node, target: Variant) -> String:
+	var sid := structure_hit_id(target)
+	if sid != "":
+		return sid
+	var look := str(enemy.get("sprite_look"))
+	if ENEMY_ATTACK_SFX.has(look):
+		return ENEMY_ATTACK_SFX[look]
+	if int(enemy.get("role")) == MonsterRoles3D.Role.RANGED:
+		return "enemy_arrow"
+	if target is Node3D and is_instance_valid(target) and not (target as Node).is_in_group("mercenaries_3d"):
+		return "building_hit"
+	return ""
+
+
+## 호위병(방패·갑옷)은 쇳소리, 나머지는 살.
+static func enemy_hit_id(enemy: Node) -> String:
+	return "hit_armor" if int(enemy.get("role")) == MonsterRoles3D.Role.GUARD else "hit_flesh"
+
+
+var _threat_step := -1
+
+
+## 위협도가 4단계(25%씩) 중 한 단계 올라설 때.
+func _on_threat_changed(current: float, max_threat: float) -> void:
+	var step := int(current / maxf(max_threat, 1.0) * 4.0)
+	if _threat_step >= 0 and step > _threat_step:
+		_play("event_threat_up")
+	_threat_step = step
+
+
+## 정예 용병은 영구 사망 종(merc_death), 부대 병사·성벽 궁수는 가벼운 소리(soldier_death).
+static func merc_death_id(merc: Node) -> String:
+	if merc != null and (merc.is_in_group("squad_actors_3d") or merc.is_in_group(WallGarrison3D.GROUP)):
+		return "soldier_death"
+	return "merc_death"
+
+
+var _expedition_state := 0
+
+
+## 원정 출발(대기 → 가는 길)·귀환(expedition_ended).
+func _on_expedition_changed(ex: Node) -> void:
+	var st := int(ex.get("state"))
+	if _expedition_state == 0 and st == 1:
+		_play("expedition_depart")
+	_expedition_state = st
 
 
 func _on_encounter(active: bool) -> void:
