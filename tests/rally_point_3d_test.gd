@@ -101,10 +101,18 @@ func _run() -> void:
 		_check(Vector2(p.x, p.z).distance_to(Vector2(spot.x, spot.z)) < 2.5, "%s rallies around the clicked spot (%s vs %s, active=%s, screen=%s)" % [id, p, spot, roster.is_move_order_active(), camera.unproject_position(spot)])
 	_check(roster.get_actor("rally_a").defense_point.distance_to(roster.get_actor("rally_b").defense_point) > 1.0, "elites spread out instead of stacking")
 
-	# 낮에는 안 됨
+	# 2026-12-11: 아침에 적이 남아 있으면 집결이 계속 되고, 남은 적이 다 죽으면(퇴근) 안 된다.
 	time.advance(time.get_phase_duration() + 0.1)
 	await _frames(5)
-	_check(not roster.begin_move_order(["rally_a"]), "rally needs the night (elites are out)")
+	var spawner := get_first_node_in_group("first_encounter_spawner_3d")
+	if spawner.has_lingering():
+		_check(roster.begin_move_order(["rally_a"]), "rally still works at dawn while enemies remain")
+		roster.cancel_move_order()
+		for e in spawner.get_enemies():
+			if is_instance_valid(e) and e.alive and e.is_in_group("enemies_3d"):
+				e.take_damage(99999)
+		await _frames(5)
+	_check(not roster.begin_move_order(["rally_a"]), "rally needs the night or a fight (no enemies left)")
 	print("RALLY_POINT checks=%d failures=%d" % [checks, failures])
 	print("RALLY_POINT_RESULT=" + ("PASS" if failures == 0 else "FAIL"))
 	quit(1 if failures > 0 else 0)

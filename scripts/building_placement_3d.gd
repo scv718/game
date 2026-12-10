@@ -854,7 +854,7 @@ func _discover_additional_catalog_assets() -> void:
 	_catalog_groups = {
 		"Village": ["house", "road_dirt", "road_stone", "move"],
 		"Production": ["lumberyard", "farm"],   # 2026-11-13: 광산은 짓지 않는다(채석장을 눌러 운영)
-		"Defense": ["town_wall", "stone_wall", "watchtower", "torch", "ballista", "wall", "gate"],
+		"Defense": ["town_wall", "stone_wall", "watchtower", "torch", "ballista", "mage_tower", "wall", "gate"],
 	}
 
 
@@ -1036,6 +1036,8 @@ func _build_catalog_ui() -> void:
 	column.add_child(category_select)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	# 카드는 창 폭에 맞춰 줄어들고 긴 설명은 줄바꿈한다(가로 스크롤로 오른쪽 열이 잘리지 않게).
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	column.add_child(scroll)
 	var category_column := VBoxContainer.new()
 	category_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1081,7 +1083,8 @@ func _add_catalog_section(grid: GridContainer, title_text: String) -> void:
 func _add_catalog_button(grid: GridContainer, asset_name: String, category: String) -> void:
 	if asset_name in BUILD_COSTS or asset_name in TownBuilder3D.MODES:
 		var card := PanelContainer.new()
-		card.custom_minimum_size = Vector2(190, 100)
+		card.custom_minimum_size = Vector2(0, 100)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(card)
 		var column := VBoxContainer.new()
 		card.add_child(column)
@@ -1093,9 +1096,10 @@ func _add_catalog_button(grid: GridContainer, asset_name: String, category: Stri
 		column.add_child(button)
 		var hint := Label.new()
 		hint.text = {"quarry": "광맥 위에 짓기 · 광부 2명", "wall": "연속 배치", "house": "원하는 곳에 짓기 · 일반병 +2 · R 회전",
-			"road_dirt": "두 번 클릭해 깔기", "road_stone": "두 번 클릭해 깔기", "town_wall": "R로 회전 · 체력 200", "stone_wall": "건축 길드 Lv.3 · 채석장 광부 · 체력 400", "watchtower": "일반병 1 또는 궁수·마법사 1 올리기", "torch": "밤에 둘레 10칸을 밝힘 · 어둠 속 적은 궁수 사거리 60%", "ballista": "돌 성벽 위에만 · 밤에 자동으로 꿰뚫는 큰 화살",
+			"road_dirt": "두 번 클릭해 깔기", "road_stone": "두 번 클릭해 깔기", "town_wall": "R로 회전 · 체력 200", "stone_wall": "건축 길드 Lv.3 · 채석장 광부 · 체력 400", "watchtower": "일반병 1 또는 궁수·마법사 1 올리기", "torch": "밤에 둘레 10칸을 밝힘 · 어둠 속 적은 궁수 사거리 60%", "ballista": "돌 성벽 위에만 · 밤에 자동으로 꿰뚫는 큰 화살", "mage_tower": "마법사 1명 올리기 · 밤에 마력 구슬 범위 공격",
 			"move": "성 포함 모든 건물"}.get(asset_name, "위치 선택 후 배치")
 		hint.add_theme_font_size_override("font_size", 12)
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		hint.set_meta("catalog_hint_for", asset_name)
 		hint.set_meta("base_hint", hint.text)
 		column.add_child(hint)

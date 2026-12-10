@@ -9,7 +9,7 @@ const PotionScript := preload("res://scripts/potion_craft_service.gd")
 const ItemIcons := preload("res://scripts/item_icons.gd")
 ## 시설별 진입 구역: ""(전체) / grocery(식료품점) / "cooking"(주방) / "alchemy"(연금술 공방) / "trade"(교역소)
 const SECTION_TITLES := {"grocery": "식료품점", "": "마을 물자 관리", "cooking": "주방 · 요리", "alchemy": "연금술 길드 · 포션 제조", "trade": "시장 · 자원 거래"}
-const RESOURCE_NAMES := {"gold": "골드", "wood": "목재", "stone": "석재", "crop": "곡물", "meat": "고기", "carrot": "당근", "apple": "사과", "herb": "약초", "mooncap": "달빛버섯", "arcane_dust": "비전 가루", "ghost_essence": "유령 정수"}
+const RESOURCE_NAMES := {"gold": "골드", "wood": "목재", "stone": "석재", "crop": "곡물", "meat": "고기", "carrot": "당근", "apple": "사과", "herb": "약초", "mooncap": "달빛버섯", "arcane_dust": "비전 가루", "ghost_essence": "유령 정수", "runebloom": "룬꽃", "mana_crystal": "마력 결정"}
 
 const FOOD_IDS := ["crop", "meat", "carrot", "apple", "herb", "mooncap"]
 const HOSTS := {"cooking": "svc_kitchen", "alchemy": "svc_alchemy", "trade": "svc_trading", "grocery": "svc_farm"}
@@ -26,11 +26,11 @@ var _guild_mode := "제조"
 const CATEGORY_ORDER := {
 	"alchemy": ["회복", "강화", "투척", "특수"],
 	"cooking": ["간식", "식사", "연회"],
-	"trade": ["식재료", "약재", "자재"],
+	"trade": ["식재료", "약재", "자재", "룬 재료"],
 	"grocery": ["식재료", "약재"],
 }
 const RESOURCE_CATEGORIES := {"wood": "자재", "stone": "자재", "crop": "식재료", "meat": "식재료", "carrot": "식재료",
-	"apple": "식재료", "herb": "약재", "mooncap": "약재", "arcane_dust": "약재", "ghost_essence": "약재"}
+	"apple": "식재료", "herb": "약재", "mooncap": "약재", "arcane_dust": "약재", "ghost_essence": "약재", "runebloom": "룬 재료", "mana_crystal": "룬 재료"}
 var _category_bar: HBoxContainer
 var _category := ""
 
@@ -399,7 +399,7 @@ func _on_potion(potion_id: String) -> void:
 
 
 func _on_trade(resource_id: String, direction: String) -> void:
-	if _action_busy:
+	if _action_busy or Runes3D.market_block(get_tree(), resource_id) != "":
 		return
 	_action_busy = true
 	_request_number += 1
@@ -570,7 +570,7 @@ func _products() -> Dictionary:
 				products[id] = [recipe.output, _recipe_name(id, recipe.display_name), recipe_category(id), target_of(_section, id), int(recipe.tier)]
 		"grocery", "trade":
 			for id in _trade_rows:
-				if _section == "trade" or id in FOOD_IDS:
+				if (_section == "trade" or id in FOOD_IDS) and Runes3D.market_block(get_tree(), id) == "":
 					products[id] = [id, RESOURCE_NAMES.get(id, id), str(RESOURCE_CATEGORIES.get(id, "기타")), "", 1]
 		"alchemy":
 			if _guild_mode == "제조":
@@ -645,6 +645,28 @@ func _build_shelf() -> void:
 		button.focus_mode = Control.FOCUS_NONE
 		button.pressed.connect(_pick_product.bind(str(id)))
 		_shelf.add_child(button)
+	# 아직 팔지 않는 룬 재료는 잠긴 칸으로 보여 조건을 알린다(Runes3D.market_block).
+	if _section == "trade" and _category == "룬 재료":
+		for id in Runes3D.MATERIALS:
+			var block := Runes3D.market_block(get_tree(), id)
+			if block == "" or not _trade_rows.has(id):
+				continue
+			var locked := Button.new()
+			locked.name = "Locked_" + id
+			locked.icon = ItemIcons.texture_for(id)
+			locked.text = "%s
+잠김" % Runes3D.name_of(id)
+			locked.tooltip_text = block
+			locked.disabled = true
+			locked.expand_icon = true
+			locked.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			locked.custom_minimum_size = Vector2(92, 96)
+			locked.add_theme_constant_override("icon_max_width", 40)
+			locked.add_theme_font_size_override("font_size", 13)
+			locked.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+			locked.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			locked.focus_mode = Control.FOCUS_NONE
+			_shelf.add_child(locked)
 	_shelf.visible = not products.is_empty()
 	_pick_product(str(products.keys()[0]) if not products.is_empty() else "")
 
@@ -664,7 +686,7 @@ func _pick_product(id: String) -> void:
 	for i in _shop_rows.size():
 		_shop_rows[i].row.visible = _section == "alchemy" and _guild_mode == "물약 판매" and str(i) == id
 	for key in _trade_rows:
-		_trade_rows[key].row.visible = _section == "" or (_section in ["trade", "grocery"] and key == id)
+		_trade_rows[key].row.visible = (_section == "" or (_section in ["trade", "grocery"] and key == id)) and Runes3D.market_block(get_tree(), key) == ""
 	_trade_hint.visible = _trade_rows.is_empty() or (_section == "grocery" and id == "")
 
 

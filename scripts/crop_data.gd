@@ -24,6 +24,7 @@ const PLANTINGS := {
 	"carrot": ["당근", "carrot", 6.0, 2, false],
 	"apple": ["사과나무", "apple", 12.0, 2, true],
 	"herb": ["약초", "herb", 8.0, 2, false],
+	"runebloom": ["룬꽃", "runebloom", 10.0, 1, false],  # 2026-12-11 룬 재료(Runes3D.MATERIALS), 성장 시간·수확량 임시
 }
 
 

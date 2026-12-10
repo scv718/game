@@ -28,7 +28,7 @@ const HOTKEY_ORDERS := false
 const PICK_PX := 30.0
 const DRAG_PX := 8.0
 const GATE_PICK_PX := 60.0
-const FORMATION_SPACING := 2.6
+const FORMATION_SPACING := UnitSpacing3D.SAME_GAP
 const FORMATION_ROW := 5
 const RING_GREEN := Color(0.45, 1.0, 0.45)
 const RING_GOLD := Color(1.0, 0.82, 0.3)
@@ -63,7 +63,7 @@ func _ready() -> void:
 	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_box.visible = false
 	_layer.add_child(_box)
-	_time().phase_changed.connect(func(_p, _d): clear_selection())
+	_time().phase_changed.connect(func(_p, _d): if not UnitCommand3D.battle_on(get_tree()): clear_selection())
 
 
 # ── 조회 ─────────────────────────────────────────────────────
@@ -72,8 +72,17 @@ func _time() -> Node:
 	return get_node("/root/GameTime")
 
 
+## 2026-12-11 사용자: 아침에 적이 남아 있으면 유닛 지휘도 밤처럼 그대로 쓴다. 밤이거나 남은 적과 싸우는 중인가.
+static func battle_on(tree: SceneTree) -> bool:
+	var time := tree.root.get_node("GameTime")
+	if time.get_phase() == time.Phase.NIGHT:
+		return true
+	var spawner := tree.get_first_node_in_group("first_encounter_spawner_3d")
+	return spawner != null and spawner.has_lingering()
+
+
 func active() -> bool:
-	if _time().get_phase() != _time().Phase.NIGHT:
+	if not UnitCommand3D.battle_on(get_tree()):
 		return false
 	var roster := get_tree().get_first_node_in_group("mercenary_roster_3d")
 	if roster != null and (roster.is_move_order_active() or roster.is_focus_mode_active() or roster.retreat_pick_active):
@@ -247,12 +256,19 @@ func order_line(a: Vector3, b: Vector3) -> void:
 	var list := alive_selected()
 	if list.is_empty():
 		return
+	var center := a.lerp(b, 0.5)
+	var drag := WorldCoords3D.flatten(b - a)
+	if drag.is_zero_approx():
+		order_move(center)
+		return
+	var span := maxf(drag.length(), FORMATION_SPACING * (list.size() - 1))
+	var half_line := drag.normalized() * span * 0.5
 	var spots: Array = []
 	for i in list.size():
 		var t := 0.5 if list.size() == 1 else float(i) / float(list.size() - 1)
-		spots.append(a.lerp(b, t))
+		spots.append(center + half_line * (2.0 * t - 1.0))
 	_assign(list, spots)
-	_marker(a.lerp(b, 0.5), RING_GOLD)
+	_marker(center, RING_GOLD)
 
 
 func order_attack(enemy: Node3D) -> void:

@@ -438,7 +438,7 @@ func refresh() -> void:
 	var towers := WatchTower3D.garrisoned_ids(get_tree())
 	if squads != null:
 		for m in squads.elite_list():
-			var where: String = "감시탑" if towers.has(m.id) else _post_text(DefensePosts3D.post_of_merc(m))
+			var where: String = towers[m.id].title() if towers.has(m.id) else _post_text(DefensePosts3D.post_of_merc(m))
 			var grade := str(m.get_meta("grade", "common"))
 			_card(m.display_name, "%s %s\n▸ %s" % [MercCandidates.GRADE_NAMES.get(grade, ""), m.get_class_name_ko(), where],
 				{"kind": "merc", "id": m.id}, "OpsMerc_" + m.id, MercSprite3D.look_for(m.id), Color(str(MercCandidates.GRADE_COLORS.get(grade, "c9c2b0"))))
@@ -924,7 +924,7 @@ func _draw_towers(font: Font) -> void:
 		var c := _w(tower.global_position)
 		var eligible: bool = selected.get("kind") == "merc" and tower.elite_id != selected.id and tower.station_block_reason(str(selected.id)) == ""
 		var tint := GOLD if eligible else Color("#cad0c6")
-		var label := "감시탑"
+		var label: String = tower.title()
 		if tower.get_elite() != null:
 			label += " · " + tower.get_elite().display_name
 		elif tower.soldiers > 0:

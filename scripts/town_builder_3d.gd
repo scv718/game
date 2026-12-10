@@ -11,10 +11,10 @@ class_name TownBuilder3D
 ## 마을 배치 스크립트(TownFill3D/TownWall3D/GroundTiles3D)의 공개 함수만 쓴다.
 
 ## 2026-11-17: town_wall = 목책(목재), stone_wall = 돌 성벽(건축 길드 Lv.3 + 채석장 광부, 석재 40).
-const MODES := ["house", "town_wall", "stone_wall", "watchtower", "torch", "ballista", "road_dirt", "road_stone", "move"]
-const LABELS := {"house": "민가", "town_wall": "목책", "stone_wall": "돌 성벽", "watchtower": "감시탑", "torch": "횃불대", "ballista": "바리스타", "road_dirt": "흙길", "road_stone": "돌길", "move": "건물 옮기기"}
+const MODES := ["house", "town_wall", "stone_wall", "watchtower", "torch", "ballista", "mage_tower", "road_dirt", "road_stone", "move"]
+const LABELS := {"house": "민가", "town_wall": "목책", "stone_wall": "돌 성벽", "watchtower": "감시탑", "torch": "횃불대", "ballista": "바리스타", "mage_tower": "마력탑", "road_dirt": "흙길", "road_stone": "돌길", "move": "건물 옮기기"}
 ## 비용(프로토타입). 돌길은 4u마다 석재 1.
-const COSTS := {"house": {"wood": 20}, "town_wall": {"wood": 10}, "stone_wall": {"stone": 40, "wood": 10}, "watchtower": {"wood": 30, "stone": 10}, "torch": {"wood": 5}, "ballista": {"wood": 30, "stone": 20}, "road_dirt": {}, "road_stone": {"stone": 1}}
+const COSTS := {"house": {"wood": 20}, "town_wall": {"wood": 10}, "stone_wall": {"stone": 40, "wood": 10}, "watchtower": {"wood": 30, "stone": 10}, "torch": {"wood": 5}, "ballista": {"wood": 30, "stone": 20}, "mage_tower": {"wood": 20, "stone": 40}, "road_dirt": {}, "road_stone": {"stone": 1}}
 const STONE_ROAD_STEP := 4.0
 const MAX_ROAD_LENGTH := 80.0
 const HOUSE_VARIANTS := ["house", "stonehouse", "shack", "house", "longhouse"]
@@ -104,7 +104,7 @@ func begin(new_mode: String) -> bool:
 	_ghost_model_key = ""
 	_ghost.visible = false
 	_world().add_child(_ghost)
-	feedback.emit("%s · 좌클릭 %s · 우클릭/Esc 취소%s" % [LABELS[mode], "집기/놓기" if mode == "move" else "짓기", " · R 회전" if mode in ["town_wall", "stone_wall", "house", "watchtower", "move"] else ""])
+	feedback.emit("%s · 좌클릭 %s · 우클릭/Esc 취소%s" % [LABELS[mode], "집기/놓기" if mode == "move" else "짓기", " · R 회전" if mode in ["town_wall", "stone_wall", "house", "watchtower", "mage_tower", "move"] else ""])
 	mode_changed.emit(mode)
 	_set_camera_build_view(true)
 	return true
@@ -156,7 +156,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R:
 		if mode in ["town_wall", "stone_wall"]:
 			_rotation = fposmod(_rotation + PI / 4.0, TAU)
-		elif mode in ["house", "watchtower"]:
+		elif mode in ["house", "watchtower", "mage_tower"]:
 			_rotation = fposmod(_rotation + PI / 2.0, TAU)
 		elif mode == "move" and _lifted != null:
 			_lifted.rotate_y(PI / 2.0)
@@ -197,11 +197,11 @@ func update_preview(point: Vector3) -> void:
 			var xf := Transform3D(Basis(Vector3.UP, _rotation), _snap(point) + Vector3(0, size.y / 2.0, 0))
 			_valid = _affordable(COSTS["house"]) and _area_free(xf, size - Vector3(0.4, 0, 0.4), []) 				and WorldCoords3D.world_bounds_aabb().has_point(Vector3(point.x, WorldCoords3D.GROUND_Y, point.z))
 			_show_ghost(xf, size)
-		"watchtower":
-			var foot: Vector2 = TownFill3D.house_footprint("watchtower")
+		"watchtower", "mage_tower":
+			var foot: Vector2 = TownFill3D.house_footprint(mode)
 			var size := Vector3(foot.x, 6.0, foot.y)
 			var xf := Transform3D(Basis(Vector3.UP, _rotation), _snap(point) + Vector3(0, size.y / 2.0, 0))
-			_valid = _affordable(COSTS["watchtower"]) and _area_free(xf, size - Vector3(0.4, 0, 0.4), []) 				and WorldCoords3D.world_bounds_aabb().has_point(Vector3(point.x, WorldCoords3D.GROUND_Y, point.z))
+			_valid = _affordable(COSTS[mode]) and _area_free(xf, size - Vector3(0.4, 0, 0.4), []) 				and WorldCoords3D.world_bounds_aabb().has_point(Vector3(point.x, WorldCoords3D.GROUND_Y, point.z))
 			_show_ghost(xf, size)
 		"torch":
 			var size := Vector3(1.4, 3.6, 1.4)
@@ -309,8 +309,8 @@ func _sync_model(xf: Transform3D, size: Vector3) -> void:
 			key = house_kind()
 			path = String(TownFill3D.KINDS[key][0])
 			scale = Vector3.ONE * FortressLayout3D.BUILDING_SCALE
-		"watchtower":
-			key = "watchtower"
+		"watchtower", "mage_tower":
+			key = mode
 			path = String(TownFill3D.KINDS[key][0])
 			scale = Vector3.ONE * WatchTower3D.MODEL_SCALE
 		"torch":
@@ -332,12 +332,18 @@ func _sync_model(xf: Transform3D, size: Vector3) -> void:
 		if _ghost_model != null and is_instance_valid(_ghost_model):
 			_ghost_model.queue_free()
 		_ghost_model = null
-		if path != "" and ResourceLoader.exists(path):
+		if key == "palisade":
+			_ghost_model = TownWall3D.palisade_visual(WALL_LENGTH, FortressLayout3D.BUILDING_SCALE)
+			scale = _ghost_model.scale
+		elif path != "" and ResourceLoader.exists(path):
 			_ghost_model = (load(path) as PackedScene).instantiate() as Node3D
+		if _ghost_model != null:
 			_ghost_model.name = "Model"
 			_ghost_model.scale = scale
 			_ghost.add_child(_ghost_model)
-			for mi in _ghost_model.find_children("*", "MeshInstance3D", true, false):
+			for mi in [_ghost_model] + _ghost_model.find_children("*", "MeshInstance3D", true, false):
+				if not mi is MeshInstance3D:
+					continue
 				(mi as MeshInstance3D).material_override = _model_mat
 				(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if _ghost_model != null:
@@ -370,7 +376,7 @@ func click_at(point: Vector3) -> bool:
 			return _build_house(point)
 		"town_wall", "stone_wall":
 			return _build_wall(point)
-		"watchtower":
+		"watchtower", "mage_tower":
 			return _build_tower(point)
 		"torch":
 			return _build_torch(point)
@@ -411,15 +417,16 @@ func _build_house(point: Vector3) -> bool:
 
 
 func _build_tower(point: Vector3) -> bool:
+	var kind := mode
 	if not _valid:
-		feedback.emit("감시탑을 놓을 수 없는 자리입니다" if _affordable(COSTS["watchtower"]) else "목재 30 · 석재 10이 필요합니다")
+		feedback.emit("%s을 놓을 수 없는 자리입니다" % LABELS[kind] if _affordable(COSTS[kind]) else "%s이 필요합니다" % cost_text(COSTS[kind]))
 		return false
 	var fill := _find_town_fill()
 	if fill == null:
 		return false
-	_pay(COSTS["watchtower"])
-	var tower: Node3D = fill.build_tower_at(_snap(point), _rotation)
-	feedback.emit("감시탑 완성 · 클릭해서 병사를 올리세요")
+	_pay(COSTS[kind])
+	var tower: Node3D = fill.build_tower_at(_snap(point), _rotation, kind)
+	feedback.emit("마력탑 완성 · 클릭해서 마법사를 올리세요" if kind == "mage_tower" else "감시탑 완성 · 클릭해서 병사를 올리세요")
 	return tower != null
 
 

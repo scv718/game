@@ -150,6 +150,7 @@ func _run() -> void:
 	var carried_id := str(carried_runes[0]) if not carried_runes.is_empty() else ""
 	_check(ex.loot_name(carried_id).ends_with("룬"), "loot shows the rune's name")
 	_check(load("res://scripts/item_icons.gd").texture_for(carried_id) != null, "loot rune has an item icon")
+	_check(int(ex.loot.get("mana_crystal", 0)) >= 1 and ex.loot_name("mana_crystal") == "마력 결정", "the boss also drops a mana crystal (rune material)")
 	var initial_amount := int(before.get(carried_id.trim_prefix("rune_"), 0))
 	var carried_amount := int(ex.loot.get(carried_id, 0))
 	_check(res.get_amount(carried_id) == initial_amount, "the carried boss rune is unavailable in village stock until return")

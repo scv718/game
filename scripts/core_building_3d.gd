@@ -74,6 +74,12 @@ const LEVEL_ART := {
 		2: "res://assets/production/lowpoly_hero/hearth_tavern.glb",
 		3: "res://assets/production/lowpoly_hero/hearth_tavern_lv3.glb",
 	},
+	# 2026-12-11 나머지 건물: Lv1 = 1층만 남긴 좁은 집 + 낮은 새 지붕 + 확장 자리 말뚝, Lv3 = 별채·망루.
+	# 원본 D:/game-art/building_upgrade_others_20261211/build.py
+	"inn": {1: "res://assets/production/hearth_village/inn_lv1.glb", 3: "res://assets/production/hearth_village/inn_lv3.glb"},
+	"grocery": {1: "res://assets/production/hearth_village/grocery_lv1.glb", 3: "res://assets/production/hearth_village/grocery_lv3.glb"},
+	"equipment": {1: "res://assets/production/hearth_village/equipment_lv1.glb", 3: "res://assets/production/hearth_village/equipment_lv3.glb"},
+	"keep": {1: "res://assets/production/hearth_village/keep_lv1.glb", 3: "res://assets/production/hearth_village/keep_lv3.glb"},
 }
 ## 레벨별 몸체(건물 기준 XZ, 정면 +Z): 충돌 상자·클릭·적이 노리는 범위가 따른다. 첫 칸이 본 충돌 상자.
 ## 표에 있는 레벨은 모델 모양 충돌을 붙이지 않는다(마당의 울타리·말뚝·탁자 사이를 걸어 다니게).
@@ -83,9 +89,33 @@ const LEVEL_BODY := {
 		3: [Rect2(-9.75, -6.15, 19.5, 8.4), Rect2(-23.4, -16.2, 12.3, 21.6), Rect2(-11.6, -6.75, 2.0, 7.5),
 			Rect2(2.4, -15.9, 6.0, 6.0), Rect2(-8.7, -16.8, 10.5, 9.3)],  # 본채·왼쪽 별채·통로·망루·헛간
 	},
+	"inn": {
+		1: [Rect2(-6.0, -5.85, 9.0, 8.1)],
+		3: [Rect2(-7.5, -5.85, 11.25, 8.1), Rect2(7.95, -5.85, 4.95, 12.75), Rect2(3.75, -0.3, 4.2, 2.1)],  # 본채·오른쪽 별채·아치
+	},
+	"grocery": {
+		1: [Rect2(-4.8, -5.7, 9.84, 8.4)],
+		3: [Rect2(-6.0, -5.7, 12.3, 8.4), Rect2(7.5, -9.0, 6.6, 12.0), Rect2(-5.4, -12.15, 4.8, 4.8)],  # 본채·창고·사일로
+	},
+	"equipment": {
+		1: [Rect2(-5.16, -5.85, 8.88, 7.8)],
+		3: [Rect2(-6.45, -5.85, 11.1, 7.8), Rect2(7.5, -5.85, 6.0, 12.45), Rect2(13.95, 2.85, 3.9, 3.9)],  # 본채·무기고·망루
+	},
+	"keep": {
+		1: [Rect2(-8.1, -8.1, 16.2, 16.2)],
+		3: [Rect2(-10.125, -8.1, 20.25, 16.2), Rect2(10.935, -6.885, 5.265, 10.935), Rect2(-16.2, -6.885, 5.265, 10.935),
+			Rect2(12.76, 2.63, 5.27, 5.27), Rect2(-18.03, 2.63, 5.27, 5.27)],  # 본관·양 날개·앞 망루 둘
+	},
 }
 ## 처음부터 Lv3 크기만큼 다른 건물 건설을 막는 예약 땅(정면·오른쪽은 지금 경계, 왼쪽·뒤로 넓힘).
-const RESERVED_LOT := {"tavern": Rect2(-24.0, -19.0, 34.8, 25.6)}
+## 여관·장비점은 뒤가 길이라 오른쪽·앞으로, 식료품점은 오른쪽·뒤로, 성은 영지 담장 안 양옆으로 넓힌다.
+const RESERVED_LOT := {
+	"tavern": Rect2(-24.0, -19.0, 34.8, 25.6),
+	"inn": Rect2(-7.5, -5.85, 21.0, 14.5),
+	"grocery": Rect2(-6.0, -13.0, 21.0, 15.7),
+	"equipment": Rect2(-6.45, -5.85, 24.9, 14.0),
+	"keep": Rect2(-18.5, -8.1, 37.0, 16.2),
+}
 ## 레벨별 입구 횃불·창 빛 위치(BuildingDressing3D 노드 이름 → 위치). 없으면 기본 위치.
 const LEVEL_LIGHTS := {"tavern": {1: {"EntranceTorch": Vector3(-5.6, 0.0, 3.4), "WindowGlow": Vector3(0.0, 1.6, 2.6)}}}
 
@@ -224,7 +254,7 @@ func _spawn_lowpoly(path: String) -> bool:
 
 
 func _level() -> int:
-	return int(get_meta("upgrade_level", 1))
+	return get_level() if core_type == "inn" else int(get_meta("upgrade_level", 1))
 
 
 func _art_path() -> String:
@@ -772,3 +802,4 @@ func _on_inn_level_changed(level: int, _worker_capacity: int, _mercenary_capacit
 		return
 	_update_inn_visual(level)
 	_name_label.text = get_building_label()
+	set_upgrade_level(level)  # 여관 레벨은 InnCapacity가 갖는다(업그레이드·불러오기 모두 이 신호)

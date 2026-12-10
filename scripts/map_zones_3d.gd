@@ -199,13 +199,27 @@ func _royal_road() -> void:
 			t += 40.0
 		d += length
 	for x in [200.0, 300.0, 400.0]:
-		_lay("milestone", Vector3(x, 0, 30.0 - x * 0.06), 1.0)
-	# 강 건너는 자리: 나무다리(위에서 본 판자 다리)를 길 방향으로 깐다.
-	var ford_z := 4.0
-	var rx: float = world.river_x(ford_z)
-	_lay("wooden_bridge", Vector3(rx, 0, ford_z), (world.river_width(ford_z) + 14.0) / (128.0 / PX_PER_UNIT), 0.0, 0.12)
+		var stone := Vector2(x, 30.0 - x * 0.06)
+		# 2026-12-11 사용자: x 200 이정석이 개울 한가운데(다리 옆 물 위)에 서 있었다 → 물·둑 위면 건너뛴다.
+		if FortressLayout3D.in_stream(stone, 2.0) or absf(stone.x - world.river_x(stone.y)) < world.river_width(stone.y) * 0.5 + 3.0:
+			continue
+		_lay("milestone", Vector3(stone.x, 0, stone.y), 1.0)
 	# 왕도 끝 이정표(동쪽 = 왕국·수도)
 	_lay("signpost", Vector3(475.6, 0, -10), 1.6, 0.0, 0.1)
+	# 강 건너는 자리(여울): 왕도(217.8,25.2)→(465.6,2.1)가 강을 건너는 z(ROYAL_BRIDGE_Z)에 판자 나무다리를 동서로 놓는다.
+	# 2026-12-11: 늘인 판자 그림(wooden_bridge) 대신 3D 다리(Blender D:/game-art/bridge_river_20261211/build_bridge.py).
+	# 시각 전용: 걷기는 NaturalWorld3D가 다리 폭만큼 열어 둔 여울이 맡는다.
+	var bridge_z: float = world.ROYAL_BRIDGE_Z
+	var bridge_scene := load("res://assets/production/lowpoly_valley/river_bridge.glb") as PackedScene
+	if bridge_scene == null:
+		push_warning("MapZones3D: river_bridge.glb not imported, royal road bridge skipped")
+		return
+	var bridge := bridge_scene.instantiate() as Node3D
+	bridge.name = "RiverBridge"
+	bridge.position = Vector3(world.river_x(bridge_z), 0.0, bridge_z)
+	bridge.scale = Vector3.ONE * (world.river_width(bridge_z) + 10.0) / 30.0
+	add_child(bridge)
+	BuildingDressing3D._toon_no_shadow(bridge)
 
 
 # ── 북동 고대 던전 ────────────────────────────────────────

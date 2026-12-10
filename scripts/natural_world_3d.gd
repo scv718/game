@@ -357,15 +357,18 @@ var _west_threshold := Vector3.INF
 
 
 func _bind_rift_camera() -> void:
-	var camera := get_tree().get_first_node_in_group("camera_controller_3d") as CameraController3D
-	if camera:
+	# 타입(CameraController3D)을 쓰지 않는다: 이 스크립트를 미리 불러오는 -s 테스트에서 카메라 스크립트가
+	# 자동 로드(GameTime) 등록 전에 컴파일되어 "Identifier not found: GameTime"으로 깨지던 원인.
+	var camera: Node = get_tree().get_first_node_in_group("camera_controller_3d")
+	if camera != null and camera.has_signal("view_pitch_changed"):
 		camera.view_pitch_changed.connect(_align_west_rift.bind(camera))
 		_align_west_rift(camera)
 
 
-func _align_west_rift(camera: CameraController3D) -> void:
-	var span := camera.night_pitch_degrees - camera.day_pitch_degrees
-	var blend := 0.0 if is_zero_approx(span) else clampf((camera.pitch_degrees - camera.day_pitch_degrees) / span, 0.0, 1.0)
+func _align_west_rift(camera: Node) -> void:
+	var day: float = camera.get("day_pitch_degrees")
+	var span: float = float(camera.get("night_pitch_degrees")) - day
+	var blend := 0.0 if is_zero_approx(span) else clampf((float(camera.get("pitch_degrees")) - day) / span, 0.0, 1.0)
 	_west_tear.rotation.y = lerpf(WEST_DAY_YAW, WEST_NIGHT_YAW, blend)
 
 
@@ -395,8 +398,12 @@ static func river_x(z: float) -> float:
 static func river_width(z: float) -> float:
 	return 26.0 + 8.0 * sin(z * 0.021 / 3.0 + 1.0)
 
+## 왕도가 큰 강을 건너는 나무다리(MapZones3D)의 중심 z. 다리는 동서로 곧게 놓인다.
+const ROYAL_BRIDGE_Z := 12.0
+## 걸어서 건너는 자리. 왕도 여울은 다리 둘레 z 5~20만 연다(2026-12-11, 다리 옆 깊은 물로 건너지 않게).
+## 강 충돌은 z 5칸 단위 조각이라 경계도 5의 배수에 맞추고, 길찾기 절개는 다리 폭(아래 _river)에 맞춘다.
 static func is_ford(z: float) -> bool:
-	return absf(z) < 15.0 or absf(z - 350.0) < 15.0
+	return absf(z - 12.5) < 7.5 or absf(z - 350.0) < 15.0
 
 func _ground() -> void:
 	var shader := Shader.new()
@@ -517,7 +524,7 @@ func _ground() -> void:
 	float tributary = abs(world.x - tributary_x(world.z, stream));
 	if (abs(world.z) < 565.0) {
 		if (tributary < stream_half + 1.0) terrain = stream_bank;
-		if (tributary < stream_half) terrain = (tributary < stream_half * 0.35 && fine > 0.45) ? stream_light : stream_water;
+		if (tributary < stream_half) terrain = tributary_water(world.x - tributary_x(world.z, stream), stream_half, world.z, stream_water, stream_light, TIME);
 	}
 	vec2 foot = world.xz-west_threshold;
 	// Let the ash terrain continue behind the tear with dry, unlit rock.
@@ -629,8 +636,8 @@ func _river() -> void:
 	float edge=pow(abs(UV.x*2.0-1.0),7.0);
 	float ripple=sin(world.z*1.6+world.x*.6-TIME*1.7)*sin(world.x*3.1+TIME*.6);
 	float foam=ripple*.015+edge*.13;
-	float ford=1.0-smoothstep(10.0,17.0,abs(world.z));
-	ford=max(ford,1.0-smoothstep(10.0,17.0,abs(world.z-350.0)));
+	// 2026-12-11: 왕도 여울(z 0)은 나무다리를 놓아 회색 자갈 띠를 지운다. 남쪽 여울(z 350)은 그대로. 둘 다 걸어서 건넌다.
+	float ford=1.0-smoothstep(10.0,17.0,abs(world.z-350.0));
 	ALBEDO=mix(mix(vec3(.045,.16,.17),vec3(.20,.34,.28),edge),vec3(.24,.30,.23),ford*.7)+foam;
 	ROUGHNESS=.3;METALLIC=.16;
 	}
@@ -659,7 +666,7 @@ func _river() -> void:
 	shape.shape=river_collision.commit().create_trimesh_shape()
 	body.add_child(shape)
 	add_child(body)
-	for interval in [Vector2(-RIVER_END,-15),Vector2(15,335),Vector2(365,RIVER_END)]:
+	for interval in [Vector2(-RIVER_END,ROYAL_BRIDGE_Z-2.5),Vector2(ROYAL_BRIDGE_Z+2.5,335),Vector2(365,RIVER_END)]:
 		var obstacle:=NavigationObstacle3D.new()
 		obstacle.name="RiverNavigationCut"
 		obstacle.avoidance_enabled=false

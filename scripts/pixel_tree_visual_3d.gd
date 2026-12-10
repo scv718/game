@@ -21,7 +21,8 @@ static func mesh_for(variant: int, ash := false) -> QuadMesh:
 	if not _meshes.has(key):
 		var material := ShaderMaterial.new()
 		material.shader = WINTER if variant < 3 and not ash else WIND
-		var hq: String = HQ_DIRECTORY + FILES[variant] + ".png"
+		# 2026-12-11 사용자: 큰 HQ 소나무의 노란 광택이 튀어 어두운 중간 소나무 그림으로 대체(크기는 배치 배율 그대로).
+		var hq: String = HQ_DIRECTORY + ("tree_medium_pine_01" if variant == 2 else FILES[variant]) + ".png"
 		var selected: String = SELECTED_DIRECTORY + FILES[variant] + ".png"
 		if variant >= 3 and ResourceLoader.exists(selected):
 			hq = selected

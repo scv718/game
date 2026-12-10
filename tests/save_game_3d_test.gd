@@ -184,7 +184,7 @@ func _run() -> void:
 	await _boot()
 	for i in 5:
 		await process_frame
-	_check(time.get_day_number() == 4 and res.get_amount("gold") == expect.gold, "pending load applied automatically on startup")
+	_check(time.get_day_number() == 4 and res.get_amount("gold") == expect.gold, "pending load applied automatically on startup (day %d, gold %d/%d)" % [time.get_day_number(), res.get_amount("gold"), expect.gold])
 	_check(not SaveGame3D.has_pending_load(), "pending load consumed once")
 
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveGame3D.slot_path(SLOT)))

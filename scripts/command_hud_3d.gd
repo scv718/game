@@ -343,7 +343,7 @@ func _unit_selection_changed() -> void:
 func _refresh_unit_panel() -> void:
 	if unit_panel == null or unit_command == null:
 		return
-	var list: Array = unit_command.alive_selected() if GameTime.get_phase() == GameTime.Phase.NIGHT else []
+	var list: Array = unit_command.alive_selected() if UnitCommand3D.battle_on(get_tree()) else []
 	var drafted: int = list.filter(func(u): return u.drafted).size()
 	var holding_fire: int = list.filter(func(u): return not u.fire_at_will).size()
 	var key := str([list.map(func(u): return u.get_instance_id()), drafted, holding_fire])
@@ -660,7 +660,7 @@ func _build_elites() -> void:
 func _refresh_squad_row() -> void:
 	var sr := _squads()
 	var list: Array = sr.squads if sr != null else []
-	var night := GameTime.get_phase() == GameTime.Phase.NIGHT
+	var night := UnitCommand3D.battle_on(get_tree())
 	var picked: Array[String] = []
 	if night and unit_command != null:
 		picked = _selected_squad_ids(unit_command.alive_selected())
@@ -707,7 +707,7 @@ func _select_squad(squad_id: String) -> void:
 	var sr := _squads()
 	if sr == null:
 		return
-	if GameTime.get_phase() != GameTime.Phase.NIGHT or unit_command == null:
+	if not UnitCommand3D.battle_on(get_tree()) or unit_command == null:
 		if not squad_window.visible:
 			toggle_squad_window()
 		return
@@ -967,7 +967,7 @@ func _build_navigation() -> void:
 	management_buttons.clear()
 	dock = PanelContainer.new()
 	dock.name = "Dock"
-	dock.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	dock.add_theme_stylebox_override("panel", _frame())
 	dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dock)
 	var row := _row(dock)
@@ -1001,13 +1001,12 @@ func _build_navigation() -> void:
 			continue
 		var button := _button("", row, entry[3])
 		button.name = "Dock_" + entry[2]
-		button.flat = true
 		button.icon = load("res://ui/icons/dock_%s.png" % entry[2])
 		button.expand_icon = true
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		button.add_theme_color_override("icon_disabled_color", Color(1, 1, 1, 0.36))
-		button.custom_minimum_size = Vector2(36, 36)
+		button.custom_minimum_size = Vector2(44, 44)
 		button.set_meta("label", entry[0] + (" (%s)" % entry[1] if entry[1] != "" else ""))
 		button.tooltip_text = button.get_meta("label")
 		if entry[0] in ["고용", "여관", "생산"]:
@@ -1033,7 +1032,7 @@ func toggle_elites() -> void:
 
 
 func elites_visible() -> bool:
-	return elites_open or GameTime.get_phase() == GameTime.Phase.NIGHT
+	return elites_open or UnitCommand3D.battle_on(get_tree())
 
 
 func _town_gates() -> Array:
@@ -1118,7 +1117,7 @@ func _layout() -> void:
 	if top == null or resource_panel == null or dock == null or map == null:
 		return
 	var size := get_viewport_rect().size
-	var night := GameTime.get_phase() == GameTime.Phase.NIGHT
+	var night := UnitCommand3D.battle_on(get_tree())
 	var margin := 12.0
 	top.size = top.get_combined_minimum_size()
 	top.position = Vector2(margin, 10.0)
@@ -1395,7 +1394,7 @@ func _select_slot(index: int) -> void:
 	_refresh_context()
 	# 밤에는 초상을 눌러도 지휘 선택이 된다(Shift 없이 하나만).
 	var actor: Node = roster.get_actor(selected_id) if is_instance_valid(roster) else null
-	if unit_command != null and is_instance_valid(actor) and GameTime.get_phase() == GameTime.Phase.NIGHT:
+	if unit_command != null and is_instance_valid(actor) and UnitCommand3D.battle_on(get_tree()):
 		unit_command.select([actor])
 
 
@@ -1609,7 +1608,7 @@ func _runesmith_window(smith: Node3D) -> void:
 	codex.name = "RuneCodexLine"
 	codex.add_theme_font_size_override("font_size", 11)
 	codex.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_section("룬 새기기  ·  %s" % TownBuilder3D.cost_text(Runes3D.CARVE_COST))
+	_section("룬 새기기  ·  %s" % Runes3D.cost_text(Runes3D.CARVE_COST))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 4)
@@ -1622,7 +1621,7 @@ func _runesmith_window(smith: Node3D) -> void:
 		b.disabled = block != ""
 		b.tooltip_text = block if block != "" else str(Runes3D.DEFS[id].desc)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_section("룬 합성 (Lv.2)  ·  %s" % TownBuilder3D.cost_text(Runes3D.FUSE_COST))
+	_section("룬 합성 (Lv.2)  ·  %s" % Runes3D.cost_text(Runes3D.FUSE_COST))
 	for rx in Runes3D.REACTIONS + Runes3D.UPPER:
 		var upper: bool = Runes3D.UPPER.has(rx)
 		var block := Runes3D.fuse_block(tree, rx[2])
@@ -1635,7 +1634,7 @@ func _runesmith_window(smith: Node3D) -> void:
 		var b := _button(text, context, _rune_craft.bind("fuse", rx[2]))
 		b.name = "RuneFuse_" + rx[2]
 		b.disabled = block != ""
-		b.tooltip_text = (block + " · " if block != "" else "") + str(Runes3D.DEFS[rx[2]].desc) + (" · " + TownBuilder3D.cost_text(Runes3D.UPPER_COST) if upper else "")
+		b.tooltip_text = (block + " · " if block != "" else "") + str(Runes3D.DEFS[rx[2]].desc) + (" · " + Runes3D.cost_text(Runes3D.UPPER_COST) if upper else "")
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.clip_text = true
 	_section("업그레이드")
@@ -1889,7 +1888,8 @@ func _tower_window(tower: WatchTower3D) -> void:
 	# 감시탑 하나에 한 명: 일반병 1명 또는 원거리 정예 1명(2026-11-05 사용자 결정).
 	var elite := tower.get_elite()
 	var who := elite.display_name if elite != null else ("일반병" if tower.soldiers > 0 else "비어 있음")
-	_window_header("감시탑", "무너짐 · 탑 위: %s" % who if SiegeTarget3D.is_destroyed(tower) else "탑 위: %s" % who, null)
+	var mage_tower := tower is MageTower3D
+	_window_header(tower.title(), "무너짐 · 탑 위: %s" % who if SiegeTarget3D.is_destroyed(tower) else "탑 위: %s" % who, null)
 	# 2026-11-25: 감시탑도 부서진다. 손상됐으면 다른 건물처럼 낮에 수리.
 	_repair_section()
 	var night := GameTime.get_phase() != GameTime.Phase.DAY
@@ -1913,12 +1913,19 @@ func _tower_window(tower: WatchTower3D) -> void:
 ".join(rows)]
 		var skill_line := _label(skill_text, context)
 		skill_line.add_theme_font_size_override("font_size", 12)
+		if mage_tower:
+			# 2026-12-11 마력탑: 기본 공격이 구슬을 거쳐 범위 피해가 된다(값은 임시).
+			var orb_line := _label("마력 구슬 · 사거리 %d · 반경 %.1f 범위 피해 (공격력 x%.1f)" % [int(MageTower3D.ORB_RANGE), MageTower3D.ORB_SPLASH, MageTower3D.ORB_POWER], context)
+			orb_line.add_theme_font_size_override("font_size", 12)
 		var down := _button("탑에서 내리기", context, func():
 			tower.unstation_elite()
 			_refresh_context())
 		down.disabled = night
 		return
-	if tower.soldiers > 0:
+	if mage_tower:
+		var hint := _label("마법사 1명이 오르면 구슬이 깨어나 밤에 범위 공격을 합니다", context)
+		hint.add_theme_font_size_override("font_size", 12)
+	elif tower.soldiers > 0:
 		_label("일반병 1명 · 탑 위에서 활", context, true)
 		var down := _button("일반병 내리기", context, func():
 			tower.remove_soldier()
@@ -1934,10 +1941,13 @@ func _tower_window(tower: WatchTower3D) -> void:
 		up.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var spare := _label("민가 여유 %d명%s" % [maxi(0, tower.spare_soldiers()), " · 모자라면 부대에서 데려옴" if tower.spare_soldiers() <= 0 else ""], context)
 		spare.add_theme_font_size_override("font_size", 12)
-	_section("원거리 정예로 바꾸기 (궁수·마법사)" if tower.soldiers > 0 else "원거리 정예 올리기 (궁수·마법사)")
+	if mage_tower:
+		_section("마법사 올리기")
+	else:
+		_section("원거리 정예로 바꾸기 (궁수·마법사)" if tower.soldiers > 0 else "원거리 정예 올리기 (궁수·마법사)")
 	var options := tower.eligible_elites()
 	if options.is_empty():
-		var none := _label("올릴 수 있는 궁수·마법사가 없습니다 (주점에서 고용)", context)
+		var none := _label("올릴 수 있는 %s가 없습니다 (주점에서 고용)" % ("마법사" if mage_tower else "궁수·마법사"), context)
 		none.add_theme_font_size_override("font_size", 12)
 	for m in options:
 		var grade := str(m.get_meta("grade", "common"))

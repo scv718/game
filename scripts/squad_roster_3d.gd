@@ -67,7 +67,7 @@ func _ready() -> void:
 
 ## 용병을 고용하거나 잃으면 정예 자리·부대장 자리를 다시 맞춘다(낮에만, 밤 편성은 그대로).
 func _on_mercenaries_changed(_a = null, _b = null) -> void:
-	if is_inside_tree() and _time().get_phase() == _time().Phase.DAY:
+	if is_inside_tree() and _time().get_phase() == _time().Phase.DAY and _actors.is_empty():
 		muster()
 
 
@@ -231,6 +231,9 @@ func available_elites() -> Array:
 func assign_block_reason(squad_id: String, merc_id: String) -> String:
 	if _time().get_phase() != _time().Phase.DAY:
 		return "낮에만 바꿀 수 있습니다"
+	# 2026-12-11: 아침에 남은 적과 싸우는 동안은 출전한 부대를 바꾸지 않는다(다 물리친 뒤 재편성).
+	if not _actors.is_empty():
+		return "남은 적을 물리친 뒤 바꿀 수 있습니다"
 	if get_squad(squad_id).is_empty():
 		return "부대가 없습니다"
 	var m := _elite_data(merc_id)
@@ -403,7 +406,7 @@ func _process(delta: float) -> void:
 	if _muster_left > 0.0:
 		return
 	_muster_left = MUSTER_POLL
-	if _time().get_phase() == _time().Phase.DAY and _available_key() != _muster_key:
+	if _time().get_phase() == _time().Phase.DAY and _actors.is_empty() and _available_key() != _muster_key:
 		muster()
 
 

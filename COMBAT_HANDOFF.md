@@ -199,3 +199,9 @@ Godot에서 원정 테스트 77개와 3D baseline을 통과했다. 전체 저장
 관전 화면은 같은 전투의 행동 신호를 받아 별도 뷰포트에서 기존 용병·몬스터 스프라이트를 재생한다. 집중 공격은 AI의 실제 표적을 바꾸며, 전투 중 철수는 이미 발생한 피해·사망과 이전 전리품을 유지하고 해당 전투 보상 없이 귀환한다. 창을 닫으면 뷰포트가 해제된다.
 
 원정 테스트 93개, 3D baseline과 OpenGL 실렌더링을 검증했다. 전체 창 검증의 용병 상세 화면에서 원소 스킬 칸 3개 기대값과 실제 5개, Lv.5 에픽 잠금 1개 기대값과 실제 2개가 달랐다.
+
+## 2026-12-11 아침 잔존 적 지휘 유지·전멸 후 퇴근
+
+`UnitCommand3D.battle_on(tree)`는 밤이거나, 낮인데 `FirstEncounterSpawner3D.has_lingering()`이 참일 때 참이다. 포탈 안에서 다음 밤을 기다리는 적(`_carry_hold`)은 이 판정에 들지 않는다. 선택 지휘(`UnitCommand3D.active`), 정예 지점 집결과 공격 모드(`MercenaryRoster3D`), HUD의 정예 패널·부대 줄·선택 패널·미니맵이 밤 검사 대신 이 판정을 쓴다. 남은 적이 있는 아침에는 선택이 유지되고, `SquadRoster3D`는 출전 중 재소집과 부대장 변경을 막는다. 퇴근은 기존 `lingering_cleared` 경로를 그대로 쓴다. 낮 관리 창(농장·작업장·편성창 문구)의 낮/밤 분기는 바꾸지 않았다.
+
+검증: `lingering_command_3d_test` 18/18(신규), `lingering_enemies_3d_test` 13/13, `lingering_save_3d_test` 35/35, `rally_point_3d_test` 14/14·`command_hud_3d_test` 142/142(마지막 낮 단언을 잔존 적 처치 후 검사로 갱신), `unit_command_3d_test` 35/35, `combat_move_3d_test` 10/10, squad 테스트 4종과 `tactical_time_runtime_3d_test` 통과, `baseline_3d_health_test` 31/31.

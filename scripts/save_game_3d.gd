@@ -395,8 +395,8 @@ func _capture_world() -> Dictionary:
 func _built_spec(root: Node3D) -> Dictionary:
 	if root.is_in_group("houses_3d") and root.has_meta("town_kind"):
 		return {"type": "house", "kind": str(root.get_meta("town_kind"))}
-	if str(root.get_meta("town_kind", "")) == "watchtower":
-		return {"type": "tower"}
+	if str(root.get_meta("town_kind", "")) in ["watchtower", "mage_tower"]:
+		return {"type": "tower", "kind": str(root.get_meta("town_kind"))}
 	if root.is_in_group(TorchPost3D.GROUP):
 		return {"type": "torch"}
 	if root.is_in_group("town_wall_segments_3d"):
@@ -633,7 +633,7 @@ func _rebuild(entry: Dictionary) -> Node3D:
 			var fill := _fill()
 			if fill == null:
 				return null
-			var tower: Node3D = fill.build_tower_at(xf.origin, xf.basis.get_euler().y)
+			var tower: Node3D = fill.build_tower_at(xf.origin, xf.basis.get_euler().y, str(entry.get("kind", "watchtower")))
 			if tower != null:
 				tower.global_transform = xf
 			return tower
@@ -750,6 +750,8 @@ static func _set_siege_hp(node: Node3D, hp: int, mx: int) -> void:
 	var has_states := node.has_method("set_visual_integrity") and node.get_node_or_null("DamagePresentation") != null
 	if has_states:
 		node.set_visual_integrity(float(hp) / maxf(mx, 1))
+	if node.is_in_group(SiegeTarget3D.WALL_SEGMENT_GROUP):
+		TownWall3D.show_damage(node, float(hp) / maxf(mx, 1))  # 기울기·부러진 말뚝도 저장된 체력대로
 	if hp <= 0:
 		node.set_meta(SiegeTarget3D.META_DOWN, true)
 		if not has_states and not node.has_meta("siege_scale_y"):

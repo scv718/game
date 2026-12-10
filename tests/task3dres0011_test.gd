@@ -24,6 +24,7 @@ enum Phase {
 
 const PHYSICS_WAIT_FRAMES := 30
 const DEBOUNCE_WAIT_FRAMES := 20
+const NAV_WAIT_MS := 20000
 const SHAPE_EPS := 0.001
 
 var _frame := 0
@@ -42,6 +43,7 @@ var _deco: MeshInstance3D = null
 var _probe_target: Area3D = null
 var _extra_tree: Node3D = null
 var _rebuilds_marker := 0
+var _nav_wait_started := 0
 
 
 class ProbeInteractable extends "res://scripts/interactable_3d.gd":
@@ -379,8 +381,9 @@ func _regrow_poll() -> void:
 	_check(true, "tree regrows to MATURE after regrow_time")
 	_check(_tree.current_amount == 5 and _tree.can_interact(),
 		"regrowth restores the full gather amount")
+	# 픽셀 나무 캐노피 그림에 줄기가 포함되어 있어 TrunkVisual은 항상 숨긴다(tree_3d._apply_state).
 	_check(_tree.get_node("Visual/CanopyVisual").visible
-		and _tree.get_node("Visual/TrunkVisual").visible
+		and not _tree.get_node("Visual/TrunkVisual").visible
 		and not _tree.get_node("Visual/StumpVisual").visible,
 		"regrown tree restores mature visuals")
 	var shape := _trunk_shape()
@@ -392,7 +395,7 @@ func _regrow_poll() -> void:
 
 func _regrow_nav_wait() -> void:
 	_wait += 1
-	if _wait < DEBOUNCE_WAIT_FRAMES:
+	if _wait < DEBOUNCE_WAIT_FRAMES or _nav_rebake_pending():
 		return
 	_wait = 0
 	_check(_nav_manager.nav_rebuild_count > _rebuilds_marker,
@@ -423,7 +426,7 @@ func _cleanup_setup() -> void:
 ## -- CLEANUP_CHECK: freed 자원의 rebake 요청 + 잔여 참조 없음 --
 func _cleanup_check() -> void:
 	_wait += 1
-	if _wait < DEBOUNCE_WAIT_FRAMES:
+	if _wait < DEBOUNCE_WAIT_FRAMES or _nav_rebake_pending():
 		return
 	_check(not is_instance_valid(_extra_tree),
 		"removed tree instance is fully freed (no orphan nodes)")
@@ -432,3 +435,15 @@ func _cleanup_check() -> void:
 	_check(root.get_node_or_null("ClaimWorker") == null,
 		"fake claimer cleaned up (test-side stale reference check)")
 	_finish()
+
+
+## 비동기 bake 진행 중 요청은 완료 후 1회 재발행된다(eventually-consistent, navigation_manager_3d).
+## 고정 프레임 대신 반영될 때까지 시간 상한 안에서 기다리고, 대기 프레임은 전체 프레임 상한에서 뺀다.
+func _nav_rebake_pending() -> bool:
+	if _nav_wait_started == 0:
+		_nav_wait_started = Time.get_ticks_msec()
+	if _nav_manager.nav_rebuild_count > _rebuilds_marker 			or Time.get_ticks_msec() - _nav_wait_started > NAV_WAIT_MS:
+		_nav_wait_started = 0
+		return false
+	_frame -= 1
+	return true

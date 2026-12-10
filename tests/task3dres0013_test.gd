@@ -19,6 +19,7 @@ enum Phase {
 
 const PHYSICS_WAIT_FRAMES := 30
 const DEBOUNCE_WAIT_FRAMES := 20
+const NAV_WAIT_MS := 20000
 
 var _frame := 0
 var _wait := 0
@@ -38,6 +39,7 @@ var _interactor: Node = null
 var _doomed_tree: Node3D = null
 var _probe_target: Area3D = null
 var _rebuilds_marker := 0
+var _nav_wait_started := 0
 var _doomed_created := false
 
 
@@ -238,7 +240,7 @@ func _freed_ref_wait() -> void:
 		_doomed_tree.queue_free()
 		return
 	_wait += 1
-	if _wait < DEBOUNCE_WAIT_FRAMES:
+	if _wait < DEBOUNCE_WAIT_FRAMES or _nav_rebake_pending():
 		return
 	_wait = 0
 	_enter(Phase.FREED_REF_CHECK)
@@ -322,3 +324,15 @@ func _no_2d_dep() -> void:
 	_check(clean,
 		"resource scenes contain only 3D runtime nodes (no 2D actor dependency)")
 	_finish()
+
+
+## 비동기 bake 진행 중 요청은 완료 후 1회 재발행된다(eventually-consistent, navigation_manager_3d).
+## 고정 프레임 대신 반영될 때까지 시간 상한 안에서 기다리고, 대기 프레임은 전체 프레임 상한에서 뺀다.
+func _nav_rebake_pending() -> bool:
+	if _nav_wait_started == 0:
+		_nav_wait_started = Time.get_ticks_msec()
+	if _nav_manager.nav_rebuild_count > _rebuilds_marker 			or Time.get_ticks_msec() - _nav_wait_started > NAV_WAIT_MS:
+		_nav_wait_started = 0
+		return false
+	_frame -= 1
+	return true

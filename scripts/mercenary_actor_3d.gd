@@ -124,7 +124,7 @@ var _has_nav_dest := false
 ## ── 징집 지휘 (UnitCommand3D, 2026-11-06 사용자 요청: 스타크래프트식 선택 + 림월드 수준 전투) ──
 ## 징집되면 스스로 쫓아다니지 않고 명령받은 자리를 지킨다.
 ## - 원거리(궁수·마법사): 자유 사격이 켜져 있으면 사거리 안의 적을 쏜다(서서 쏜다, 움직이며 쏘지 않는다).
-## - 근접: 바로 붙은(공격 거리 안) 적만 친다.
+## - 근접: 지정한 자리 둘레의 적을 상대하고, 적이 없으면 자리로 돌아온다.
 ## - 우클릭 적 = 그 적을 쫓아가 공격. 우클릭 땅 = 그 자리로 이동해 지킨다.
 ## 징집을 풀면 원래 방어 구역 자동 전투로 돌아간다.
 var drafted := false
@@ -1402,17 +1402,20 @@ func _tick_drafted(delta: float) -> void:
 				_order_target = null
 				defense_point = global_position
 			return
-	# 2) 이동 명령: 자리로 간다. 가는 동안은 싸우지 않는다(림월드처럼 도착해서 싸운다).
+	# 2) 이동 명령: 가는 길에는 이동을 우선하고, 대형 자리에 접근하면 그 자리의 적에 대응한다.
 	if not _draft_arrived:
-		if not NavigationPolicy3D.reached_xz(global_position, defense_point, REACH_DISTANCE):
-			if _move_towards(defense_point, delta):
-				return
-			defense_point = global_position
+		if WorldCoords3D.distance_xz(global_position, defense_point) <= RETURN_LOOSE:
+			_target = _drafted_auto_target()
+		if _target == null:
+			_draft_arrived = _settle_drafted_position(delta)
+			return
 		_draft_arrived = true
 	# 3) 자리 지키기: 원거리는 사거리 안 자유 사격, 근접은 자리 둘레(DRAFT_ENGAGE)에 들어온 적에게 나가 싸운다.
 	if _target_invalid() or not _drafted_target_ok(_target):
 		_target = _drafted_auto_target()
 	if _target != null:
+		_settle_best = INF
+		_settle_timer = 0.0
 		if _in_attack_range():
 			velocity = Vector3.ZERO
 			_face_towards(_target.global_position, delta)
@@ -1422,33 +1425,42 @@ func _tick_drafted(delta: float) -> void:
 			return
 		_mark_target_unreachable()
 		_target = null
-	# 4) 싸울 적이 없으면 자리로 돌아가 정확히 선다.
-	if not NavigationPolicy3D.reached_xz(global_position, defense_point, REACH_DISTANCE):
-		if _move_towards(defense_point, delta):
-			return
-		defense_point = global_position
-	# 대형 자리는 촘촘하므로 마지막 한 걸음은 곧장 다가가 자리를 정확히 잡는다.
+	# 4) 싸울 적이 없으면 자리로 돌아간다.
+	_settle_drafted_position(delta)
+
+
+func _settle_drafted_position(delta: float) -> bool:
 	var rest := defense_point - global_position
 	rest.y = 0.0
-	if rest.length() > DRAFT_PRECISION:
-		# 2026-11-23: 자리를 다른 유닛이 차지해 더 못 다가가면(같은 지점으로 여럿을 보냄 등) 서로 밀며
-		# 제자리걸음으로 떨었다. DRAFT_SETTLE초 동안 가까워지지 않으면 지금 선 곳을 제 자리로 삼는다.
-		if rest.length() < _settle_best - 0.05:
-			_settle_best = rest.length()
+	var distance := rest.length()
+	if distance <= DRAFT_PRECISION:
+		_settle_best = INF
+		_settle_timer = 0.0
+		velocity = Vector3.ZERO
+		return true
+	if distance <= RETURN_LOOSE:
+		if distance < _settle_best - 0.05:
+			_settle_best = distance
 			_settle_timer = 0.0
 		else:
 			_settle_timer += delta
-		if _settle_timer >= DRAFT_SETTLE:
-			defense_point = Vector3(global_position.x, defense_point.y, global_position.z)
-			_settle_best = INF
-			_settle_timer = 0.0
-			velocity = Vector3.ZERO
-			return
-		velocity = rest.normalized() * minf(_get_move_speed(), rest.length() / maxf(delta, 0.001))
-		_face_velocity(delta)
-		move_and_slide()
-		return
+	else:
+		_settle_best = INF
+		_settle_timer = 0.0
+	if _settle_timer < DRAFT_SETTLE:
+		if distance > REACH_DISTANCE:
+			if _move_towards(defense_point, delta):
+				return false
+		else:
+			velocity = rest.normalized() * minf(_get_move_speed(), distance / maxf(delta, 0.001))
+			_face_velocity(delta)
+			move_and_slide()
+			return false
+	defense_point = global_position
+	_settle_best = INF
+	_settle_timer = 0.0
 	velocity = Vector3.ZERO
+	return true
 
 
 const DRAFT_SETTLE := 0.5

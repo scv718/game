@@ -91,7 +91,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if not focus_mode:
 		return
-	if GameTime.get_phase() != GameTime.Phase.NIGHT:
+	if not UnitCommand3D.battle_on(get_tree()):
 		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -104,8 +104,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				var point := _ground_point_from_screen((event as InputEventMouse).position)
 				if point != Vector3.INF:
 					if attack_order_ids.is_empty():
-						attack_move(get_alive().map(func(m): return m.id), point)
-						_squad_attack_move(point)
+						attack_move(get_alive().map(func(m): return m.id), point, true)
 					else:
 						attack_move(attack_order_ids, point)
 					toggle_focus_mode()
@@ -544,7 +543,7 @@ func _enemy_at(world_pos: Vector3, radius: float) -> Node:
 ## 지점 집결 모드를 켠다: 밤에 땅에 나와 있는 정예 ids를 다음 좌클릭 지점으로 보낸다.
 ## 보낼 정예가 없으면 false.
 func begin_move_order(ids: Array) -> bool:
-	if GameTime.get_phase() != GameTime.Phase.NIGHT:
+	if not UnitCommand3D.battle_on(get_tree()):
 		return false
 	var ready := ids.filter(func(id): return get_actor(id) is MercenaryActor3D and get_actor(id).alive)
 	if ready.is_empty():
@@ -582,43 +581,54 @@ func _squad_soldiers() -> Array:
 
 
 func _squad_attack_move(point: Vector3) -> void:
-	var list := _squad_soldiers()
-	for i in list.size():
-		var angle := TAU * float(i) / float(maxi(list.size(), 1))
-		if not list[i].on_wall:
-			(list[i] as MercenaryActor3D).attack_move_to(point + Vector3(cos(angle), 0.0, sin(angle)) * MOVE_SPREAD * 1.5)
+	_attack_move_actors(_squad_soldiers(), point)
 
 
 ## 2026-11-29 사용자: 성벽 위 유닛은 공격 명령에 앞으로 나가지 않는다(자리를 지킨다).
-func attack_move(ids: Array, point: Vector3) -> int:
-	var actors := ids.map(func(id): return get_actor(id)).filter(func(a): return a is MercenaryActor3D and a.alive and not a.on_wall)
-	for i in actors.size():
-		var spot := point
-		if actors.size() > 1:
-			var angle := TAU * float(i) / float(actors.size())
-			spot += Vector3(cos(angle), 0.0, sin(angle)) * MOVE_SPREAD
-		(actors[i] as MercenaryActor3D).attack_move_to(spot)
-	if not actors.is_empty():
+func attack_move(ids: Array, point: Vector3, include_soldiers := false) -> int:
+	var actors := ids.map(func(id): return get_actor(id))
+	if include_soldiers:
+		actors.append_array(_squad_soldiers())
+	var sent := _attack_move_actors(actors, point)
+	if sent > 0:
 		_move_marker(point)
-	return actors.size()
+	return sent
+
+
+func _attack_move_actors(actors: Array, point: Vector3) -> int:
+	var ground_actors := actors.filter(func(a): return a is MercenaryActor3D and a.alive and not a.on_wall)
+	var spots := _move_slots(point, ground_actors.size())
+	for i in ground_actors.size():
+		(ground_actors[i] as MercenaryActor3D).attack_move_to(spots[i])
+	return ground_actors.size()
 
 
 ## ids를 point로 보낸다. 여럿이면 point 둘레 원 위에 나눠 세운다. 보낸 수를 돌려준다.
 func order_move(ids: Array, point: Vector3) -> int:
 	var actors := ids.map(func(id): return get_actor(id)).filter(func(a): return a is MercenaryActor3D and a.alive)
+	var spots := _move_slots(point, actors.size())
 	for i in actors.size():
-		var spot := point
-		if actors.size() > 1:
-			var angle := TAU * float(i) / float(actors.size())
-			spot += Vector3(cos(angle), 0.0, sin(angle)) * MOVE_SPREAD
-		(actors[i] as MercenaryActor3D).move_to_point(spot)
+		(actors[i] as MercenaryActor3D).move_to_point(spots[i])
 	if not actors.is_empty():
 		_move_marker(point)
 	return actors.size()
 
 
+static func _move_slots(point: Vector3, count: int) -> Array[Vector3]:
+	if count == 0:
+		return []
+	if count == 1:
+		return [point]
+	var radius := maxf(MOVE_SPREAD, UnitSpacing3D.SAME_GAP / (2.0 * sin(PI / float(count))))
+	var spots: Array[Vector3] = []
+	for i in count:
+		var angle := TAU * float(i) / float(count)
+		spots.append(point + Vector3(cos(angle), 0.0, sin(angle)) * radius)
+	return spots
+
+
 func _move_order_input(event: InputEvent) -> void:
-	if GameTime.get_phase() != GameTime.Phase.NIGHT:
+	if not UnitCommand3D.battle_on(get_tree()):
 		cancel_move_order()
 		return
 	if event is InputEventMouseButton and event.pressed:

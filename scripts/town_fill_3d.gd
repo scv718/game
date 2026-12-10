@@ -64,6 +64,8 @@ const KINDS := {
 	"barracks": [HERO + "hero_barracks.glb", Vector2(12.0, 9.9), true, 1],
 	# 2026-11-05: Blender 감시탑 v2(돌 기단 + 넓은 망대, D:/game-art/pipeline/build_watchtower.py). 배율은 WatchTower3D.MODEL_SCALE.
 	"watchtower": ["res://assets/production/damage_states/watchtower_100.glb", Vector2(7.0, 7.0), true, 2],
+	# 2026-12-11 마력탑(Blender D:/game-art/pipeline/build_mage_tower.py). 불빛은 MageTower3D 구슬이 낸다.
+	"mage_tower": ["res://assets/production/damage_states/mage_tower_100.glb", Vector2(7.0, 7.0), true, 0],
 	"dummies": [FORT + "fort_dummies.glb", Vector2(5.1, 1.2), false, 0],
 	"targets": [FORT + "fort_targets.glb", Vector2(4.8, 1.8), false, 0],
 	"weaponrack": [FORT + "fort_weaponrack.glb", Vector2(3.3, 1.2), false, 0],
@@ -79,7 +81,8 @@ const KINDS := {
 	"lamp": [MANOR + "lamp.glb", Vector2(0.6, 0.6), false, 3],
 	"palisade": [VALLEY + "valley_palisade.glb", Vector2(12.0, 3.0), true, 0],
 	"windmill": [VALLEY + "valley_windmill.glb", Vector2(6.9, 6.9), true, 1],
-	"bridge": [VALLEY + "valley_bridge.glb", Vector2(18.75, 6.6), false, 3],
+	# 2026-12-11: 장난감 같던 돌판 다리 → 판자 나무다리(Blender D:/game-art/bridge_river_20261211/build_bridge.py)
+	"bridge": [VALLEY + "creek_bridge.glb", Vector2(18.75, 6.6), false, 0],
 	"crystals": [VALLEY + "valley_crystals.glb", Vector2(4.05, 2.85), false, 0],
 	"deadtree": [VALLEY + "valley_deadtree.glb", Vector2(1.8, 1.8), false, 0],
 	"rift": [VALLEY + "valley_rift.glb", Vector2(15.45, 4.35), false, 0],
@@ -124,7 +127,7 @@ const LAYOUT := [
 	# (2026-11-22 사용자: 숲속에 홀로 선 집 둘(장옥·민가)은 지움)
 	# (2026-11-22 사용자: 남쪽 농가·풍차·논밭은 지움)
 	# 동쪽 개울 돌다리(왕도), 동남쪽 채석장
-	["bridge", 198.0, 26.7, S],
+	["bridge", 198.1, 22.1, -0.163],  # 큰길(180,19)→(217.8,25.2)이 개울을 건너는 자리, 길 방향으로
 ]
 ## 숲 띠: [사각형, 개수, 활엽수 비율]. 길·밭·개울·마을·산 몸통·건물은 비운다(시각 전용).
 const FOREST_BELTS := [
@@ -247,11 +250,13 @@ func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bo
 		if kind == "watchtower":
 			# 감시탑: 일반병·원거리 정예를 올려 밤에 쏜다(WatchTower3D).
 			body.add_child(WatchTower3D.new())
+		elif kind == "mage_tower":
+			body.add_child(MageTower3D.new())
 	var scene := load(String(spec[0])) as PackedScene
 	var node := scene.instantiate() as Node3D
 	node.position = Vector3.ZERO if movable else pos
 	node.rotation.y = 0.0 if movable else yaw
-	node.scale = Vector3.ONE * (WatchTower3D.MODEL_SCALE if kind == "watchtower" else FortressLayout3D.BUILDING_SCALE)
+	node.scale = Vector3.ONE * (WatchTower3D.MODEL_SCALE if kind in ["watchtower", "mage_tower"] else FortressLayout3D.BUILDING_SCALE)
 	holder.add_child(node)
 	BuildingDressing3D._toon_no_shadow(node)
 	if kind in ["fountain", "stall"]:
@@ -276,7 +281,7 @@ func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bo
 	if spec[2]:
 		BuildingDressing3D.attach_solid_collision(node)
 
-	if kind in ["windmill", "cliffrock", "watchtower", "longhouse", "hero_townhouse", "hero_hall"] or kind.begins_with("svc_"):
+	if kind in ["windmill", "cliffrock", "watchtower", "mage_tower", "longhouse", "hero_townhouse", "hero_hall"] or kind.begins_with("svc_"):
 		for mi in node.find_children("*", "MeshInstance3D", true, false):
 			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if spec[2]:
@@ -324,7 +329,7 @@ const STARTING_HOUSES := 6
 
 
 static func is_movable_kind(kind: String) -> bool:
-	return kind in HOUSE_KINDS or kind in ["hero_townhouse", "hero_hall", "watchtower"] or kind.begins_with("svc_")
+	return kind in HOUSE_KINDS or kind in ["hero_townhouse", "hero_hall", "watchtower", "mage_tower"] or kind.begins_with("svc_")
 
 
 ## 무너진 방벽 안쪽에 보수 비계 + 석재 더미.
@@ -377,16 +382,8 @@ func _plant_forests(cores: Array[Rect2]) -> void:
 		if not _tree_ok(p, cores, 3.0):
 			continue
 		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s))
-		if FortressLayout3D.inside_town(p):
-			_plant_flower_patch(p, basis.get_euler().y)
-		else:
+		if not FortressLayout3D.inside_town(p):
 			oaks.append(Transform3D(basis, Vector3(p.x, 0, p.y)))
-	# Keep the four approaches clear; plant along the outer corners of the square.
-	for x in [-6.0, 6.0]:
-		for z in [-14.0, 14.0]:
-			var corner := Vector2(x, z)
-			if _tree_ok(corner, cores, 3.0):
-				_plant_flower_patch(corner, signf(x) * 0.25)
 	const PIXEL_TREE := preload("res://scripts/pixel_tree_visual_3d.gd")
 	var batches := [[], [], [], [], [], []]
 	for trees in [pines, oaks]:
@@ -613,6 +610,11 @@ func _tree_ok(p: Vector2, cores: Array[Rect2], road_clear: float) -> bool:
 			or FortressLayout3D.in_stream(p, 2.0) or FortressLayout3D.in_mountain(p) \
 			or FortressLayout3D.wall_distance(p) < 4.0 or FortressLayout3D.inside_estate(p):
 		return false
+	# 동쪽 큰 강(NaturalWorld3D) 물 위와 둑에도 심지 않는다. 다리 어귀(강가 길 둘레)는 다리를 가리지 않게 더 비운다.
+	const NATURAL := preload("res://scripts/natural_world_3d.gd")
+	var river_gap := absf(p.x - NATURAL.river_x(p.y)) - NATURAL.river_width(p.y) * 0.5
+	if river_gap < 6.0 or (river_gap < 16.0 and FortressLayout3D.road_distance(p) < 12.0):
+		return false
 	for c in cores:
 		if c.grow(1.5).has_point(p):
 			return false
@@ -784,14 +786,14 @@ func build_house_at(kind: String, pos: Vector3, yaw: float) -> Node3D:
 	return house
 
 
-## 감시탑 한 채를 짓는다(위치·비용 검사는 호출자). 만든 감시탑 뿌리를 돌려준다.
-func build_tower_at(pos: Vector3, yaw: float) -> Node3D:
+## 감시탑(또는 마력탑 kind "mage_tower") 한 채를 짓는다(위치·비용 검사는 호출자). 만든 탑 뿌리를 돌려준다.
+func build_tower_at(pos: Vector3, yaw: float, kind := "watchtower") -> Node3D:
 	var before := get_child_count()
-	_place("watchtower", Vector3(pos.x, 0.0, pos.z), yaw, [], true, false, true)
+	_place(kind, Vector3(pos.x, 0.0, pos.z), yaw, [], true, false, true)
 	var tower: Node3D = null
 	for i in range(before, get_child_count()):
 		var child := get_child(i)
-		if child.get_meta("town_kind", "") == "watchtower":
+		if child.get_meta("town_kind", "") == kind:
 			tower = child
 	NavigationPolicy3D.request_rebuild_debounced(get_tree())
 	return tower

@@ -40,7 +40,7 @@ const DUNGEON_IDS := ["ne_ruins", "ne_crypt"]
 const DUNGEON_NAMES := {"ne_ruins": "무너진 북동 유적", "ne_crypt": "유적 지하 묘실"}
 const LOOT_NAMES := {
 	"gold": "골드", "arcane_dust": "비전 가루", "ghost_essence": "유령 정수", "mooncap": "달빛버섯",
-	"herb": "약초", "stone": "석재", "wood": "목재",
+	"herb": "약초", "stone": "석재", "wood": "목재", "runebloom": "룬꽃", "mana_crystal": "마력 결정",
 }
 
 ## 적 원형. hp/dmg는 층·던전 등급으로 늘어난다.
@@ -753,11 +753,15 @@ func _roll_loot(kind: String) -> void:
 				_add_loot(Runes3D.res_key(Runes3D.BASE[_rng.randi_range(0, Runes3D.BASE.size() - 1)]), 1)
 			else:
 				_add_loot("ghost_essence", 1)
+			if _rng.randf() < 0.35:  # 룬 재료(임시 확률)
+				_add_loot("mana_crystal", 1)
 		DungeonNodeMap.TREASURE:
 			_add_loot("gold", _rng.randi_range(30, 50) + layer * 3)
 			_add_loot("mooncap", _rng.randi_range(1, 2))
 			if _rng.randf() < 0.4:
 				_add_loot("herb", 2)
+			if _rng.randf() < 0.5:  # 룬 재료(임시 확률)
+				_add_loot("runebloom", _rng.randi_range(1, 2))
 		DungeonNodeMap.GHOST:
 			_add_loot("ghost_essence", _rng.randi_range(1, 2))
 		DungeonNodeMap.BOSS:
@@ -767,6 +771,7 @@ func _roll_loot(kind: String) -> void:
 					_add_loot(str(entry.get("id", "")), int(entry.get("amount", 0)))
 			_add_loot("gold", 60 * tier)
 			_add_loot(Runes3D.res_key(Runes3D.BASE[_rng.randi_range(0, Runes3D.BASE.size() - 1)]), 1)
+			_add_loot("mana_crystal", 1)  # 룬 재료(임시 수량)
 
 
 func _add_loot(id: String, amount: int) -> void:

@@ -189,6 +189,15 @@ func _run() -> void:
 	ui._refresh()
 	_check(time.get_phase() == time.Phase.DAY, "return to actual day")
 	_check(not ui.management_buttons[0].disabled, "day management restored")
+	# 2026-12-11: 아침에 적이 남아 있으면 지휘 패널은 그대로, 다 물리치면 숨는다.
+	var spawner := get_first_node_in_group("first_encounter_spawner_3d")
+	if spawner.has_lingering():
+		_check(ui.elite_panel.visible, "lingering dawn keeps the command panel")
+		for e in spawner.get_enemies():
+			if is_instance_valid(e) and e.alive and e.is_in_group("enemies_3d"):
+				e.take_damage(99999)
+		await _frames(5)
+		ui._refresh()
 	_check(not ui.elite_panel.visible and not ui.map.visible, "day hides night-only panels again")
 	ui._open_management("inn_roster_ui")
 	await _frames(4)

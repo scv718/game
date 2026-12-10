@@ -140,6 +140,11 @@ func _roster() -> Node:
 	return get_node("/root/MercenaryRoster")
 
 
+## 창·작전판에 보이는 이름(MageTower3D가 바꾼다).
+func title() -> String:
+	return "감시탑"
+
+
 func get_elite() -> MercenaryData:
 	return _roster().get_mercenary(elite_id) if elite_id != "" else null
 

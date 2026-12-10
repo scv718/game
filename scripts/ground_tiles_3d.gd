@@ -4,8 +4,8 @@ class_name GroundTiles3D
 ## 통합(2026-10-27): 분지 지면을 픽셀 렌더에 맞는 색면 지면으로 덮는다(FortressLayout3D 기준).
 ## 기존 절차적 지면 셰이더의 고주파 노이즈가 픽셀 렌더에서 지글거리므로 분지 범위만 바꾼다.
 ## - 풀: 평면 하나 + 저주파 노이즈를 3~4단 색으로 끊은 큰 얼룩(타일 반복 무늬 없음).
-## - 마을 공터: 밟혀 살짝 메마른 풀. 길은 곡선 흙길, 자갈은 광장(동심원)·저택 진입로뿐.
-##   집 둘레는 흙 마당(TownFill3D가 set_aprons로 넘김).
+## - 마을 공터: 밟혀 살짝 메마른 풀. 마을 안 길은 돌 포장, 광장은 동심원 자갈.
+##   집 둘레는 마을 안이면 돌 기단, 밖이면 흙 마당(TownFill3D가 set_aprons로 넘김).
 ## - 서쪽 군사 구역은 흙이 드러나고, 서쪽 방벽 바깥 고개는 그을린 땅에서 고개 너머 보라빛
 ##   오염 지대로, 북쪽 고개 너머는 붉은 균열 지대로 짙어진다(갈라진 틈은 빛난다).
 ## - 남쪽 밭(밀·채소 줄무늬), 동쪽 개울(물·둑).
@@ -213,7 +213,7 @@ void fragment(){
 	}
 	// 마을 공터: 밟혀 살짝 메마른 풀. 건물·동선이 먼저 읽히도록 얼룩 대비를 크게 줄인다.
 	float vill = 1.0 - smoothstep(village.z - 8.0, village.z + 4.0, length(xz - village.xy) + (mid - 0.5) * 12.0);
-	vec3 lawn = mix(col, c_base, 0.46) * mix(0.86, 1.08, smoothstep(0.22, 0.74, mid));
+	vec3 lawn = mix(c_base, col, 0.18) * mix(0.97, 1.03, mid);
 	col = mix(col, mix(lawn, c_dirt, 0.12), vill);
 	// 저택 담장 안: 손질한 잔디
 	if (abs(xz.x - estate.x) < estate.z && abs(xz.y - estate.y) < estate.w) {
@@ -278,7 +278,7 @@ void fragment(){
 	// 동쪽 개울: 물(가운데 밝은 물살) + 흙둑
 	float sx = abs(xz.x - tributary_x(xz.y, stream));
 	if (sx < stream_half + 1.0) col = c_dirt_dark;
-	if (sx < stream_half) col = (sx < stream_half * 0.35 && edge > 0.45) ? c_water_light : c_water;
+	if (sx < stream_half) col = tributary_water(xz.x - tributary_x(xz.y, stream), stream_half, xz.y, c_water, c_water_light, TIME);
 	// 길: 흙길(가장자리 노이즈로 흔들림), 포장 길은 자갈. 광장은 동심원 자갈.
 	float ddirt = 1e9;
 	float dpave = 1e9;
@@ -310,7 +310,8 @@ void fragment(){
 	if (sx >= stream_half) {
 		vec3 verge = col;
 		float wob2 = (edge - 0.5) * 1.6;
-		float yard_edge = min(ddirt + wob2, dapron + wob * 1.5);
+		// 마을 안 길·마당은 아래에서 돌로 덮으므로 흙과 흙 테두리를 깔지 않는다.
+		float yard_edge = (vill > 0.5) ? 1e9 : min(ddirt + wob2, dapron + wob * 1.5);
 		if (yard_edge < 0.0) {
 			col = c_dirt;
 			// 마을 안 흙길은 고르게(얼룩 없이), 바깥 길만 얼룩진 흙
@@ -332,10 +333,20 @@ void fragment(){
 			col = mix(col, dirt_t, 0.46 * (1.0 - smoothstep(0.0, 1.4, yard_edge)));
 		}
 	}
+	// 마을 안의 길만 광장과 같은 돌 포장으로 바꾼다. 건물 마당과 마을 밖 흙길은 유지한다.
+	if (vill > 0.5) dpave = min(dpave, ddirt);
 	if (min(dpave, dplaza) < 0.0) {
 		col = (use_tex > 0.5) ? texture(tex_cobble, xz / tex_units).rgb : ((dplaza < 0.0) ? radial_cobble(xz, plaza.xy) : cobble(xz));
 		float lip = min(dpave, dplaza) + (edge - 0.5)*0.60;
-		col = mix(col, dirt_t * 0.89, 0.76*smoothstep(-0.85, 0.15, lip));
+		if (vill > 0.5) col *= (min(dpave, dplaza) > -0.3) ? 0.74 : 1.0;
+		else col = mix(col, dirt_t * 0.89, 0.76*smoothstep(-0.85, 0.15, lip));
+	}
+	// 마을 안 건물 마당: 흙 대신 길과 같은 돌을 깐 반듯한 기단 + 테두리 한 줄 + 바깥 그림자 띠
+	if (vill > 0.5 && dapron < 0.3) {
+		vec3 flag = (use_tex > 0.5) ? texture(tex_cobble, xz / tex_units).rgb : cobble(xz);
+		col = (dapron > -0.3) ? flag * 0.66 : flag * 0.88;
+	} else if (vill > 0.5 && dapron < 1.0) {
+		col *= mix(0.84, 1.0, smoothstep(0.3, 1.0, dapron));
 	}
 	// 타원 가장자리를 노이즈로 들쭉날쭉하게 자른다.
 	vec2 d = (xz - center) / radius;
@@ -553,7 +564,7 @@ func _scatter_tufts() -> void:
 		var patch := sin(p.x * 0.071 + sin(p.y * 0.055)) + cos(p.y * 0.092 - p.x * 0.031)
 		if patch < -0.45 and rng.randf() < 0.85:
 			continue
-		if in_town and rng.randf() < 0.75:
+		if in_town:
 			continue
 		if clear or road_distance(p) < (3.5 if in_town else 2.2) or _in_apron(p) or FortressLayout3D.wall_distance(p) < 3.0 \
 				or FortressLayout3D.in_field(p, 0.5) or FortressLayout3D.in_stream(p, 1.5) \
@@ -566,6 +577,8 @@ func _scatter_tufts() -> void:
 			dark.append(xf)
 	# 마당 가장자리 풀 치마: 건물이 땅에 앉아 보이도록 마당 둘레에 덤불을 촘촘히.
 	for r in _apron_cache:
+		if FortressLayout3D.inside_town(r.get_center()):
+			continue
 		var perim := 2.0 * (r.size.x + r.size.y)
 		for k in int(perim * 1.6):
 			var t := rng.randf() * perim

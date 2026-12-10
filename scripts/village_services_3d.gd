@@ -39,7 +39,7 @@ func _ready() -> void:
 	DungeonManager.set_reward_settler(economy)
 	var supply_ui := get_tree().get_first_node_in_group("village_supply_ui")
 	if supply_ui != null and supply_ui.has_method("configure"):
-		supply_ui.configure(VillageResources, DEFAULT_TRADE_PRICES)
+		supply_ui.configure(VillageResources, DEFAULT_TRADE_PRICES.merged(Runes3D.market_prices()))  # 룬 재료는 시장 조건(Runes3D.market_block)에 따라 보인다
 
 
 ## 새 게임(재고가 비어 있을 때)에만 지급한다. 장면을 다시 열거나 이미 자원이 있으면 더하지 않는다.

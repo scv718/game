@@ -75,6 +75,8 @@ func _run() -> void:
 	for id in ["gold", "stone", "wood"]:
 		res.add(id, 2000)
 	res.add("arcane_dust", 20)
+	res.add("runebloom", 20)  # 2026-12-11 합성 비용에 룬 재료가 들어갔다(Runes3D.FUSE_COST)
+	res.add("mana_crystal", 5)
 	hud._refresh_context()
 	carve = _btn(hud, "RuneCarve_fire")
 	_check(carve != null and not carve.disabled, "the workshop window can carve a fire rune")

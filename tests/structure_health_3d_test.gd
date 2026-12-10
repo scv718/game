@@ -42,7 +42,9 @@ func _run() -> void:
 	await _frames(2)
 
 	# 외형
-	_check(_visuals(piece).size() >= 10, "a palisade has two stake rows, beams, a berm and stake tips (%d parts)" % _visuals(piece).size())
+	# 2026-12-11: 말뚝·가로대·흙둑·말뚝 끝이 메시 하나(TownWall3D.palisade_mesh)로 바뀌었다.
+	var look: Array = _visuals(piece).filter(func(c): return c.has_meta("palisade_key"))
+	_check(look.size() == 1 and (look[0] as MeshInstance3D).mesh.get_surface_count() == 2, "a palisade has its stake/rail/berm mesh with glowing tips (%d parts)" % _visuals(piece).size())
 	var cs: CollisionShape3D = piece.get_children().filter(func(c): return c is CollisionShape3D)[0]
 	_check(is_equal_approx((cs.shape as BoxShape3D).size.z, float(TownWall3D.STYLES["palisade"]["thick"]) * FortressLayout3D.BUILDING_SCALE), "collision thickness is unchanged")
 

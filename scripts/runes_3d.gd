@@ -55,12 +55,46 @@ const MAX_LEVEL := 3
 const LEVEL_COSTS := {2: {"gold": 80, "stone": 30}, 3: {"gold": 150, "stone": 40, "arcane_dust": 3}}
 const LEVEL_EFFECTS := {1: "룬 새기기(재료로 기본 룬)", 2: "룬 합성(도감에 오른 반응 → 룬 하나)", 3: "상위 합성(수증기 + 모래폭풍 = 폭풍)"}
 const CARVE_COST := {"gold": 40, "stone": 15, "arcane_dust": 1}
-const FUSE_COST := {"gold": 60}
-const UPPER_COST := {"gold": 120, "arcane_dust": 2}
+const FUSE_COST := {"gold": 60, "runebloom": 2}
+const UPPER_COST := {"gold": 120, "arcane_dust": 2, "mana_crystal": 1}
+
+## 룬 재료(2026-12-11, 사용자: "룬 재료는 농사·던전·시장에서"). 이름·수치·가격은 임시값(미확정).
+## 룬꽃 = 농장 작물(CropData.PLANTINGS) · 던전 보물 상자, 마력 결정 = 던전 정예·보스.
+## 시장 판매 조건은 아직 미정(시장 레벨 또는 마을 규모). 임시로 기존 TownScale3D 마을 규모 단계를 쓴다 — market_block 한 곳만 바꾸면 된다.
+const MATERIALS := {
+	"runebloom": {"name": "룬꽃", "buy": 15, "sell": 6, "town_tier": 0},
+	"mana_crystal": {"name": "마력 결정", "buy": 60, "sell": 20, "town_tier": 1},
+}
 
 
 static func name_of(id: String) -> String:
-	return str(DEFS.get(id, {}).get("name", id))
+	return str(DEFS.get(id, MATERIALS.get(id, {})).get("name", id))
+
+
+## 자원 id(골드·석재·비전 가루·룬 재료·"rune_<id>") → 보이는 이름.
+static func label_of(res_id: String) -> String:
+	return {"gold": "골드", "stone": "석재", "arcane_dust": "비전 가루"}.get(res_id, name_of(res_id.trim_prefix("rune_")))
+
+
+## 비용 한 줄(룬 재료 이름 포함). TownBuilder3D.cost_text와 같은 모양.
+static func cost_text(cost: Dictionary) -> String:
+	return " · ".join(PackedStringArray(cost.keys().map(func(k): return "%s %d" % [label_of(k), int(cost[k])])))
+
+
+## 시장에서 이 룬 재료를 지금 팔 수 있는지("" = 판다). 룬 재료가 아니면 늘 "".
+static func market_block(tree: SceneTree, id: String) -> String:
+	if not MATERIALS.has(id):
+		return ""
+	var need := int(MATERIALS[id].town_tier)
+	return "" if TownScale3D.tier(tree) >= need else "마을 규모 '%s'부터 판매" % TownScale3D.tier_name(need)
+
+
+## 시장 가격표에 더할 룬 재료 가격 {id: {buy, sell}}.
+static func market_prices() -> Dictionary:
+	var out := {}
+	for id in MATERIALS:
+		out[id] = {"buy": int(MATERIALS[id].buy), "sell": int(MATERIALS[id].sell)}
+	return out
 
 
 static func color_of(id: String) -> Color:
@@ -290,7 +324,7 @@ static func _cost_block(tree: SceneTree, cost: Dictionary) -> String:
 	var res := tree.root.get_node_or_null("VillageResources")
 	for k in cost:
 		if res == null or res.get_amount(k) < int(cost[k]):
-			return "재료 부족"
+			return "%s 부족" % name_of(k) if MATERIALS.has(k) else "재료 부족"
 	return ""
 
 

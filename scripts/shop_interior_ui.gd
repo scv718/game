@@ -475,6 +475,31 @@ func _line(text: String, size := 14, color := Color("#e6dabe")) -> Label:
 	return l
 
 
+## 재료 칸 한 줄: [아이콘 이름 ×필요 (보유 n)] … (룬 제단). 필요 0이면 보유만. 아이콘이 없는 재료는 이름만.
+func _materials(cost: Dictionary, node_name := "") -> HFlowContainer:
+	var res := get_tree().root.get_node_or_null("VillageResources")
+	var row := HFlowContainer.new()
+	if node_name != "":
+		row.name = node_name
+	row.add_theme_constant_override("h_separation", 10)
+	for id in cost:
+		var chip := HBoxContainer.new()
+		chip.name = "Mat_" + str(id)
+		ItemIcons.add_icon(chip, id, 20)
+		var have: int = res.get_amount(id) if res != null else 0
+		var l := Label.new()
+		var need := int(cost[id])
+		l.text = "%s ×%d (보유 %d)" % [Runes3D.label_of(id), need, have] if need > 0 else "%s 보유 %d" % [Runes3D.label_of(id), have]
+		l.tooltip_text = "%s: 필요 %d · 보유 %d" % [Runes3D.label_of(id), need, have] if need > 0 else ""
+		l.mouse_filter = Control.MOUSE_FILTER_PASS  # 툴팁이 뜨게
+		l.add_theme_font_size_override("font_size", 12)
+		l.add_theme_color_override("font_color", Color("#e6dabe") if have >= need else Color("#e0705a"))
+		chip.add_child(l)
+		row.add_child(chip)
+	_body.add_child(row)
+	return row
+
+
 func _button(text: String, block: String, action: Callable, node_name := "") -> Button:
 	var b := Button.new()
 	b.text = text if block == "" else "%s  ·  %s" % [text, block]
@@ -553,14 +578,15 @@ func _show_smith_counter() -> void:
 func _show_rune_altar() -> void:
 	var tree := get_tree()
 	_open_panel("rune_altar", "룬 제단 · 새기기·합성")
-	_line("룬 새기기  ·  " + TownBuilder3D.cost_text(Runes3D.CARVE_COST), 15, GOLD)
+	_line("룬 새기기", 15, GOLD)
+	_materials(Runes3D.CARVE_COST)
 	for id in Runes3D.BASE:
 		var b := _button(Runes3D.name_of(id), Runes3D.carve_block(tree, id), func(): if Runes3D.carve(tree, id): _after_action("%s을(를) 새겼다" % Runes3D.name_of(id)), "Carve_" + id)
 		b.tooltip_text = str(Runes3D.DEFS[id].desc)
 		b.add_theme_color_override("font_color", Runes3D.color_of(id))
 		b.icon = ItemIcons.texture_for(Runes3D.res_key(id))
 		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_line("룬 합성 (Lv.2)  ·  " + TownBuilder3D.cost_text(Runes3D.FUSE_COST), 15, GOLD)
+	_line("룬 합성 (Lv.2)", 15, GOLD)
 	for rx in Runes3D.REACTIONS + Runes3D.UPPER:
 		var short := func(id: String) -> String: return Runes3D.name_of(id).trim_suffix("의 룬")
 		var text := "%s + %s → %s" % [short.call(rx[0]), short.call(rx[1]), short.call(rx[2])]
@@ -571,6 +597,9 @@ func _show_rune_altar() -> void:
 		if not text.begins_with("???"):
 			b.icon = ItemIcons.texture_for(Runes3D.res_key(rx[2]))
 			b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		# 재료 줄: 재료 룬(미발견 반응은 숨김) + 비용. 모자란 재료는 붉게.
+		var need := {} if text.begins_with("???") else {Runes3D.res_key(rx[0]): 1, Runes3D.res_key(rx[1]): 1}
+		_materials(need.merged(Runes3D.UPPER_COST if Runes3D.UPPER.has(rx) else Runes3D.FUSE_COST), "Mats_" + rx[2])
 
 
 func _show_rune_counter() -> void:
@@ -583,6 +612,7 @@ func _show_rune_counter() -> void:
 	for id in stock:
 		parts.append("%s ×%d" % [Runes3D.name_of(id), stock[id]])
 	_line("보관 룬: " + (", ".join(parts) if not parts.is_empty() else "없음"))
+	_materials({"runebloom": 0, "mana_crystal": 0}, "RuneMaterialStock")
 	var known := Runes3D.known_reactions(tree)
 	_line("룬 도감: " + (", ".join(PackedStringArray(known.map(func(r): return Runes3D.name_of(r)))) if not known.is_empty() else "아직 발견한 반응 없음 (상반되는 룬을 함께 껴 보세요)"), 13, Color("#9aa39a"))
 	var cost := Runes3D.next_cost(tree)

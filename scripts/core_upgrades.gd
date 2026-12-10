@@ -70,7 +70,11 @@ static func upgrade(building: Node) -> bool:
 		return false
 	var core_type: String = building.get_core_type()
 	if core_type == "inn":
-		return building.get_node("/root/InnCapacity").upgrade()
+		# 모델은 InnCapacity.level_changed로 바뀐다. 먼지 효과만 여기서.
+		var ok: bool = building.get_node("/root/InnCapacity").upgrade()
+		if ok and building.has_method("_play_upgrade_burst"):
+			building._play_upgrade_burst()
+		return ok
 	var res := building.get_node("/root/VillageResources")
 	for id in next_cost(building):
 		res.spend(id, int(next_cost(building)[id]))
