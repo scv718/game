@@ -65,8 +65,8 @@ const SKILLS := {
 	"f_meteor": {"name": "메테오", "element": "fire", "tier": "high", "kind": "area", "power": 3.0, "radius": 6.0, "delay": 0.75, "cooldown": 16.0, "vfx": "aoe_meteor", "ground3d": "meteor"},
 	# 물 — 밀치기·끌어모으기·관통(진형 붕괴)
 	"w_bolt": {"name": "물탄", "element": "water", "tier": "basic", "kind": "single", "power": 1.6, "cooldown": 5.0, "proj": "bolt_water", "hit": "fx_water_splash"},
-	"w_spray": {"name": "물보라", "element": "water", "tier": "basic", "kind": "cone", "power": 1.0, "reach": 9.0, "angle": 70.0, "cooldown": 7.0, "hit": "fx_water_splash"},
-	"w_jet": {"name": "물줄기", "element": "water", "tier": "basic", "kind": "line", "power": 1.2, "count": 6, "width": 1.4, "cooldown": 7.0, "proj": "bolt_water", "hit": "fx_water_splash"},
+	"w_spray": {"name": "물보라", "element": "water", "tier": "basic", "kind": "cone", "power": 1.0, "reach": 9.0, "angle": 70.0, "cooldown": 7.0, "vfx": "water_spray", "hit": "fx_water_splash_small"},
+	"w_jet": {"name": "물줄기", "element": "water", "tier": "basic", "kind": "line", "power": 1.2, "count": 6, "width": 1.4, "cooldown": 7.0, "proj": "bolt_water_jet", "hit": "fx_water_splash_small"},
 	"w_geyser": {"name": "물기둥", "element": "water", "tier": "mid", "kind": "single", "power": 1.8, "stun": 1.5, "cooldown": 9.0, "hit": "water_geyser", "mark": [0.1, 0.2, 0.35, 1.4, 2.0]},
 	"w_wave": {"name": "해일", "element": "water", "tier": "mid", "kind": "cone", "power": 1.4, "reach": 11.0, "angle": 60.0, "push": 5.0, "delay": 0.4, "cooldown": 11.0, "vfx": "water_wave"},
 	"w_vortex": {"name": "소용돌이", "element": "water", "tier": "high", "kind": "area", "power": 2.2, "radius": 5.5, "pull": true, "cooldown": 15.0, "vfx": "water_vortex", "mark": [0.1, 0.2, 0.35, 4.5, 2.5]},

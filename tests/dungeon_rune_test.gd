@@ -150,8 +150,12 @@ func _run() -> void:
 	var carried_id := str(carried_runes[0]) if not carried_runes.is_empty() else ""
 	_check(ex.loot_name(carried_id).ends_with("룬"), "loot shows the rune's name")
 	_check(load("res://scripts/item_icons.gd").texture_for(carried_id) != null, "loot rune has an item icon")
-	_check(res.get_amount(carried_id) == int(before.get(carried_id.trim_prefix("rune_"), 0)), "the carried boss rune is unavailable in village stock until return")
+	var initial_amount := int(before.get(carried_id.trim_prefix("rune_"), 0))
+	var carried_amount := int(ex.loot.get(carried_id, 0))
+	_check(res.get_amount(carried_id) == initial_amount, "the carried boss rune is unavailable in village stock until return")
 	ex.step(21.0)
+	ex.step(21.0)
+	_check(carried_amount > 0 and res.get_amount(carried_id) == initial_amount + carried_amount, "return credits each carried rune only once")
 	var got := ""
 	for id in Runes3D.BASE:
 		if res.get_amount(Runes3D.res_key(id)) > int(before[id]):
@@ -188,10 +192,13 @@ func _run() -> void:
 	if _enter_boss(ex):
 		var carried_before: Dictionary = ex.loot.duplicate()
 		var nodes_before: int = ex.nodes_cleared
-		for unit in ex.battle.party + ex.battle.enemies:
+		var boss_battle: DungeonPanelBattle = ex.battle
+		for unit in boss_battle.party + boss_battle.enemies:
 			unit.cd = 100.0
-		_finish_node(ex)
-		_check(ex.state == ex.State.RETURNING and not ex.boss_cleared and ex.nodes_cleared == nodes_before and ex.loot == carried_before,
+		ex.step((DungeonPanelBattle.MAX_TIME + 0.1) / boss_battle.pace)
+		var boss_alive := boss_battle.enemies.any(func(enemy): return enemy.kind == "warden" and enemy.alive)
+		_check(boss_alive and boss_battle.result == DungeonPanelBattle.Result.RETREAT and ex.state == ex.State.RETURNING
+			and not ex.boss_cleared and ex.nodes_cleared == nodes_before and ex.loot == carried_before,
 			"a living boss at the time limit sends the party home without clearing the boss or granting its rune")
 		ex.step(21.0)
 		_check(ex.state == ex.State.IDLE and ex.last_summary.get("returned", false) and not ex.last_summary.get("boss", false)
@@ -199,5 +206,9 @@ func _run() -> void:
 	else:
 		_check(false, "the second expedition reaches the actual boss for the time-limit test")
 
+	ex.reset()
+	main.queue_free()
+	await process_frame
+	await process_frame
 	print("RESULT: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures > 0 else 0)

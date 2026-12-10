@@ -686,7 +686,7 @@ func _apply_state(root: Node3D, state: Dictionary) -> void:
 		root.plant_crop(str(state.get("planting", "wheat")))
 	if state.has("core"):
 		var core: Dictionary = state["core"]
-		root.set_meta("upgrade_level", int(core.get("level", 1)))
+		root.set_upgrade_level(int(core.get("level", 1)))
 		root.max_hp = int(core.get("max_hp", root.max_hp))
 		root.current_hp = int(core.get("hp", root.max_hp))
 		root.set_visual_integrity(float(root.current_hp) / maxf(root.max_hp, 1))

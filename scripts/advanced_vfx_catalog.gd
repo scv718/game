@@ -52,6 +52,10 @@ const EFFECTS := {
 	"fx_water_splash": {"base": "res://assets/vfx/element_skills/fx_water_splash/fx_water_splash", "directional": false},
 	"water_geyser": {"base": "res://assets/vfx/element_skills/water_geyser/water_geyser", "directional": false},
 	"water_wave": {"base": "res://assets/vfx/element_skills/water_wave/water_wave", "directional": true},
+	# 2026-12-10 물탄·물보라·물줄기가 같은 맞는 그림이라 구별이 안 됐다 — 같은 그림 크기만 바꿔 나눈다
+	"water_spray": {"base": "res://assets/vfx/element_skills/water_wave/water_wave", "directional": true, "scale": 0.55},
+	"bolt_water_jet": {"base": "res://assets/vfx/element_skills/bolt_water/bolt_water", "directional": true, "scale": 1.6},
+	"fx_water_splash_small": {"base": "res://assets/vfx/element_skills/fx_water_splash/fx_water_splash", "directional": false, "scale": 0.55},
 	"water_vortex": {"base": "res://assets/vfx/element_skills/water_vortex/water_vortex", "directional": false},
 	"fx_frost_burst": {"base": "res://assets/vfx/element_skills/fx_frost_burst/fx_frost_burst", "directional": false},
 	"aoe_ice_spikes": {"base": "res://assets/vfx/element_skills/aoe_ice_spikes/aoe_ice_spikes", "directional": false},
@@ -60,7 +64,7 @@ const EFFECTS := {
 	"fx_spark_hit": {"base": "res://assets/vfx/element_skills/fx_spark_hit/fx_spark_hit", "directional": false},
 	"frost_bolt_small": {"base": "res://assets/vfx/advanced_effects/frost_lance_rare/frost-lance-rare", "directional": true, "scale": 0.6},  # 2026-11-30 사용자: 냉기탄 = 서리창 작게
 	# 2026-12-09 바람 속성 초안(PixelLab /vfx pro, D:/game-art/vfx_wind_20261209)
-	"bolt_wind": {"base": "res://assets/vfx/element_skills/bolt_wind/bolt_wind", "directional": true, "scale": 1.4},
+	"bolt_wind": {"base": "res://assets/vfx/element_skills/bolt_wind/bolt_wind", "directional": true, "scale": 2.4},  # 2026-12-10 1.4배는 전투 화면에서 가늘어 안 보였다(선도 1픽셀 굵힘, 원본 D:/game-art/skill_followup_20261210/orig)
 	"fx_wind_hit": {"base": "res://assets/vfx/element_skills/fx_wind_hit/fx_wind_hit", "directional": false, "scale": 1.3},
 	"wind_gust": {"base": "res://assets/vfx/element_skills/wind_gust/wind_gust", "directional": true, "scale": 0.7},
 	"fx_wind_swirl": {"base": "res://assets/vfx/element_skills/fx_wind_swirl/fx_wind_swirl", "directional": false, "scale": 0.6},

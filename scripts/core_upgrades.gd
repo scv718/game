@@ -55,6 +55,9 @@ static func block_reason(building: Node) -> String:
 	var cost := next_cost(building)
 	if cost.is_empty():
 		return "최고 레벨"
+	# 예약 땅을 다 쓰는 마지막 단계: 옛 저장 등으로 땅 안에 다른 건물이 있으면 막는다(지우지 않음)
+	if level_of(building) + 1 == MAX_LEVEL and building.has_method("lot_blocked") and building.lot_blocked():
+		return "부지에 건물 있음"
 	var res := building.get_node("/root/VillageResources")
 	for id in cost:
 		if res.get_amount(id) < int(cost[id]):
@@ -72,7 +75,7 @@ static func upgrade(building: Node) -> bool:
 	for id in next_cost(building):
 		res.spend(id, int(next_cost(building)[id]))
 	var level := level_of(building) + 1
-	building.set_meta("upgrade_level", level)
+	building.set_upgrade_level(level, true)
 	if core_type == "keep":
 		building.max_hp += 200
 		building.current_hp = building.max_hp

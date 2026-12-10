@@ -65,6 +65,30 @@ const LOWPOLY_ART := {
 	"equipment": "res://assets/production/hearth_village/equipment.glb",
 }
 
+## 업그레이드 외형(2026-12-10, "방법 1": Lv3 크기 땅을 처음부터 잡아 두고 단계마다 덩치가 커진다).
+## 레벨별 모델. 표에 없는 레벨은 LOWPOLY_ART. 다른 건물도 여기 경로만 더하면 된다.
+## 원본 D:/game-art/building_upgrade_20261210/ (lv1_variants.py 시안 ③ + 간판 A, growth.py Lv3).
+const LEVEL_ART := {
+	"tavern": {
+		1: "res://assets/production/lowpoly_hero/hearth_tavern_lv1.glb",
+		2: "res://assets/production/lowpoly_hero/hearth_tavern.glb",
+		3: "res://assets/production/lowpoly_hero/hearth_tavern_lv3.glb",
+	},
+}
+## 레벨별 몸체(건물 기준 XZ, 정면 +Z): 충돌 상자·클릭·적이 노리는 범위가 따른다. 첫 칸이 본 충돌 상자.
+## 표에 있는 레벨은 모델 모양 충돌을 붙이지 않는다(마당의 울타리·말뚝·탁자 사이를 걸어 다니게).
+const LEVEL_BODY := {
+	"tavern": {
+		1: [Rect2(-5.3, -5.75, 10.6, 7.6)],  # 판잣집
+		3: [Rect2(-9.75, -6.15, 19.5, 8.4), Rect2(-23.4, -16.2, 12.3, 21.6), Rect2(-11.6, -6.75, 2.0, 7.5),
+			Rect2(2.4, -15.9, 6.0, 6.0), Rect2(-8.7, -16.8, 10.5, 9.3)],  # 본채·왼쪽 별채·통로·망루·헛간
+	},
+}
+## 처음부터 Lv3 크기만큼 다른 건물 건설을 막는 예약 땅(정면·오른쪽은 지금 경계, 왼쪽·뒤로 넓힘).
+const RESERVED_LOT := {"tavern": Rect2(-24.0, -19.0, 34.8, 25.6)}
+## 레벨별 입구 횃불·창 빛 위치(BuildingDressing3D 노드 이름 → 위치). 없으면 기본 위치.
+const LEVEL_LIGHTS := {"tavern": {1: {"EntranceTorch": Vector3(-5.6, 0.0, 3.4), "WindowGlow": Vector3(0.0, 1.6, 2.6)}}}
+
 ## 모델 배율: 영주 저택은 마을에서 가장 큰 건물이 되도록 키운다(넓어진 영지 담장 안 28 x 28).
 const ART_SCALE := {"keep": 1.35}
 
@@ -169,40 +193,208 @@ func _apply_config() -> void:
 
 ## low-poly 건물로 placeholder를 교체한다. 재질은 단계형 명암(toon)으로 바꿔 픽셀 렌더와 맞춘다.
 func _replace_with_lowpoly() -> bool:
-	var path: String = LOWPOLY_ART.get(core_type, "")
-	if path == "" or not ResourceLoader.exists(path):
-		return false
 	if _lowpoly_art != null and is_instance_valid(_lowpoly_art):
 		return true
-	var packed := load(path) as PackedScene
-	if packed == null:
+	if not _spawn_lowpoly(_art_path()):
 		return false
 	_body_mesh.visible = false
 	_roof_mesh.visible = false
+	_name_label.visible = false
+	# 바닥 패드 + 밤 조명(입구 횃불·창문 빛)
+	BuildingDressing3D.attach(_visual, core_type)
+	_fit_collision_to_body()
+	_add_reserved_lot()
+	return true
+
+
+func _spawn_lowpoly(path: String) -> bool:
+	if path == "" or not ResourceLoader.exists(path):
+		return false
+	var packed := load(path) as PackedScene
+	if packed == null:
+		return false
 	_lowpoly_art = packed.instantiate() as Node3D
 	_lowpoly_art.name = "LowpolyBuilding"
 	_lowpoly_art.scale = Vector3.ONE * float(ART_SCALE.get(core_type, 1.0)) * FortressLayout3D.BUILDING_SCALE
 	_visual.add_child(_lowpoly_art)
 	_apply_toon(_lowpoly_art)
-	BuildingDressing3D.attach_solid_collision(_lowpoly_art)
-	_name_label.visible = false
-	# 바닥 패드 + 밤 조명(입구 횃불·창문 빛)
-	BuildingDressing3D.attach(_visual, core_type)
-	_fit_collision_to_body()
+	if not _level_bodied():
+		BuildingDressing3D.attach_solid_collision(_lowpoly_art)
 	return true
 
 
-## 커진 가게 모델에 맞춰 충돌 상자를 몸체 범위로 맞춘다(공유 shape는 복제해서 바꾼다).
-func _fit_collision_to_body() -> void:
+func _level() -> int:
+	return int(get_meta("upgrade_level", 1))
+
+
+func _art_path() -> String:
+	var path: String = LEVEL_ART.get(core_type, {}).get(_level(), "")
+	return path if path != "" and ResourceLoader.exists(path) else LOWPOLY_ART.get(core_type, "")
+
+
+func _level_bodied() -> bool:
+	return LEVEL_BODY.get(core_type, {}).has(_level())
+
+
+## 지금 레벨의 몸체 칸들. 표에 없으면 BuildingDressing3D.BODY 한 칸(없으면 빈 배열).
+func _level_bodies() -> Array:
+	if _level_bodied():
+		return LEVEL_BODY[core_type][_level()]
 	var body: Rect2 = BuildingDressing3D.BODY.get(core_type, Rect2())
-	var cs := get_node_or_null("CollisionShape3D") as CollisionShape3D
-	if body.size == Vector2.ZERO or cs == null or not cs.shape is BoxShape3D:
+	return [] if body.size == Vector2.ZERO else [body]
+
+
+## 업그레이드·불러오기 공통: 레벨을 기록하고, 레벨 모델이 다르면 갈아 끼우고 몸체·조명·길찾기를 맞춘다.
+func set_upgrade_level(level: int, effect := false) -> void:
+	set_meta("upgrade_level", level)
+	if _lowpoly_art == null or not is_instance_valid(_lowpoly_art):
+		return  # 아직 _ready 전: _ready가 meta를 보고 맞는 모델을 고른다
+	var path := _art_path()
+	if _lowpoly_art.scene_file_path == path:
 		return
-	var shape := (cs.shape as BoxShape3D).duplicate() as BoxShape3D
-	shape.size = Vector3(body.size.x, shape.size.y, body.size.y)
+	_lowpoly_art.free()  # 같은 이름 노드가 한 프레임 남지 않게 바로 지운다(_clear_props와 같은 이유)
+	_spawn_lowpoly(path)
+	_fit_collision_to_body()
+	SiegeTarget3D.forget_bounds(self)
+	var nav := get_tree().get_first_node_in_group(NavigationPolicy3D.SERVICE_GROUP)
+	if nav != null:
+		nav.rebuild_navigation_debounced()
+	if effect:
+		_play_upgrade_burst()
+
+
+## 예약 땅: 건설 검사(MASK_PLACEMENT_BLOCKERS)에만 걸리는 낮은 상자. 농장 경작지와 같은 방식으로
+## 걷기·전투(MASK_ACTOR_SOLID)와 길찾기 굽기·건물 파내기(높이 1.5 미만)에는 잡히지 않는다.
+func _add_reserved_lot() -> void:
+	var lot: Rect2 = RESERVED_LOT.get(core_type, Rect2())
+	if lot.size == Vector2.ZERO or has_node("ReservedLot"):
+		return
+	var body := StaticBody3D.new()
+	body.name = "ReservedLot"
+	body.collision_layer = CollisionLayers3D.RESERVED_LOT
+	body.collision_mask = 0
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(lot.size.x, 1.0, lot.size.y)
+	var cs := CollisionShape3D.new()
+	cs.name = "CollisionShape3D"
 	cs.shape = shape
-	var c := body.get_center()
-	cs.position = Vector3(c.x, cs.position.y, c.y)
+	cs.position = Vector3(lot.get_center().x, 0.5, lot.get_center().y)
+	body.add_child(cs)
+	add_child(body)
+
+
+## 예약 땅 안에 다른 건물·벽·문·경작지가 있는지(옛 저장 호환: 지우지 않고 마지막 업그레이드만 막는다).
+func lot_blocked() -> bool:
+	var lot := get_node_or_null("ReservedLot/CollisionShape3D") as CollisionShape3D
+	if lot == null or not is_inside_tree():
+		return false
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = lot.shape
+	query.transform = lot.global_transform
+	query.collision_mask = CollisionLayers3D.BUILDING | CollisionLayers3D.WALL | CollisionLayers3D.GATE | CollisionLayers3D.FARM_PLOT
+	var own: Array[RID] = [get_rid()]
+	for n in find_children("*", "CollisionObject3D", true, false):
+		own.append((n as CollisionObject3D).get_rid())
+	query.exclude = own
+	return not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+
+## 업그레이드 순간 먼지 한 번 + 금빛 반짝임. 2초 뒤 스스로 사라진다.
+func _play_upgrade_burst() -> void:
+	var size: Rect2 = _level_rect() if _level_rect().size != Vector2.ZERO else Rect2(-4, -4, 8, 8)
+	for spec in [[Color(0.62, 0.52, 0.4, 0.7), 60, 0.9, 2.5, 1.4], [Color(1.0, 0.85, 0.4), 40, 0.25, 6.0, 1.0]]:
+		var p := CPUParticles3D.new()
+		p.name = "UpgradeBurst"
+		p.one_shot = true
+		p.explosiveness = 0.85
+		p.amount = spec[1]
+		p.lifetime = spec[4]
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		p.emission_box_extents = Vector3(size.size.x * 0.5, 1.0, size.size.y * 0.5)
+		p.position = Vector3(size.get_center().x, 1.0, size.get_center().y)
+		p.direction = Vector3.UP
+		p.spread = 60.0
+		p.initial_velocity_min = spec[3] * 0.5
+		p.initial_velocity_max = spec[3]
+		p.gravity = Vector3(0, -1.5, 0)
+		var mesh := QuadMesh.new()
+		mesh.size = Vector2.ONE * spec[2]
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color = spec[0]
+		mat.vertex_color_use_as_albedo = true
+		mesh.material = mat
+		p.mesh = mesh
+		p.color_ramp = Gradient.new()
+		p.color_ramp.set_color(1, Color(1, 1, 1, 0))
+		_visual.add_child(p)
+		p.emitting = true
+		get_tree().create_timer(2.0).timeout.connect(p.queue_free)
+
+
+## 몸체 칸들을 하나로 감싼 범위(클릭·먼지 효과용).
+func _level_rect() -> Rect2:
+	var bodies := _level_bodies()
+	var r: Rect2 = bodies[0] if not bodies.is_empty() else Rect2()
+	for b in bodies:
+		r = r.merge(b)
+	return r
+
+
+## 커진 가게 모델에 맞춰 충돌 상자를 몸체 범위로 맞춘다(공유 shape는 복제해서 바꾼다).
+## 레벨 몸체가 여러 칸이면 둘째 칸부터 LevelBody 상자를 더하고, 클릭 범위도 몸체를 감싸게 넓힌다.
+func _fit_collision_to_body() -> void:
+	var bodies := _level_bodies()
+	var cs := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if bodies.is_empty() or cs == null or not cs.shape is BoxShape3D:
+		return
+	for old in get_children():
+		if old is CollisionShape3D and String(old.name).begins_with("LevelBody"):
+			old.free()
+	for i in bodies.size():
+		var body: Rect2 = bodies[i]
+		var target := cs
+		if i > 0:
+			target = cs.duplicate() as CollisionShape3D
+			target.name = "LevelBody%d" % i
+			add_child(target)
+		var shape := (cs.shape as BoxShape3D).duplicate() as BoxShape3D
+		shape.size = Vector3(body.size.x, shape.size.y, body.size.y)
+		target.shape = shape
+		target.position = Vector3(body.get_center().x, cs.position.y, body.get_center().y)
+	var interact := get_node_or_null("Interact/CollisionShape3D") as CollisionShape3D
+	if interact != null and LEVEL_BODY.has(core_type):
+		var r := _level_rect()
+		var box := BoxShape3D.new()
+		box.size = Vector3(r.size.x, 6.0, r.size.y)
+		interact.shape = box
+		interact.position = Vector3(r.get_center().x, 3.0, r.get_center().y)
+	_place_level_lights()
+
+
+## 레벨별 입구 횃불·창 빛 위치. 기본 위치는 처음 한 번 meta에 기억해 두고 표에 없는 레벨에서 되돌린다.
+func _place_level_lights() -> void:
+	var dressing := _visual.get_node_or_null("BuildingDressing")
+	if dressing == null or not LEVEL_LIGHTS.has(core_type):
+		return
+	var spots: Dictionary = LEVEL_LIGHTS[core_type].get(_level(), {})
+	for node_name in ["EntranceTorch", "WindowGlow", "TorchLight"]:
+		var n := dressing.get_node_or_null(node_name) as Node3D
+		if n == null:
+			continue
+		if not n.has_meta("default_pos"):
+			n.set_meta("default_pos", n.position)
+		n.position = n.get_meta("default_pos")
+	for node_name in spots:
+		var n := dressing.get_node_or_null(node_name) as Node3D
+		if n != null:
+			n.position = spots[node_name]
+	var torch := dressing.get_node_or_null("EntranceTorch") as Node3D
+	var torch_light := dressing.get_node_or_null("TorchLight") as Node3D
+	if torch != null and torch_light != null:
+		torch_light.position = torch.position + Vector3(0.0, 2.3, 0.0)
 
 
 static func _apply_toon(node: Node) -> void:
@@ -448,6 +640,13 @@ func get_defense_bounds() -> AABB:
 	var bounds := AABB(global_position, Vector3.ZERO)
 	if shape != null and shape.shape is BoxShape3D:
 		bounds = shape.global_transform * AABB(-(shape.shape as BoxShape3D).size / 2, (shape.shape as BoxShape3D).size)
+	# 레벨 몸체가 정해진 단계는 몸체 상자만(판잣집의 넓은 공사 마당을 건물로 치지 않게)
+	if _level_bodied():
+		for extra in get_children():
+			if extra is CollisionShape3D and String(extra.name).begins_with("LevelBody"):
+				var s: Vector3 = (extra.shape as BoxShape3D).size
+				bounds = bounds.merge(extra.global_transform * AABB(-s / 2, s))
+		return bounds
 	if is_instance_valid(_lowpoly_art):
 		for mesh in _lowpoly_art.find_children("*", "MeshInstance3D", true, false):
 			if mesh.mesh != null:
