@@ -1,0 +1,65 @@
+[gd_scene load_steps=7 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Timber"]
+albedo_color = Color(0.44, 0.285, 0.17, 1)
+
+[sub_resource type="StandardMaterial3D" id="Stone"]
+albedo_color = Color(0.39, 0.36, 0.32, 1)
+
+[sub_resource type="BoxMesh" id="Leg"]
+material = SubResource("Stone")
+size = Vector3(0.31, 0.48, 0.58)
+
+[sub_resource type="BoxMesh" id="SeatSlat"]
+material = SubResource("Timber")
+size = Vector3(2.5, 0.13, 0.22)
+
+[sub_resource type="BoxMesh" id="BackPost"]
+material = SubResource("Timber")
+size = Vector3(0.12, 0.69, 0.13)
+
+[sub_resource type="BoxMesh" id="BackSlat"]
+material = SubResource("Timber")
+size = Vector3(2.5, 0.17, 0.10)
+
+[node name="VillageBench" type="Node3D"]
+
+[node name="LeftLeg" type="MeshInstance3D" parent="."]
+position = Vector3(-0.88, 0.24, 0.02)
+mesh = SubResource("Leg")
+
+[node name="RightLeg" type="MeshInstance3D" parent="."]
+position = Vector3(0.88, 0.24, 0.02)
+mesh = SubResource("Leg")
+
+[node name="FrontSeat" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.545, 0.23)
+mesh = SubResource("SeatSlat")
+
+[node name="MiddleSeat" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.545, -0.01)
+mesh = SubResource("SeatSlat")
+
+[node name="RearSeat" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.545, -0.25)
+mesh = SubResource("SeatSlat")
+
+[node name="LeftBackPost" type="MeshInstance3D" parent="."]
+position = Vector3(-0.88, 0.76, -0.36)
+rotation = Vector3(-0.1, 0, 0)
+mesh = SubResource("BackPost")
+
+[node name="RightBackPost" type="MeshInstance3D" parent="."]
+position = Vector3(0.88, 0.76, -0.36)
+rotation = Vector3(-0.1, 0, 0)
+mesh = SubResource("BackPost")
+
+[node name="LowerBack" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.82, -0.33)
+rotation = Vector3(-0.1, 0, 0)
+mesh = SubResource("BackSlat")
+
+[node name="UpperBack" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.02, -0.35)
+rotation = Vector3(-0.1, 0, 0)
+mesh = SubResource("BackSlat")

@@ -27,6 +27,7 @@ const ENV := "res://assets/production/lowpoly_env/"
 ## 생산·지원 시설(설계 17장 B): 업종마다 지붕색·실루엣·문양 간판이 다르다. 지금은 마을 풍경으로 서 있고
 ## 기능(요리·포션·교역 등)은 각 서비스가 맡는다.
 const SVC := "res://assets/production/lowpoly_services/"
+const STREET_PROPS := "res://scenes/props/"
 ## 종류: [glb 경로, footprint(x, z), 충돌 여부, 밤 불빛(0 없음 / 1 창문 / 2 화톳불 / 3 등불)]
 const KINDS := {
 	"fountain": [TOWN + "town_fountain.glb", Vector2(9.9, 9.9), true, 0],
@@ -79,6 +80,8 @@ const KINDS := {
 	"bed": [MANOR + "bed.glb", Vector2(3.6, 2.1), false, 0],
 	"statue": [MANOR + "statue.glb", Vector2(2.175, 2.175), false, 0],
 	"lamp": [MANOR + "lamp.glb", Vector2(0.6, 0.6), false, 3],
+	"street_lamp": [STREET_PROPS + "hanging_street_lamp.tscn", Vector2(1.3, 1.3), false, 0],
+	"bench": [STREET_PROPS + "village_bench.tscn", Vector2(3.75, 1.35), false, 0],
 	"palisade": [VALLEY + "valley_palisade.glb", Vector2(12.0, 3.0), true, 0],
 	"windmill": [VALLEY + "valley_windmill.glb", Vector2(6.9, 6.9), true, 1],
 	# 2026-12-11: 장난감 같던 돌판 다리 → 판자 나무다리(Blender D:/game-art/bridge_river_20261211/build_bridge.py)
@@ -128,6 +131,19 @@ const LAYOUT := [
 	# (2026-11-22 사용자: 남쪽 농가·풍차·논밭은 지움)
 	# 동쪽 개울 돌다리(왕도), 동남쪽 채석장
 	["bridge", 198.1, 22.1, -0.163],  # 큰길(180,19)→(217.8,25.2)이 개울을 건너는 자리, 길 방향으로
+]
+const CENTRAL_HOME_SLOTS := [
+	[Vector3(23.5, 0.0, 15.5), N],
+	[Vector3(25.7, 0.0, 30.0), W],
+	[Vector3(39.5, 0.0, 34.5), S],
+]
+const PLAZA_DRESSING := [
+	["street_lamp", 18.0, -4.2, W],
+	["street_lamp", 18.0, 4.3, E],
+	["street_lamp", -4.4, -17.0, S],
+	["street_lamp", 4.4, 17.0, N],
+	["bench", -6.3, -11.5, S], ["bench", 6.3, -11.5, S],
+	["bench", -16.6, 5.4, N], ["bench", 6.3, 11.5, N],
 ]
 ## 숲 띠: [사각형, 개수, 활엽수 비율]. 길·밭·개울·마을·산 몸통·건물은 비운다(시각 전용).
 const FOREST_BELTS := [
@@ -185,7 +201,10 @@ func _ready() -> void:
 	var camp: Vector2 = preload("res://scripts/natural_world_3d.gd").LUMBER_CAMP
 	_taken.append(Rect2(camp - Vector2(33, 26), Vector2(66, 52)))
 	_line_streets(cores)
-	_convert_street_houses_to_plots()
+	_convert_street_houses_to_plots(cores)
+	for entry in PLAZA_DRESSING:
+		if not _place(entry[0], Vector3(entry[1], 0.0, entry[2]), entry[3], cores, false, true):
+			push_warning("TownFill3D: %s at (%s, %s) overlaps road/wall/core, skipped" % [entry[0], entry[1], entry[2]])
 	_place_repairs()
 	_place_yards(cores)
 	_add_field_fences()
@@ -316,6 +335,8 @@ func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bo
 		_add_light(base + Vector3(0, 1.6 if kind != "watchtower" else 7.8, 0), FIRE_LIGHT, 1.6, 7.0, light_root)
 	elif light_kind == 3:
 		_add_light(base + Vector3(0, 2.3, 0), WINDOW_LIGHT, 1.0, 4.5, light_root)
+	elif kind == "street_lamp":
+		_night_lights.append(node.get_node("Model/NightLight"))
 	_placed += 1
 	return true
 
@@ -755,7 +776,7 @@ func _set_night(on: bool) -> void:
 ## ── 민가 (2026-11-04) ──────────────────────────────────────────
 ## 새 게임에는 광장에서 가까운 길가 민가 STARTING_HOUSES채만 서 있고, 나머지 길가 자리는 풀밭으로 비운다.
 ## 플레이어는 건설 모드에서 원하는 곳에 민가를 짓는다(TownBuilder3D). 민가 1채 = 시설 일꾼 자리 +2(SquadCapacity).
-func _convert_street_houses_to_plots() -> void:
+func _convert_street_houses_to_plots(cores: Array[Rect2]) -> void:
 	var houses: Array = get_children().filter(func(c): return c.is_in_group("houses_3d"))
 	var plaza := Vector2(FortressLayout3D.PLAZA.x, FortressLayout3D.PLAZA.z)
 	houses.sort_custom(func(a, b): return Vector2(a.position.x, a.position.z).distance_to(plaza) < Vector2(b.position.x, b.position.z).distance_to(plaza))
@@ -768,6 +789,26 @@ func _convert_street_houses_to_plots() -> void:
 		remove_child(house)
 		house.queue_free()
 	_homes = _homes.filter(func(entry): return kept.any(func(h): return is_equal_approx(h.position.x, float(entry[1])) and is_equal_approx(h.position.z, float(entry[2]))))
+	var unlit_homes := kept.filter(func(h): return h.find_children("*", "OmniLight3D", false, false).is_empty())
+	for i in mini(unlit_homes.size(), CENTRAL_HOME_SLOTS.size()):
+		var house: Node3D = unlit_homes[i]
+		var kind: String = house.get_meta("town_kind")
+		var slot: Array = CENTRAL_HOME_SLOTS[i]
+		var old_pos := house.position
+		var old_lot := _footprint(kind, old_pos, house.rotation.y).grow(0.6)
+		var lot := _footprint(kind, slot[0], slot[1])
+		if _blocked(lot, cores, true) or _taken.any(func(t): return t != old_lot and t.intersects(lot)):
+			continue
+		_taken.erase(old_lot)
+		_taken.append(lot.grow(0.6))
+		house.position = slot[0]
+		house.rotation.y = slot[1]
+		for entry in _homes:
+			if is_equal_approx(entry[1], old_pos.x) and is_equal_approx(entry[2], old_pos.z):
+				entry[1] = house.position.x
+				entry[2] = house.position.z
+				entry[3] = house.rotation.y
+				break
 
 
 ## 민가 한 채를 짓는다(위치·겹침 검사와 비용은 호출자). 만든 민가 뿌리(StaticBody3D)를 돌려준다.
