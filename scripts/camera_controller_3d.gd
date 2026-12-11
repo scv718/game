@@ -5,7 +5,7 @@ class_name CameraController3D
 ## 기존 camera_controller(Node2D + Camera2D)의 관리 조작을 고정 사선 Top-down
 ## Orthographic Camera3D로 이전한다. 기존 2D 컨트롤러는 reference로 유지한다(LOCK 12).
 ##
-## - 고정 Pitch/Yaw 사선 시점. 회전 입력 경로는 존재하지 않는다(Top-down Direction LOCK 5/7).
+## - 낮과 밤은 같은 사선 시점을 사용한다. 건물 배치 모드에서 탑다운 각도로 전환한다.
 ## - WASD = XZ camera pan. 속도는 logical px/s로 export하고 WorldCoords3D.PX_TO_UNIT으로
 ##   변환해 적용한다(기존 2D pan 감각 비율 보존, 파편적 하드코딩 금지 규칙 준수).
 ## - Mouse Wheel = orthographic size 기반 zoom. zoom 값은 기존 2D 배율 의미를 유지한다
@@ -35,12 +35,10 @@ var _previous_west_limit := -INF
 ## HUMAN_CHECK 결과에 따라 export 튜닝으로만 조정한다. 런타임 회전 입력 없음.
 ## Reference direction: a 58-degree quarter-top-down elevation keeps the
 ## settlement overview while making facades, entrances and tower height legible.
-## 통합(2026-10-27): 픽셀 아트 기준 각도. 낮은 55도 쿼터뷰(건물 정면이 읽힘), 밤은 85도에 가까운
-## 탑다운 전술 시점(기획 4절). pitch_degrees는 현재 적용 각도이며 phase 목표로 부드럽게 바뀐다.
+## pitch_degrees는 현재 적용 각도이며 건물 배치 모드의 목표 각도로 부드럽게 바뀐다.
 @export var pitch_degrees: float = -38.0
 @export var yaw_degrees: float = 0.0
-## 통합(2026-10-27): 낮은 2.5D 쿼터뷰(-38도). 같은 자리 비교에서 벽면·문·지붕 구조가 읽히면서
-## 건물 뒤가 크게 가리지 않는 각도로 골랐다(-55는 지붕만, -32는 뒤가림이 커짐).
+## 기본 사선 각도와 건물 배치 각도. 서쪽 균열 정렬에서 두 export 이름을 참조한다.
 @export var day_pitch_degrees: float = -38.0
 @export var night_pitch_degrees: float = -85.0
 @export var pitch_transition_speed: float = 2.5
@@ -90,13 +88,14 @@ func _ready() -> void:
 	_camera.make_current()
 	GameTime.phase_changed.connect(_on_phase_changed)
 	_apply_phase(GameTime.get_phase())
+	_pitch_target = day_pitch_degrees
 	pitch_degrees = _pitch_target
 	_apply_fixed_orientation()
 	_connect_build_mode.call_deferred()
 
 
 ## 2026-11-24 사용자: "건물 모드 들어가면 전장이랑 뷰 똑같이 만들어, 성벽 앞쪽에 설치를 못 해".
-## 건물 배치 모드 동안은 낮이라도 밤 전장 시점(탑다운 각도·줌)을 쓰고, 나오면 원래 시점으로 돌린다.
+## 건물 배치 중에는 탑다운 각도·줌을 쓰고, 나오면 기본 사선 각도로 돌아간다.
 var _build_view := false
 var _pre_build_zoom := 0.0
 
@@ -118,6 +117,7 @@ func set_build_view(active: bool) -> void:
 		_zoom_target = night_zoom
 		_pitch_target = night_pitch_degrees
 	else:
+		_pitch_target = day_pitch_degrees
 		_apply_phase(GameTime.get_phase())
 		if not _night_mode and _pre_build_zoom > 0.0:
 			_zoom_target = _pre_build_zoom
@@ -309,14 +309,12 @@ func _on_phase_changed(phase: int, _day_number: int) -> void:
 	_apply_phase(phase)
 	if _build_view:
 		_zoom_target = night_zoom
-		_pitch_target = night_pitch_degrees
 
 
 ## DAY/NIGHT zoom policy 매핑. Tactical Migration(CMB-001-2)이 재사용하는 지점.
 func _apply_phase(phase: int) -> void:
 	_night_mode = (phase == GameTime.Phase.NIGHT)
 	_zoom_target = night_zoom if _night_mode else day_zoom
-	_pitch_target = night_pitch_degrees if _night_mode else day_pitch_degrees
 
 
 ## 아래는 테스트/후속 태스크(Interaction3D, Tactical Migration)용 접근자.
@@ -324,7 +322,7 @@ func is_night_mode() -> bool:
 	return _night_mode
 
 
-## phase가 정한 목표 pitch(현재 pitch_degrees는 이 값으로 부드럽게 수렴한다).
+## 현재 pitch_degrees가 부드럽게 수렴하는 목표 각도.
 func get_pitch_target() -> float:
 	return _pitch_target
 
@@ -365,6 +363,7 @@ func clear_focus_area() -> void:
 	_focus_bounds = AABB()
 	position = _pre_focus_position
 	_apply_phase(GameTime.get_phase())
+	_pitch_target = night_pitch_degrees if _build_view else day_pitch_degrees
 
 
 func is_focus_active() -> bool:

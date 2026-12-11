@@ -13,17 +13,13 @@ class_name EnvironmentLighting3D
 ##   tonemap은 LINEAR(stylized 저채도 억제 없음)다.
 ##   통합(2026-10-27): SSAO만 약하게 켠다. 건물·나무·절벽 밑에 접지 그림자가 없어 물체가 바닥에
 ##   떠 보이던 문제(참고작 비교)를 해결하는 최소한의 처리다. 색감은 바꾸지 않는다.
-## - DAY/NIGHT 기본 look은 PRESETS 단일 소스다. GameTime.phase_changed를
-##   구독해 전환하며(camera_controller_3d의 phase policy와 같은 구독 계약),
-##   _ready에서 현재 phase를 즉시 적용한다.
+## - GameTime 진행률에 따라 TIME_KEYS의 조명을 보간한다.
+##   프리셋 모드에서는 GameTime.phase_changed에 맞춰 PRESETS를 적용한다.
 ## - Shadow: DirectionalLight3D.shadow_enabled 상시 on. orthographic top-down
 ##   카메라에 맞게 SHADOW_ORTHOGONAL 단일 분할 + max distance로 overview까지
 ##   커버한다. 그림자가 지형/건물 가독성을 개선하는지는 HUMAN_CHECK 항목이다.
 ## - Ambient: AMBIENT_SOURCE_COLOR로 직접 제어한다. NIGHT는 어둡지만
 ##   유닛/길이 읽히도록 ambient energy를 유지한다(top-down 가독성 우선).
-## - terrain/ground가 캐릭터/건물을 묻히지 않도록 preset 수치는
-##   "ground 반사휘도 밴드" 검증(task3dvis0013_test)을 통과하는 값으로 고정했다.
-##   placeholder GroundVisual 교체/실제 terrain visual은 VIS-001-5 소유다.
 
 ## GameTime.Phase(DAY=0, NIGHT=1)와 순서를 맞춘 로컬 미러. autoload 식별자는
 ## const 초기화에 쓸 수 없으므로 프리셋 키는 이 enum으로 고정한다.
@@ -36,7 +32,12 @@ const SHADOW_MAX_DISTANCE := 220.0
 const SSAO_RADIUS := 1.0
 const SSAO_INTENSITY := 1.2
 
-## DAY/NIGHT 기본 look 단일 소스.
+const NIGHT_LIGHT_ENERGY := 0.35
+const NIGHT_LIGHT_COLOR := Color(0.68, 0.77, 1.0)
+const NIGHT_AMBIENT_COLOR := Color(0.40, 0.47, 0.63)
+const NIGHT_AMBIENT_ENERGY := 0.76
+
+## DAY/NIGHT 고정 look.
 ## sun_rotation_degrees: (pitch, yaw, roll). pitch = 태양 고도(음수 = 하늘 방향),
 ## yaw는 화면상 그림자 방향을 결정한다(기존 캡처 도구 관례 -50/-35를 DAY 기본으로 승계).
 const PRESETS := {
@@ -54,10 +55,10 @@ const PRESETS := {
 	# 건물·길의 형태는 달빛으로, 따뜻한 강조는 횃불·창문 점광원(NightLights3D)으로 만든다.
 	Phase.NIGHT: {
 		"sun_rotation_degrees": Vector3(-55.0, 25.0, 0.0),
-		"sun_energy": 0.3,
-		"sun_color": Color(0.6, 0.7, 1.0),
-		"ambient_color": Color(0.34, 0.4, 0.58),
-		"ambient_energy": 0.7,
+		"sun_energy": NIGHT_LIGHT_ENERGY,
+		"sun_color": NIGHT_LIGHT_COLOR,
+		"ambient_color": NIGHT_AMBIENT_COLOR,
+		"ambient_energy": NIGHT_AMBIENT_ENERGY,
 		"background_color": Color(0.05, 0.07, 0.12),
 	},
 }
@@ -65,7 +66,7 @@ const PRESETS := {
 ## ── 2026-11-23 시간 따라 빛 바뀌기(사용자: 아침 → 점심 → 해질녘 → 저녁이 실시간으로 보이게) ──
 ## 한 바퀴(낮 0~0.5, 밤 0.5~1) 위의 열쇠 지점 사이를 부드럽게 섞는다. 그림은 그대로, 해 각도·색·그늘·하늘색만 바뀐다.
 ## 해는 동쪽 낮은 곳(긴 그림자)에서 떠 한낮에 높아지고(짧은 그림자) 서쪽 낮은 곳으로 진다.
-## 오후(0.375)는 기존 DAY 프리셋, 밤 한가운데(0.58~0.94)는 기존 NIGHT 프리셋 그대로라 가독성 기준은 같다.
+## 오후(0.375)와 밤 한가운데(0.58~0.94)는 각각 DAY/NIGHT 프리셋과 일치한다.
 ## [t, 해 각도(pitch,yaw,roll), 햇빛 세기, 햇빛 색, 그늘 색, 그늘 세기, 하늘색]
 const TIME_KEYS := [
 	[0.00, Vector3(-14.0, -78.0, 0.0), 0.92, Color(1.0, 0.74, 0.6), Color(0.62, 0.58, 0.70), 0.66, Color(0.86, 0.68, 0.64)],   # 새벽·아침놀
@@ -73,9 +74,9 @@ const TIME_KEYS := [
 	[0.22, Vector3(-58.0, -52.0, 0.0), 1.18, Color(1.0, 0.97, 0.93), Color(0.60, 0.66, 0.79), 0.73, Color(0.60, 0.76, 0.90)],  # 한낮
 	[0.375, Vector3(-36.0, -38.0, 0.0), 1.15, Color(1.0, 0.9, 0.78), Color(0.58, 0.64, 0.78), 0.72, Color(0.58, 0.72, 0.84)],  # 오후(DAY 프리셋)
 	[0.47, Vector3(-13.0, -14.0, 0.0), 0.86, Color(1.0, 0.68, 0.46), Color(0.60, 0.54, 0.62), 0.66, Color(0.92, 0.56, 0.36)],  # 해질녘
-	[0.52, Vector3(-24.0, 6.0, 0.0), 0.48, Color(0.78, 0.60, 0.86), Color(0.42, 0.42, 0.62), 0.68, Color(0.26, 0.18, 0.32)],   # 저녁
-	[0.58, Vector3(-55.0, 25.0, 0.0), 0.3, Color(0.6, 0.7, 1.0), Color(0.34, 0.4, 0.58), 0.7, Color(0.05, 0.07, 0.12)],        # 밤(NIGHT 프리셋)
-	[0.94, Vector3(-55.0, 25.0, 0.0), 0.3, Color(0.6, 0.7, 1.0), Color(0.34, 0.4, 0.58), 0.7, Color(0.05, 0.07, 0.12)],
+	[0.52, Vector3(-24.0, 6.0, 0.0), 0.48, Color(0.78, 0.60, 0.86), Color(0.46, 0.45, 0.62), 0.72, Color(0.26, 0.18, 0.32)],   # 저녁
+	[0.58, Vector3(-55.0, 25.0, 0.0), NIGHT_LIGHT_ENERGY, NIGHT_LIGHT_COLOR, NIGHT_AMBIENT_COLOR, NIGHT_AMBIENT_ENERGY, Color(0.05, 0.07, 0.12)],  # 밤(NIGHT 프리셋)
+	[0.94, Vector3(-55.0, 25.0, 0.0), NIGHT_LIGHT_ENERGY, NIGHT_LIGHT_COLOR, NIGHT_AMBIENT_COLOR, NIGHT_AMBIENT_ENERGY, Color(0.05, 0.07, 0.12)],
 	[1.00, Vector3(-14.0, -78.0, 0.0), 0.92, Color(1.0, 0.74, 0.6), Color(0.62, 0.58, 0.70), 0.66, Color(0.86, 0.68, 0.64)],   # 다음 새벽
 ]
 ## false면 낮·밤 두 프리셋만 쓴다(프리셋 고정 검사용).
@@ -90,9 +91,7 @@ func _ready() -> void:
 	GameTime.phase_changed.connect(_on_phase_changed)
 	_apply_postfx_budget()
 	_apply_shadow_config()
-	apply_phase(GameTime.get_phase())
-	if follow_time_of_day:
-		apply_time_of_day(_cycle_now())
+	_on_phase_changed(GameTime.get_phase(), GameTime.get_day_number())
 
 
 func _process(_delta: float) -> void:
@@ -161,7 +160,10 @@ func _apply_postfx_budget() -> void:
 
 
 func _on_phase_changed(phase: int, _day_number: int) -> void:
-	apply_phase(phase)
+	if follow_time_of_day:
+		apply_time_of_day(_cycle_now())
+	else:
+		apply_phase(phase)
 
 
 ## phase(GameTime.Phase 값)에 대응하는 기본 look을 적용한다.

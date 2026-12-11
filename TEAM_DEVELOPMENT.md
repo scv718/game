@@ -39,11 +39,17 @@ The supplied design calls for a noncombat player character with click movement. 
 
 ## Execution and validation
 
+### New-session entry check
+
+Before implementing work in a new or cleared session, do a read-only walk through the repository instructions and only the documents they explicitly link. Report the evidence paths for: the active goal and source of truth; workspace, branch and starting revision; protected files and other boundaries; the next safe action; the relevant verification command and reporting format; and any conflicting or stale instructions. Mark unknown facts as unknown. Resolve instruction conflicts against the current user request and the active project guidance before editing.
+
 1. Extend current source; do not restart from scratch or resume Auto Lane.
 2. First village loop: hiring -> facility assignment -> actual worker production -> shared stock -> population food consumption. First combat step: behaviorally revalidate V4-003 victory/defeat, repair failures and verify executed assertions. Only after V4-003 and the 3D baseline pass, proceed to V4-004 reward -> return/re-entry, preserving permanent death.
 3. Follow with food/potion production and mercenary growth/equipment; then economy, logistics/upgrades, waves/ghosts and domain UI. Use playable loops, not dozens of tiny queue tasks.
 4. Keep each loop in a tested commit. Run its behavioral test and `tests/baseline_3d_health_test.gd`. A clean exit without successful assertions is insufficient. Report failures, timeouts and missing checks.
 5. Record changed public APIs, tests, remaining integration wiring and limits in `VILLAGE_HANDOFF.md` or `COMBAT_HANDOFF.md`.
 6. Integration merges only verified commits after protecting or resolving main's local changes. Do not merge these branches into main automatically.
+
+For each verification result, record the exact command, Godot version, source revision or working-tree state, execution mode (headless or rendered), and outcome (`PASS`, `FAIL`, `TIMEOUT`, or `NOT RUN`). Include assertion counts and log paths when available. Keep completed changes separate from plans, and rerun relevant checks after changing code or tool versions.
 
 Graphics may use existing placeholders. No external asset redistribution, new art pipeline, unrelated refactor or speculative balancing is part of these first loops.

@@ -340,18 +340,20 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 					"gale":
 						_wind_gale(center, r, parent)
 					"meteor":
-						_fx(vfx, center + Vector3.UP * 0.05, parent)
-						_effect_light(center, Color(1.0, 0.35, 0.1), 5.0, r * 1.6, delay0, 0.05, parent)  # 떨어지는 동안 땅이 붉게 달아오른다
+						_meteor_descent(vfx, center, r, delay0, parent)
 						tree.create_timer(delay0).timeout.connect(func(): if is_instance_valid(parent): _meteor_ground(center, r, parent))
 					_:
 						_fx(vfx, center + Vector3.UP * 0.05, parent)
 			"cone":
 				if str(def.get("ground3d", "")) == "slam":  # 지면 충격: 맞은 자리 바닥이 갈라지고 돌이 튄다
 					_earth_slam(first.global_position, parent)
+				elif vfx == "water_wave":
+					_wave_front(origin, dir, float(def.get("reach", reach)), float(def.get("angle", 60.0)), float(def.get("delay", 0.0)), parent)
 				else:
 					_fx(vfx, first.global_position, parent, 1, dir)
 			"chain":
-				_fx(vfx, hits[0].global_position, parent)
+				if vfx != "chain_strike":
+					_fx(vfx, hits[0].global_position, parent)
 	# 날아가는 투사체가 있으면 닿을 때 피해, 없으면 바로
 	var proj := str(def.get("proj", ""))
 	# delay: 떨어지는 그림(메테오·낙뢰·송곳)이 땅에 닿는 순간에 피해.
@@ -359,7 +361,10 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 	if proj != "":
 		delay = _fly(proj, origin + Vector3.UP * 1.2, first.global_position + Vector3.UP * 1.0, parent)
 	elif str(def.get("kind", "")) == "chain":
-		_chain_lines(origin, hits, parent, color)
+		if vfx == "chain_strike":
+			_chain_bolts(origin, hits, parent, color)
+		else:
+			_chain_lines(origin, hits, parent, color)
 	if delay > 0.0:
 		tree.create_timer(delay).timeout.connect(_land.bind(def, hits, center, dmg, dir, parent))
 		if str(def.get("kind", "")) == "proj_aoe" and vfx != "":
@@ -384,14 +389,21 @@ static func _land(def: Dictionary, hits: Array, center: Vector3, dmg: int, dir: 
 		for at in spots:
 			_ground_patch(at, float(m[3]), parent, _patch_tex(), Color(m[0], m[1], m[2]), 1.0, 0.15, float(m[4]), 1.0)
 	var hit_vfx := str(def.get("hit", ""))
+	var vfx := str(def.get("vfx", ""))
 	for e in hits:
 		if not is_instance_valid(e) or not e.get("alive"):
 			continue
+		if vfx == "water_wave":
+			var splash := VFX.play("fx_water_splash_small", e.global_position + Vector3.UP * 0.12, parent)
+			if splash != null:
+				splash.pixel_size *= 0.7
 		if hit_vfx != "":
 			# 불 붙은 반복(발화)은 적을 따라다니게 적 아래에 붙인다.
 			var burn_secs := float((def.get("burn", [0, 0]) as Array)[1])
 			var host: Node = e if hit_vfx == "fx_burn" else parent
-			_fx(hit_vfx, e.global_position + Vector3.UP * 1.0, host, maxi(1, int(burn_secs / 0.8)) if hit_vfx == "fx_burn" else 1, dir)
+			var hit_fx := _fx(hit_vfx, e.global_position + Vector3.UP * 1.0, host, maxi(1, int(burn_secs / 0.8)) if hit_vfx == "fx_burn" else 1, dir)
+			if vfx == "chain_strike" and hit_fx != null:
+				hit_fx.pixel_size *= 0.4
 		if e.has_method("take_damage"):
 			e.take_damage(dmg)
 		if def.has("slow"):
@@ -457,6 +469,102 @@ static func _chain_lines(origin: Vector3, hits: Array, parent: Node, color: Colo
 		var to: Vector3 = e.global_position + Vector3.UP * 1.0
 		RangedSkills3D.shot(from, to, parent, color)
 		from = to
+
+
+static func _chain_bolts(origin: Vector3, hits: Array, parent: Node, color: Color) -> void:
+	var from := origin + Vector3.UP * 1.25
+	var camera := parent.get_viewport().get_camera_3d()
+	var view_axis := camera.global_basis.z.normalized() if camera != null else Vector3.UP
+	var zigzag := [0.0, 0.65, -0.9, 0.6, -0.4, 0.0]
+	var widths := [-0.25, -0.085, 0.0, 0.085, 0.25]
+	var edge := Color(color.darkened(0.45), 0.55)
+	var colors := [edge, color.lightened(0.35), Color("fff3ff"), color.lightened(0.35), edge]
+	for hop in hits.size():
+		var target: Node3D = hits[hop]
+		var to := target.global_position + Vector3.UP * 1.25
+		var span := to - from
+		if span.length_squared() <= 0.0001:
+			continue
+		var across := view_axis.cross(span).normalized()
+		if across.is_zero_approx():
+			across = Vector3.RIGHT
+		var bend := minf(0.65, span.length() * 0.19)
+		var surface := SurfaceTool.new()
+		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for point in zigzag.size():
+			var along := float(point) / (zigzag.size() - 1)
+			var path := span * along + across * float(zigzag[point]) * bend
+			for rail in widths.size():
+				surface.set_color(colors[rail])
+				surface.add_vertex(path + across * float(widths[rail]))
+		var bolt := _make_vfx_mesh(parent, surface, widths.size(), zigzag.size())
+		bolt.global_position = from
+		bolt.hide()
+		var tween := bolt.create_tween()
+		tween.tween_interval(hop * 0.035)
+		tween.tween_callback(bolt.show)
+		tween.tween_interval(0.28)
+		tween.tween_property(bolt, "material_override:albedo_color:a", 0.0, 0.22)
+		tween.tween_callback(bolt.queue_free)
+		from = to
+
+
+static func _wave_front(origin: Vector3, dir: Vector3, reach: float, angle: float, delay: float, parent: Node) -> void:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segments := 24
+	var half_angle := deg_to_rad(angle * 0.5)
+	var half_width := reach * sin(half_angle) * 1.24
+	var sweep := reach * 0.24
+	var setbacks := [0.17, 0.21, 0.10, 0.0, 0.24, 0.68, 1.35, 2.35]
+	var heights := [0.08, 0.75, 1.54, 1.94, 1.89, 1.32, 0.47, 0.08]
+	var crest := [Color("28bed9a8"), Color("17578ab5"), Color("38b7dacc"), Color("f2fffdf9"),
+		Color("c3fff5f3"), Color("5dd5e7c5"), Color("197fa891"), Color("34bfd600")]
+	for slice in segments + 1:
+		var across := lerpf(-1.0, 1.0, float(slice) / segments)
+		var taper := 1.0 - pow(absf(across), 3.0)
+		var profile := taper * (0.91 + 0.09 * cos(across * TAU * 1.8))
+		var forward_offset := -sweep * across * across
+		for row in setbacks.size():
+			var height := lerpf(0.08, float(heights[row]), profile)
+			var tint: Color = crest[row]
+			tint.a *= smoothstep(0.0, 0.40, taper)
+			surface.set_color(tint)
+			surface.add_vertex(Vector3(across * half_width, height, forward_offset - float(setbacks[row])))
+	var wave := _make_vfx_mesh(parent, surface, setbacks.size(), segments + 1)
+	var forward := dir if not dir.is_zero_approx() else Vector3.FORWARD
+	wave.global_basis = Basis(Vector3.UP.cross(forward), Vector3.UP, forward)
+	wave.global_position = origin + forward * reach * 0.30
+	wave.scale = Vector3(0.78, 0.77, 1.0)
+	var travel := maxf(delay, 0.01)
+	var tween := wave.create_tween()
+	tween.tween_property(wave, "global_position", origin + forward * reach, travel)
+	tween.parallel().tween_property(wave, "scale", Vector3.ONE, travel).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(wave, "scale:y", 0.25, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.parallel().tween_property(wave, "material_override:albedo_color:a", 0.0, 0.30)
+	tween.tween_callback(wave.queue_free)
+
+
+static func _make_vfx_mesh(parent: Node, surface: SurfaceTool, columns: int, rows: int) -> MeshInstance3D:
+	for row in rows - 1:
+		for column in columns - 1:
+			var a := row * columns + column
+			var b := a + columns
+			for index in [a, b, a + 1, a + 1, b, b + 1]:
+				surface.add_index(index)
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.vertex_color_use_as_albedo = true
+	material.render_priority = 2
+	var instance := MeshInstance3D.new()
+	instance.mesh = surface.commit()
+	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	instance.top_level = true
+	parent.add_child(instance)
+	return instance
 
 
 ## 투사체 그림을 from→to로 날린다. 걸리는 초를 돌려준다.
@@ -894,22 +1002,44 @@ static func _screen_wash(parent: Node, color: Color, alpha: float, dur: float) -
 	tw.tween_callback(layer.queue_free)
 
 
-## 2026-12-07 메테오 바닥(2D 불덩이는 그대로): 떨어지는 순간 패인 그을음과 붉은 불씨가 깔리고 바위 조각이 사방으로 튀었다 가라앉는다.
+static var _meteor_ring: GradientTexture2D
+
+
+static func _meteor_descent(vfx: String, center: Vector3, radius: float, delay: float, parent: Node) -> void:
+	var meteor := VFX.play(vfx, center + Vector3.UP * 0.06, parent)
+	if meteor != null:
+		meteor.pixel_size *= radius / 20.0
+		meteor.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+		meteor.modulate.a = 0.88
+		meteor.render_priority = 2
+	if _meteor_ring == null:
+		var gradient := Gradient.new()
+		gradient.offsets = PackedFloat32Array([0.0, 0.94, 0.96, 0.985, 1.0])
+		gradient.colors = PackedColorArray([Color.TRANSPARENT, Color.TRANSPARENT, Color.WHITE, Color.WHITE, Color.TRANSPARENT])
+		_meteor_ring = GradientTexture2D.new()
+		_meteor_ring.gradient = gradient
+		_meteor_ring.fill = GradientTexture2D.FILL_RADIAL
+		_meteor_ring.fill_from = Vector2(0.5, 0.5)
+		_meteor_ring.fill_to = Vector2(1.0, 0.5)
+		_meteor_ring.width = 128
+		_meteor_ring.height = 128
+	_ground_patch(center, radius, parent, _meteor_ring, Color("ffb45f"), 0.84, 0.14, maxf(0.0, delay - 0.14), 0.28)
+	_effect_light(center, Color(1.0, 0.35, 0.1), 2.2, radius * 1.15, delay, 0.05, parent)
+
+
 static func _meteor_ground(center: Vector3, radius: float, parent: Node) -> void:
 	_ensure_crystal()
-	# 2026-12-07 참고 게임(Triangle Strategy·Songs of Conquest)처럼 터지는 순간 주변을 밝힌다: 빛 · 번지는 광채 · 화면 물듦.
-	_effect_light(center, Color(1.0, 0.55, 0.2), 18.0, radius * 2.6, 0.04, 1.1, parent)
-	_glow_card(center + Vector3.UP * 1.2, Color(1.0, 0.6, 0.25), radius * 2.4, 0.7, parent)
-	_screen_wash(parent, Color(1.0, 0.4, 0.1), 0.14, 0.45)
-	_ground_patch(center, radius * 0.6, parent, _patch_tex(), Color(0.08, 0.05, 0.03), 1.0, 0.1, 2.5, 1.2)
-	_ground_patch(center, radius * 0.42, parent, _patch_tex(), Color(1.0, 0.45, 0.1), 0.85, 0.08, 0.5, 1.0)
+	_effect_light(center, Color(1.0, 0.55, 0.2), 5.0, radius * 1.3, 0.04, 0.48, parent)
+	_ground_patch(center, radius * 0.52, parent, _patch_tex(), Color(0.13, 0.07, 0.03), 0.68, 0.1, 1.4, 0.9)
+	_ground_patch(center + Vector3.UP * 0.015, radius * 0.34, parent, _patch_tex(), Color(1.0, 0.45, 0.1), 0.63, 0.08, 0.2, 0.45)
 	var rng := RandomNumberGenerator.new()
-	for i in 10:
-		var a := TAU * (i + rng.randf_range(-0.3, 0.3)) / 10.0
+	var pieces := 7
+	for i in pieces:
+		var a := TAU * (i + rng.randf_range(-0.3, 0.3)) / pieces
 		var out := Vector3(cos(a), 0, sin(a))
-		var land := center + out * radius * rng.randf_range(0.45, 0.85)
-		var rock := _crystal(parent, center + out * 0.6, Basis(Vector3(rng.randf(), rng.randf(), rng.randf()).normalized(), rng.randf() * TAU), rng.randf_range(0.7, 1.2), rng.randf_range(0.7, 1.1), 0.0, 1.6, "rock")
-		var up := center.lerp(land, 0.5) + Vector3.UP * rng.randf_range(2.0, 3.5)
+		var land := center + out * radius * rng.randf_range(0.40, 0.75)
+		var rock := _crystal(parent, center + out * 0.6, Basis(Vector3(rng.randf(), rng.randf(), rng.randf()).normalized(), rng.randf() * TAU), rng.randf_range(0.32, 0.58), rng.randf_range(0.38, 0.65), 0.0, 0.82, "rock")
+		var up := center.lerp(land, 0.5) + Vector3.UP * rng.randf_range(0.85, 1.55)
 		var tw := rock.create_tween()  # 위로 튀었다가 떨어진다
 		tw.tween_property(rock, "global_position", up, 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 		tw.tween_property(rock, "global_position", land, 0.26).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
