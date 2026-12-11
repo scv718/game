@@ -565,7 +565,7 @@ func _build_resources() -> void:
 		if texture == null:
 			texture = load("res://ui/icons/%s.png" % entry[1])
 		resource_labels[entry[0]] = _resource_cell(row, texture, RESOURCE_NAMES.get(entry[0], entry[0]))
-	# 일반병: 지금 병력 / 민가 상한(SquadCapacity)
+	# 일반병: 지금 병력 / 훈련장 상한(SquadCapacity)
 	squad_label = _resource_cell(row, load("res://ui/icons/dock_squad.png"), "병력")
 
 
@@ -793,7 +793,7 @@ func _refresh_squads() -> void:
 		return
 	var led: int = roster.squads.filter(func(q): return q.elite_id != "").size()
 	var bench: int = roster.bench_list().size()
-	squad_summary.text = "일반병 %d명 / 상한 %d명 (민가 %d채)  ·  부대 %d개 · 부대장 %d명 · 정예 %d/%d%s" % [roster.total_soldiers(), SquadCapacity.soldier_cap(get_tree()), SquadCapacity.house_count(get_tree()), roster.squads.size(), led, roster.elite_list().size(), SquadRoster3D.ELITE_SLOTS, ("  ·  대기 %d명(부대가 모자람)" % bench) if bench > 0 else ""]
+	squad_summary.text = "일반병 %d명 / 상한 %d명 (훈련장 Lv.%d)  ·  부대 %d개 · 부대장 %d명 · 정예 %d/%d%s" % [roster.total_soldiers(), SquadCapacity.soldier_cap(get_tree()), TrainingGround3D.level_of(TrainingGround3D.find(get_tree())), roster.squads.size(), led, roster.elite_list().size(), SquadRoster3D.ELITE_SLOTS, ("  ·  대기 %d명(부대가 모자람)" % bench) if bench > 0 else ""]
 	var night := GameTime.get_phase() == GameTime.Phase.NIGHT
 	squad_phase.text = "밤 · 편성 보기와 집결·퇴각" if night else "낮 · 부대장 변경 가능"
 	squad_cards.soldiers.text = "%d / %d" % [roster.total_soldiers(), SquadCapacity.soldier_cap(get_tree())]
@@ -859,7 +859,7 @@ func _refresh_squads() -> void:
 		else:
 			_squad_leader_picker(roster, s, col)
 	if roster.squads.is_empty():
-		_label("민가를 지으면 일반병이 %d명씩 부대로 모입니다." % roster.squad_size(), squad_list)
+		_label("훈련장 레벨만큼 일반병이 %d명씩 부대로 모입니다." % roster.squad_size(), squad_list)
 	# 2026-11-18: 부대 상한·훈련장·마을 규모
 	var cap_line := _label("부대 %d / %d · 부대당 %d명 (훈련장 Lv.%d) · 일반병 최대 %d" % [roster.squads.size(), TrainingGround3D.MAX_SQUADS, roster.squad_size(),
 		TrainingGround3D.level_of(TrainingGround3D.find(get_tree())), TrainingGround3D.soldier_limit(get_tree())], squad_list)
@@ -1228,11 +1228,10 @@ func _refresh() -> void:
 	_refresh_gate_list(night)
 	for id in resource_labels:
 		resource_labels[id].text = str(_resource_amount(id))
-	var houses := SquadCapacity.house_count(get_tree())
 	var squads := _squads()
 	squad_label.text = "%d / %d" % [squads.total_soldiers() if squads != null else 0, SquadCapacity.soldier_cap(get_tree())]
-	squad_label.get_parent().tooltip_text = "민가 %d채 · 일반병 상한 %d명
-민가 1채당 %d명 · U키로 부대 편성" % [houses, houses * SquadCapacity.SOLDIERS_PER_HOUSE, SquadCapacity.SOLDIERS_PER_HOUSE]
+	squad_label.get_parent().tooltip_text = "훈련장 Lv.%d · 일반병 상한 %d명
+훈련장을 올리면 상한 증가 · U키로 부대 편성" % [TrainingGround3D.level_of(TrainingGround3D.find(get_tree())), SquadCapacity.soldier_cap(get_tree())]
 	_refresh_defense_status(night)
 	_refresh_cards()
 	var key := _context_signature()
@@ -1570,7 +1569,8 @@ func _training_window(ground: Node3D) -> void:
 	_section("업그레이드")
 	var cost := TrainingGround3D.next_cost(ground)
 	if not cost.is_empty():
-		var effect := _label("부대당 %d명 → %d명" % [TrainingGround3D.SQUAD_SIZES[level], TrainingGround3D.SQUAD_SIZES[level + 1]], context)
+		var effect := _label("부대당 %d명 → %d명 · 일반병 최대 %d → %d" % [TrainingGround3D.SQUAD_SIZES[level], TrainingGround3D.SQUAD_SIZES[level + 1],
+			TrainingGround3D.MAX_SQUADS * TrainingGround3D.SQUAD_SIZES[level], TrainingGround3D.MAX_SQUADS * TrainingGround3D.SQUAD_SIZES[level + 1]], context)
 		effect.add_theme_font_size_override("font_size", 12)
 	var block := TrainingGround3D.upgrade_block(ground)
 	if block == "" and GameTime.get_phase() != GameTime.Phase.DAY:
@@ -1883,7 +1883,7 @@ func _refresh_work_site_status(night: bool) -> void:
 	work_site_production.add_theme_color_override("font_color", color)
 
 
-## 감시탑: 일반병(민가 상한을 부대와 나눠 씀)과 원거리 정예 1명. 배치는 낮에만.
+## 감시탑: 일반병(훈련장 상한을 부대와 나눠 씀)과 원거리 정예 1명. 배치는 낮에만.
 func _tower_window(tower: WatchTower3D) -> void:
 	# 감시탑 하나에 한 명: 일반병 1명 또는 원거리 정예 1명(2026-11-05 사용자 결정).
 	var elite := tower.get_elite()
@@ -1939,7 +1939,7 @@ func _tower_window(tower: WatchTower3D) -> void:
 		up.disabled = reason != ""
 		up.tooltip_text = reason
 		up.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var spare := _label("민가 여유 %d명%s" % [maxi(0, tower.spare_soldiers()), " · 모자라면 부대에서 데려옴" if tower.spare_soldiers() <= 0 else ""], context)
+		var spare := _label("일반병 여유 %d명%s" % [maxi(0, tower.spare_soldiers()), " · 모자라면 부대에서 데려옴" if tower.spare_soldiers() <= 0 else ""], context)
 		spare.add_theme_font_size_override("font_size", 12)
 	if mage_tower:
 		_section("마법사 올리기")

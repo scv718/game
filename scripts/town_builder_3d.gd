@@ -2,7 +2,7 @@ extends Node
 class_name TownBuilder3D
 
 ## 마을 건설 도구(2026-11-04 사용자 결정). 낮에만 쓴다.
-## - house: 원하는 곳(다른 건물과 겹치지 않는 풀밭)에 민가를 짓는다. 목재 20, 1채당 일반병 상한 +2(SquadCapacity).
+## - house: 원하는 곳(다른 건물과 겹치지 않는 풀밭)에 민가를 짓는다. 목재 20, 1채당 시설 일꾼 자리 +2(SquadCapacity).
 ##   R로 90° 회전, 지을 때마다 집 모양(HOUSE_VARIANTS)이 바뀐다.
 ## - town_wall: 둘레 성벽과 같은 요새 성벽 구간을 짓는다. R로 45° 회전.
 ## - road_dirt / road_stone: 두 번 클릭해 흙길·돌길을 깐다(지면 그림, 길찾기 영향 없음).
@@ -412,7 +412,7 @@ func _build_house(point: Vector3) -> bool:
 	_pay(COSTS["house"])
 	var house: Node3D = fill.build_house_at(house_kind(), _snap(point), _rotation)
 	_house_variant += 1
-	feedback.emit("민가 완성 · 일반병 상한 %d명" % SquadCapacity.soldier_cap(get_tree()))
+	feedback.emit("민가 완성 · 일꾼 자리 %d명" % SquadCapacity.spare_housing(get_tree()))
 	return house != null
 
 

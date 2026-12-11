@@ -22,7 +22,7 @@ const SERVICE_INFO := {
 	"svc_smithy": {"ko": ["대장간", "장비 제작 · 강화"], "en": ["Smithy", "Craft and upgrade gear"]},
 	"svc_warehouse": {"ko": ["창고", "자원 보관"], "en": ["Warehouse", "Resource storage"]},
 	"svc_runesmith": {"ko": ["룬 공방", "룬 새기기 · 합성 · 상위 합성"], "en": ["Rune Workshop", "Carve, fuse and refine runes"]},
-	"svc_training": {"ko": ["훈련장", "업그레이드하면 부대 인원 증가"], "en": ["Training Ground", "Upgrade for larger squads"]},
+	"svc_training": {"ko": ["훈련장", "업그레이드하면 일반병 상한 증가"], "en": ["Training Ground", "Upgrade to raise the soldier cap"]},
 	"svc_infirmary": {"ko": ["치료소", "다친 용병을 병상에 눕혀 빨리 낫게"], "en": ["Infirmary", "Treat the wounded"]},
 	"svc_bathhouse": {"ko": ["목욕탕", "원정 피로 풀기"], "en": ["Bathhouse", "Wash off fatigue"]},
 	"svc_engineer": {"ko": ["건축 길드", "강화 목책 · 돌 성벽 연구"], "en": ["Builders' Guild", "Unlock reinforced palisades and stone walls"]},

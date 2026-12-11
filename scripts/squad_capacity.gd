@@ -1,11 +1,11 @@
 extends RefCounted
 class_name SquadCapacity
 
-## 민가 수 → 일반병(부대 병사) 상한. 2026-11-04 사용자 결정: 민가는 업그레이드 없이 여러 채 짓는다.
-## 1채당 일반병 2명, 민가 짓는 비용 목재 20(조정 가능한 프로토타입 값).
-## 부대 편성·일반병 고용 backend는 아직 없으므로 지금은 상한 계산·표시까지만이다. 보충 기능은 넣지 않는다.
+## 민가 수 → 시설 일꾼 자리, 훈련장 레벨 → 일반병 상한.
+## 2026-11-04 사용자 결정: 민가는 업그레이드 없이 여러 채 짓는다(1채당 2명, 목재 20).
+## 2026-12-12 사용자 결정: 일반병(부대·감시탑) 수는 민가가 아니라 훈련장 레벨로 정한다. 민가는 일꾼 자리·세금·마을 규모만 맡는다.
 
-const SOLDIERS_PER_HOUSE := 2
+const RESIDENTS_PER_HOUSE := 2
 
 
 ## 서 있는(공성으로 무너지지 않은) 민가 수.
@@ -29,6 +29,11 @@ static func site_worker_count(tree: SceneTree) -> int:
 	return n
 
 
-## 일반병이 쓸 수 있는 상한 = 민가 자리 − 시설 일꾼.
+## 시설 일꾼이 더 쓸 수 있는 민가 자리 = 민가 자리 − 시설 일꾼.
+static func spare_housing(tree: SceneTree) -> int:
+	return maxi(0, house_count(tree) * RESIDENTS_PER_HOUSE - site_worker_count(tree))
+
+
+## 일반병(부대 + 감시탑) 상한 = 훈련장 레벨의 최대 부대 수 × 부대당 인원.
 static func soldier_cap(tree: SceneTree) -> int:
-	return maxi(0, house_count(tree) * SOLDIERS_PER_HOUSE - site_worker_count(tree))
+	return TrainingGround3D.soldier_limit(tree)

@@ -4,7 +4,7 @@ class_name WatchTower3D
 ## 감시탑 주둔 (2026-11-05, 사용자 결정).
 ## - 감시탑 하나에 한 명만 오른다(2026-11-05 사용자 결정): 일반병 1명 또는 원거리 정예(궁수·마법사) 1명.
 ##   정예를 올리면 있던 일반병은 내려온다. 일반병은 정예가 있는 탑에 오를 수 없다.
-## - 일반병은 민가 상한(SquadCapacity)을 부대와 나눠 쓴다. 남는 자리가 없으면 부대에서 한 명을 데려온다.
+## - 일반병은 훈련장 상한(SquadCapacity)을 부대와 나눠 쓴다. 남는 자리가 없으면 부대에서 한 명을 데려온다.
 ##   매일 아침 부대 소집은 감시탑 인원을 뺀 나머지로 채운다(SquadRoster3D.muster).
 ## - 밤에 탑 위에서 사거리 TOWER_RANGE 안의 적을 쏜다. 정예는 등급별 스킬 1개를 쿨타임마다 자동으로 쓴다.
 ## - 배치 변경은 낮에만. 탑에 오른 정예는 그 밤 땅으로 출전하지 않는다(MercenaryRoster3D가 건너뜀).
@@ -149,7 +149,7 @@ func get_elite() -> MercenaryData:
 	return _roster().get_mercenary(elite_id) if elite_id != "" else null
 
 
-## 민가 상한 중 감시탑에 안 쓴 자리(2026-11-17: 부대 일반병은 남는 자리를 쓰므로 탑에 올리면 부대에서 한 명 빠진다).
+## 훈련장 상한 중 감시탑에 안 쓴 자리(2026-11-17: 부대 일반병은 남는 자리를 쓰므로 탑에 올리면 부대에서 한 명 빠진다).
 func spare_soldiers() -> int:
 	return SquadCapacity.soldier_cap(get_tree()) - total_soldiers(get_tree())
 
@@ -164,7 +164,7 @@ func soldier_block_reason() -> String:
 	if soldiers >= MAX_SOLDIERS:
 		return "탑 하나에 한 명만 오릅니다"
 	if spare_soldiers() <= 0:
-		return "민가가 부족합니다 (민가 1채당 %d명)" % SquadCapacity.SOLDIERS_PER_HOUSE
+		return "일반병 상한 %d명 · 훈련장을 올리세요" % SquadCapacity.soldier_cap(get_tree())
 	return ""
 
 
@@ -214,7 +214,7 @@ func station_elite(merc_id: String) -> bool:
 	if station_block_reason(merc_id) != "":
 		return false
 	elite_id = merc_id
-	# 한 명만 오른다: 있던 일반병은 내려와 민가 자리로 돌아간다.
+	# 한 명만 오른다: 있던 일반병은 내려와 부대 자리로 돌아간다.
 	soldiers = 0
 	_skill_cds = {}
 	_changed()

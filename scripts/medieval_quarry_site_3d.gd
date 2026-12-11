@@ -140,10 +140,9 @@ static func info_of(q: Node) -> Dictionary:
 	return SITE_INFO.get(str(q.get_meta("work_site", "quarry")), SITE_INFO["quarry"])
 
 
-## 민가 여유: 민가 1채당 2명을 시설 일꾼·감시탑 병사가 먼저 쓰고, 부대 일반병은 남는 자리로 모인다(2026-11-17).
+## 민가 여유: 민가 1채당 2명을 시설 일꾼이 쓴다(2026-12-12: 일반병은 훈련장 상한을 따로 쓴다).
 static func spare_housing(q: Node) -> int:
-	var tree := q.get_tree()
-	return SquadCapacity.soldier_cap(tree) - WatchTower3D.total_soldiers(tree)
+	return SquadCapacity.spare_housing(q.get_tree())
 
 
 ## 일꾼을 고용할 수 없으면 이유, 할 수 있으면 "".
@@ -153,7 +152,7 @@ static func hire_block_reason(q: Workplace3D) -> String:
 	if miners_of(q).size() >= q.get_slot_capacity():
 		return "자리가 없음 (업그레이드로 늘림)"
 	if spare_housing(q) <= 0:
-		return "민가가 부족합니다 (민가 1채당 %d명)" % SquadCapacity.SOLDIERS_PER_HOUSE
+		return "민가가 부족합니다 (민가 1채당 %d명)" % SquadCapacity.RESIDENTS_PER_HOUSE
 	return _short(q, HIRE_COST)
 
 

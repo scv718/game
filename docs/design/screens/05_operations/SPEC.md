@@ -32,7 +32,7 @@
 - WorkerRoster.get_workers: 기존 작전판 필터(미배치 또는 work_site) 사용. 실제 배치 및 작업 시설을 표기. 일꾼 선택 → 시설 클릭/드롭, 광장은 unassign, 시설은 move_to_site. 이미 배치·시설 없음·빈 슬롯 없음·작업 종료 대기 등 오류는 서비스 반환 근거.
 - 낮만 배치/고용. 밤은 조회만. 생산 전용 명단에 군사 병력을 표시하지 않는다.
 - 시설 선택 → 인원/정원, 고용 비용 20골드, 차단 사유 표시. MedievalQuarrySite3D.find_site/info_of/hire_block_reason/hire. 시설 레벨 1/2/3 정원 2/4/6. 시설에 바로 고용하며 비용 차감 성공 후만 UI 갱신.
-- 일꾼은 민가 자리 공유: 시설 일꾼(대기 포함) 증가 시 일반병 가용 수 감소 가능. 감시탑 일반병도 차감. SquadRoster3D.available_soldiers 및 muster 결과를 실제 읽어 표시. 일꾼을 광장으로 이동해도 고용 인원은 그대로. 별도 해고/업그레이드는 시설 UI에 남긴다.
+- 시설 일꾼은 민가 자리(SquadCapacity.spare_housing)를 쓴다. 일반병 가용 수는 훈련장 상한에서 감시탑 일반병만 차감(2026-12-12). SquadRoster3D.available_soldiers 및 muster 결과를 실제 읽어 표시. 일꾼을 광장으로 이동해도 고용 인원은 그대로. 별도 해고/업그레이드는 시설 UI에 남긴다.
 - 기존 WorkerRoster 및 시설 API를 사용하고 예시 숫자를 실제 구현에 하드코딩하지 않는다.
 
 ## 프로토타입 범위 / QA

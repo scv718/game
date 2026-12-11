@@ -695,6 +695,7 @@ func _apply_state(root: Node3D, state: Dictionary) -> void:
 		for node in [root] + root.find_children("*", "Node3D", true, false):
 			if TrainingGround3D.is_ground(node):
 				node.set_meta(TrainingGround3D.META_LEVEL, int(state["training_level"]))
+				TrainingGround3D.refresh_look(node)
 	if state.has("care_level"):
 		for node in [root] + root.find_children("*", "Node3D", true, false):
 			if MercCare3D.is_facility(node):

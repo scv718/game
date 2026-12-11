@@ -16,7 +16,7 @@
 하단: 상태·제한·자동 편성 결과 피드백. 1280×720에서는 창을 화면 내로 축소하고 독립 스크롤. 최소 터치가 아닌 PC 클릭 대상 28~36px, 14px 본문, 1px 테두리. 기존 초상 및 아이콘 nearest filtering.
 
 ## 실제 규칙 및 연동
-- SquadCapacity.house_count × SOLDIERS_PER_HOUSE(2) − site_worker_count = soldier_cap(0 하한).
+- SquadCapacity.soldier_cap = TrainingGround3D.soldier_limit(MAX_SQUADS 5 × 훈련장 레벨 부대당 2/4/6/8/10). 민가 수와 무관(2026-12-12).
 - SquadRoster3D.available_soldiers = min(max(0, soldier_cap − WatchTower3D.total_soldiers), TrainingGround3D.soldier_limit). 성벽 자동 궁수는 차감하지 않음.
 - TrainingGround3D: Lv1 6명×5=30, Lv2 8명×5=40, Lv3 10명×5=50. 훈련장 없음 Lv1. 일반병 자동 muster, 부대장 있는 부대 우선 충원. 빈 무부대장 부대 제거; 부대장 있는 0명 부대 유지. 개별 병사 고용/부대 직접 생성/병종 비율 편집 UI 추가 금지.
 - 병종: is_archer_slot(i), 3번째마다 궁병. 낮은 편성 예정치, 밤은 get_actors에서 실제 생존 일반병을 병종별 계산(부대장 제외). get_actors는 부대장 Actor도 포함할 수 있으므로 출전 숫자를 일반병 수로 오인하지 않는다.

@@ -320,7 +320,7 @@ func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bo
 	return true
 
 
-## 민가 종류(길가 자동 배치). 길가 민가만 부대 인원(houses_3d)에 센다.
+## 민가 종류(길가 자동 배치). 길가 민가만 일꾼 자리·마을 규모(houses_3d)에 센다.
 const HOUSE_KINDS := ["house", "stonehouse", "shack", "longhouse"]
 ## 2026-11-22: 텃밭(bed)도 밭과 함께 뺀다.
 const REMOVED_PROPS := ["crates", "barrels", "cart", "bed"]
@@ -754,7 +754,7 @@ func _set_night(on: bool) -> void:
 
 ## ── 민가 (2026-11-04) ──────────────────────────────────────────
 ## 새 게임에는 광장에서 가까운 길가 민가 STARTING_HOUSES채만 서 있고, 나머지 길가 자리는 풀밭으로 비운다.
-## 플레이어는 건설 모드에서 원하는 곳에 민가를 짓는다(TownBuilder3D). 민가 1채 = 일반병 상한 +2(SquadCapacity).
+## 플레이어는 건설 모드에서 원하는 곳에 민가를 짓는다(TownBuilder3D). 민가 1채 = 시설 일꾼 자리 +2(SquadCapacity).
 func _convert_street_houses_to_plots() -> void:
 	var houses: Array = get_children().filter(func(c): return c.is_in_group("houses_3d"))
 	var plaza := Vector2(FortressLayout3D.PLAZA.x, FortressLayout3D.PLAZA.z)

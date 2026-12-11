@@ -9,7 +9,7 @@ class_name SiegeTarget3D
 ## 한계: 일반 건물이 무너져도 생산 중단·수리 규칙은 없다(마을 도메인 미구현). 무너진
 ## 건물은 파손 외형(있으면) 또는 주저앉은 외형으로만 표시하고, 충돌은 그대로 둔다.
 
-## houses_3d: 민가도 부순다(무너진 민가는 부대 인원 상한에서 빠진다, SquadCapacity).
+## houses_3d: 민가도 부순다(무너진 민가는 일꾼 자리·마을 규모에서 빠진다, SquadCapacity).
 ## watch_towers_3d: 2026-11-25 사용자 "감시탑도 부서져야" — 감시탑도 공성 대상이다(WatchTower3D, TOWER_HP).
 const GROUPS := ["buildings_3d", "service_buildings_3d", "walls_3d", "houses_3d", "watch_towers_3d"]
 const DEFAULT_HP := 150
