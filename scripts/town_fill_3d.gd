@@ -28,7 +28,6 @@ const ENV := "res://assets/production/lowpoly_env/"
 ## 기능(요리·포션·교역 등)은 각 서비스가 맡는다.
 const SVC := "res://assets/production/lowpoly_services/"
 const STREET_PROPS := "res://scenes/props/"
-const DENSE_VILLAGE := preload("res://scripts/dense_village_layout_3d.gd")
 ## 종류: [glb 경로, footprint(x, z), 충돌 여부, 밤 불빛(0 없음 / 1 창문 / 2 화톳불 / 3 등불)]
 const KINDS := {
 	"fountain": [TOWN + "town_fountain.glb", Vector2(9.9, 9.9), true, 0],
@@ -185,7 +184,6 @@ var _homes: Array = []
 var _street_houses := 0
 var _clutter_count := 0
 var _night_on := false
-var _village_lots: Dictionary[Node3D, Rect2] = {}
 
 
 func _ready() -> void:
@@ -216,7 +214,6 @@ func _ready() -> void:
 			push_warning("TownFill3D: %s at (%s, %s) overlaps road/wall/core, skipped" % [entry[0], entry[1], entry[2]])
 	_place_repairs()
 	_place_yards(cores)
-	_place_village_blocks(cores)
 	_add_field_fences()
 	_plant_forests(cores)
 	_scatter_clutter(cores)
@@ -227,60 +224,6 @@ func _ready() -> void:
 		_set_night(game_time.get_phase() == game_time.Phase.NIGHT)
 	else:
 		_set_night(false)
-
-
-func _place_village_blocks(cores: Array[Rect2]) -> void:
-	var district := Node3D.new()
-	district.name = "VillageBlocks"
-	add_child(district)
-	for entry in DENSE_VILLAGE.LOTS:
-		var kind: String = entry[0]
-		var path: String = DENSE_VILLAGE.OUTBUILDING if kind == "shed" else KINDS[kind][0]
-		var model := (load(path) as PackedScene).instantiate() as Node3D
-		model.position = Vector3(entry[1], 0, entry[2])
-		model.rotation.y = deg_to_rad(entry[3])
-		model.scale = Vector3.ONE * float(entry[4])
-		district.add_child(model, true)
-		var bounds := AABB()
-		var meshes := model.find_children("*", "MeshInstance3D", true, false)
-		for mesh: MeshInstance3D in meshes:
-			var to_town := global_transform.affine_inverse() * mesh.global_transform
-			var transformed := to_town * mesh.get_aabb()
-			bounds = transformed if bounds.size == Vector3.ZERO else bounds.merge(transformed)
-		var rect := Rect2(bounds.position.x, bounds.position.z, bounds.size.x, bounds.size.z)
-		if _blocked(rect, cores, false) or _taken.any(func(other: Rect2): return other.intersects(rect)):
-			push_warning("VillageBlocks: %s at %s overlaps an existing placement" % [kind, model.position])
-			model.free()
-			continue
-		BuildingDressing3D._toon_no_shadow(model)
-		for mesh: MeshInstance3D in meshes:
-			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		_village_lots[model] = rect
-		_taken.append(rect.grow(0.2))
-	_bind_village_visibility.call_deferred()
-
-
-## Construction and restored layouts take priority over these visual-only lots.
-func _bind_village_visibility() -> void:
-	var navigation := get_tree().get_first_node_in_group(NavigationPolicy3D.SERVICE_GROUP) as NavigationManager3D
-	if navigation != null:
-		navigation.navigation_baked.connect(_refresh_village_visibility, CONNECT_DEFERRED)
-
-
-func _refresh_village_visibility() -> void:
-	var space := get_world_3d().direct_space_state
-	var query := PhysicsShapeQueryParameters3D.new()
-	# The dormant expansion footprint can hold decoration until the core building grows into it.
-	query.collision_mask = CollisionLayers3D.MASK_PLACEMENT_BLOCKERS & ~CollisionLayers3D.RESERVED_LOT
-	query.collide_with_areas = true
-	for model: Node3D in _village_lots:
-		var rect: Rect2 = _village_lots[model]
-		var center := rect.get_center()
-		var shape := BoxShape3D.new()
-		shape.size = Vector3(rect.size.x, 2.0, rect.size.y)
-		query.shape = shape
-		query.transform.origin = to_global(Vector3(center.x, 1.05, center.y))
-		model.visible = space.intersect_shape(query, 1).is_empty()
 
 
 func get_placed_count() -> int:
@@ -920,7 +863,3 @@ func refresh_aprons() -> void:
 	var ground := get_parent().get_node_or_null("GroundTiles3D")
 	if ground != null:
 		ground.set_aprons(aprons)
-	# Coalesce moves and save restoration, then query after the physics update.
-	var next_tick := get_tree().physics_frame
-	if not _village_lots.is_empty() and not next_tick.is_connected(_refresh_village_visibility):
-		next_tick.connect(_refresh_village_visibility, CONNECT_DEFERRED | CONNECT_ONE_SHOT)
