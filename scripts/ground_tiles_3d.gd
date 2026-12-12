@@ -57,6 +57,9 @@ const FLOWER_PATCHES := 110
 const FLOWER_COLORS := [Color(0.92, 0.90, 0.84), Color(0.95, 0.80, 0.30), Color(0.80, 0.28, 0.24), Color(0.62, 0.48, 0.80)]
 ## 길 칸 수. 고정 길(FortressLayout3D.ROADS) + 플레이어가 깐 길(add_road).
 const MAX_ROADS := 128
+const DENSE_VILLAGE := preload("res://scripts/dense_village_layout_3d.gd")
+## Shader capacity for the normal 128 slots plus the central visual lanes.
+const MAX_RENDERED_ROADS := 160
 const MAX_FIELDS := 8
 ## 마을 중심에서 이 거리(타원 보정) 사이에서 원경 지면 색으로 넘어간다.
 const FAR_BLEND := Vector2(315.0, 430.5)
@@ -105,10 +108,11 @@ uniform vec3 c_cob : source_color;
 uniform vec3 c_cob_dark : source_color;
 uniform vec3 c_cob_light : source_color;
 uniform vec3 c_cob_gap : source_color;
-uniform vec4 roads[128];
-uniform float road_w[128];
-uniform float road_paved[128];
+uniform vec4 roads[160];
+uniform float road_w[160];
+uniform float road_paved[160];
 uniform int road_count;
+uniform int village_lane_start;
 uniform vec3 plaza;
 uniform vec3 village;
 uniform vec4 military;
@@ -283,7 +287,9 @@ void fragment(){
 	float ddirt = 1e9;
 	float dpave = 1e9;
 	float rut = 1e9;
-	for (int i = 0; i < road_count; i++) {
+	bool near_village_lanes = abs(xz.x) < 66.0 && abs(xz.y) < 60.0;
+	int road_limit = near_village_lanes ? road_count : village_lane_start;
+	for (int i = 0; i < road_limit; i++) {
 		float cd = seg_dist(xz, roads[i].xy, roads[i].zw);
 		float dd = cd - road_w[i];
 		if (road_paved[i] > 0.5) dpave = min(dpave, dd);
@@ -391,6 +397,13 @@ func get_tile_count() -> int:
 ## 가장 가까운 길/광장 가장자리까지 거리(음수 = 길 위). 덤불·소품 배치 회피용.
 static func road_distance(p: Vector2) -> float:
 	return FortressLayout3D.road_distance(p)
+
+
+static func _dressing_road_distance(p: Vector2) -> float:
+	var distance := road_distance(p)
+	if Rect2(-64, -54, 132, 114).has_point(p):
+		return minf(distance, DENSE_VILLAGE.lane_distance(p))
+	return distance
 
 
 ## 흙 마당을 바꾼다(핵심 건물 + extra). 마을 채움이 집을 놓은 뒤 부른다. 덤불도 다시 뿌린다.
@@ -566,7 +579,7 @@ func _scatter_tufts() -> void:
 			continue
 		if in_town:
 			continue
-		if clear or road_distance(p) < (3.5 if in_town else 2.2) or _in_apron(p) or FortressLayout3D.wall_distance(p) < 3.0 \
+		if clear or _dressing_road_distance(p) < (3.5 if in_town else 2.2) or _in_apron(p) or FortressLayout3D.wall_distance(p) < 3.0 \
 				or FortressLayout3D.in_field(p, 0.5) or FortressLayout3D.in_stream(p, 1.5) \
 				or FortressLayout3D.in_mountain(p) or p.x < FortressLayout3D.WEST_WALL[0].x:
 			continue
@@ -760,11 +773,17 @@ func _upload_roads(mat: ShaderMaterial) -> void:
 		segs.append(Vector4(r[0].x, r[0].y, r[1].x, r[1].y))
 		widths.append(r[2])
 		paved.append(1.0 if r[3] else 0.0)
-	var road_count := mini(segs.size(), MAX_ROADS)
-	segs.resize(MAX_ROADS)
-	widths.resize(MAX_ROADS)
-	paved.resize(MAX_ROADS)
+	var village_lane_start := segs.size()
+	for lane in DENSE_VILLAGE.LANES:
+		segs.append(Vector4(lane[0].x, lane[0].y, lane[1].x, lane[1].y))
+		widths.append(lane[2])
+		paved.append(1.0)
+	var road_count := mini(segs.size(), MAX_RENDERED_ROADS)
+	segs.resize(MAX_RENDERED_ROADS)
+	widths.resize(MAX_RENDERED_ROADS)
+	paved.resize(MAX_RENDERED_ROADS)
 	mat.set_shader_parameter("roads", segs)
 	mat.set_shader_parameter("road_w", widths)
 	mat.set_shader_parameter("road_paved", paved)
 	mat.set_shader_parameter("road_count", road_count)
+	mat.set_shader_parameter("village_lane_start", village_lane_start)
