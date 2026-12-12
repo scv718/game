@@ -82,6 +82,8 @@ const KINDS := {
 	"lamp": [MANOR + "lamp.glb", Vector2(0.6, 0.6), false, 3],
 	"street_lamp": [STREET_PROPS + "hanging_street_lamp.tscn", Vector2(1.3, 1.3), false, 0],
 	"bench": [STREET_PROPS + "village_bench.tscn", Vector2(3.75, 1.35), false, 0],
+	"royal_standard": [TOWN + "royal_standard.glb", Vector2(1.8, 1.5), false, 0],
+	"royal_planter": [TOWN + "royal_planter.glb", Vector2(2.4, 2.4), false, 0],
 	"palisade": [VALLEY + "valley_palisade.glb", Vector2(12.0, 3.0), true, 0],
 	"windmill": [VALLEY + "valley_windmill.glb", Vector2(6.9, 6.9), true, 1],
 	# 2026-12-11: 장난감 같던 돌판 다리 → 판자 나무다리(Blender D:/game-art/bridge_river_20261211/build_bridge.py)
@@ -114,13 +116,13 @@ const LAYOUT := [
 	["statue", 74.9, -5.25, S], ["statue", 74.9, 5.25, S],
 	# 생산·지원 시설: 핵심 가게 바깥 블록에 큰길을 바라보게 선다(북쪽 줄 z -9.5, 남쪽 줄 z 11, 남쪽 골목 너머 z 42)
 	["svc_alchemy", -84.5, -15.3, S], ["svc_expedition", -112.0, -15.3, S],
-	["svc_kitchen", -66.9, 18.6, S], ["svc_infirmary", -98.8, 18.6, S],
+	["svc_kitchen", -66.9, 18.6, N], ["svc_infirmary", -98.8, 18.6, N],
 	["svc_bathhouse", -85.2, 65.0, N],  # 2026-11-24 주방 남쪽 골목 너머(서쪽 성벽과 떨어진 빈터). 2026-11-29 넓힌 골목(z 55.9)을 비키게 65
 	["svc_runesmith", 40.6, -86.7, W],  # 2026-11-18 대장간·건축 길드 동쪽 장인 거리
 	# 옛 저택 자리(북쪽 중앙): 성이 동쪽으로 옮기며 비운 동쪽 시설 넷이 북쪽 흙길 양옆으로 옮겨 왔다
 	["svc_warehouse", -14.2, -70.6, E], ["svc_trading", -14.2, -104.3, E],
 	["svc_smithy", 14.2, -70.6, W], ["svc_engineer", 14.2, -99.2, W],
-	["svc_training", 60.3, 84.5, S], ["svc_memorial", -60.3, 84.5, S],
+	["svc_training", 60.3, 84.5, N], ["svc_memorial", -60.3, 84.5, N],
 	# 서쪽 군사 구역(마을 성벽과 서쪽 방벽 사이): 막사·망루·훈련장·천막촌·묘지
 	["watchtower", -190.5, -92.9, E], ["watchtower", -190.5, 99.0, E],
 	# (2026-11-22 사용자: 막사·발리스타·훈련 허수아비·과녁·무기걸이·화톳불·천막·묘지는 "안 맞는다"며 지움. 감시탑만 남김)
@@ -133,9 +135,10 @@ const LAYOUT := [
 	["bridge", 198.1, 22.1, -0.163],  # 큰길(180,19)→(217.8,25.2)이 개울을 건너는 자리, 길 방향으로
 ]
 const CENTRAL_HOME_SLOTS := [
-	[Vector3(23.5, 0.0, 15.5), N],
-	[Vector3(25.7, 0.0, 30.0), W],
-	[Vector3(39.5, 0.0, 34.5), S],
+	# Northeast of the plaza: one house overlooks the yard, two face the lanes.
+	[Vector3(14.8, 0.0, -31.5), S],
+	[Vector3(8.4, 0.0, -19.9), W],
+	[Vector3(20.7, 0.0, -14.9), E],
 ]
 const PLAZA_DRESSING := [
 	["street_lamp", 18.0, -4.2, W],
@@ -144,6 +147,10 @@ const PLAZA_DRESSING := [
 	["street_lamp", 4.4, 17.0, N],
 	["bench", -6.3, -11.5, S], ["bench", 6.3, -11.5, S],
 	["bench", -16.6, 5.4, N], ["bench", 6.3, 11.5, N],
+	# Two planters mark the plaza's east exit from the grass beyond the paving.
+	["royal_planter", 15.0, -5.5, S], ["royal_planter", 15.0, 5.5, S],
+	# One pair of standards frames the avenue past the north alley junction.
+	["royal_standard", 34.0, -7.0, S], ["royal_standard", 34.0, 7.0, N],
 ]
 ## 숲 띠: [사각형, 개수, 활엽수 비율]. 길·밭·개울·마을·산 몸통·건물은 비운다(시각 전용).
 const FOREST_BELTS := [
@@ -786,6 +793,8 @@ func _convert_street_houses_to_plots(cores: Array[Rect2]) -> void:
 		if i < STARTING_HOUSES:
 			kept.append(house)
 			continue
+		var lot := _footprint(house.get_meta("town_kind"), house.position, house.rotation.y)
+		_taken.erase(lot.grow(0.6))
 		remove_child(house)
 		house.queue_free()
 	_homes = _homes.filter(func(entry): return kept.any(func(h): return is_equal_approx(h.position.x, float(entry[1])) and is_equal_approx(h.position.z, float(entry[2]))))
@@ -797,7 +806,8 @@ func _convert_street_houses_to_plots(cores: Array[Rect2]) -> void:
 		var old_pos := house.position
 		var old_lot := _footprint(kind, old_pos, house.rotation.y).grow(0.6)
 		var lot := _footprint(kind, slot[0], slot[1])
-		if _blocked(lot, cores, true) or _taken.any(func(t): return t != old_lot and t.intersects(lot)):
+		var clearance := lot.grow(1.2)
+		if _blocked(clearance, cores, true) or _taken.any(func(t): return t != old_lot and t.intersects(clearance)):
 			continue
 		_taken.erase(old_lot)
 		_taken.append(lot.grow(0.6))
