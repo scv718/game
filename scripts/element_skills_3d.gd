@@ -2,22 +2,23 @@ extends RefCounted
 class_name ElementSkills3D
 
 ## 속성 스킬(2026-12-01 사용자 확정, 노트 02 결정 기록).
-## - 캐릭터(외형)마다 속성이 정해져 있다. 속성이 없는 캐릭터(노엘·테오·하람·비앙 등)는 예전 등급 스킬(RangedSkills3D.SKILLS)을 쓴다.
+## - 캐릭터(외형)마다 속성이 정해져 있다. 속성이 배정되지 않은 사격 직업은 예전 등급 스킬(RangedSkills3D.SKILLS)을 쓴다.
 ## - 2026-12-04 사용자 확정: 정예마다 스킬 5칸. 1 패시브 · 2 액티브 · 3 액티브 · 4 패시브 · 5 액티브(SLOT_KINDS).
 ##   등급이 고유 칸 수를 정한다(UNIQUE_SLOTS, 고유는 패시브 칸부터). 나머지는 속성 공용 스킬.
 ##   공용 액티브 3칸(2·3·5)의 단계는 예전 등급표(SLOT_TIERS) 그대로. 고유 스킬이 아직 없는 캐릭터의 고유 칸은 공용으로 채운다.
 ## - 단계: basic(기본, 속성마다 3개) · mid(중급) · high(상급). 궁극은 아직 없다.
 ## - 2026-12-09 사용자: 자연 속성은 없앤다(스킬 5종·가시덤불 3D 제거, 그림 파일은 남김).
-## - 2026-12-09 바람 속성 초안(사용자 "바람 스킬 넣어"): 이름·수치·맡을 캐릭터는 미정. 기존 효과(경직·둔화·밀치기·끌어모으기)만 쓴다.
-## - 2026-12-09 대지 속성 넣음(2026-11-30 사용자 단계표). 맡은 캐릭터는 아직 없다. 돌벽(길막기)은 규칙이 정해지지 않아 뺐다.
+## - 2026-12-09 바람·대지 스킬 추가. 2026-12-13 노엘에게 바람, 테오·하람에게 대지 배정.
 
 const VFX := preload("res://scripts/vfx_player_3d.gd")
 
 const LOOK_ELEMENTS := {
-	"mothbound_scholar": "water", "greatstaff_mage": "water", "crossbow_ranger": "ice",
-	"w2_spark_girl": "lightning", "s2_tempest_witch": "lightning", "f1_tsundere": "fire", "m1_lighter": "fire",
+	"greatstaff_mage": "water", "mothbound_scholar": "water", "w2_spark_girl": "water",
+	"f1_tsundere": "fire", "m1_lighter": "fire",
+	"s2_tempest_witch": "lightning", "moon_selene": "lightning",
+	"dusk_cartographer": "wind", "temple_healer": "ice", "battle_medic": "earth", "rune_artificer": "earth",
+	"crossbow_ranger": "ice",
 	"navy_musketeer": "arcane",  # 2026-12-04 란 전용(마탄: 등 뒤 마법진 + 떠오른 조총)
-	"moon_selene": "void",  # 2026-12-06 셀레나 전용(무속성 공간 마법, VoidSpace3D)
 	"immortal_knight": "void",  # 2026-12-06 발테르(무속성, ImmortalKnight3D)
 	"kardin_blade": "void",  # 2026-12-06 카르딘(무속성, KardinBlade3D)
 }
@@ -32,15 +33,31 @@ const UNIQUE_SLOTS := {"common": [], "rare": [0], "unique": [0, 3], "epic": [0, 
 ## 캐릭터 고유 스킬(칸 번호 → 스킬 id). 여기 없는 고유 칸은 공용으로 채운다.
 const LOOK_SKILLS := {
 	"navy_musketeer": {0: "r_arsenal", 1: "r_sentence", 2: "r_barrage", 3: "r_zone", 4: "r_judgment"},
-	"moon_selene": {0: "s_cut", 1: "s_prison", 2: "s_compress", 3: "s_veil", 4: "s_collapse"},
 	"immortal_knight": {0: "k_aegis", 1: "k_counter", 2: "k_smash", 3: "k_oath", 4: "k_undying"},
 	"kardin_blade": {0: "c_instinct", 1: "c_wave", 2: "c_execute", 3: "c_afterimage", 4: "c_behead"},
 }
-## 2026-12-01 사용자 "새 표". 레전더리는 란(마탄)뿐.
+## 검사 외형별 Lv1·3·5·7·10 무기 기술. 등급과 관계없이 같은 외형은 같은 기술을 쓴다.
+const SWORDSMAN_SKILLS := {
+	"rustcloak_swordsman": ["sword_mastery", "sword_quick_cut", "sword_sweep", "sword_focus", "sword_heavy_cut"],
+	"rose_sash_duelist": ["sword_mastery", "sword_lunge", "sword_pierce", "sword_focus", "sword_finisher"],
+	"night_courier": ["sword_mastery", "sword_quick_cut", "sword_hamstring", "sword_focus", "sword_pierce"],
+	"mountain_warder": ["sword_mastery", "sword_pommel", "sword_heavy_cut", "sword_focus", "sword_round_cut"],
+	"crimson_berserker": ["sword_mastery", "sword_heavy_cut", "sword_round_cut", "sword_focus", "sword_finisher"],
+	"fortress_guardian": ["sword_mastery", "sword_pommel", "sword_sweep", "sword_focus", "sword_hold_line"],
+	"iron_vanguard": ["sword_mastery", "sword_lunge", "sword_sweep", "sword_focus", "sword_pierce"],
+	"shield_bulwark": ["sword_mastery", "sword_shield_bash", "sword_shield_push", "sword_focus", "sword_hold_line"],
+	"m1_bastard": ["sword_mastery", "sword_quick_cut", "sword_heavy_cut", "sword_focus", "sword_finisher"],
+	"m2_veteran": ["sword_mastery", "sword_pommel", "sword_pierce", "sword_focus", "sword_heavy_cut"],
+	"m3_knight": ["sword_mastery", "sword_lunge", "sword_hold_line", "sword_focus", "sword_finisher"],
+	"f2_wanderer": ["sword_mastery", "sword_quick_cut", "sword_hamstring", "sword_focus", "sword_round_cut"],
+}
+## 등급별 공용 액티브 단계.
 const SLOT_TIERS := {
 	"common": ["basic", "basic", "basic"], "rare": ["basic", "basic", "mid"], "unique": ["basic", "mid", "mid"],
 	"epic": ["basic", "mid", "high"], "legendary": ["mid", "high", "high"],
 }
+## 중급이 하나뿐인 불·번개 유니크의 마지막 칸에 넣을 미사용 기본 기술.
+const UNIQUE_MID_FALLBACKS := {"fire": "f_ignite", "lightning": "l_shock"}
 ## 레벨업: 정예가 밤을 넘기면 아침에 1 오른다(MercenaryRoster3D). 최대 레벨.
 const MAX_LEVEL := 10
 const TIER_NAMES := {"basic": "기본", "mid": "중급", "high": "상급", "passive": "패시브", "unique": "고유"}
@@ -84,7 +101,7 @@ const SKILLS := {
 	"e_spikes": {"name": "대지 가시", "element": "earth", "tier": "mid", "kind": "area", "power": 1.7, "radius": 4.5, "stun": 0.6, "delay": 0.3, "cooldown": 11.0, "vfx": "fx_rock_impact", "ground3d": "earth_spikes"},
 	"e_quake": {"name": "어스퀘이크", "element": "earth", "tier": "high", "kind": "area", "power": 2.4, "radius": 6.0, "stun": 1.0, "delay": 0.4, "cooldown": 15.0, "vfx": "fx_rock_hit", "ground3d": "quake"},
 
-	# 바람 — 빠른 견제·진형 흔들기(2026-12-09 초안, 이름·수치·캐릭터 미정). 회오리·돌풍은 형태 없는 2D(PixelLab /vfx pro, D:/game-art/vfx_wind_20261209).
+	# 바람 — 빠른 견제·진형 흔들기(2026-12-09 초안). 회오리·돌풍은 형태 없는 2D(PixelLab /vfx pro, D:/game-art/vfx_wind_20261209).
 	# 물(해일 크게 밀기·소용돌이 크게 끌기)과 달리 짧게 밀고, 띄워(경직) 살짝 모은다.
 	"a_blade": {"name": "바람 칼날", "element": "wind", "tier": "basic", "kind": "single", "power": 1.6, "cooldown": 5.0, "proj": "bolt_wind", "hit": "fx_wind_hit"},
 	"a_gust": {"name": "돌풍", "element": "wind", "tier": "basic", "kind": "cone", "power": 0.9, "reach": 7.0, "angle": 70.0, "push": 2.5, "cooldown": 7.0, "vfx": "wind_gust"},
@@ -94,6 +111,21 @@ const SKILLS := {
 
 	"p_mastery": {"name": "속성 숙련", "tier": "passive", "kind": "passive", "slot": 0, "mod": {"power": 1.1}, "cooldown": 0.0, "note": "스킬 위력 +10%"},
 	"p_focus": {"name": "속성 집중", "tier": "passive", "kind": "passive", "slot": 3, "mod": {"cooldown": 0.85}, "cooldown": 0.0, "note": "스킬 쿨타임 -15%"},
+	# 검사 — 근접 무기 타격, 전방 베기, 직선 찌르기, 방패 제압.
+	"sword_mastery": {"name": "무기 숙련", "tier": "passive", "kind": "passive", "mod": {"power": 1.1}, "cooldown": 0.0},
+	"sword_focus": {"name": "검술 집중", "tier": "passive", "kind": "passive", "mod": {"cooldown": 0.85}, "cooldown": 0.0},
+	"sword_quick_cut": {"name": "빠른 베기", "tier": "basic", "kind": "single", "power": 1.35, "cooldown": 4.0, "hit": "crescent_slash"},
+	"sword_lunge": {"name": "정면 찌르기", "tier": "basic", "kind": "single", "power": 1.6, "cooldown": 5.0, "hit": "piercing_thrust"},
+	"sword_pommel": {"name": "자루 치기", "tier": "basic", "kind": "single", "power": 1.1, "stun": 0.6, "cooldown": 6.0, "hit": "hit_spark"},
+	"sword_shield_bash": {"name": "방패 강타", "tier": "basic", "kind": "single", "power": 1.05, "stun": 0.7, "push": 1.2, "cooldown": 7.0, "hit": "hit_spark"},
+	"sword_hamstring": {"name": "다리 베기", "tier": "mid", "kind": "single", "power": 1.25, "slow": [0.65, 2.0], "cooldown": 7.0, "hit": "shadow_strike_rare"},
+	"sword_sweep": {"name": "가로 베기", "tier": "mid", "kind": "cone", "power": 1.15, "angle": 110.0, "cooldown": 8.0, "hit": "crescent_slash"},
+	"sword_pierce": {"name": "관통 찌르기", "tier": "mid", "kind": "line", "power": 1.45, "width": 0.75, "count": 3, "cooldown": 8.0, "hit": "piercing_thrust"},
+	"sword_shield_push": {"name": "방패 밀어내기", "tier": "mid", "kind": "cone", "power": 0.9, "angle": 85.0, "push": 1.6, "cooldown": 9.0, "hit": "hit_spark"},
+	"sword_heavy_cut": {"name": "내려 베기", "tier": "mid", "kind": "cone", "power": 1.7, "angle": 55.0, "cooldown": 10.0, "hit": "crimson_cleave_unique"},
+	"sword_round_cut": {"name": "회전 베기", "tier": "high", "kind": "self_aoe", "power": 1.25, "radius": 4.5, "cooldown": 12.0, "hit": "crescent_slash"},
+	"sword_hold_line": {"name": "전열 끊기", "tier": "high", "kind": "cone", "power": 1.15, "angle": 95.0, "stun": 0.8, "cooldown": 12.0, "hit": "ground_slam"},
+	"sword_finisher": {"name": "결정타", "tier": "high", "kind": "single", "power": 2.3, "cooldown": 13.0, "hit": "critical_burst"},
 	# 란(navy_musketeer) 고유 — 마총술사: 등 뒤 황금 무기고(총 2~6정)를 스킬마다 다른 형태로 운용한다.
 	"r_arsenal": {"name": "황금 무기고", "element": "arcane", "tier": "unique", "kind": "passive", "cooldown": 0.0,
 		"note": "등 뒤 마법진과 머스킷 상시 소환. 평타 대신 총들이 각자 적을 쏜다. 칸이 열릴수록 총 +1(2~6정)", "power": 0.55},
@@ -105,7 +137,7 @@ const SKILLS := {
 		"note": "무기고가 아군 가까이 온 적을 먼저 노린다. 맞은 적 감속, 사격 주기 -25%"},
 	"r_judgment": {"name": "황금의 심판", "element": "arcane", "tier": "unique", "kind": "judgment", "sfx": "skill_arcane_mark", "power": 1.6, "radius": 2.5, "cooldown": 20.0,
 		"note": "마법진이 커지고 총마다 폭발탄, 마지막에 모든 총이 일제 사격"},
-	# 셀레나(moon_selene) 고유 — 공간의 지배자(2026-12-06 사용자 초안, 칸 순서는 패시브·액티브 규칙에 맞춰 사용자 확정). 그림·규칙 VoidSpace3D.
+	# 기존 공간 마법 캡처 도구가 직접 참조하는 정의. 현재 용병의 스킬 칸에는 배정하지 않는다.
 	"s_cut": {"name": "공간 절단", "element": "void", "tier": "unique", "kind": "passive", "power": 1.15, "pierce": 0.5, "cooldown": 0.0,
 		"note": "평타가 공간을 벤다: 위력 +15%, 적 방어의 절반 무시"},
 	"s_prison": {"name": "차원 감옥", "element": "void", "tier": "unique", "kind": "prison", "sfx": "skill_void", "power": 0.6, "stun": 4.0, "cooldown": 14.0,
@@ -168,22 +200,30 @@ static func slot_ids(element: String, grade: String, look: String = "") -> Array
 			var ids := pool(element, tier)
 			var k := int(used.get(tier, 0))
 			used[tier] = k + 1
-			out.append(ids[k % ids.size()] if not ids.is_empty() else "")
+			if grade == "unique" and tier == "mid" and k >= ids.size() and UNIQUE_MID_FALLBACKS.has(element):
+				out.append(UNIQUE_MID_FALLBACKS[element])
+			else:
+				out.append(ids[k % ids.size()] if not ids.is_empty() else "")
 	return out
 
 
-## 정예의 스킬 칸: [{id, def, unlock}]. 속성 없는 캐릭터는 예전 등급 스킬 1개(Lv1).
+## 정예의 스킬 칸: [{id, def, unlock}]. 전용 구성이 없는 무속성 사격 직업은 예전 등급 스킬 1개(Lv1).
 static func slots_for(merc: MercenaryData) -> Array:
 	if merc == null:
 		return []
 	var look := MercSprite3D.look_for(merc.id)
-	var element := element_of_look(look)
-	if element == "":
-		var old := RangedSkills3D.skill_for(merc)
-		return [] if old.is_empty() else [{"id": "legacy", "def": old, "unlock": 1}]
-	var grade := str(merc.get_meta("grade", "common"))
+	var ids: Array = SWORDSMAN_SKILLS.get(look, []) if merc.merc_class == MercenaryData.MercClass.SWORDSMAN else []
+	if ids.is_empty():
+		var element := element_of_look(look)
+		if element == "":
+			var old := RangedSkills3D.skill_for(merc)
+			return [] if old.is_empty() else [{"id": "legacy", "def": old, "unlock": 1}]
+		var grade := str(merc.get_meta("grade", "common"))
+		# 고용된 마법사는 현재 캐릭터의 스킬 구성을 쓴다. 저장의 등급과 능력치는 보존한다.
+		if merc.merc_class == MercenaryData.MercClass.MAGE:
+			grade = str(MercCandidates.LOOK_GRADES.get(look, grade))
+		ids = slot_ids(element, grade, look)
 	var out: Array = []
-	var ids := slot_ids(element, grade, look)
 	for i in ids.size():
 		if str(ids[i]) != "":
 			out.append({"id": ids[i], "def": SKILLS[ids[i]], "unlock": UNLOCK_LEVELS[i]})
@@ -208,14 +248,20 @@ static func passive_mod(merc: MercenaryData, key: String) -> float:
 	return m
 
 
-## 땅에서 스킬을 쓰는 용병: 마법사 + 고유 스킬이 있는 캐릭터(란은 궁수지만 스킬로 싸운다).
+## 땅에서 스킬을 쓰는 용병: 마법사, 무기 기술이 있는 검사, 고유 스킬이 있는 캐릭터.
 static func casts_on_ground(merc: MercenaryData) -> bool:
-	return merc != null and (merc.merc_class == MercenaryData.MercClass.MAGE or LOOK_SKILLS.has(MercSprite3D.look_for(merc.id)))
+	if merc == null:
+		return false
+	var look := MercSprite3D.look_for(merc.id)
+	return merc.merc_class == MercenaryData.MercClass.MAGE or LOOK_SKILLS.has(look) \
+		or (merc.merc_class == MercenaryData.MercClass.SWORDSMAN and SWORDSMAN_SKILLS.has(look))
 
 
 ## 쿨타임이 끝난 열린 액티브 중 높은 칸부터 하나 쓴다. cds = {스킬 id: 남은 초}. 쓰면 그 스킬 이름, 못 쓰면 "".
-static func try_cast(merc: MercenaryData, cds: Dictionary, origin: Vector3, base_damage: int, reach: float, parent: Node, caster: Node3D = null) -> String:
+static func try_cast(merc: MercenaryData, cds: Dictionary, origin: Vector3, base_damage: int, reach: float, parent: Node, caster: Node3D = null, weapon_target: Node3D = null) -> String:
 	var list := unlocked(merc).filter(func(s): return not s.def.get("kind", "") in ["passive", "trigger"])
+	if list.is_empty():
+		return ""
 	list.reverse()
 	var dmg := roundi(base_damage * passive_mod(merc, "power"))
 	for s in list:
@@ -225,12 +271,6 @@ static func try_cast(merc: MercenaryData, cds: Dictionary, origin: Vector3, base
 		var hits := 0
 		if s.id == "legacy":
 			hits = RangedSkills3D.cast(def, origin, base_damage, reach, parent)
-		elif str(def.get("kind", "")) == "prison":
-			hits = VoidSpace3D.prison(def, origin, dmg, reach, parent, merc)
-		elif str(def.get("kind", "")) == "compress":
-			hits = VoidSpace3D.compress(def, origin, dmg, reach, parent, merc)
-		elif str(def.get("kind", "")) == "collapse":
-			hits = VoidSpace3D.collapse(def, origin, dmg, reach, parent, merc)
 		elif str(def.get("kind", "")) == "smash":
 			hits = ImmortalKnight3D.smash(def, merc, origin, dmg, reach, parent)
 		elif str(def.get("kind", "")) == "wave":
@@ -242,7 +282,7 @@ static func try_cast(merc: MercenaryData, cds: Dictionary, origin: Vector3, base
 		elif str(def.get("element", "")) == "arcane":
 			hits = Arsenal3D.cast(def, merc, origin, dmg, reach, parent, caster)
 		else:
-			hits = cast(def, origin, dmg, reach, parent, caster)
+			hits = cast(def, origin, dmg, reach, parent, caster, weapon_target)
 		if hits > 0:
 			cds[s.id] = float(def.cooldown) * passive_mod(merc, "cooldown")
 			if def.has("sfx"):
@@ -271,13 +311,19 @@ static func tick(cds: Dictionary, delta: float) -> void:
 		cds[id] = maxf(0.0, float(cds[id]) - delta)
 
 
-## 속성 스킬 한 번. 맞힌 적 수를 돌려준다(0이면 안 쓴 것으로 본다).
-## caster: 그림이 따라다닐 시전자(없으면 제자리).
-static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: float, parent: Node, caster: Node3D = null) -> int:
+## 액티브 스킬 한 번. 무기 기술은 현재 공격 표적을 기준으로 조준한다.
+static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: float, parent: Node, caster: Node3D = null, weapon_target: Node3D = null) -> int:
 	if def.is_empty() or not is_instance_valid(parent) or not parent.is_inside_tree():
 		return 0
 	var tree := parent.get_tree()
 	var near := RangedSkills3D.enemies_in_range(tree, origin, reach)
+	if weapon_target != null:
+		if is_instance_valid(caster) and caster.has_method("_can_reach"):
+			near = near.filter(Callable(caster, "_can_reach"))
+		if not near.has(weapon_target):
+			return 0
+		near.erase(weapon_target)
+		near.push_front(weapon_target)
 	if near.is_empty():
 		return 0
 	var dmg := maxi(1, roundi(base_damage * float(def.get("power", 1.0))))
@@ -293,7 +339,11 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 			center = first.global_position
 			hits = EnemyGrid3D.near(tree, center, float(def.get("radius", 2.5)))
 		"self_aoe":
-			hits = EnemyGrid3D.near(tree, origin, float(def.get("radius", 4.0)))
+			var radius := float(def.get("radius", 4.0))
+			if weapon_target == null:
+				hits = EnemyGrid3D.near(tree, origin, radius)
+			else:
+				hits = near.filter(func(e): return WorldCoords3D.distance_xz(origin, e.global_position) <= radius)
 		"area":
 			center = RangedSkills3D._densest(near, float(def.get("radius", 4.0)))
 			hits = EnemyGrid3D.near(tree, center, float(def.get("radius", 4.0)))
@@ -301,7 +351,8 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 			hits = _chain(near, int(def.get("count", 6)))
 		"cone":
 			var cos_half := cos(deg_to_rad(float(def.get("angle", 60.0)) / 2.0))
-			for e in RangedSkills3D.enemies_in_range(tree, origin, float(def.get("reach", reach))):
+			var cone_targets := RangedSkills3D.enemies_in_range(tree, origin, float(def.reach)) if def.has("reach") else near
+			for e in cone_targets:
 				var rel := Vector3(e.global_position.x - origin.x, 0.0, e.global_position.z - origin.z)
 				if rel.length() < 0.5 or rel.normalized().dot(dir) >= cos_half:
 					hits.append(e)
@@ -309,7 +360,7 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 			var d2 := Vector2(dir.x, dir.z)
 			for e in near:
 				var rel := Vector2(e.global_position.x - origin.x, e.global_position.z - origin.z)
-				if rel.dot(d2) > 0.0 and absf(rel.cross(d2)) <= float(def.get("width", 1.4)):
+				if e == weapon_target or (rel.dot(d2) > 0.0 and absf(rel.cross(d2)) <= float(def.get("width", 1.4))):
 					hits.append(e)
 				if hits.size() >= int(def.get("count", 6)):
 					break

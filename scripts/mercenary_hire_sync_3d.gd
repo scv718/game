@@ -63,6 +63,8 @@ func grant_starting_soldiers() -> int:
 		var merc_class: int = MercCandidates._roll_class(rng)
 		# 직업에 맞는 외형에서 고른다(주점 후보와 같은 규칙, 검사 = 다른 직업 외형을 뺀 나머지)
 		var class_looks: Array = MercCandidates.looks_for_class(merc_class)
+		if merc_class == MercenaryData.MercClass.MAGE:
+			class_looks = class_looks.filter(func(l): return MercCandidates.look_fits_grade(l, "common"))
 		var looks: Array = class_looks.filter(func(l): return not used_looks.has(l))
 		if looks.is_empty():
 			looks = class_looks

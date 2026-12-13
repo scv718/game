@@ -72,9 +72,11 @@ const LOOK_GRADES := {
 	"m3_knight": "epic", "f2_wanderer": "epic", "m2_veteran": "rare", "m1_bastard": "rare",
 	"rustcloak_swordsman": "common", "night_courier": "common", "mountain_warder": "common", "fortress_guardian": "rare",
 	"iron_vanguard": "common", "shortwand_elven_mage": "common",
-	"f1_tsundere": "epic", "m1_lighter": "rare", "s2_tempest_witch": "epic", "w2_spark_girl": "common",
-	"greatstaff_mage": "common", "mothbound_scholar": "rare", "crossbow_ranger": "rare",
-	"navy_musketeer": "legendary", "moon_selene": "legendary", "immortal_knight": "legendary", "kardin_blade": "legendary",
+	"greatstaff_mage": "common", "dusk_cartographer": "common", "temple_healer": "common", "battle_medic": "common",
+	"m1_lighter": "rare", "mothbound_scholar": "rare", "rune_artificer": "rare",
+	"f1_tsundere": "unique", "s2_tempest_witch": "unique", "w2_spark_girl": "unique", "moon_selene": "unique",
+	"crossbow_ranger": "rare",
+	"navy_musketeer": "legendary", "immortal_knight": "legendary", "kardin_blade": "legendary",
 }
 
 

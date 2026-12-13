@@ -119,14 +119,12 @@ func _run() -> void:
 	selena._target = target
 	selena._attack_cd = 0.0
 	var hp_before := target.current_hp
-	var cut_damage := VoidSpace3D.cut_damage(target, selena._get_attack_damage())
+	var damage := selena._get_attack_damage()
 	selena._tick_attack(0.016)
-	_check(target.current_hp == hp_before and _effects("void_cut").is_empty(), "Selena waits for the cut frame of her basic attack")
-	await create_timer(VoidSpace3D.CUT_DELAY + 0.06).timeout
-	var cuts := _effects("void_cut")
-	_check(cuts.size() == 1 and _effects("crescent_slash").is_empty(), "Selena's unlocked space cut overrides the common slash")
-	_check(cuts.any(func(effect): return effect.global_position.is_equal_approx(target.global_position + Vector3.UP * 4.0) and effect.no_depth_test), "space cut is drawn above the target without depth occlusion")
-	_check(target.current_hp == hp_before - cut_damage, "space cut deals its enhanced basic attack damage")
+	_check(target.current_hp == hp_before, "Selena's basic attack waits for the normal magic projectile")
+	await create_timer(0.3).timeout
+	_check(_effects("void_cut").is_empty() and _effects("crescent_slash").size() == 1, "Selena's basic attack uses her shared hit effect")
+	_check(target.current_hp == hp_before - damage, "Selena's basic attack deals normal unmodified damage")
 	selena.free()
 	target.free()
 	await _clear_effects()

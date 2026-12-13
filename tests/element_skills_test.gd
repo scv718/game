@@ -27,6 +27,38 @@ func _enemy(main: Node, pos: Vector3) -> Node:
 	return e
 
 
+func _check_mage_roster() -> void:
+	var expected := {
+		"greatstaff_mage": ["common", "water", ["w_bolt", "w_spray", "w_jet"]],
+		"w2_spark_girl": ["unique", "water", ["w_bolt", "w_geyser", "w_wave"]],
+		"mothbound_scholar": ["rare", "water", ["w_bolt", "w_spray", "w_geyser"]],
+		"m1_lighter": ["rare", "fire", ["f_lance", "f_fireball", "f_wall"]],
+		"dusk_cartographer": ["common", "wind", ["a_blade", "a_gust", "a_swirl"]],
+		"rune_artificer": ["rare", "earth", ["e_bolt", "e_rockfall", "e_spikes"]],
+		"temple_healer": ["common", "ice", ["i_lance", "i_bolt", "i_burst"]],
+		"battle_medic": ["common", "earth", ["e_bolt", "e_rockfall", "e_slam"]],
+		"s2_tempest_witch": ["unique", "lightning", ["l_bolt", "l_chain", "l_shock"]],
+		"f1_tsundere": ["unique", "fire", ["f_lance", "f_wall", "f_ignite"]],
+		"moon_selene": ["unique", "lightning", ["l_bolt", "l_chain", "l_shock"]],
+	}
+	var mage_class := MercenaryData.MercClass.MAGE
+	var looks := MercCandidates.looks_for_class(mage_class)
+	_check(looks.size() == expected.size() and looks.all(func(look): return expected.has(look)), "all current mage candidates are covered")
+	for look in expected:
+		var entry: Array = expected[look]
+		var grade: String = entry[0]
+		var element: String = entry[1]
+		var actives: Array = entry[2]
+		var merc := MercenaryData.new("mage_test_" + look, MercCandidates.name_of_look(look), mage_class)
+		MercSprite3D.assign_look(merc.id, look)
+		merc.set_meta("grade", "legendary") # 저장 등급이 달라도 현재 외형의 구성으로 시전한다.
+		_check(MercCandidates.LOOK_GRADES.get(look) == grade and ElementSkills3D.element_of_look(look) == element, "%s uses its assigned candidate grade and element" % look)
+		var slots := ElementSkills3D.slots_for(merc)
+		var slot_ids := slots.map(func(s): return s.id)
+		_check(slot_ids == ["p_mastery", actives[0], actives[1], "p_focus", actives[2]], "%s has its five gameplay slots" % look)
+		_check(slots.map(func(s): return s.unlock) == [1, 3, 5, 7, 10] and merc.get_meta("grade") == "legendary", "%s keeps saved grade metadata and the standard unlock levels" % look)
+
+
 func _run() -> void:
 	var time := root.get_node("GameTime")
 	time.set_auto_advance(false)
@@ -45,9 +77,10 @@ func _run() -> void:
 		for g in E.SLOT_TIERS:
 			_check(E.slot_ids(el, g).size() == 5 and not E.slot_ids(el, g).has(""), "%s %s has five slots" % [el, g])
 	_check(E.slot_ids("arcane", "legendary", "navy_musketeer") == ["r_arsenal", "r_sentence", "r_barrage", "r_zone", "r_judgment"], "legendary Ran gets five unique skills")
+	_check_mage_roster()
 	# 열림
 	var m := MercenaryData.new("t_witch", "모라", MercenaryData.MercClass.MAGE)
-	m.set_meta("grade", "epic")
+	m.set_meta("grade", "unique")
 	MercSprite3D.assign_look(m.id, "s2_tempest_witch")
 	var look_ok := MercSprite3D.look_for(m.id) == "s2_tempest_witch"
 	if look_ok:
@@ -126,8 +159,7 @@ func _run() -> void:
 		_check(far.current_hp == 5000, "arsenal ignores enemies out of reach")
 	else:
 		_check(false, "Ran look could not be assigned")
-	# 2026-12-06 셀레나(공간의 지배자): 5칸·절단·감옥·압축·장막
-	_check(E.slot_ids("void", "legendary", "moon_selene") == ["s_cut", "s_prison", "s_compress", "s_veil", "s_collapse"], "legendary Selena gets five space skills")
+	# 공간 마법 캡처 도구에서 직접 호출하는 효과.
 	a.armor = 0.5
 	_check(absi(VoidSpace3D.cut_damage(a, 100) - 172) <= 1 and VoidSpace3D.cut_damage(b, 100) == 115, "space cut adds 15% and ignores half of the armor")
 	a.armor = 1.0
@@ -156,14 +188,9 @@ func _run() -> void:
 	var ally := Node3D.new()
 	main.add_child(ally)
 	ally.global_position = origin + Vector3(3, 0, 0)
-	sel.level = 5
-	_check(not VoidSpace3D.veil_blocks(ally), "the veil is closed before its slot opens")
 	sel.level = 10
-	_check(VoidSpace3D.veil_blocks(ally) and not VoidSpace3D.veil_blocks(ally), "the veil erases one ranged attack, then waits")
-	ally.global_position = origin + Vector3(20, 0, 0)
-	holder.remove_meta(VoidSpace3D.VEIL_READY_META)
-	_check(not VoidSpace3D.veil_blocks(ally), "the veil does not reach far allies")
-	_check(E.try_cast(sel, {}, origin, 100, 15.0, main) == "차원 붕괴", "Selena opens with dimension collapse")
+	_check(not VoidSpace3D.veil_blocks(ally), "Selena's old saved grade does not restore the veil")
+	_check(E.try_cast(sel, {}, origin, 100, 15.0, main) == "전기 충격", "Selena opens with the highest unique lightning slot")
 	holder.remove_from_group("mercenaries_3d")
 	# 룬 연계: 합성 룬은 재료로도 센다. 대지 = 감옥 +50%, 물 = 압축 둔화, 불 = 붕괴 뒤 화염
 	sel.set_meta("runes", "steam,earth")
@@ -288,7 +315,7 @@ func _run() -> void:
 	if look_ok:
 		m.level = 10
 		var name := E.try_cast(m, cds, origin, 100, 15.0, main)
-		_check(name == "보라 낙뢰" and cds.has("l_storm"), "highest open slot is cast first and goes on cooldown")
+		_check(name == "전기 충격" and cds.has("l_shock"), "highest open slot is cast first and goes on cooldown")
 		_check(E.try_cast(m, cds, origin, 100, 15.0, main) == "라이트닝 체인", "next ready slot is used while the first cools down")
 	# 아침 레벨업
 	var roster3d := get_first_node_in_group("mercenary_roster_3d")

@@ -417,7 +417,8 @@ func _attack_step() -> void:
 		var dmg := _get_attack_damage()
 		_attack_cd = _get_attack_interval()
 		# 2026-12-04 란(마총술사, 고유 스킬 캐릭터): 스킬 먼저, 없으면 본인이 총을 쏘고 무기고 총들이 뒤따라 쏜다.
-		if merc_data != null and ElementSkills3D.LOOK_SKILLS.has(MercSprite3D.look_for(merc_data.id)):
+		var has_unique_kit := merc_data != null and ElementSkills3D.LOOK_SKILLS.has(MercSprite3D.look_for(merc_data.id))
+		if has_unique_kit:
 			var skill_name := ElementSkills3D.try_cast(merc_data, _skill_cds, global_position, dmg, _attack_range(), get_parent(), self)
 			if skill_name != "":
 				last_skill = skill_name
@@ -431,9 +432,11 @@ func _attack_step() -> void:
 		attack_performed.emit(_target)
 		if merc_data != null and merc_data.merc_class == MercenaryData.MercClass.HEALER and _try_heal(dmg):
 			return
-		if merc_data != null and merc_data.merc_class == MercenaryData.MercClass.MAGE:
-			# 2026-12-01: 땅에서도 열린 스킬을 쓴다(쿨타임이 끝난 높은 칸부터). 쓰면 이번 평타 대신.
-			var cast := ElementSkills3D.try_cast(merc_data, _skill_cds, global_position, dmg, _attack_range(), get_parent(), self)
+		if not has_unique_kit and ElementSkills3D.casts_on_ground(merc_data):
+			# 쿨타임이 끝난 높은 칸부터 평타 대신 사용. 검사 기술은 현재 근접 표적을 향한다.
+			var weapon_target: Node3D = hit_target as Node3D if merc_data.merc_class == MercenaryData.MercClass.SWORDSMAN else null
+			var skill_reach := _attack_range() + (ATTACK_HOLD_MARGIN if weapon_target != null else 0.0)
+			var cast := ElementSkills3D.try_cast(merc_data, _skill_cds, global_position, dmg, skill_reach, get_parent(), self, weapon_target)
 			if cast != "":
 				last_skill = cast
 				return
