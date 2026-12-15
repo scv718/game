@@ -373,7 +373,7 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 				var e: Node3D = hits[i]
 				tree.create_timer(i * 0.06).timeout.connect(func() -> void:
 					if is_instance_valid(parent) and is_instance_valid(e):
-						_circle_fx(e.global_position, 1.35, 0.1, str(def.get("element", "")), parent, false, false))
+						_hit_burst(e.global_position + Vector3.UP * 1.0, str(def.get("element", "")), parent, false))
 		else:
 			_chain_lines(origin, hits, parent, color)
 	if str(def.get("kind", "")) == "proj_aoe":
@@ -404,7 +404,7 @@ static func _land(def: Dictionary, hits: Array, center: Vector3, dmg: int, dir: 
 		for at in spots:
 			_ground_patch(at, float(m[3]), parent, _patch_tex(), Color(m[0], m[1], m[2]), 1.0, 0.15, float(m[4]), 1.0)
 	if str(def.get("kind", "")) == "single" and not hits.is_empty() and is_instance_valid(hits[0]):
-		_circle_fx((hits[0] as Node3D).global_position, 1.8 if str(def.get("tier", "")) == "mid" else 1.4, 0.12, str(def.get("element", "")), parent, str(def.get("tier", "")) == "mid", false)
+		_hit_burst((hits[0] as Node3D).global_position + Vector3.UP * 1.0, str(def.get("element", "")), parent, str(def.get("tier", "")) == "mid")
 	var hit_vfx := str(def.get("hit", ""))
 	var vfx := str(def.get("vfx", ""))
 	for e in hits:
@@ -1175,6 +1175,46 @@ static func _line_fx(origin: Vector3, dir: Vector3, length: float, width: float,
 	fade.tween_interval(0.4)
 	fade.tween_method(_storm_set_alpha.bind(mats), 1.0, 0.0, 0.7)
 	parent.get_tree().create_timer(1.6).timeout.connect(func() -> void:
+		if is_instance_valid(root):
+			root.queue_free())
+
+
+## 단일·체인 타격 이펙트(2026-12-16 사용자 정정: 마법진은 범위 스킬만,
+## 나머지는 스킬에 맞는 타격 연출). 맞은 자리에서 속성 파편이 터진다.
+## 불은 불씨가 오르고, 얼음은 파편이 떨어지고, 나머지는 옆으로 퍼진다.
+static func _hit_burst(pos: Vector3, element: String, parent: Node, big: bool) -> void:
+	if not is_instance_valid(parent):
+		return
+	var pal := _circle_palette(element)
+	var root := Node3D.new()
+	root.position = pos
+	parent.add_child(root)
+	var rng := RandomNumberGenerator.new()
+	if big:
+		var pillar := _storm_pillar(0.85, 3.4, pal[0])
+		pillar.position = Vector3(0, -1.0 + 1.7, 0)
+		root.add_child(pillar)
+		var ptw := root.create_tween()
+		ptw.tween_method(_storm_set_shader_alpha.bind(pillar), 0.55, 0.0, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	for spec in [[36 if big else 22, 1.5 if big else 1.0, 1.7 if big else 1.15, pal[1], 0.95],
+			[12, 0.65, 1.5, pal[2], 0.95]]:
+		var spark_mats: Array = []
+		var sparks := _storm_sparks(int(spec[0]), spec[1], spec[2], spec[3], spec[4], spark_mats, rng)
+		sparks.position = Vector3(0, -0.7, 0)
+		root.add_child(sparks)
+		var stw := root.create_tween()
+		stw.set_parallel(true)
+		match element:
+			"fire":
+				stw.tween_property(sparks, "position:y", 0.5, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+				stw.tween_property(sparks, "scale", Vector3(1.25, 1.1, 1.25), 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			"ice":
+				stw.tween_property(sparks, "position:y", -1.5, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+				stw.tween_property(sparks, "scale", Vector3(1.3, 0.8, 1.3), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			_:
+				stw.tween_property(sparks, "scale", Vector3(1.55, 0.72, 1.55), 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		stw.tween_method(_storm_set_alpha.bind(spark_mats), 1.0, 0.0, 0.5)
+	parent.get_tree().create_timer(1.0).timeout.connect(func() -> void:
 		if is_instance_valid(root):
 			root.queue_free())
 
