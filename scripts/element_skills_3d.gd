@@ -612,28 +612,51 @@ static func _ground_patch(center: Vector3, radius: float, parent: Node, tex: Tex
 	tw.tween_callback(decal.queue_free)
 
 
-## 2026-12-07 보라 낙뢰(사용자 확정: 2D 번개 + 3D 바닥): 떨어지기 전(delay) 범위만큼 도트 경고 원이 그려지고,
-## 닿는 순간 범위 안 다섯 곳에 2D 번개(chain_strike)가 차례로 내리꽂히며 자리마다 섬광과 그을음이 남는다.
-static var _ring_tex: ImageTexture
+## 2026-12-14 보라 낙뢰 애니풍 마법진(사용자 확정 방향): 떨어지기 전(delay) 실제 반경만큼
+## 마법진이 그려지며 안쪽 문양이 돌고, 닿는 순간 빛기둥과 번개 다섯 줄기가 내리꽂히며,
+## 그을음·잔향이 남는다. 에셋 없이 절차적 메쉬+셰이더만 사용(마법진 반경=실제 범위).
+const _STORM_VIOLET := Color(0.42, 0.12, 1.0)
+const _STORM_LAV := Color(0.72, 0.42, 1.0)
+const _STORM_WHITE := Color(1.0, 0.97, 1.0)
 
 
 static func _lightning_storm(center: Vector3, radius: float, delay: float, parent: Node) -> void:
-	if _ring_tex == null:  # 바깥 두 겹 테 + 안쪽 바둑판 점(도트 경고 원)
-		var img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
-		for y in 128:
-			for x in 128:
-				var d := Vector2(x - 63.5, y - 63.5).length() / 64.0
-				var a := 0.0
-				if d <= 1.0 and d > 0.93:
-					a = 1.0
-				elif d <= 0.88 and d > 0.85:
-					a = 0.8
-				elif d <= 0.85 and (x + y) % 4 == 0:
-					a = 0.35
-				img.set_pixel(x, y, Color(1, 1, 1, a))
-		_ring_tex = ImageTexture.create_from_image(img)
-	_ground_patch(center, radius, parent, _ring_tex, Color(0.75, 0.45, 1.0), 0.9, maxf(delay, 0.05), 0.25, 0.35)
+	var root := Node3D.new()
+	root.position = center
+	parent.add_child(root)
+	var mats: Array = []  # [재질, 기본 알파] — 마법진 전체 페이드용
+	var circle := _storm_circle(radius, mats)
+	root.add_child(circle)
+	var glow := _storm_ground_glow(radius * 1.18, _STORM_VIOLET)
+	root.add_child(glow)
+	var mote_mats: Array = []
+	var motes := _storm_motes(radius, mote_mats)
+	root.add_child(motes)
+	var form := maxf(delay, 0.18)
+	circle.scale = Vector3(0.55, 1.0, 0.55)
+	var tw := root.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(circle, "scale", Vector3.ONE, form).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_method(_storm_set_alpha.bind(mats), 0.0, 1.0, minf(form, 0.22))
+	tw.tween_method(_storm_set_shader_alpha.bind(glow), 0.0, 0.55, form)
+	tw.tween_property(circle.get_node("Inner"), "rotation:y", 1.5, delay + 1.75).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(circle.get_node("Outer"), "rotation:y", -0.6, delay + 1.75).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(motes, "position:y", 2.6, delay + 1.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	# 잔향: 타격 뒤 마법진이 옅어지며 사라진다
+	var fade := root.create_tween()
+	fade.tween_interval(delay + 0.35)
+	fade.tween_method(_storm_set_alpha.bind(mats), 1.0, 0.4, 0.5)
+	fade.tween_method(_storm_set_alpha.bind(mats), 0.4, 0.0, 0.9)
+	var glow_fade := root.create_tween()
+	glow_fade.tween_interval(delay + 0.1)
+	glow_fade.tween_method(_storm_set_shader_alpha.bind(glow), 0.55, 0.95, 0.08)
+	glow_fade.tween_method(_storm_set_shader_alpha.bind(glow), 0.95, 0.12, 0.55)
+	glow_fade.tween_method(_storm_set_shader_alpha.bind(glow), 0.12, 0.0, 1.1)
+	var mote_fade := root.create_tween()
+	mote_fade.tween_interval(delay + 0.6)
+	mote_fade.tween_method(_storm_set_alpha.bind(mote_mats), 1.0, 0.0, 0.9)
 	var tree := parent.get_tree()
+	tree.create_timer(delay).timeout.connect(_storm_strike.bind(root, radius))
 	var rng := RandomNumberGenerator.new()
 	var count := 5
 	for i in count:
@@ -642,6 +665,261 @@ static func _lightning_storm(center: Vector3, radius: float, delay: float, paren
 			var a := TAU * (i + rng.randf_range(-0.25, 0.25)) / (count - 1)
 			at = center + Vector3(cos(a), 0, sin(a)) * radius * rng.randf_range(0.35, 0.8)
 		tree.create_timer(delay + i * 0.06).timeout.connect(_bolt.bind(at, parent))
+	tree.create_timer(delay + 3.0).timeout.connect(func() -> void:
+		if is_instance_valid(root):
+			root.queue_free())
+
+
+## 닿는 순간: 빛기둥 세 겹 + 충격파 고리 + 불꽃 + 그을음 + 빛.
+static func _storm_strike(root: Node3D, radius: float) -> void:
+	if not is_instance_valid(root):
+		return
+	var rng := RandomNumberGenerator.new()
+	# 그을음 자국(일반 블렌드 어두운 원판)
+	var scorch_mats: Array = []
+	var scorch := _storm_ring(0.01, radius * 0.92, 0.09, Color(0.05, 0.03, 0.08), 0.32, scorch_mats, 1.0)
+	(scorch.material_override as StandardMaterial3D).blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+	root.add_child(scorch)
+	var scorch_tw := root.create_tween()
+	scorch_tw.tween_interval(0.4)
+	scorch_tw.tween_method(_storm_set_alpha.bind(scorch_mats), 1.0, 0.0, 2.2)
+	# 빛기둥
+	for spec in [[0.58, 2.9, _STORM_VIOLET, 0.5], [0.33, 2.6, _STORM_LAV, 0.7], [0.16, 2.3, _STORM_WHITE, 1.0]]:
+		var pillar := _storm_pillar(radius * spec[0], radius * spec[1], spec[2])
+		pillar.scale = Vector3(0.75, 1.0, 0.75)
+		root.add_child(pillar)
+		var ptw := root.create_tween()
+		ptw.set_parallel(true)
+		ptw.tween_property(pillar, "scale", Vector3(1.05, 1.0, 1.05), 0.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		ptw.tween_method(_storm_set_shader_alpha.bind(pillar), spec[3], 0.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	# 충격파 고리
+	var wave_mats: Array = []
+	var wave := _storm_ring(radius * 0.86, radius * 0.98, 0.16, _STORM_LAV, 0.85, wave_mats, 1.0)
+	root.add_child(wave)
+	var wtw := root.create_tween()
+	wtw.set_parallel(true)
+	wtw.tween_property(wave, "scale", Vector3(1.75, 1.0, 1.75), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	wtw.tween_method(_storm_set_alpha.bind(wave_mats), 1.0, 0.0, 0.5)
+	# 불꽃
+	for spec in [[48, 0.8, 1.2, _STORM_LAV, 0.9], [24, 0.45, 1.55, _STORM_WHITE, 0.95]]:
+		var spark_mats: Array = []
+		var sparks := _storm_sparks(int(spec[0]), radius * spec[1], radius * spec[2], spec[3], spec[4], spark_mats, rng)
+		root.add_child(sparks)
+		var stw := root.create_tween()
+		stw.set_parallel(true)
+		stw.tween_property(sparks, "scale", Vector3(1.35, 0.7, 1.35), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		stw.tween_method(_storm_set_alpha.bind(spark_mats), 1.0, 0.0, 0.5)
+	var light := OmniLight3D.new()
+	light.light_color = _STORM_VIOLET
+	light.light_energy = 2.6
+	light.omni_range = radius * 3.6
+	light.position = Vector3(0, 3.5, 0)
+	root.add_child(light)
+	root.create_tween().tween_property(light, "light_energy", 0.0, 0.4)
+
+
+static func _storm_set_alpha(mult: float, mats: Array) -> void:
+	for entry in mats:
+		var m: StandardMaterial3D = entry[0]
+		if is_instance_valid(m):
+			m.albedo_color.a = float(entry[1]) * mult
+
+
+static func _storm_set_shader_alpha(value: float, mi: MeshInstance3D) -> void:
+	if is_instance_valid(mi):
+		(mi.material_override as ShaderMaterial).set_shader_parameter("alpha", value)
+
+
+static func _storm_mat(color: Color, base_alpha: float, mats: Array, start_mult: float = 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.albedo_color = Color(color.r, color.g, color.b, base_alpha * start_mult)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	mats.append([m, base_alpha])
+	return m
+
+
+static func _storm_mesh(verts: PackedVector3Array, mat: Material) -> MeshInstance3D:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+## 납작한 고리(annulus).
+static func _storm_ring(r_in: float, r_out: float, y: float, color: Color, alpha: float, mats: Array, start_mult: float = 0.0, seg: int = 96) -> MeshInstance3D:
+	var verts := PackedVector3Array()
+	for i in seg:
+		var a0 := TAU * float(i) / seg
+		var a1 := TAU * float(i + 1) / seg
+		var p := [
+			Vector3(cos(a0) * r_in, y, sin(a0) * r_in),
+			Vector3(cos(a0) * r_out, y, sin(a0) * r_out),
+			Vector3(cos(a1) * r_out, y, sin(a1) * r_out),
+			Vector3(cos(a1) * r_in, y, sin(a1) * r_in),
+		]
+		for idx in [0, 1, 2, 0, 2, 3]:
+			verts.append(p[idx])
+	return _storm_mesh(verts, _storm_mat(color, alpha, mats, start_mult))
+
+
+## 두 점 사이 납작한 띠(마법진 다각형 변, 룬 틱).
+static func _storm_strip(a: Vector3, b: Vector3, width: float, color: Color, alpha: float, mats: Array) -> MeshInstance3D:
+	var dir := (b - a).normalized()
+	var side := Vector3(-dir.z, 0, dir.x) * width * 0.5
+	var p := [a - side, a + side, b + side, b - side]
+	var verts := PackedVector3Array()
+	for idx in [0, 1, 2, 0, 2, 3]:
+		verts.append(p[idx])
+	return _storm_mesh(verts, _storm_mat(color, alpha, mats))
+
+
+## 마법진: 바깥 고리+룬 틱(Outer, 천천히 역회전)과 안쪽 문양(Inner, 회전).
+## 바깥 고리 바깥쪽 끝이 스킬 반경과 정확히 맞는다.
+static func _storm_circle(radius: float, mats: Array, col_main: Color = _STORM_VIOLET, col_sub: Color = _STORM_LAV) -> Node3D:
+	var s := radius / 7.05
+	var g := Node3D.new()
+	var outer := Node3D.new()
+	outer.name = "Outer"
+	g.add_child(outer)
+	outer.add_child(_storm_ring(6.6 * s, 7.05 * s, 0.12, col_main, 1.0, mats))
+	outer.add_child(_storm_ring(6.15 * s, 6.35 * s, 0.12, col_sub, 0.9, mats))
+	for i in 36:
+		var a := TAU * float(i) / 36.0
+		var d := Vector3(cos(a), 0, sin(a))
+		var len := (0.55 if i % 3 == 0 else 0.3) * s
+		outer.add_child(_storm_strip(d * (6.3 * s - len) + Vector3(0, 0.12, 0), d * 6.3 * s + Vector3(0, 0.12, 0), 0.17 * s, col_sub, 1.0, mats))
+	var inner := Node3D.new()
+	inner.name = "Inner"
+	g.add_child(inner)
+	inner.add_child(_storm_ring(4.95 * s, 5.25 * s, 0.12, col_main, 1.0, mats))
+	inner.add_child(_storm_ring(1.6 * s, 1.85 * s, 0.12, col_sub, 1.0, mats))
+	for flip in [0.0, PI / 6.0]:
+		for i in 6:
+			var a0: float = flip + TAU * float(i) / 6.0
+			var a1: float = flip + TAU * float(i + 1) / 6.0
+			var p0 := Vector3(cos(a0) * 5.05 * s, 0.12, sin(a0) * 5.05 * s)
+			var p1 := Vector3(cos(a1) * 5.05 * s, 0.12, sin(a1) * 5.05 * s)
+			inner.add_child(_storm_strip(p0, p1, 0.19 * s, col_main, 0.9, mats))
+	return g
+
+
+static func _storm_ground_glow(radius: float, color: Color) -> MeshInstance3D:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(radius * 2.0, radius * 2.0)
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
+uniform vec4 col : source_color;
+uniform float alpha;
+void fragment() {
+	float d = distance(UV, vec2(0.5)) * 2.0;
+	float a = pow(clamp(1.0 - d, 0.0, 1.0), 1.8) * alpha;
+	ALBEDO = col.rgb;
+	ALPHA = a;
+}
+"""
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
+	sm.set_shader_parameter("col", color)
+	sm.set_shader_parameter("alpha", 0.0)
+	var mi := MeshInstance3D.new()
+	mi.mesh = plane
+	mi.material_override = sm
+	mi.position = Vector3(0, 0.1, 0)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+static func _storm_pillar(radius: float, height: float, color: Color) -> MeshInstance3D:
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = radius * 0.82
+	cyl.bottom_radius = radius
+	cyl.height = height
+	cyl.radial_segments = 48
+	cyl.cap_top = false
+	cyl.cap_bottom = false
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
+uniform vec4 col : source_color;
+uniform float alpha;
+uniform float height;
+varying float h;
+varying float u;
+void vertex() {
+	h = clamp((VERTEX.y + height * 0.5) / height, 0.0, 1.0);
+	u = UV.x;
+}
+void fragment() {
+	float vertical = smoothstep(0.0, 0.12, h) * pow(1.0 - h, 1.35);
+	float streak = 0.75 + 0.25 * sin(u * 113.0);
+	ALBEDO = col.rgb;
+	ALPHA = alpha * vertical * streak;
+}
+"""
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
+	sm.set_shader_parameter("col", color)
+	sm.set_shader_parameter("alpha", 0.0)
+	sm.set_shader_parameter("height", height)
+	var mi := MeshInstance3D.new()
+	mi.mesh = cyl
+	mi.material_override = sm
+	mi.position = Vector3(0, height * 0.5, 0)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+static func _storm_sparks(count: int, spread: float, up: float, color: Color, alpha: float, mats: Array, rng: RandomNumberGenerator) -> Node3D:
+	var g := Node3D.new()
+	var mat := _storm_mat(color, alpha, mats, 1.0)
+	for i in count:
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(0.4, spread)
+		var box := BoxMesh.new()
+		box.size = Vector3(0.13, rng.randf_range(1.0, 2.6), 0.13)
+		var mi := MeshInstance3D.new()
+		mi.mesh = box
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3(cos(a) * r, rng.randf_range(0.4, up), sin(a) * r)
+		mi.rotation = Vector3(sin(a) * rng.randf_range(0.25, 0.8), 0, -cos(a) * rng.randf_range(0.25, 0.8))
+		g.add_child(mi)
+	return g
+
+
+static func _storm_motes(radius: float, mats: Array, color: Color = _STORM_LAV) -> Node3D:
+	var rng := RandomNumberGenerator.new()
+	var g := Node3D.new()
+	var mat := _storm_mat(color, 0.95, mats, 1.0)
+	for i in 30:
+		var s := SphereMesh.new()
+		var rad := rng.randf_range(0.13, 0.28)
+		s.radius = rad
+		s.height = rad * 2.0
+		s.radial_segments = 10
+		s.rings = 6
+		var mi := MeshInstance3D.new()
+		mi.mesh = s
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var a := rng.randf() * TAU
+		var r := sqrt(rng.randf()) * radius * 0.88
+		mi.position = Vector3(cos(a) * r, rng.randf_range(0.3, radius * 0.65), sin(a) * r)
+		g.add_child(mi)
+	return g
 
 
 static func _bolt(at: Vector3, parent: Node) -> void:
@@ -788,9 +1066,86 @@ static func _ice_spikes(center: Vector3, radius: float, delay: float, parent: No
 			_crystal(parent, spot + out * 0.45, Basis(out.cross(Vector3.UP).normalized(), -0.5) , 0.7, rng.randf_range(0.8, 1.3), delay + lag, 0.6)
 
 
+## 2026-12-15 서리 감옥 애니풍 마법진(보라 낙뢰·메테오와 같은 기법, 얼음 팔레트):
+## 딜레이가 없는 스킬이라 피해 타이밍은 그대로 두고, 결정 벽이 솟는 순간 실제 반경만큼
+## 마법진이 그려져 경직(hold) 동안 천천히 돌며 유지되다 벽이 꺼질 때 함께 옅어진다.
+const _PRISON_MAIN := Color(0.05, 0.35, 1.0)
+const _PRISON_SUB := Color(0.35, 0.8, 1.0)
+const _PRISON_WHITE := Color(0.93, 0.99, 1.0)
+
+
+static func _frost_prison_circle(center: Vector3, radius: float, hold: float, parent: Node) -> void:
+	var root := Node3D.new()
+	root.position = center
+	parent.add_child(root)
+	var mats: Array = []
+	var circle := _storm_circle(radius, mats, _PRISON_MAIN, _PRISON_SUB)
+	for entry in mats:  # 결정 벽에 가려지지 않고, 흰 서리 바닥 위에서도 읽히게 일반 혼합으로 위에 그린다
+		var m := entry[0] as StandardMaterial3D
+		m.no_depth_test = true
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+		entry[1] = float(entry[1]) * 0.85
+	root.add_child(circle)
+	var glow := _storm_ground_glow(radius * 1.18, _PRISON_MAIN)
+	root.add_child(glow)
+	var mote_mats: Array = []
+	var motes := _storm_motes(radius, mote_mats, _PRISON_SUB)
+	root.add_child(motes)
+	circle.scale = Vector3(0.55, 1.0, 0.55)
+	var tw := root.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(circle, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_method(_storm_set_alpha.bind(mats), 0.0, 1.0, 0.22)
+	tw.tween_method(_storm_set_shader_alpha.bind(glow), 0.0, 0.45, 0.35)
+	tw.tween_property(circle.get_node("Inner"), "rotation:y", 1.2, hold + 1.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(circle.get_node("Outer"), "rotation:y", -0.5, hold + 1.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(motes, "position:y", 1.6, hold + 1.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	# 잔향: 경직이 풀리고 결정 벽이 꺼질 때 마법진도 함께 옅어진다
+	var fade := root.create_tween()
+	fade.tween_interval(hold + 0.25)
+	fade.tween_method(_storm_set_alpha.bind(mats), 1.0, 0.35, 0.4)
+	fade.tween_method(_storm_set_alpha.bind(mats), 0.35, 0.0, 0.8)
+	var glow_fade := root.create_tween()
+	glow_fade.tween_interval(hold + 0.1)
+	glow_fade.tween_method(_storm_set_shader_alpha.bind(glow), 0.45, 0.1, 0.55)
+	glow_fade.tween_method(_storm_set_shader_alpha.bind(glow), 0.1, 0.0, 0.9)
+	var mote_fade := root.create_tween()
+	mote_fade.tween_interval(hold + 0.3)
+	mote_fade.tween_method(_storm_set_alpha.bind(mote_mats), 1.0, 0.0, 0.8)
+	# 솟는 순간: 옅은 얼음 빛기둥 + 충격파 고리 + 얼음 파편(결정 벽을 가리지 않게 낮고 옅게)
+	var rng := RandomNumberGenerator.new()
+	for spec in [[0.55, 1.5, _PRISON_MAIN, 0.35], [0.32, 1.25, _PRISON_SUB, 0.4], [0.15, 1.0, _PRISON_WHITE, 0.55]]:
+		var pillar := _storm_pillar(radius * spec[0], radius * spec[1], spec[2])
+		pillar.scale = Vector3(0.75, 1.0, 0.75)
+		root.add_child(pillar)
+		var ptw := root.create_tween()
+		ptw.set_parallel(true)
+		ptw.tween_property(pillar, "scale", Vector3(1.05, 1.0, 1.05), 0.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		ptw.tween_method(_storm_set_shader_alpha.bind(pillar), spec[3], 0.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	var wave_mats: Array = []
+	var wave := _storm_ring(radius * 0.86, radius * 0.98, 0.16, _PRISON_SUB, 0.85, wave_mats, 1.0)
+	root.add_child(wave)
+	var wtw := root.create_tween()
+	wtw.set_parallel(true)
+	wtw.tween_property(wave, "scale", Vector3(1.6, 1.0, 1.6), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	wtw.tween_method(_storm_set_alpha.bind(wave_mats), 1.0, 0.0, 0.5)
+	for spec in [[40, 0.8, 0.9, _PRISON_SUB, 0.9], [20, 0.45, 1.2, _PRISON_WHITE, 0.95]]:
+		var spark_mats: Array = []
+		var sparks := _storm_sparks(int(spec[0]), radius * spec[1], radius * spec[2], spec[3], spec[4], spark_mats, rng)
+		root.add_child(sparks)
+		var stw := root.create_tween()
+		stw.set_parallel(true)
+		stw.tween_property(sparks, "scale", Vector3(1.3, 0.7, 1.3), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		stw.tween_method(_storm_set_alpha.bind(spark_mats), 1.0, 0.0, 0.5)
+	parent.get_tree().create_timer(hold + 2.2).timeout.connect(func() -> void:
+		if is_instance_valid(root):
+			root.queue_free())
+
+
 ## 2026-12-07 서리 감옥 도트풍 3D: 범위 가장자리를 따라 높은 결정 벽이 안쪽으로 기울어 솟아 가두고(경직 동안), 깨지듯 꺼진다.
 static func _frost_prison(center: Vector3, radius: float, hold: float, parent: Node) -> void:
 	_ensure_crystal()
+	_frost_prison_circle(center, radius, hold, parent)
 	var rng := RandomNumberGenerator.new()
 	var n := 18
 	for i in n:
@@ -826,8 +1181,80 @@ static func _earth_spikes(center: Vector3, radius: float, delay: float, parent: 
 
 ## 2026-11-30 사용자: 어스퀘이크는 진짜 땅이 갈라져 보이게 — 균열 흔적(땅에 눕힌 도트 균열 + 흙 자국이 남았다 사라짐, 먼지는 2D)
 ## + 흙·바위 조각이 솟았다 가라앉음(도트풍 3D 바위) + 화면 흔들림. 지형 자체는 길찾기 때문에 바꾸지 않는다.
+## 2026-12-15 어스퀘이크 애니풍 마법진(보라 낙뢰·메테오·서리 감옥과 같은 기법):
+## 흔들리기 전(delay) 실제 반경만큼 대지 마법진이 그려지며 돌고, 닿는 순간
+## 먼지 충격파와 흙 파편이 터진다. 균열·바위·흔들림 등 기존 연출은 그대로.
+const _QUAKE_MAIN := Color(0.95, 0.55, 0.12)
+const _QUAKE_SUB := Color(1.0, 0.78, 0.38)
+const _QUAKE_WHITE := Color(1.0, 0.95, 0.85)
+
+
+static func _earthquake_circle(center: Vector3, radius: float, delay: float, parent: Node) -> void:
+	var root := Node3D.new()
+	root.position = center
+	parent.add_child(root)
+	var mats: Array = []
+	var circle := _storm_circle(radius, mats, _QUAKE_MAIN, _QUAKE_SUB)
+	root.add_child(circle)
+	var glow := _storm_ground_glow(radius * 1.18, _QUAKE_MAIN)
+	root.add_child(glow)
+	var mote_mats: Array = []
+	var motes := _storm_motes(radius, mote_mats, _QUAKE_SUB)
+	root.add_child(motes)
+	var form := maxf(delay, 0.18)
+	circle.scale = Vector3(0.55, 1.0, 0.55)
+	var tw := root.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(circle, "scale", Vector3.ONE, form).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_method(_storm_set_alpha.bind(mats), 0.0, 1.0, minf(form, 0.22))
+	tw.tween_method(_storm_set_shader_alpha.bind(glow), 0.0, 0.45, form)
+	tw.tween_property(circle.get_node("Inner"), "rotation:y", 1.4, delay + 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(circle.get_node("Outer"), "rotation:y", -0.55, delay + 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(motes, "position:y", 1.8, delay + 1.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var fade := root.create_tween()
+	fade.tween_interval(delay + 0.4)
+	fade.tween_method(_storm_set_alpha.bind(mats), 1.0, 0.35, 0.5)
+	fade.tween_method(_storm_set_alpha.bind(mats), 0.35, 0.0, 0.9)
+	var glow_fade := root.create_tween()
+	glow_fade.tween_interval(delay + 0.05)
+	glow_fade.tween_method(_storm_set_shader_alpha.bind(glow), 0.45, 0.85, 0.08)
+	glow_fade.tween_method(_storm_set_shader_alpha.bind(glow), 0.85, 0.1, 0.6)
+	glow_fade.tween_method(_storm_set_shader_alpha.bind(glow), 0.1, 0.0, 1.1)
+	var mote_fade := root.create_tween()
+	mote_fade.tween_interval(delay + 0.6)
+	mote_fade.tween_method(_storm_set_alpha.bind(mote_mats), 1.0, 0.0, 0.9)
+	parent.get_tree().create_timer(delay).timeout.connect(_earthquake_burst.bind(root, radius))
+	parent.get_tree().create_timer(delay + 3.0).timeout.connect(func() -> void:
+		if is_instance_valid(root):
+			root.queue_free())
+
+
+## 닿는 순간: 먼지 충격파 고리 두 겹 + 흙 파편. 빛기둥 대신 낮고 넓게 터진다(대지 정체성).
+static func _earthquake_burst(root: Node3D, radius: float) -> void:
+	if not is_instance_valid(root):
+		return
+	var rng := RandomNumberGenerator.new()
+	for spec in [[0.86, 0.98, _QUAKE_SUB, 0.85, 1.75, 0.55], [0.6, 0.68, _QUAKE_MAIN, 0.7, 2.1, 0.7]]:
+		var wave_mats: Array = []
+		var wave := _storm_ring(radius * spec[0], radius * spec[1], 0.16, spec[2], spec[3], wave_mats, 1.0)
+		root.add_child(wave)
+		var wtw := root.create_tween()
+		wtw.set_parallel(true)
+		wtw.tween_property(wave, "scale", Vector3(spec[4], 1.0, spec[4]), spec[5]).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		wtw.tween_method(_storm_set_alpha.bind(wave_mats), 1.0, 0.0, spec[5])
+	for spec in [[52, 0.85, 0.85, _QUAKE_SUB, 0.9], [26, 0.5, 1.15, _QUAKE_WHITE, 0.9]]:
+		var spark_mats: Array = []
+		var sparks := _storm_sparks(int(spec[0]), radius * spec[1], radius * spec[2], spec[3], spec[4], spark_mats, rng)
+		root.add_child(sparks)
+		var stw := root.create_tween()
+		stw.set_parallel(true)
+		stw.tween_property(sparks, "scale", Vector3(1.4, 0.65, 1.4), 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		stw.tween_method(_storm_set_alpha.bind(spark_mats), 1.0, 0.0, 0.6)
+
+
 static func _earthquake(center: Vector3, radius: float, delay: float, parent: Node) -> void:
 	_ensure_crystal()
+	_earthquake_circle(center, radius, delay, parent)
 	_ground_patch(center, radius, parent, _patch_tex(), Color("3a2c20"), 0.55, maxf(delay, 0.1), 2.5, 1.5)
 	_ground_patch(center, radius, parent, _crack_tex(), Color.WHITE, 1.0, maxf(delay, 0.1) + 0.15, 2.5, 1.5)
 	var rng := RandomNumberGenerator.new()
@@ -1002,7 +1429,11 @@ static func _screen_wash(parent: Node, color: Color, alpha: float, dur: float) -
 	tw.tween_callback(layer.queue_free)
 
 
-static var _meteor_ring: GradientTexture2D
+## 2026-12-14 메테오 애니풍 마법진(보라 낙뢰와 같은 기법): 떨어지는 동안(delay) 실제 반경만큼
+## 불 마법진이 그려지며 돌고 불씨가 떠오르고, 닿는 순간 화염 기둥·충격파가 터진다.
+const _METEOR_MAIN := Color(1.0, 0.32, 0.06)
+const _METEOR_SUB := Color(1.0, 0.62, 0.2)
+const _METEOR_WHITE := Color(1.0, 0.92, 0.75)
 
 
 static func _meteor_descent(vfx: String, center: Vector3, radius: float, delay: float, parent: Node) -> void:
@@ -1012,19 +1443,43 @@ static func _meteor_descent(vfx: String, center: Vector3, radius: float, delay: 
 		meteor.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
 		meteor.modulate.a = 0.88
 		meteor.render_priority = 2
-	if _meteor_ring == null:
-		var gradient := Gradient.new()
-		gradient.offsets = PackedFloat32Array([0.0, 0.94, 0.96, 0.985, 1.0])
-		gradient.colors = PackedColorArray([Color.TRANSPARENT, Color.TRANSPARENT, Color.WHITE, Color.WHITE, Color.TRANSPARENT])
-		_meteor_ring = GradientTexture2D.new()
-		_meteor_ring.gradient = gradient
-		_meteor_ring.fill = GradientTexture2D.FILL_RADIAL
-		_meteor_ring.fill_from = Vector2(0.5, 0.5)
-		_meteor_ring.fill_to = Vector2(1.0, 0.5)
-		_meteor_ring.width = 128
-		_meteor_ring.height = 128
-	_ground_patch(center, radius, parent, _meteor_ring, Color("ffb45f"), 0.84, 0.14, maxf(0.0, delay - 0.14), 0.28)
 	_effect_light(center, Color(1.0, 0.35, 0.1), 2.2, radius * 1.15, delay, 0.05, parent)
+	var root := Node3D.new()
+	root.position = center
+	parent.add_child(root)
+	var mats: Array = []
+	var circle := _storm_circle(radius, mats, _METEOR_MAIN, _METEOR_SUB)
+	root.add_child(circle)
+	var glow := _storm_ground_glow(radius * 1.18, _METEOR_MAIN)
+	root.add_child(glow)
+	var mote_mats: Array = []
+	var motes := _storm_motes(radius, mote_mats, _METEOR_SUB)
+	root.add_child(motes)
+	var form := maxf(delay, 0.18)
+	circle.scale = Vector3(0.55, 1.0, 0.55)
+	var tw := root.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(circle, "scale", Vector3.ONE, form).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_method(_storm_set_alpha.bind(mats), 0.0, 1.0, minf(form, 0.25))
+	tw.tween_method(_storm_set_shader_alpha.bind(glow), 0.0, 0.5, form)
+	tw.tween_property(circle.get_node("Inner"), "rotation:y", 1.8, delay + 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(circle.get_node("Outer"), "rotation:y", -0.7, delay + 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(motes, "position:y", 3.0, delay + 1.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var fade := root.create_tween()
+	fade.tween_interval(delay + 0.3)
+	fade.tween_method(_storm_set_alpha.bind(mats), 1.0, 0.35, 0.5)
+	fade.tween_method(_storm_set_alpha.bind(mats), 0.35, 0.0, 0.9)
+	var glow_fade := root.create_tween()
+	glow_fade.tween_interval(delay + 0.08)
+	glow_fade.tween_method(_storm_set_shader_alpha.bind(glow), 0.5, 0.9, 0.08)
+	glow_fade.tween_method(_storm_set_shader_alpha.bind(glow), 0.9, 0.1, 0.55)
+	glow_fade.tween_method(_storm_set_shader_alpha.bind(glow), 0.1, 0.0, 1.1)
+	var mote_fade := root.create_tween()
+	mote_fade.tween_interval(delay + 0.5)
+	mote_fade.tween_method(_storm_set_alpha.bind(mote_mats), 1.0, 0.0, 0.9)
+	parent.get_tree().create_timer(delay + 3.0).timeout.connect(func() -> void:
+		if is_instance_valid(root):
+			root.queue_free())
 
 
 static func _meteor_ground(center: Vector3, radius: float, parent: Node) -> void:
@@ -1033,6 +1488,36 @@ static func _meteor_ground(center: Vector3, radius: float, parent: Node) -> void
 	_ground_patch(center, radius * 0.52, parent, _patch_tex(), Color(0.13, 0.07, 0.03), 0.68, 0.1, 1.4, 0.9)
 	_ground_patch(center + Vector3.UP * 0.015, radius * 0.34, parent, _patch_tex(), Color(1.0, 0.45, 0.1), 0.63, 0.08, 0.2, 0.45)
 	var rng := RandomNumberGenerator.new()
+	# 화염 기둥 세 겹 + 충격파 고리 + 불꽃(보라 낙뢰와 같은 기법, 불 팔레트)
+	var root := Node3D.new()
+	root.position = center
+	parent.add_child(root)
+	for spec in [[0.62, 2.2, _METEOR_MAIN, 0.5], [0.38, 1.9, _METEOR_SUB, 0.7], [0.2, 1.6, _METEOR_WHITE, 1.0]]:
+		var pillar := _storm_pillar(radius * spec[0], radius * spec[1], spec[2])
+		pillar.scale = Vector3(0.75, 1.0, 0.75)
+		root.add_child(pillar)
+		var ptw := root.create_tween()
+		ptw.set_parallel(true)
+		ptw.tween_property(pillar, "scale", Vector3(1.1, 1.0, 1.1), 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		ptw.tween_method(_storm_set_shader_alpha.bind(pillar), spec[3], 0.0, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	var wave_mats: Array = []
+	var wave := _storm_ring(radius * 0.86, radius * 0.98, 0.16, _METEOR_SUB, 0.85, wave_mats, 1.0)
+	root.add_child(wave)
+	var wtw := root.create_tween()
+	wtw.set_parallel(true)
+	wtw.tween_property(wave, "scale", Vector3(1.75, 1.0, 1.75), 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	wtw.tween_method(_storm_set_alpha.bind(wave_mats), 1.0, 0.0, 0.55)
+	for spec in [[56, 0.85, 1.1, _METEOR_SUB, 0.9], [28, 0.5, 1.4, _METEOR_WHITE, 0.95]]:
+		var spark_mats: Array = []
+		var sparks := _storm_sparks(int(spec[0]), radius * spec[1], radius * spec[2], spec[3], spec[4], spark_mats, rng)
+		root.add_child(sparks)
+		var stw := root.create_tween()
+		stw.set_parallel(true)
+		stw.tween_property(sparks, "scale", Vector3(1.4, 0.7, 1.4), 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		stw.tween_method(_storm_set_alpha.bind(spark_mats), 1.0, 0.0, 0.55)
+	parent.get_tree().create_timer(1.2).timeout.connect(func() -> void:
+		if is_instance_valid(root):
+			root.queue_free())
 	var pieces := 7
 	for i in pieces:
 		var a := TAU * (i + rng.randf_range(-0.3, 0.3)) / pieces
