@@ -327,24 +327,30 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 					"frost_burst":
 						_frost_crystals(center, r, parent)
 						_frost_ground(center, r, parent)
+						_circle_fx(center, r, 0.18, str(def.get("element", "")), parent, false, true)
 					"storm":
 						_lightning_storm(center, r, delay0, parent)
 					"spikes":
 						_ice_spikes(center, r, delay0, parent)
+						_circle_fx(center, r, delay0, str(def.get("element", "")), parent, false, true)
 					"prison":
 						_frost_prison(center, r, float(def.get("stun", 1.0)), parent)
 					"earth_spikes":
 						_earth_spikes(center, r, delay0, parent)
+						_circle_fx(center, r, delay0, str(def.get("element", "")), parent, false, true)
 					"quake":
 						_earthquake(center, r, delay0, parent)
 					"gale":
 						_wind_gale(center, r, parent)
+						_circle_fx(center, r, delay0, str(def.get("element", "")), parent, true, true)
 					"meteor":
 						_meteor_descent(vfx, center, r, delay0, parent)
 						tree.create_timer(delay0).timeout.connect(func(): if is_instance_valid(parent): _meteor_ground(center, r, parent))
 					_:
 						_fx(vfx, center + Vector3.UP * 0.05, parent)
+						_circle_fx(center, r, delay0, str(def.get("element", "")), parent, str(def.get("tier", "")) == "high", true)
 			"cone":
+				_sector_fx(origin, dir, float(def.get("reach", reach)), float(def.get("angle", 60.0)), float(def.get("delay", 0.15)), str(def.get("element", "")), parent)
 				if str(def.get("ground3d", "")) == "slam":  # 지면 충격: 맞은 자리 바닥이 갈라지고 돌이 튄다
 					_earth_slam(first.global_position, parent)
 				elif vfx == "water_wave":
@@ -363,8 +369,17 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 	elif str(def.get("kind", "")) == "chain":
 		if vfx == "chain_strike":
 			_chain_bolts(origin, hits, parent, color)
+			for i in hits.size():
+				var e: Node3D = hits[i]
+				tree.create_timer(i * 0.06).timeout.connect(func() -> void:
+					if is_instance_valid(parent) and is_instance_valid(e):
+						_circle_fx(e.global_position, 1.35, 0.1, str(def.get("element", "")), parent, false, false))
 		else:
 			_chain_lines(origin, hits, parent, color)
+	if str(def.get("kind", "")) == "proj_aoe":
+		_circle_fx(center, float(def.get("radius", 2.5)), delay, str(def.get("element", "")), parent, false, true)
+	if str(def.get("kind", "")) == "line":
+		_line_fx(origin, dir, reach, float(def.get("width", 1.4)) * 2.0, str(def.get("element", "")), parent)
 	if delay > 0.0:
 		tree.create_timer(delay).timeout.connect(_land.bind(def, hits, center, dmg, dir, parent))
 		if str(def.get("kind", "")) == "proj_aoe" and vfx != "":
@@ -388,6 +403,8 @@ static func _land(def: Dictionary, hits: Array, center: Vector3, dmg: int, dir: 
 		var spots: Array = [center] if def.get("kind", "") in ["area", "proj_aoe", "self_aoe"] else hits.filter(func(e): return is_instance_valid(e)).map(func(e): return e.global_position)
 		for at in spots:
 			_ground_patch(at, float(m[3]), parent, _patch_tex(), Color(m[0], m[1], m[2]), 1.0, 0.15, float(m[4]), 1.0)
+	if str(def.get("kind", "")) == "single" and not hits.is_empty() and is_instance_valid(hits[0]):
+		_circle_fx((hits[0] as Node3D).global_position, 1.8 if str(def.get("tier", "")) == "mid" else 1.4, 0.12, str(def.get("element", "")), parent, str(def.get("tier", "")) == "mid", false)
 	var hit_vfx := str(def.get("hit", ""))
 	var vfx := str(def.get("vfx", ""))
 	for e in hits:
@@ -982,6 +999,184 @@ static func _storm_motes(radius: float, mats: Array, color: Color = _STORM_LAV) 
 			for idx in _mote_base_index:
 				verts.append(center + _mote_base_verts[idx] * rad)
 	return _storm_mesh(verts, _storm_mat(color, 0.95, mats, 1.0))
+
+
+## 2026-12-16 나머지 속성 스킬에도 마법진 언어 확장(사용자 요청 "모든 스킬들").
+## 상급 4종(보라 낙뢰·메테오·서리 감옥·어스퀘이크)은 전용 연출 유지, 나머지는
+## 등급에 맞춰 강도를 낮춘 공용 마법진/부채꼴/직선 패턴을 쓴다. 기본 스킬은
+## 자주 나가므로 빛기둥 없이 고리+충격파+불꽃까지만.
+static func _circle_palette(element: String) -> Array:
+	match element:
+		"fire":
+			return [_METEOR_MAIN, _METEOR_SUB, _METEOR_WHITE]
+		"ice":
+			return [_PRISON_MAIN, _PRISON_SUB, _PRISON_WHITE]
+		"earth":
+			return [_QUAKE_MAIN, _QUAKE_SUB, _QUAKE_WHITE]
+		"water":
+			return [Color(0.08, 0.42, 1.0), Color(0.38, 0.82, 1.0), Color(0.9, 0.98, 1.0)]
+		"wind":
+			return [Color(0.12, 0.88, 0.58), Color(0.55, 1.0, 0.82), Color(0.92, 1.0, 0.96)]
+		_:
+			return [_STORM_VIOLET, _STORM_LAV, _STORM_WHITE]
+
+
+## 공용 마법진: form초 동안 실제 반경만큼 그려지며 돌고, 닿는 순간 충격파와
+## 불꽃이 터진다(pillar면 빛기둥 추가). 피해 타이밍은 건드리지 않는다.
+static func _circle_fx(center: Vector3, radius: float, form: float, element: String, parent: Node, pillar: bool, motes: bool) -> void:
+	if not is_instance_valid(parent):
+		return
+	var pal := _circle_palette(element)
+	var root := Node3D.new()
+	root.position = Vector3(center.x, 0.0, center.z)
+	parent.add_child(root)
+	var mats: Array = []
+	var circle := _storm_circle(radius, mats, pal[0], pal[1])
+	root.add_child(circle)
+	var glow := _storm_ground_glow(radius * 1.18, pal[0])
+	root.add_child(glow)
+	var mote_mats: Array = []
+	var mote_node: MeshInstance3D = null
+	if motes:
+		mote_node = _storm_motes(radius, mote_mats, pal[1])
+		root.add_child(mote_node)
+	form = maxf(form, 0.12)
+	circle.scale = Vector3(0.55, 1.0, 0.55)
+	var tw := root.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(circle, "scale", Vector3.ONE, form).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_method(_storm_set_alpha.bind(mats), 0.0, 1.0, minf(form, 0.2))
+	tw.tween_method(_storm_set_shader_alpha.bind(glow), 0.0, 0.45, form)
+	tw.tween_property(circle.get_node("Inner"), "rotation:y", 1.3, form + 1.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(circle.get_node("Outer"), "rotation:y", -0.5, form + 1.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if mote_node != null:
+		tw.tween_property(mote_node, "position:y", 1.6, form + 1.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var fade := root.create_tween()
+	fade.tween_interval(form + 0.35)
+	fade.tween_method(_storm_set_alpha.bind(mats), 1.0, 0.3, 0.45)
+	fade.tween_method(_storm_set_alpha.bind(mats), 0.3, 0.0, 0.8)
+	var glow_fade := root.create_tween()
+	glow_fade.tween_interval(form)
+	glow_fade.tween_method(_storm_set_shader_alpha.bind(glow), 0.45, 0.8, 0.08)
+	glow_fade.tween_method(_storm_set_shader_alpha.bind(glow), 0.8, 0.0, 0.9)
+	if mote_node != null:
+		var mote_fade := root.create_tween()
+		mote_fade.tween_interval(form + 0.4)
+		mote_fade.tween_method(_storm_set_alpha.bind(mote_mats), 1.0, 0.0, 0.8)
+	parent.get_tree().create_timer(form).timeout.connect(_circle_burst.bind(root, radius, pal, pillar))
+	parent.get_tree().create_timer(form + 2.4).timeout.connect(func() -> void:
+		if is_instance_valid(root):
+			root.queue_free())
+
+
+static func _circle_burst(root: Node3D, radius: float, pal: Array, pillar: bool) -> void:
+	if not is_instance_valid(root):
+		return
+	var rng := RandomNumberGenerator.new()
+	if pillar:
+		for spec in [[0.55, 1.7, pal[0], 0.5], [0.3, 1.4, pal[2], 0.65]]:
+			var p := _storm_pillar(radius * spec[0], radius * spec[1], spec[2])
+			p.scale = Vector3(0.75, 1.0, 0.75)
+			root.add_child(p)
+			var ptw := root.create_tween()
+			ptw.set_parallel(true)
+			ptw.tween_property(p, "scale", Vector3(1.05, 1.0, 1.05), 0.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			ptw.tween_method(_storm_set_shader_alpha.bind(p), spec[3], 0.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	var wave_mats: Array = []
+	var wave := _storm_ring(radius * 0.86, radius * 0.98, 0.16, pal[1], 0.85, wave_mats, 1.0)
+	root.add_child(wave)
+	var wtw := root.create_tween()
+	wtw.set_parallel(true)
+	wtw.tween_property(wave, "scale", Vector3(1.6, 1.0, 1.6), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	wtw.tween_method(_storm_set_alpha.bind(wave_mats), 1.0, 0.0, 0.5)
+	var spark_mats: Array = []
+	var sparks := _storm_sparks(clampi(int(radius * 9.0), 14, 52), radius * 0.85, radius * 0.35 + 0.6, pal[1], 0.9, spark_mats, rng)
+	root.add_child(sparks)
+	var stw := root.create_tween()
+	stw.set_parallel(true)
+	stw.tween_property(sparks, "scale", Vector3(1.35, 0.7, 1.35), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	stw.tween_method(_storm_set_alpha.bind(spark_mats), 1.0, 0.0, 0.5)
+
+
+## 부채꼴 스킬용 지면 패턴: 사거리·각도와 맞는 부채꼴 고리+가장자리 선.
+static func _sector_fx(origin: Vector3, dir: Vector3, reach: float, angle_deg: float, form: float, element: String, parent: Node) -> void:
+	if not is_instance_valid(parent) or dir.length() < 0.01:
+		return
+	var pal := _circle_palette(element)
+	var base := atan2(dir.z, dir.x)
+	var half := deg_to_rad(angle_deg) * 0.5
+	var verts := PackedVector3Array()
+	var colors := PackedColorArray()
+	var seg := maxi(12, int(angle_deg / 4.0))
+	for band in [[0.9, 1.0, pal[0]], [0.48, 0.55, pal[1]], [0.68, 0.72, pal[1]]]:
+		for i in seg:
+			var a0 := base - half + 2.0 * half * float(i) / seg
+			var a1 := base - half + 2.0 * half * float(i + 1) / seg
+			_storm_quad_geo(verts, colors, [
+				Vector3(cos(a0) * reach * band[0], 0.12, sin(a0) * reach * band[0]),
+				Vector3(cos(a0) * reach * band[1], 0.12, sin(a0) * reach * band[1]),
+				Vector3(cos(a1) * reach * band[1], 0.12, sin(a1) * reach * band[1]),
+				Vector3(cos(a1) * reach * band[0], 0.12, sin(a1) * reach * band[0]),
+			], band[2])
+	for side in [-1.0, 1.0]:
+		var a: float = base + half * float(side)
+		var d := Vector3(cos(a), 0, sin(a))
+		_storm_strip_geo(verts, colors, d * reach * 0.3 + Vector3(0, 0.12, 0), d * reach + Vector3(0, 0.12, 0), 0.16, pal[0])
+	for i in 9:
+		var a := base - half + 2.0 * half * float(i) / 8.0
+		var d := Vector3(cos(a), 0, sin(a))
+		_storm_strip_geo(verts, colors, d * reach * 0.78 + Vector3(0, 0.12, 0), d * reach * 0.9 + Vector3(0, 0.12, 0), 0.14, pal[1])
+	var root := Node3D.new()
+	root.position = Vector3(origin.x, 0.0, origin.z)
+	parent.add_child(root)
+	var mats: Array = []
+	var mesh := _storm_vcolor_mesh(verts, colors, mats)
+	root.add_child(mesh)
+	form = maxf(form, 0.12)
+	root.scale = Vector3(0.6, 1.0, 0.6)
+	var tw := root.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(root, "scale", Vector3.ONE, form).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_method(_storm_set_alpha.bind(mats), 0.0, 1.0, minf(form, 0.18))
+	var fade := root.create_tween()
+	fade.tween_interval(form + 0.25)
+	fade.tween_method(_storm_set_alpha.bind(mats), 1.0, 0.0, 0.7)
+	parent.get_tree().create_timer(form + 1.4).timeout.connect(func() -> void:
+		if is_instance_valid(root):
+			root.queue_free())
+
+
+## 직선 스킬용 지면 패턴: 양쪽 가장자리 선 + 가운데 룬 틱.
+static func _line_fx(origin: Vector3, dir: Vector3, length: float, width: float, element: String, parent: Node) -> void:
+	if not is_instance_valid(parent) or dir.length() < 0.01:
+		return
+	var pal := _circle_palette(element)
+	var side := Vector3(-dir.z, 0, dir.x)
+	var verts := PackedVector3Array()
+	var colors := PackedColorArray()
+	for s in [-1.0, 1.0]:
+		_storm_strip_geo(verts, colors,
+			side * width * 0.5 * s + Vector3(0, 0.12, 0),
+			dir * length + side * width * 0.5 * s + Vector3(0, 0.12, 0), 0.14, pal[0])
+	var ticks := maxi(3, int(length / 1.6))
+	for i in ticks:
+		var at := dir * (length * (float(i) + 0.5) / ticks)
+		_storm_strip_geo(verts, colors,
+			at - side * width * 0.32 + Vector3(0, 0.12, 0),
+			at + side * width * 0.32 + Vector3(0, 0.12, 0), 0.16, pal[1])
+	var root := Node3D.new()
+	root.position = Vector3(origin.x, 0.0, origin.z)
+	parent.add_child(root)
+	var mats: Array = []
+	root.add_child(_storm_vcolor_mesh(verts, colors, mats))
+	var tw := root.create_tween()
+	tw.tween_method(_storm_set_alpha.bind(mats), 0.0, 1.0, 0.15)
+	var fade := root.create_tween()
+	fade.tween_interval(0.4)
+	fade.tween_method(_storm_set_alpha.bind(mats), 1.0, 0.0, 0.7)
+	parent.get_tree().create_timer(1.6).timeout.connect(func() -> void:
+		if is_instance_valid(root):
+			root.queue_free())
 
 
 static func _bolt(at: Vector3, parent: Node) -> void:
