@@ -730,6 +730,9 @@ static func _storm_set_shader_alpha(value: float, mi: MeshInstance3D) -> void:
 		(mi.material_override as ShaderMaterial).set_shader_parameter("alpha", value)
 
 
+## 마법진 계열 재질. render_priority 10 필수: PixelView3D 외곽선 패스(화면 텍스처를
+## 다시 그리는 전면 쿼드, 우선순위 0)보다 먼저 그리면 통째로 덮여 안 보인다.
+## 기존 이펙트 그림(_fx)도 같은 이유로 10을 쓴다. (2026-12-15 실게임 검수에서 발견)
 static func _storm_mat(color: Color, base_alpha: float, mats: Array, start_mult: float = 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -738,6 +741,7 @@ static func _storm_mat(color: Color, base_alpha: float, mats: Array, start_mult:
 	m.albedo_color = Color(color.r, color.g, color.b, base_alpha * start_mult)
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	m.render_priority = 10
 	mats.append([m, base_alpha])
 	return m
 
@@ -755,7 +759,51 @@ static func _storm_mesh(verts: PackedVector3Array, mat: Material) -> MeshInstanc
 	return mi
 
 
-## 납작한 고리(annulus).
+## 정점색을 쓰는 합본 메시(마법진처럼 조각이 많은 것을 노드 하나로).
+## 조각별 투명도는 색에 미리 곱해 넣고, 전체 페이드는 재질 알파로 조절한다.
+static func _storm_vcolor_mesh(verts: PackedVector3Array, colors: PackedColorArray, mats: Array) -> MeshInstance3D:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_COLOR] = colors
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mat := _storm_mat(Color.WHITE, 1.0, mats)
+	mat.vertex_color_use_as_albedo = true
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+static func _storm_quad_geo(verts: PackedVector3Array, colors: PackedColorArray, p: Array, color: Color) -> void:
+	for idx in [0, 1, 2, 0, 2, 3]:
+		verts.append(p[idx])
+		colors.append(color)
+
+
+## 납작한 고리(annulus) 지오메트리를 배열에 덧붙인다.
+static func _storm_ring_geo(verts: PackedVector3Array, colors: PackedColorArray, r_in: float, r_out: float, y: float, color: Color, seg: int = 96) -> void:
+	for i in seg:
+		var a0 := TAU * float(i) / seg
+		var a1 := TAU * float(i + 1) / seg
+		_storm_quad_geo(verts, colors, [
+			Vector3(cos(a0) * r_in, y, sin(a0) * r_in),
+			Vector3(cos(a0) * r_out, y, sin(a0) * r_out),
+			Vector3(cos(a1) * r_out, y, sin(a1) * r_out),
+			Vector3(cos(a1) * r_in, y, sin(a1) * r_in),
+		], color)
+
+
+## 두 점 사이 납작한 띠(마법진 다각형 변, 룬 틱) 지오메트리를 배열에 덧붙인다.
+static func _storm_strip_geo(verts: PackedVector3Array, colors: PackedColorArray, a: Vector3, b: Vector3, width: float, color: Color) -> void:
+	var dir := (b - a).normalized()
+	var side := Vector3(-dir.z, 0, dir.x) * width * 0.5
+	_storm_quad_geo(verts, colors, [a - side, a + side, b + side, b - side], color)
+
+
+## 납작한 고리 하나(충격파·그을음용 단독 노드).
 static func _storm_ring(r_in: float, r_out: float, y: float, color: Color, alpha: float, mats: Array, start_mult: float = 0.0, seg: int = 96) -> MeshInstance3D:
 	var verts := PackedVector3Array()
 	for i in seg:
@@ -772,52 +820,52 @@ static func _storm_ring(r_in: float, r_out: float, y: float, color: Color, alpha
 	return _storm_mesh(verts, _storm_mat(color, alpha, mats, start_mult))
 
 
-## 두 점 사이 납작한 띠(마법진 다각형 변, 룬 틱).
-static func _storm_strip(a: Vector3, b: Vector3, width: float, color: Color, alpha: float, mats: Array) -> MeshInstance3D:
-	var dir := (b - a).normalized()
-	var side := Vector3(-dir.z, 0, dir.x) * width * 0.5
-	var p := [a - side, a + side, b + side, b - side]
-	var verts := PackedVector3Array()
-	for idx in [0, 1, 2, 0, 2, 3]:
-		verts.append(p[idx])
-	return _storm_mesh(verts, _storm_mat(color, alpha, mats))
-
-
 ## 마법진: 바깥 고리+룬 틱(Outer, 천천히 역회전)과 안쪽 문양(Inner, 회전).
 ## 바깥 고리 바깥쪽 끝이 스킬 반경과 정확히 맞는다.
+## 조각마다 노드를 만들면 발동 때 끊겨서(2026-12-15 검수) Outer/Inner 각 메시 하나로 합친다.
 static func _storm_circle(radius: float, mats: Array, col_main: Color = _STORM_VIOLET, col_sub: Color = _STORM_LAV) -> Node3D:
 	var s := radius / 7.05
 	var g := Node3D.new()
-	var outer := Node3D.new()
-	outer.name = "Outer"
-	g.add_child(outer)
-	outer.add_child(_storm_ring(6.6 * s, 7.05 * s, 0.12, col_main, 1.0, mats))
-	outer.add_child(_storm_ring(6.15 * s, 6.35 * s, 0.12, col_sub, 0.9, mats))
+	var outer_verts := PackedVector3Array()
+	var outer_colors := PackedColorArray()
+	_storm_ring_geo(outer_verts, outer_colors, 6.6 * s, 7.05 * s, 0.12, col_main)
+	_storm_ring_geo(outer_verts, outer_colors, 6.15 * s, 6.35 * s, 0.12, Color(col_sub.r * 0.9, col_sub.g * 0.9, col_sub.b * 0.9))
 	for i in 36:
 		var a := TAU * float(i) / 36.0
 		var d := Vector3(cos(a), 0, sin(a))
 		var len := (0.55 if i % 3 == 0 else 0.3) * s
-		outer.add_child(_storm_strip(d * (6.3 * s - len) + Vector3(0, 0.12, 0), d * 6.3 * s + Vector3(0, 0.12, 0), 0.17 * s, col_sub, 1.0, mats))
-	var inner := Node3D.new()
-	inner.name = "Inner"
-	g.add_child(inner)
-	inner.add_child(_storm_ring(4.95 * s, 5.25 * s, 0.12, col_main, 1.0, mats))
-	inner.add_child(_storm_ring(1.6 * s, 1.85 * s, 0.12, col_sub, 1.0, mats))
+		_storm_strip_geo(outer_verts, outer_colors, d * (6.3 * s - len) + Vector3(0, 0.12, 0), d * 6.3 * s + Vector3(0, 0.12, 0), 0.17 * s, col_sub)
+	var outer := _storm_vcolor_mesh(outer_verts, outer_colors, mats)
+	outer.name = "Outer"
+	g.add_child(outer)
+	var inner_verts := PackedVector3Array()
+	var inner_colors := PackedColorArray()
+	_storm_ring_geo(inner_verts, inner_colors, 4.95 * s, 5.25 * s, 0.12, col_main)
+	_storm_ring_geo(inner_verts, inner_colors, 1.6 * s, 1.85 * s, 0.12, col_sub)
 	for flip in [0.0, PI / 6.0]:
 		for i in 6:
 			var a0: float = flip + TAU * float(i) / 6.0
 			var a1: float = flip + TAU * float(i + 1) / 6.0
 			var p0 := Vector3(cos(a0) * 5.05 * s, 0.12, sin(a0) * 5.05 * s)
 			var p1 := Vector3(cos(a1) * 5.05 * s, 0.12, sin(a1) * 5.05 * s)
-			inner.add_child(_storm_strip(p0, p1, 0.19 * s, col_main, 0.9, mats))
+			_storm_strip_geo(inner_verts, inner_colors, p0, p1, 0.19 * s, Color(col_main.r * 0.9, col_main.g * 0.9, col_main.b * 0.9))
+	var inner := _storm_vcolor_mesh(inner_verts, inner_colors, mats)
+	inner.name = "Inner"
+	g.add_child(inner)
 	return g
+
+
+## 빛기둥·바닥빛 셰이더는 한 번만 만들어 재사용한다(발동마다 새로 만들면 컴파일 끊김).
+static var _glow_shader: Shader
+static var _pillar_shader: Shader
 
 
 static func _storm_ground_glow(radius: float, color: Color) -> MeshInstance3D:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(radius * 2.0, radius * 2.0)
-	var sh := Shader.new()
-	sh.code = """
+	if _glow_shader == null:
+		_glow_shader = Shader.new()
+		_glow_shader.code = """
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
 uniform vec4 col : source_color;
@@ -830,7 +878,8 @@ void fragment() {
 }
 """
 	var sm := ShaderMaterial.new()
-	sm.shader = sh
+	sm.shader = _glow_shader
+	sm.render_priority = 10
 	sm.set_shader_parameter("col", color)
 	sm.set_shader_parameter("alpha", 0.0)
 	var mi := MeshInstance3D.new()
@@ -849,8 +898,9 @@ static func _storm_pillar(radius: float, height: float, color: Color) -> MeshIns
 	cyl.radial_segments = 48
 	cyl.cap_top = false
 	cyl.cap_bottom = false
-	var sh := Shader.new()
-	sh.code = """
+	if _pillar_shader == null:
+		_pillar_shader = Shader.new()
+		_pillar_shader.code = """
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
 uniform vec4 col : source_color;
@@ -870,7 +920,8 @@ void fragment() {
 }
 """
 	var sm := ShaderMaterial.new()
-	sm.shader = sh
+	sm.shader = _pillar_shader
+	sm.render_priority = 11  # 이펙트 그림(10) 위에 더한다(_impact_glow와 같은 층)
 	sm.set_shader_parameter("col", color)
 	sm.set_shader_parameter("alpha", 0.0)
 	sm.set_shader_parameter("height", height)
@@ -882,44 +933,55 @@ void fragment() {
 	return mi
 
 
-static func _storm_sparks(count: int, spread: float, up: float, color: Color, alpha: float, mats: Array, rng: RandomNumberGenerator) -> Node3D:
-	var g := Node3D.new()
-	var mat := _storm_mat(color, alpha, mats, 1.0)
+## 불꽃 조각들을 메시 하나로 합친다(조각마다 노드+메시를 만들면 발동 때 끊긴다).
+static func _storm_sparks(count: int, spread: float, up: float, color: Color, alpha: float, mats: Array, rng: RandomNumberGenerator) -> MeshInstance3D:
+	var corners := [
+		Vector3(-1, -1, -1), Vector3(1, -1, -1), Vector3(1, 1, -1), Vector3(-1, 1, -1),
+		Vector3(-1, -1, 1), Vector3(1, -1, 1), Vector3(1, 1, 1), Vector3(-1, 1, 1),
+	]
+	var faces := [0, 1, 2, 0, 2, 3, 5, 4, 7, 5, 7, 6, 4, 0, 3, 4, 3, 7,
+		1, 5, 6, 1, 6, 2, 3, 2, 6, 3, 6, 7, 4, 5, 1, 4, 1, 0]
+	var verts := PackedVector3Array()
 	for i in count:
 		var a := rng.randf() * TAU
 		var r := rng.randf_range(0.4, spread)
-		var box := BoxMesh.new()
-		box.size = Vector3(0.13, rng.randf_range(1.0, 2.6), 0.13)
-		var mi := MeshInstance3D.new()
-		mi.mesh = box
-		mi.material_override = mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.position = Vector3(cos(a) * r, rng.randf_range(0.4, up), sin(a) * r)
-		mi.rotation = Vector3(sin(a) * rng.randf_range(0.25, 0.8), 0, -cos(a) * rng.randf_range(0.25, 0.8))
-		g.add_child(mi)
-	return g
+		var half := Vector3(0.065, rng.randf_range(0.5, 1.3), 0.065)
+		var basis := Basis.from_euler(Vector3(sin(a) * rng.randf_range(0.25, 0.8), 0, -cos(a) * rng.randf_range(0.25, 0.8)))
+		var center := Vector3(cos(a) * r, rng.randf_range(0.4, up), sin(a) * r)
+		for idx in faces:
+			verts.append(center + basis * (corners[idx] * half))
+	return _storm_mesh(verts, _storm_mat(color, alpha, mats, 1.0))
 
 
-static func _storm_motes(radius: float, mats: Array, color: Color = _STORM_LAV) -> Node3D:
+## 떠오르는 먼지 알갱이들을 메시 하나로 합친다.
+static var _mote_base_verts: PackedVector3Array
+static var _mote_base_index: PackedInt32Array
+
+
+static func _storm_motes(radius: float, mats: Array, color: Color = _STORM_LAV) -> MeshInstance3D:
+	if _mote_base_verts.is_empty():
+		var sphere := SphereMesh.new()
+		sphere.radius = 1.0
+		sphere.height = 2.0
+		sphere.radial_segments = 10
+		sphere.rings = 6
+		var arrays := sphere.get_mesh_arrays()
+		_mote_base_verts = arrays[Mesh.ARRAY_VERTEX]
+		_mote_base_index = arrays[Mesh.ARRAY_INDEX]
 	var rng := RandomNumberGenerator.new()
-	var g := Node3D.new()
-	var mat := _storm_mat(color, 0.95, mats, 1.0)
+	var verts := PackedVector3Array()
 	for i in 30:
-		var s := SphereMesh.new()
 		var rad := rng.randf_range(0.13, 0.28)
-		s.radius = rad
-		s.height = rad * 2.0
-		s.radial_segments = 10
-		s.rings = 6
-		var mi := MeshInstance3D.new()
-		mi.mesh = s
-		mi.material_override = mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var a := rng.randf() * TAU
 		var r := sqrt(rng.randf()) * radius * 0.88
-		mi.position = Vector3(cos(a) * r, rng.randf_range(0.3, radius * 0.65), sin(a) * r)
-		g.add_child(mi)
-	return g
+		var center := Vector3(cos(a) * r, rng.randf_range(0.3, radius * 0.65), sin(a) * r)
+		if _mote_base_index.is_empty():
+			for v in _mote_base_verts:
+				verts.append(center + v * rad)
+		else:
+			for idx in _mote_base_index:
+				verts.append(center + _mote_base_verts[idx] * rad)
+	return _storm_mesh(verts, _storm_mat(color, 0.95, mats, 1.0))
 
 
 static func _bolt(at: Vector3, parent: Node) -> void:
