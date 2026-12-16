@@ -95,7 +95,7 @@ func _ready() -> void:
 
 
 ## 2026-11-24 사용자: "건물 모드 들어가면 전장이랑 뷰 똑같이 만들어, 성벽 앞쪽에 설치를 못 해".
-## 건물 배치 중에는 탑다운 각도·줌을 쓰고, 나오면 기본 사선 각도로 돌아간다.
+## 건물 배치 중에는 전장 카메라 설정을 쓰고, 나오면 평소 설정으로 돌아간다.
 var _build_view := false
 var _pre_build_zoom := 0.0
 
@@ -204,8 +204,7 @@ func _world_pan_rect() -> Rect2:
 	return Rect2(first, last - first)
 
 
-## WASD로 XZ camera pan. DAY/NIGHT는 속도만 다르고 방향 축 의미는 동일하다
-## (screen up = north(-Z) 등 WorldCoords3D.DIRECTION_XZ 해석 보존).
+## WASD와 화면 가장자리로 화면 기준 이동을 한다.
 func _physics_process(delta: float) -> void:
 	delta /= maxf(Engine.time_scale, 0.0001)
 	if _is_map_overlay_open():
@@ -222,8 +221,8 @@ func _physics_process(delta: float) -> void:
 	# Shift를 누르면 2배.
 	var zoom_factor := day_zoom / maxf(_current_zoom(), 0.0001)
 	var boost := 2.0 if Input.is_key_pressed(KEY_SHIFT) else 1.0
-	pan_camera(Vector3(pan_dir.x, 0.0, pan_dir.y) \
-		* pan_speed * PAN_SPEED_SCALE * zoom_factor * boost * WorldCoords3D.PX_TO_UNIT * delta)
+	var world_dir := Vector3(pan_dir.x, 0.0, pan_dir.y).rotated(Vector3.UP, deg_to_rad(yaw_degrees))
+	pan_camera(world_dir * pan_speed * PAN_SPEED_SCALE * zoom_factor * boost * WorldCoords3D.PX_TO_UNIT * delta)
 
 
 ## 지금 화면 줌(정사영 크기에서 거꾸로 계산). 카메라가 없으면 목표 줌.
@@ -342,7 +341,7 @@ func get_world_bounds_aabb() -> AABB:
 
 
 ## 마을 밖 별도 공간(던전 arena)을 화면에 띄운다. center 주변 half_extent(XZ unit)
-## 범위로 pan을 제한하고, 영역 세로가 화면에 들어오도록 zoom을 맞춘다.
+## 범위로 pan을 제한하고, 화면에 영역 전체가 들어오도록 zoom을 맞춘다.
 ## 해제 시 원래 위치와 현재 phase의 zoom으로 돌아간다. 중첩 호출은 영역만 갱신한다.
 func focus_area(center: Vector3, half_extent: Vector2) -> void:
 	if not _focus_active:
@@ -351,8 +350,13 @@ func focus_area(center: Vector3, half_extent: Vector2) -> void:
 	_focus_bounds = AABB(Vector3(center.x - half_extent.x, GROUND_Y, center.z - half_extent.y),
 		Vector3(half_extent.x * 2.0, 0.0, half_extent.y * 2.0))
 	position = Vector3(center.x, GROUND_Y, center.z)
-	var viewport_height_units := get_viewport().get_visible_rect().size.y * WorldCoords3D.PX_TO_UNIT
-	var fit_zoom := viewport_height_units / maxf(half_extent.y * 2.0 * FOCUS_MARGIN, 0.0001)
+	var screen_size := get_viewport().get_visible_rect().size
+	var right := _camera.basis.x
+	var up := _camera.basis.y
+	var projected_half_width := half_extent.dot(Vector2(absf(right.x), absf(right.z)))
+	var projected_half_height := half_extent.dot(Vector2(absf(up.x), absf(up.z)))
+	var fit_height := maxf(projected_half_height, projected_half_width / screen_size.aspect())
+	var fit_zoom := screen_size.y * WorldCoords3D.PX_TO_UNIT / maxf(fit_height * 2.0 * FOCUS_MARGIN, 0.0001)
 	_zoom_target = clampf(fit_zoom, min_zoom, max_zoom)
 
 

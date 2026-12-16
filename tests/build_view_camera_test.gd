@@ -1,6 +1,6 @@
 extends SceneTree
 
-## 2026-11-24: 건물 배치 모드에 들어가면 낮이라도 밤 전장 시점(각도·줌)으로 바뀌고, 나오면 돌아온다.
+## 건물 배치에서도 정서향을 유지하고 종료 시 이전 줌을 복원한다.
 
 var failures := 0
 
@@ -27,11 +27,24 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	cam._on_phase_changed(0, 1)   # 낮
+	var forward: Vector3 = -cam.get_camera().basis.z
+	_check(forward.x < 0.0 and is_zero_approx(forward.z), "camera faces due west")
+	_check(is_equal_approx(cam.pitch_degrees, -45.0), "camera starts at 45-degree elevation")
+	var start: Vector3 = cam.position
+	Input.action_press("move_up")
+	cam._physics_process(1.0 / 60.0)
+	Input.action_release("move_up")
+	_check(cam.position.x < start.x and is_equal_approx(cam.position.z, start.z), "move up pans toward screen top")
+	start = cam.position
+	Input.action_press("move_right")
+	cam._physics_process(1.0 / 60.0)
+	Input.action_release("move_right")
+	_check(cam.position.z < start.z and is_equal_approx(cam.position.x, start.x), "move right pans toward screen right")
 	cam._zoom_target = 2.4        # 사용자가 휠로 바꾼 줌
 	_check(is_equal_approx(cam.get_pitch_target(), cam.day_pitch_degrees), "day pitch before build mode")
 	placement.emit_signal("mode_changed", true)
 	_check(cam.is_build_view(), "build view on")
-	_check(is_equal_approx(cam.get_pitch_target(), cam.night_pitch_degrees), "build mode uses battlefield pitch")
+	_check(is_equal_approx(cam.get_pitch_target(), -45.0), "build mode keeps 45-degree elevation")
 	_check(is_equal_approx(cam.get_zoom_target(), cam.night_zoom), "build mode uses battlefield zoom")
 	cam._on_phase_changed(0, 2)   # 배치 중 낮 바뀜에도 유지
 	_check(is_equal_approx(cam.get_pitch_target(), cam.night_pitch_degrees), "phase change keeps build view")
