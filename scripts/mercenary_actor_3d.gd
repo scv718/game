@@ -437,6 +437,12 @@ func _attack_step() -> void:
 			if cast != "":
 				last_skill = cast
 				return
+		if merc_data != null and merc_data.merc_class == MercenaryData.MercClass.SWORDSMAN:
+			# 2026-12-16: 검사 검기 스킬. 마법사와 같은 방식(쿨타임 끝난 높은 칸부터, 쓰면 평타 대신).
+			var sword_cast := ElementSkills3D.try_cast(merc_data, _skill_cds, global_position, dmg, _attack_range(), get_parent(), self)
+			if sword_cast != "":
+				last_skill = sword_cast
+				return
 		if merc_data != null and ElementSkills3D.has_unlocked(merc_data, "s_cut"):   # 2026-12-06 셀레나 공간 절단(평타 강화)
 			dmg = VoidSpace3D.cut_damage(hit_target, dmg)
 			attack_effect = "void_cut"

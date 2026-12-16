@@ -21,8 +21,8 @@ const LOOK_ELEMENTS := {
 	"immortal_knight": "void",  # 2026-12-06 발테르(무속성, ImmortalKnight3D)
 	"kardin_blade": "void",  # 2026-12-06 카르딘(무속성, KardinBlade3D)
 }
-const ELEMENT_NAMES := {"lightning": "번개", "fire": "불", "water": "물", "ice": "얼음", "earth": "대지", "wind": "바람", "arcane": "마탄", "void": "무속성"}
-const ELEMENT_COLORS := {"lightning": Color("c69bff"), "fire": Color("ffb066"), "water": Color("7cc8ff"), "ice": Color("bfeaff"), "earth": Color("c8a070"), "wind": Color("cfe3d6"), "arcane": Color("ffd27a"), "void": Color("b48cff")}
+const ELEMENT_NAMES := {"lightning": "번개", "fire": "불", "water": "물", "ice": "얼음", "earth": "대지", "wind": "바람", "arcane": "마탄", "void": "무속성", "sword": "검기"}
+const ELEMENT_COLORS := {"lightning": Color("c69bff"), "fire": Color("ffb066"), "water": Color("7cc8ff"), "ice": Color("bfeaff"), "earth": Color("c8a070"), "wind": Color("cfe3d6"), "arcane": Color("ffd27a"), "void": Color("b48cff"), "sword": Color("ffe9b8")}
 ## shortcut: 레벨 상한·경험치가 미정이라 지금 최대 Lv10 안에서 임시로 1·3·5·7·10. 레벨 체계가 정해지면 바꾼다.
 const UNLOCK_LEVELS := [1, 3, 5, 7, 10]
 const SLOT_KINDS := ["passive", "active", "active", "passive", "active"]
@@ -91,6 +91,14 @@ const SKILLS := {
 	"a_swirl": {"name": "선풍", "element": "wind", "tier": "basic", "kind": "self_aoe", "power": 0.9, "radius": 4.0, "stun": 0.4, "cooldown": 8.0, "vfx": "fx_wind_swirl"},
 	"a_tornado": {"name": "회오리", "element": "wind", "tier": "mid", "kind": "area", "power": 1.5, "radius": 4.0, "stun": 1.0, "pull": 0.35, "delay": 0.3, "cooldown": 11.0, "vfx": "aoe_tornado"},
 	"a_gale": {"name": "광풍", "element": "wind", "tier": "high", "kind": "area", "power": 2.3, "radius": 6.0, "stun": 0.6, "slow": [0.5, 3.0], "delay": 0.4, "cooldown": 15.0, "vfx": "aoe_tornado", "ground3d": "gale"},
+
+	# 검사 — 검기(2026-12-16). 무속성 무술, 짧은 궤적·비관통. 카르딘(긴 관통·처형)·발테르(방어·반격)와 구분.
+	"sw_slash": {"name": "파검", "element": "sword", "tier": "basic", "kind": "cone", "power": 1.3, "reach": 4.2, "angle": 100.0, "cooldown": 6.0, "sword_fx": "slash", "light": [1.0, 0.9, 0.65, 5.0, 6.0, 0.0, 0.3]},
+	"sw_thrust": {"name": "검기 찌르기", "element": "sword", "tier": "basic", "kind": "single", "power": 2.0, "cooldown": 7.0, "sword_fx": "thrust", "light": [1.0, 0.9, 0.65, 5.0, 5.0, 0.0, 0.3]},
+	"sw_spin": {"name": "회전 베기", "element": "sword", "tier": "basic", "kind": "self_aoe", "power": 1.0, "radius": 3.2, "cooldown": 8.0, "sword_fx": "spin", "light": [1.0, 0.9, 0.65, 6.0, 7.0, 0.0, 0.35]},
+	"sw_cross": {"name": "교차 검기", "element": "sword", "tier": "mid", "kind": "cone", "power": 2.2, "reach": 4.6, "angle": 55.0, "cooldown": 11.0, "sword_fx": "cross", "light": [1.0, 0.9, 0.65, 7.0, 7.0, 0.0, 0.35]},
+	"sw_wave": {"name": "검기 파동", "element": "sword", "tier": "mid", "kind": "cone", "power": 1.6, "reach": 6.0, "angle": 70.0, "push": 2.5, "cooldown": 11.0, "sword_fx": "wave", "light": [1.0, 0.9, 0.65, 7.0, 8.0, 0.0, 0.4]},
+	"sw_storm": {"name": "검기 폭풍", "element": "sword", "tier": "high", "kind": "self_aoe", "power": 2.6, "radius": 5.5, "cooldown": 15.0, "sword_fx": "storm", "light": [1.0, 0.9, 0.65, 10.0, 12.0, 0.05, 0.7]},
 
 	"p_mastery": {"name": "속성 숙련", "tier": "passive", "kind": "passive", "slot": 0, "mod": {"power": 1.1}, "cooldown": 0.0, "note": "스킬 위력 +10%"},
 	"p_focus": {"name": "속성 집중", "tier": "passive", "kind": "passive", "slot": 3, "mod": {"cooldown": 0.85}, "cooldown": 0.0, "note": "스킬 쿨타임 -15%"},
@@ -178,6 +186,8 @@ static func slots_for(merc: MercenaryData) -> Array:
 		return []
 	var look := MercSprite3D.look_for(merc.id)
 	var element := element_of_look(look)
+	if element == "" and merc.merc_class == MercenaryData.MercClass.SWORDSMAN:
+		element = "sword"  # 검사는 외형이 아니라 직업으로 검기 풀을 쓴다(2026-12-16)
 	if element == "":
 		var old := RangedSkills3D.skill_for(merc)
 		return [] if old.is_empty() else [{"id": "legacy", "def": old, "unlock": 1}]
@@ -315,6 +325,8 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 					break
 	if hits.is_empty():
 		return 0
+	if str(def.get("element", "")) == "sword":
+		_sword_fx(def, origin, dir, parent)
 	# 큰 그림(범위 이펙트)
 	var vfx := str(def.get("vfx", ""))
 	if vfx != "":
@@ -405,6 +417,10 @@ static func _land(def: Dictionary, hits: Array, center: Vector3, dmg: int, dir: 
 			_ground_patch(at, float(m[3]), parent, _patch_tex(), Color(m[0], m[1], m[2]), 1.0, 0.15, float(m[4]), 1.0)
 	if str(def.get("kind", "")) == "single" and not hits.is_empty() and is_instance_valid(hits[0]):
 		_hit_burst((hits[0] as Node3D).global_position + Vector3.UP * 1.0, str(def.get("element", "")), parent, str(def.get("tier", "")) == "mid")
+	if str(def.get("element", "")) == "sword" and str(def.get("kind", "")) in ["cone", "self_aoe"] and str(def.get("tier", "")) != "basic":
+		for e in hits:
+			if is_instance_valid(e):
+				_hit_burst(e.global_position + Vector3.UP * 1.0, "sword", parent, false)
 	var hit_vfx := str(def.get("hit", ""))
 	var vfx := str(def.get("vfx", ""))
 	for e in hits:
@@ -1017,6 +1033,8 @@ static func _circle_palette(element: String) -> Array:
 			return [Color(0.08, 0.42, 1.0), Color(0.38, 0.82, 1.0), Color(0.9, 0.98, 1.0)]
 		"wind":
 			return [Color(0.12, 0.88, 0.58), Color(0.55, 1.0, 0.82), Color(0.92, 1.0, 0.96)]
+		"sword":
+			return [Color(1.0, 0.8, 0.42), Color(1.0, 0.92, 0.7), Color(1.0, 0.99, 0.95)]
 		_:
 			return [_STORM_VIOLET, _STORM_LAV, _STORM_WHITE]
 
@@ -1217,6 +1235,142 @@ static func _hit_burst(pos: Vector3, element: String, parent: Node, big: bool) -
 	parent.get_tree().create_timer(1.0).timeout.connect(func() -> void:
 		if is_instance_valid(root):
 			root.queue_free())
+
+
+## 2026-12-16 검사 검기 이펙트: 마법진이 아니라 흰색 코어+옅은 금색 가장자리의
+## 궤적 아크가 휘둘러진다. 카르딘의 검은 긴 관통 검기, 바람 칼날의 초록
+## 투사체와 구분한다. 검기는 무속성 무술이라 신성한 빛으로 표현하지 않는다.
+const _SWORD_CORE := Color(1.0, 0.98, 0.92)
+const _SWORD_EDGE := Color(1.0, 0.72, 0.3)
+
+
+## 아크 띠 지오메트리(안쪽 금색 -> 바깥쪽 흰색, 알파는 색에 미리 곱함).
+static func _arc_geo(verts: PackedVector3Array, colors: PackedColorArray, r_in: float, r_out: float, a0: float, a1: float, y: float) -> void:
+	var seg := maxi(6, int(absf(a1 - a0) / 0.12))
+	for i in seg:
+		var t0 := a0 + (a1 - a0) * float(i) / seg
+		var t1 := a0 + (a1 - a0) * float(i + 1) / seg
+		verts.append(Vector3(cos(t0) * r_in, y, sin(t0) * r_in))
+		colors.append(Color(_SWORD_EDGE.r * 0.9, _SWORD_EDGE.g * 0.9, _SWORD_EDGE.b * 0.9))
+		verts.append(Vector3(cos(t0) * r_out, y, sin(t0) * r_out))
+		colors.append(_SWORD_CORE)
+		verts.append(Vector3(cos(t1) * r_out, y, sin(t1) * r_out))
+		colors.append(_SWORD_CORE)
+		verts.append(Vector3(cos(t0) * r_in, y, sin(t0) * r_in))
+		colors.append(Color(_SWORD_EDGE.r * 0.9, _SWORD_EDGE.g * 0.9, _SWORD_EDGE.b * 0.9))
+		verts.append(Vector3(cos(t1) * r_out, y, sin(t1) * r_out))
+		colors.append(_SWORD_CORE)
+		verts.append(Vector3(cos(t1) * r_in, y, sin(t1) * r_in))
+		colors.append(Color(_SWORD_EDGE.r * 0.9, _SWORD_EDGE.g * 0.9, _SWORD_EDGE.b * 0.9))
+
+
+## 휘두르는 아크 하나. root는 시전자 자리, 아크는 -sweep/2에서 +sweep/2로 돈다.
+static func _slash_arc(origin: Vector3, dir: Vector3, reach: float, sweep_deg: float, dur: float, parent: Node, delay: float = 0.0, reverse: bool = false) -> void:
+	var verts := PackedVector3Array()
+	var colors := PackedColorArray()
+	var arc := deg_to_rad(55.0)
+	_arc_geo(verts, colors, reach * 0.52, reach, -arc * 0.5, arc * 0.5, 0.85)
+	var root := Node3D.new()
+	root.position = Vector3(origin.x, 0.0, origin.z)
+	root.rotation.y = -atan2(dir.z, dir.x)
+	parent.add_child(root)
+	var mats: Array = []
+	var mesh := _storm_vcolor_mesh(verts, colors, mats)
+	root.add_child(mesh)
+	var sweep := deg_to_rad(sweep_deg) * (-1.0 if reverse else 1.0)
+	mesh.rotation.y = sweep * 0.5
+	var tw := root.create_tween()
+	if delay > 0.0:
+		tw.tween_interval(delay)
+	tw.set_parallel(true)
+	tw.tween_property(mesh, "rotation:y", -sweep * 0.5, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_method(_storm_set_alpha.bind(mats), 0.0, 1.0, dur * 0.35)
+	var fade := root.create_tween()
+	fade.tween_interval(delay + dur * 0.55)
+	fade.tween_method(_storm_set_alpha.bind(mats), 1.0, 0.0, dur * 0.6)
+	parent.get_tree().create_timer(delay + dur + 0.5).timeout.connect(func() -> void:
+		if is_instance_valid(root):
+			root.queue_free())
+
+
+## 검사 스킬별 궤적 연출. 피해는 cast()/_land()가 그대로 처리한다.
+static func _sword_fx(def: Dictionary, origin: Vector3, dir: Vector3, parent: Node) -> void:
+	if not is_instance_valid(parent):
+		return
+	match str(def.get("sword_fx", "")):
+		"slash":
+			_slash_arc(origin, dir, float(def.get("reach", 4.2)), 120.0, 0.3, parent)
+		"cross":
+			_slash_arc(origin, dir, float(def.get("reach", 4.6)), 80.0, 0.2, parent)
+			_slash_arc(origin, dir, float(def.get("reach", 4.6)), 80.0, 0.2, parent, 0.09, true)
+		"thrust":
+			# 가는 직선 궤적: 길쭉한 마름모가 전방으로 뻗는다(관통 없음).
+			var verts := PackedVector3Array()
+			var colors := PackedColorArray()
+			var p := [Vector3(0.4, 0.9, 0.0), Vector3(1.6, 0.9, 0.34), Vector3(3.4, 0.9, 0.0), Vector3(1.6, 0.9, -0.34)]
+			for idx in [0, 1, 2, 0, 2, 3]:
+				verts.append(p[idx])
+				colors.append(_SWORD_CORE if idx == 2 else Color(_SWORD_EDGE.r * 0.7, _SWORD_EDGE.g * 0.7, _SWORD_EDGE.b * 0.7))
+			var root := Node3D.new()
+			root.position = Vector3(origin.x, 0.0, origin.z)
+			root.rotation.y = -atan2(dir.z, dir.x)
+			parent.add_child(root)
+			var mats: Array = []
+			var mesh := _storm_vcolor_mesh(verts, colors, mats)
+			mesh.scale = Vector3(0.4, 1.0, 1.0)
+			root.add_child(mesh)
+			var tw := root.create_tween()
+			tw.set_parallel(true)
+			tw.tween_property(mesh, "scale:x", 1.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.tween_method(_storm_set_alpha.bind(mats), 0.0, 1.0, 0.06)
+			var fade := root.create_tween()
+			fade.tween_interval(0.16)
+			fade.tween_method(_storm_set_alpha.bind(mats), 1.0, 0.0, 0.22)
+			parent.get_tree().create_timer(0.8).timeout.connect(func() -> void:
+				if is_instance_valid(root):
+					root.queue_free())
+		"spin":
+			_slash_arc(origin, dir, float(def.get("radius", 3.2)), 340.0, 0.45, parent)
+		"wave":
+			# 아크가 전방으로 이동하며 커진다.
+			var verts := PackedVector3Array()
+			var colors := PackedColorArray()
+			_arc_geo(verts, colors, 1.1, 2.6, deg_to_rad(-42.0), deg_to_rad(42.0), 0.8)
+			var root := Node3D.new()
+			root.position = Vector3(origin.x, 0.0, origin.z)
+			root.rotation.y = -atan2(dir.z, dir.x)
+			parent.add_child(root)
+			var mats: Array = []
+			var mesh := _storm_vcolor_mesh(verts, colors, mats)
+			root.add_child(mesh)
+			var tw := root.create_tween()
+			tw.set_parallel(true)
+			tw.tween_property(mesh, "position:x", 3.6, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.tween_property(mesh, "scale", Vector3(1.0, 1.0, 1.5), 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.tween_method(_storm_set_alpha.bind(mats), 0.0, 1.0, 0.1)
+			var fade := root.create_tween()
+			fade.tween_interval(0.24)
+			fade.tween_method(_storm_set_alpha.bind(mats), 1.0, 0.0, 0.28)
+			parent.get_tree().create_timer(1.0).timeout.connect(func() -> void:
+				if is_instance_valid(root):
+					root.queue_free())
+		"storm":
+			var radius := float(def.get("radius", 5.5))
+			for i in 5:
+				_slash_arc(origin, dir.rotated(Vector3.UP, TAU * float(i) / 5.0), radius, 300.0, 0.55, parent, i * 0.07, i % 2 == 1)
+			var wave_mats: Array = []
+			var wave := _storm_ring(radius * 0.8, radius * 0.92, 0.3, _SWORD_EDGE, 0.8, wave_mats, 1.0)
+			var wroot := Node3D.new()
+			wroot.position = Vector3(origin.x, 0.0, origin.z)
+			parent.add_child(wroot)
+			wroot.add_child(wave)
+			var wtw := wroot.create_tween()
+			wtw.set_parallel(true)
+			wtw.tween_property(wave, "scale", Vector3(1.35, 1.0, 1.35), 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			wtw.tween_method(_storm_set_alpha.bind(wave_mats), 1.0, 0.0, 0.55)
+			parent.get_tree().create_timer(1.2).timeout.connect(func() -> void:
+				if is_instance_valid(wroot):
+					wroot.queue_free())
 
 
 static func _bolt(at: Vector3, parent: Node) -> void:
