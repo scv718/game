@@ -149,6 +149,7 @@ var _potion_consumed := false
 var model_look := ""
 var _vfx_look := ""
 var _sprite: AnimatedSprite3D = null
+var _model3d: MercModel3D = null   # 2026-12-19 Tripo 3D 용병(모델이 있는 외형만)
 var _potion_service = null
 
 @onready var _nav_agent: NavigationAgent3D = $NavigationAgent3D
@@ -175,9 +176,11 @@ func _ready() -> void:
 	# 캡슐 placeholder 대신 도트 스프라이트(캡슐은 숨김, 계약 유지). 시트가 없으면 기존 low-poly 용병.
 	var look: String = model_look if model_look != "" else MercSprite3D.look_for(merc_data.id if merc_data != null else String(name))
 	_vfx_look = look
-	_sprite = MercSprite3D.attach(_visual, _body_mesh, look)
-	if _sprite == null:
-		ActorModel3D.attach(_visual, _body_mesh, ActorModel3D.MERC)
+	_model3d = MercModel3D.attach(_visual, _body_mesh, look)
+	if _model3d == null:
+		_sprite = MercSprite3D.attach(_visual, _body_mesh, look)
+		if _sprite == null:
+			ActorModel3D.attach(_visual, _body_mesh, ActorModel3D.MERC)
 	attack_performed.connect(_on_attack_visual)
 	refresh_runes()
 
@@ -189,8 +192,11 @@ var _idle_scan_left := 0.0
 func _physics_process(delta: float) -> void:
 	# 스프라이트는 직전 프레임 이동 속도와 바라보는 방향으로 맞춘다.
 	var moving := alive and state != MercState.DEAD
-	MercSprite3D.update(_sprite, MercSprite3D.facing_from_yaw(_visual.rotation.y),
-		Vector2(velocity.x, velocity.z).length() if moving else 0.0)
+	var speed := Vector2(velocity.x, velocity.z).length() if moving else 0.0
+	if _model3d != null:
+		_model3d.update(speed, delta)
+	else:
+		MercSprite3D.update(_sprite, MercSprite3D.facing_from_yaw(_visual.rotation.y), speed)
 	_tick_debuff_ring(moving)
 	if not alive or state == MercState.DEAD:
 		velocity = Vector3.ZERO
@@ -987,6 +993,8 @@ func _apply_hit_visual() -> void:
 		(mat as StandardMaterial3D).emission_enabled = true
 		(mat as StandardMaterial3D).emission = Color(0.9, 0.15, 0.1)
 	ActorModel3D.set_flash(_visual, true)
+	if _model3d != null:
+		_model3d.set_flash(true)
 	# 방패병은 붉은 번쩍임 대신 막기 그림(흰 효과)을 쓴다.
 	if not MercSprite3D.play_block(_sprite, MercSprite3D.facing_from_yaw(_visual.rotation.y)):
 		MercSprite3D.set_flash(_sprite, true)
@@ -1002,10 +1010,15 @@ func _tick_hit_flash(delta: float) -> void:
 		if mat is StandardMaterial3D:
 			(mat as StandardMaterial3D).emission_enabled = false
 		ActorModel3D.set_flash(_visual, false)
+		if _model3d != null:
+			_model3d.set_flash(false)
 		MercSprite3D.set_flash(_sprite, false)
 
 
 func _on_attack_visual(attack_target: Node) -> void:
+	if _model3d != null:
+		_model3d.play_attack(_get_attack_interval())
+		return
 	var facing := MercSprite3D.facing_from_yaw(_visual.rotation.y)
 	if is_instance_valid(attack_target) and attack_target is Node3D:
 		var offset: Vector3 = attack_target.global_position - global_position

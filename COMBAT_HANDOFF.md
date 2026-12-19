@@ -205,3 +205,9 @@ Godot에서 원정 테스트 77개와 3D baseline을 통과했다. 전체 저장
 `UnitCommand3D.battle_on(tree)`는 밤이거나, 낮인데 `FirstEncounterSpawner3D.has_lingering()`이 참일 때 참이다. 포탈 안에서 다음 밤을 기다리는 적(`_carry_hold`)은 이 판정에 들지 않는다. 선택 지휘(`UnitCommand3D.active`), 정예 지점 집결과 공격 모드(`MercenaryRoster3D`), HUD의 정예 패널·부대 줄·선택 패널·미니맵이 밤 검사 대신 이 판정을 쓴다. 남은 적이 있는 아침에는 선택이 유지되고, `SquadRoster3D`는 출전 중 재소집과 부대장 변경을 막는다. 퇴근은 기존 `lingering_cleared` 경로를 그대로 쓴다. 낮 관리 창(농장·작업장·편성창 문구)의 낮/밤 분기는 바꾸지 않았다.
 
 검증: `lingering_command_3d_test` 18/18(신규), `lingering_enemies_3d_test` 13/13, `lingering_save_3d_test` 35/35, `rally_point_3d_test` 14/14·`command_hud_3d_test` 142/142(마지막 낮 단언을 잔존 적 처치 후 검사로 갱신), `unit_command_3d_test` 35/35, `combat_move_3d_test` 10/10, squad 테스트 4종과 `tactical_time_runtime_3d_test` 통과, `baseline_3d_health_test` 31/31.
+
+## 2026-12-19 Tripo 3D 용병 11명
+
+`MercModel3D`(scripts/merc_model_3d.gd)가 `rigs.json`에 있는 look을 3D 모델로 표시하고, 없으면 기존 도트 스프라이트를 쓴다. `MercenaryActor3D`의 `_ready`·`_physics_process`·피격 번쩍임·`_on_attack_visual`에 연결했다. 전투 수치는 바꾸지 않았다.
+
+검증: 이 커밋만 담은 체크아웃에서 `baseline_3d_health_test` PASS, 배치 확인 10/11(세오는 용병이 생성되지 않음). 추가 방법·남은 문제는 `TRIPO_MERCS_HANDOFF.md`.
