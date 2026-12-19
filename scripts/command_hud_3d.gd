@@ -1946,7 +1946,9 @@ func _tower_window(tower: WatchTower3D) -> void:
 	else:
 		_section("원거리 정예로 바꾸기 (궁수·마법사)" if tower.soldiers > 0 else "원거리 정예 올리기 (궁수·마법사)")
 	var options := tower.eligible_elites()
-	if options.is_empty():
+	if not night and UnitCommand3D.battle_on(get_tree()):
+		_muted(_label("지상에서 교전 중인 용병은 전투가 끝나면 배치할 수 있습니다.", context), 12).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	elif options.is_empty():
 		var none := _label("올릴 수 있는 %s가 없습니다 (주점에서 고용)" % ("마법사" if mage_tower else "궁수·마법사"), context)
 		none.add_theme_font_size_override("font_size", 12)
 	for m in options:
@@ -2053,29 +2055,36 @@ func _repair_section() -> void:
 		return
 	_section("수리")
 	var plan := SiegeTarget3D.repair_plan(selected_building)
-	var full := SiegeTarget3D.repair_cost(selected_building)
 	var rebuild := SiegeTarget3D.rebuild_cost(selected_building)
 	if not rebuild.is_empty():
-		var note := _label("다시 세우기  ·  %s" % TownBuilder3D.cost_text(rebuild), context)
+		var note := _label("재건 기본 비용 · %s (합계에 포함)" % TownBuilder3D.cost_text(rebuild), context)
 		note.add_theme_font_size_override("font_size", 12)
 	var reason := ""
 	if GameTime.get_phase() != GameTime.Phase.DAY:
 		reason = "낮에만 수리"
 	elif not plan.possible:
 		reason = "다시 세울 자원 부족" if not rebuild.is_empty() else "자원 부족"
-	var text := "수리  ·  %s" % TownBuilder3D.cost_text(full if plan.cost.is_empty() else plan.cost)
-	if plan.possible and not plan.full:
+	var text := "수리  ·  %s" % TownBuilder3D.cost_text(plan.cost if plan.possible else SiegeTarget3D.repair_cost(selected_building))
+	if not rebuild.is_empty() and not plan.possible:
+		text = "재건 자원 부족 · 최소 %s" % TownBuilder3D.cost_text(rebuild)
+	elif not rebuild.is_empty() and plan.hp == 1:
+		text = "체력 1로 재건 · %s" % TownBuilder3D.cost_text(plan.cost)
+	elif plan.possible and not plan.full:
 		var pct := roundi(100.0 * float(plan.hp) / maxf(1.0, float(SiegeTarget3D.max_of(selected_building))))
 		text = "부분 수리 %d%%까지  ·  %s" % [pct, TownBuilder3D.cost_text(plan.cost)]
-	var fix := _button(text, context, _repair_selected)
+	var fix := _button(text, context, _repair_selected.bind(selected_building, plan))
 	fix.name = "RepairButton"
 	fix.disabled = reason != ""
 	fix.tooltip_text = reason
 	fix.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
-func _repair_selected() -> void:
-	if is_instance_valid(selected_building) and GameTime.get_phase() == GameTime.Phase.DAY and SiegeTarget3D.repair(selected_building):
+func _repair_selected(building: Variant, plan: Dictionary) -> void:
+	if not is_instance_valid(building) or building != selected_building:
+		return
+	if plan != SiegeTarget3D.repair_plan(selected_building):
+		_event("수리 비용이 바뀌었습니다. 다시 확인하세요.", false)
+	elif GameTime.get_phase() == GameTime.Phase.DAY and SiegeTarget3D.repair(selected_building):
 		_event("수리 완료", false)
 	_refresh_context()
 
@@ -2112,7 +2121,7 @@ func _context_signature() -> String:
 	if is_instance_valid(selected_building) and selected_building is Gate3D:
 		gate_state = "%s%s" % [selected_building.is_breached(), selected_building.is_open()]
 	if is_instance_valid(selected_building) and SiegeTarget3D.is_damaged(selected_building):
-		gate_state += "/dmg%d" % SiegeTarget3D.current_hp(selected_building)
+		gate_state += "/dmg%d/%s" % [SiegeTarget3D.hp_of(selected_building), SiegeTarget3D.repair_plan(selected_building)]
 	if EngineerWorks3D.is_engineer(selected_building):
 		gate_state += "eng%d" % EngineerWorks3D.level_of(selected_building)
 	if TrainingGround3D.is_ground(selected_building):
@@ -2121,6 +2130,8 @@ func _context_signature() -> String:
 		gate_state += "rune%s/%s/%d" % [Runes3D.stock(get_tree()), Runes3D.equipped(merc), Runes3D.smith_level(get_tree())]
 	if is_instance_valid(selected_building) and selected_building is WatchTower3D:
 		gate_state += "tw%d/%s/%d" % [selected_building.soldiers, selected_building.elite_id, selected_building.spare_soldiers()]
+		if selected_building.elite_id.is_empty():
+			gate_state += str([UnitCommand3D.battle_on(get_tree()), selected_building.eligible_elites().map(func(m): return m.id)])
 	if is_instance_valid(selected_building) and selected_building is Farm3D:
 		var farm := selected_building as Farm3D
 		var farmers := WorkerRoster.get_workers_for_workplace(farm).map(func(worker): return [worker.id, worker.display_name])

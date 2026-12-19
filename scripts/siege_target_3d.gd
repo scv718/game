@@ -279,8 +279,8 @@ static func repair_plan(node: Node) -> Dictionary:
 		frac = minf(frac, float(have) / float(need[k]))
 	var lost := max_of(node) - hp_of(node)
 	var heal := int(floor(lost * clampf(frac, 0.0, 1.0)))
-	if is_down(node):
-		heal = maxi(heal, 1)
+	if heal == 0 and not rebuild.is_empty():
+		return {"possible": true, "rebuild": rebuild, "cost": rebuild.duplicate(), "hp": 1, "full": false}
 	if heal <= 0:
 		return plan
 	var pay := {}
@@ -305,9 +305,11 @@ static func repair(node: Node3D) -> bool:
 	if not plan.possible:
 		return false
 	var res := node.get_node("/root/VillageResources")
-	for k in plan.cost:
-		res.spend(k, int(plan.cost[k]))
-	var hp := int(plan.hp)
+	var result: Dictionary = res.apply_transaction(plan.cost, {}, "", _restore_paid.bind(node, int(plan.hp)))
+	return bool(result.ok)
+
+
+static func _restore_paid(node: Node3D, hp: int) -> bool:
 	if node is Gate3D:
 		(node as Gate3D).restore(hp)
 		return true

@@ -490,8 +490,10 @@ func _try_heal(power: int) -> bool:
 	return true
 
 
-func _land_heal(ally: Node, amount: int) -> void:
-	if not is_instance_valid(ally) or not ally.get("alive") or ally.get("merc_data") == null:
+func _land_heal(ally: Variant, amount: int) -> void:
+	if not is_instance_valid(ally) or not ally.is_inside_tree() or ally.is_queued_for_deletion():
+		return
+	if not ally.get("alive") or ally.get("merc_data") == null:
 		return
 	ally.current_hp = mini(int(ally.merc_data.max_hp), int(ally.current_hp) + amount)
 	if ally.has_signal("healed"):

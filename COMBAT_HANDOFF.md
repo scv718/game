@@ -205,3 +205,16 @@ Godot에서 원정 테스트 77개와 3D baseline을 통과했다. 전체 저장
 `UnitCommand3D.battle_on(tree)`는 밤이거나, 낮인데 `FirstEncounterSpawner3D.has_lingering()`이 참일 때 참이다. 포탈 안에서 다음 밤을 기다리는 적(`_carry_hold`)은 이 판정에 들지 않는다. 선택 지휘(`UnitCommand3D.active`), 정예 지점 집결과 공격 모드(`MercenaryRoster3D`), HUD의 정예 패널·부대 줄·선택 패널·미니맵이 밤 검사 대신 이 판정을 쓴다. 남은 적이 있는 아침에는 선택이 유지되고, `SquadRoster3D`는 출전 중 재소집과 부대장 변경을 막는다. 퇴근은 기존 `lingering_cleared` 경로를 그대로 쓴다. 낮 관리 창(농장·작업장·편성창 문구)의 낮/밤 분기는 바꾸지 않았다.
 
 검증: `lingering_command_3d_test` 18/18(신규), `lingering_enemies_3d_test` 13/13, `lingering_save_3d_test` 35/35, `rally_point_3d_test` 14/14·`command_hud_3d_test` 142/142(마지막 낮 단언을 잔존 적 처치 후 검사로 갱신), `unit_command_3d_test` 35/35, `combat_move_3d_test` 10/10, squad 테스트 4종과 `tactical_time_runtime_3d_test` 통과, `baseline_3d_health_test` 31/31.
+
+
+## 2026-12-20 잔존 교전 중 중복 출전 방지와 재건·지연 전투 수정
+
+`WatchTower3D.on_field(tree, merc_id)`로 지상에 출전한 용병을 확인해 탑 배치와 원정 출발에서 제외한다. 교전이 끝나면 다시 배치할 수 있다. 감시탑의 기본 재건 비용인 목재 10과 석재 5는 체력 1을 복구할 때도 차감한다. 수리 계획이 바뀐 경우 HUD가 비용을 갱신하고 결제를 보류한다. 지연 치유와 사격, 연쇄 번개는 대상과 장면의 유효성을 확인한다.
+
+`85686a6` 기반 `fix/combat-recovery-3d` 커밋 직전 작업본에서 Godot 4.7.1로 검사했다. 각 검사에 별도 APPDATA와 LOCALAPPDATA를 사용했다. 로그는 검증 PC의 `D:/game-art/combat-push-20261220/<name>.log`에 있다.
+
+- `Godot_v4.7.1-stable_win64_console.exe --headless --audio-driver Dummy --path . --fixed-fps 60 --quit-after 2400 --script res://tests/<name>_test.gd`
+- `baseline_3d_health` PASS 31/31, `lingering_assignment_3d` PASS 30/30, `repair_cost_3d` PASS 39/39, `dungeon_expedition` PASS 93/93, `lingering_save_3d` PASS 35/35.
+- `Godot_v4.7.1-stable_win64_console.exe --headless --audio-driver Dummy --path . --max-fps 90 --quit-after 2400 --script res://tests/deferred_combat_3d_test.gd` PASS 17/17.
+
+첫 임포트 중 채석장 리소스 로딩 오류가 있었고, 임포트 후 위 6개 검사는 오류 없이 종료했다. 이 브랜치에는 별도 PC HUD나 트리포 모델을 포함하지 않았다. 분리 브랜치의 전체 캠페인과 렌더링 화면은 검증하지 않았다.

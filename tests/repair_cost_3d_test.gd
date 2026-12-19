@@ -107,6 +107,54 @@ func _run() -> void:
 	hud._refresh_context()
 	var button: Button = hud.context.find_child("RepairButton", true, false)
 	_check(button != null and button.text.begins_with("부분 수리") and not button.disabled, "gate window shows a partial repair button (%s)" % (button.text if button else "none"))
+	_test_rebuild(WatchTower3D.towers(self)[0], hud)
 	print("REPAIR_COST_ASSERTIONS=%d/%d" % [checks - failures, checks])
 	print("REPAIR_COST_RESULT=" + ("PASS" if failures == 0 else "FAIL"))
 	quit(0 if failures == 0 else 1)
+
+
+func _balance() -> Array:
+	return [res.get_amount("wood"), res.get_amount("stone")]
+
+
+func _test_rebuild(tower: WatchTower3D, hud: Node) -> void:
+	SiegeTarget3D.damage(tower, 10000)
+	hud.selected_id = ""
+	hud.selected_building = tower
+	for stock in [[9, 5], [10, 4]]:
+		_set_res(stock[0], stock[1])
+		hud._refresh_context()
+		var disabled: Button = hud.context.find_child("RepairButton", true, false)
+		_check(disabled != null and disabled.disabled, "insufficient rebuild disabled for %s" % [stock])
+		_check(not SiegeTarget3D.repair(tower) and _balance() == stock and SiegeTarget3D.hp_of(tower) == 0, "insufficient resources leave stock and tower intact")
+	_set_res(10, 5)
+	var exact := SiegeTarget3D.repair_plan(tower)
+	_check(exact.possible and exact.hp == 1 and exact.cost == {"wood": 10, "stone": 5}, "base price alone restores one HP")
+	var busy: Dictionary = res.apply_transaction({}, {}, "", func(): return SiegeTarget3D.repair(tower))
+	_check(not busy.ok and SiegeTarget3D.hp_of(tower) == 0 and _balance() == [10, 5], "failed nested debit cannot restore HP")
+	hud._refresh_context()
+	var button: Button = hud.context.find_child("RepairButton", true, false)
+	_check(button != null and not button.disabled and button.text.contains("체력 1") and button.text.contains(TownBuilder3D.cost_text(exact.cost)), "button shows exact HP and debit")
+	if button != null:
+		_set_res(25, 11)
+		button.pressed.emit()
+		_check(_balance() == [25, 11] and SiegeTarget3D.hp_of(tower) == 0, "stale button cannot spend newly available resources")
+	_set_res(10, 5)
+	hud._refresh_context()
+	button = hud.context.find_child("RepairButton", true, false)
+	if button != null:
+		button.pressed.emit()
+	_check(_balance() == [0, 0] and SiegeTarget3D.hp_of(tower) == 1, "retry from HUD debits base price exactly once")
+	_check(not SiegeTarget3D.repair(tower) and SiegeTarget3D.hp_of(tower) == 1, "cannot retry without resources")
+	for stock in [[20, 5], [10, 11], [15, 7], [25, 11]]:
+		SiegeTarget3D.damage(tower, 10000)
+		_set_res(stock[0], stock[1])
+		var plan := SiegeTarget3D.repair_plan(tower)
+		var full: bool = stock == [25, 11]
+		var partial: bool = stock == [15, 7]
+		var expected := SiegeTarget3D.max_of(tower) if full else (floori(SiegeTarget3D.max_of(tower) / 3.0) if partial else 1)
+		var cost: Array = stock if full or partial else [10, 5]
+		_check(plan.possible and plan.full == full and plan.hp == expected and [plan.cost.wood, plan.cost.stone] == cost, "plan matches available stock %s" % [stock])
+		_check(SiegeTarget3D.repair(tower) and SiegeTarget3D.hp_of(tower) == expected and _balance() == [stock[0] - cost[0], stock[1] - cost[1]], "actual payment and HP match plan for %s" % [stock])
+	_set_res(25, 11)
+	_check(not SiegeTarget3D.repair(tower) and _balance() == [25, 11], "fully repaired tower cannot be charged twice")

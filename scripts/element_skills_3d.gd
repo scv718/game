@@ -420,11 +420,14 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 	elif str(def.get("kind", "")) == "chain":
 		if vfx == "chain_strike":
 			_chain_bolts(origin, hits, parent, color)
+			var scene_ref := weakref(parent) as WeakRef
 			for i in hits.size():
-				var e: Node3D = hits[i]
+				var enemy_ref := weakref(hits[i]) as WeakRef
 				tree.create_timer(i * 0.06).timeout.connect(func() -> void:
-					if is_instance_valid(parent) and is_instance_valid(e):
-						_hit_burst(e.global_position + Vector3.UP * 1.0, str(def.get("element", "")), parent, false))
+					var scene: Node = scene_ref.get_ref()
+					var e: Node3D = enemy_ref.get_ref()
+					if scene != null and scene.is_inside_tree() and not scene.is_queued_for_deletion() and e != null and e.is_inside_tree() and not e.is_queued_for_deletion():
+						_hit_burst(e.global_position + Vector3.UP * 1.0, str(def.get("element", "")), scene, false))
 		else:
 			_chain_lines(origin, hits, parent, color)
 	if str(def.get("kind", "")) == "proj_aoe":
@@ -1265,9 +1268,7 @@ static func _hit_burst(pos: Vector3, element: String, parent: Node, big: bool) -
 			_:
 				stw.tween_property(sparks, "scale", Vector3(1.55, 0.72, 1.55), 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		stw.tween_method(_storm_set_alpha.bind(spark_mats), 1.0, 0.0, 0.5)
-	parent.get_tree().create_timer(1.0).timeout.connect(func() -> void:
-		if is_instance_valid(root):
-			root.queue_free())
+	parent.get_tree().create_timer(1.0).timeout.connect(root.queue_free)
 
 
 static func _bolt(at: Vector3, parent: Node) -> void:
