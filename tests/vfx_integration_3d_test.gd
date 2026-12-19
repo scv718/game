@@ -1,7 +1,7 @@
 extends SceneTree
 
 const VFX = preload("res://scripts/vfx_player_3d.gd")
-const EXPECTED := 50
+const EXPECTED := 51
 var _checks := 0
 var _failures := 0
 var _world: Node3D
@@ -71,14 +71,20 @@ func _run() -> void:
 	enemy.position = Vector3(2, 0, 0)
 	_world.add_child(enemy)
 	enemy.set_physics_process(false)
-	_check(merc._sprite != null and enemy._visual.get_node_or_null(ActorModel3D.PIVOT_NAME) != null,
-		"existing mercenary and enemy visuals remain attached")
+	_check(merc._model3d != null and merc._model3d.weapon_hand != null and merc._sprite == null and enemy._sprite != null,
+		"Tripo sword and enemy sprite remain attached")
 	merc._target = enemy
 	merc._attack_cd = 0
 	var hp_before := enemy.current_hp
 	merc._tick_attack(0.016)
+	if merc._model3d.has_strikes():
+		_check(enemy.current_hp == hp_before and not _world.has_node("BladeMark"), "a sword windup has no hit mark or damage")
+		merc._model3d.update(0.0, merc._model3d.release_time)
+		merc._tick_attack(0.016)
 	_check(enemy.current_hp < hp_before, "real mercenary attack still deals damage")
-	_check(_effects("crescent_slash").size() == 1, "mercenary attack spawns crescent slash")
+	var mark := _world.get_node_or_null("BladeMark") as MeshInstance3D
+	_check(mark != null and mark.mesh != null and merc._model3d.has_node("BladeTrail") and _effects("crescent_slash").is_empty(),
+		"3D swing leaves a blade mark and a weapon trail without a duplicate sprite")
 	_check(_effects("hit_spark").is_empty(), "enemy damage shows no hit spark (2026-12-07 user: removed, red flash only)")
 	var hits := _effects("hit_spark").size()
 	enemy.take_damage(0)
@@ -126,7 +132,7 @@ func _run() -> void:
 		"death effects outlive their actors even without a current scene")
 	_world.queue_free()
 	await process_frame
-	_check(get_nodes_in_group("vfx_players_3d").is_empty(), "world teardown clears remaining effects")
+	_check(get_nodes_in_group("vfx_players_3d").is_empty() and get_nodes_in_group("skill_vfx_3d").is_empty(), "world teardown clears remaining effects")
 	var passed := _failures == 0 and _checks == EXPECTED
 	print("VFX_INTEGRATION_ASSERTIONS=%d/%d" % [_checks - _failures, EXPECTED])
 	print("VFX_INTEGRATION_RESULT=%s" % ("PASS" if passed else "FAIL"))

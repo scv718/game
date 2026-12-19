@@ -133,9 +133,15 @@ static func portrait_region(sheet: Texture2D) -> Rect2:
 	return Rect2(20 + d / 2.0, 18 + d, 48, 48)
 
 
+## 게임 카메라의 yaw(라디안). 시트의 8방향은 화면 기준(south = 화면 아래)이라, 카메라가 돌아 있으면 그만큼 빼고 고른다.
+## 2026-12-16 서쪽 카메라(yaw 90도) 뒤로 모든 용병·몬스터가 90도 틀린 쪽을 보던 문제. CameraController3D가 정한다.
+static var view_yaw := 0.0
+
+
 ## 바라보는 방향(XZ)을 8방향 이름으로 바꾼다.
-static func dir_name(facing: Vector3) -> String:
-	var angle := atan2(facing.x, facing.z)   # 남쪽 0, 동쪽 +90도, 서쪽 -90도
+## yaw: 그 그림을 비추는 카메라의 yaw(던전 전투 화면처럼 따로 도는 카메라는 직접 넘긴다).
+static func dir_name(facing: Vector3, yaw: float = view_yaw) -> String:
+	var angle := atan2(facing.x, facing.z) - yaw   # 화면 아래 0, 화면 오른쪽 +90도
 	return DIRS[posmod(int(round(angle / (TAU / 8.0))), 8)]
 
 

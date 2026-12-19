@@ -10,7 +10,8 @@ extends RefCounted
 const CIRCLE := preload("res://assets/vfx/arcane_volley/circle.png")
 const MUSKET := preload("res://assets/vfx/arcane_volley/musket.png")
 const MUSKET_GLOW := preload("res://assets/vfx/arcane_volley/musket_glow.png")   # 총 실루엣을 1칸 넓힌 흰 그림(후광용)
-const SMOKE := preload("res://assets/vfx/arcane_volley/smoke.png")
+const FX := preload("res://scripts/vfx/skill_playback.gd")
+static var _powder: ArrayMesh
 const GOLD := Color("ffd27a")
 const BULLET_SPEED := 80.0   # 진짜 총처럼 거의 바로 닿는다(화살 28)
 const RECOIL := 0.5          # 반동으로 뒤로 밀리는 거리
@@ -133,7 +134,6 @@ static func idle(follow: Node3D, count: int) -> Node3D:
 		gun.set_meta("rest_ang", s[1])
 		gun.set_meta("rel", (s[0] as Vector3) - _center(cb))
 	orient(root, _facing_of(follow), cb)
-	follow.tree_exiting.connect(func(): if is_instance_valid(root): root.queue_free())
 	return root
 
 
@@ -155,9 +155,13 @@ static func play(origin: Vector3, targets: Array, parent: Node, on_hit: Callable
 	if idle_node != null:
 		_show_guns(idle_node, false)
 		# 다음 스킬이 이어 쓰는 중이면(Arsenal3D.busy) 그 스킬이 끝날 때 다시 보인다.
-		parent.get_tree().create_timer(end + 0.6).timeout.connect(func():
-			if is_instance_valid(idle_node) and not Arsenal3D.busy(follow):
-				_show_guns(idle_node, true))
+		var idle_ref: WeakRef = weakref(idle_node)
+		var follow_ref: WeakRef = weakref(follow)
+		parent.get_tree().create_timer(end + 0.6, false).timeout.connect(func():
+			var idle_guns: Node3D = idle_ref.get_ref()
+			var owner: Node3D = follow_ref.get_ref()
+			if idle_guns != null and owner != null and not Arsenal3D.busy(owner):
+				_show_guns(idle_guns, true))
 	if circle_scale > 0.0:
 		var circle := _sprite(CIRCLE, CIRCLE_PX, root, cb.y * 4.0 + gate[1] + cb.z * float(gate[2]), true)
 		circle.global_basis = cb
@@ -189,7 +193,7 @@ static func play(origin: Vector3, targets: Array, parent: Node, on_hit: Callable
 			continue
 		var aim_ang := out_ang
 		if cam != null:
-			var d := cam.unproject_position(target.global_position + Vector3.UP * 1.0) - cam.unproject_position(origin + pos)
+			var d := cam.unproject_position(FX.Contact.body(target)) - cam.unproject_position(origin + pos)
 			aim_ang = atan2(-d.y, d.x)
 		var turn_at := APPEAR + 0.05 + gap * i
 		var gt := gun.create_tween()
@@ -198,9 +202,9 @@ static func play(origin: Vector3, targets: Array, parent: Node, on_hit: Callable
 		var fire_at := turn_at + 0.2
 		var flight := clampf((origin + pos).distance_to(target.global_position) / BULLET_SPEED, 0.04, 0.25)
 		gt.tween_interval(0.05)
-		gt.tween_callback(_fire.bind(gun, target, parent, on_hit, flight, i, float(opts.get("flash", 0.35))))   # 다 돈 다음에 쏜다
+		gt.tween_callback(_fire.bind(gun, weakref(target), parent, on_hit, flight, i, float(opts.get("flash", 0.35))))
 		last = maxf(last, fire_at + flight)
-	parent.get_tree().create_timer(maxf(end, last) + 0.35).timeout.connect(func(): if is_instance_valid(root): root.queue_free())
+	parent.get_tree().create_timer(maxf(end, last) + 0.35, false).timeout.connect(root.queue_free)
 	if is_instance_valid(follow):   # 이 동안 다른 스킬·평타는 쉰다(Arsenal3D.busy)
 		Arsenal3D.hold(follow, maxf(end, last) + 0.3)
 	return last
@@ -222,7 +226,7 @@ static func shoot_idle(idle_node: Node3D, targets: Array, parent: Node, on_hit: 
 			continue
 		var rest := float(gun.get_meta("cur_ang", gun.get_meta("rest_ang", 0.0)))
 		gun.scale = Vector3.ONE   # 겨눌 때는 제 길이
-		var d := cam.unproject_position(target.global_position + Vector3.UP * 1.0) - cam.unproject_position(gun.global_position)
+		var d := cam.unproject_position(FX.Contact.body(target)) - cam.unproject_position(gun.global_position)
 		var aim := rest + wrapf(atan2(-d.y, d.x) - rest, -PI, PI)
 		if gun.has_meta("tween") and is_instance_valid(gun.get_meta("tween")):
 			(gun.get_meta("tween") as Tween).kill()
@@ -236,7 +240,7 @@ static func shoot_idle(idle_node: Node3D, targets: Array, parent: Node, on_hit: 
 		t.tween_method(func(v: float): if is_instance_valid(gun): _set_alpha(gun, v), shown, 0.95, fade_in)
 		t.tween_method(func(v: float): if is_instance_valid(gun): _set_angle(gun, cb, v), rest, aim, 0.1)
 		t.tween_interval(0.02)
-		t.tween_callback(_fire.bind(gun, target, parent, on_hit, flight, i, 0.25))   # 다 돈 다음에 쏜다(같은 순서 안에서)
+		t.tween_callback(_fire.bind(gun, weakref(target), parent, on_hit, flight, i, 0.25))
 		t.tween_interval(0.23)
 		t.tween_method(func(v: float): if is_instance_valid(gun): _set_angle(gun, cb, v), aim, rest, 0.2)
 		t.tween_interval(0.8)   # 다음 공격이 이어지면 이 사이에 다시 잡혀서 안 사라진다
@@ -265,9 +269,12 @@ static func _root(parent: Node, origin: Vector3, follow: Node3D) -> Node3D:
 	root.global_transform = Transform3D(Basis.IDENTITY, origin)
 	if is_instance_valid(follow):
 		var tree := parent.get_tree()
+		follow.tree_exiting.connect(root.queue_free, CONNECT_ONE_SHOT)
+		var follow_ref: WeakRef = weakref(follow)
 		var track := func():
-			if is_instance_valid(root) and is_instance_valid(follow):
-				root.global_position = follow.global_position
+			var actor: Node3D = follow_ref.get_ref()
+			if actor != null and actor.is_inside_tree():
+				root.global_position = actor.global_position
 		tree.process_frame.connect(track)
 		root.tree_exiting.connect(func(): if tree.process_frame.is_connected(track): tree.process_frame.disconnect(track))
 	return root
@@ -318,8 +325,16 @@ static func _set_angle(gun: Sprite3D, cb: Basis, ang: float) -> void:
 			c.flip_v = gun.flip_v
 
 
-static func _fire(gun: Sprite3D, target: Node3D, parent: Node, on_hit: Callable, flight: float, index: int, flash_size: float) -> void:
-	if not is_instance_valid(parent) or not is_instance_valid(gun):
+static func _live_target(ref: WeakRef) -> Node3D:
+	var target: Node3D = ref.get_ref()
+	if target == null or not target.is_inside_tree() or target.is_queued_for_deletion() or not target.get("alive"):
+		return null
+	return target
+
+
+static func _fire(gun: Sprite3D, target_ref: WeakRef, parent: Node, on_hit: Callable, flight: float, index: int, flash_size: float) -> void:
+	var target := _live_target(target_ref)
+	if target == null or not is_instance_valid(parent) or not parent.is_inside_tree() or not is_instance_valid(gun):
 		return
 	var dir := gun.global_basis.x.normalized()
 	var muzzle := gun.global_position + dir * (MUSKET.get_width() * gun.pixel_size * 0.5 * gun.scale.x)
@@ -350,79 +365,58 @@ const HAND_DELAY := 3.0 / 14.0
 
 
 static func hand_shot(actor: Node3D, target: Node3D, on_hit: Callable) -> void:
-	var parent := actor.get_parent()
-	actor.get_tree().create_timer(HAND_DELAY).timeout.connect(func():
+	var actor_ref: WeakRef = weakref(actor)
+	var target_ref: WeakRef = weakref(target)
+	actor.get_tree().create_timer(HAND_DELAY, false).timeout.connect(func():
+		var shooter: Node3D = actor_ref.get_ref()
+		var enemy := _live_target(target_ref)
+		if shooter == null or not shooter.is_inside_tree() or shooter.is_queued_for_deletion() or enemy == null:
+			return
+		var parent := shooter.get_parent()
 		var cam := _camera(parent)
-		if cam == null or not is_instance_valid(actor) or not is_instance_valid(target):
+		if cam == null:
 			return
 		var cb := cam.global_basis
-		var f := Vector2(target.global_position.x - actor.global_position.x, target.global_position.z - actor.global_position.z).normalized()
+		var f := Vector2(enemy.global_position.x - shooter.global_position.x, enemy.global_position.z - shooter.global_position.z).normalized()
 		# 그림 속 총구: 발에서 약 28px 위, 옆을 볼 때 몸에서 약 28px 앞(px 0.125)
-		var muzzle := actor.global_position + cb.y * 3.4 + cb.x * (f.x * 3.3) + cb.z * 0.3
-		var flight := clampf(muzzle.distance_to(target.global_position) / BULLET_SPEED, 0.04, 0.25)
-		_bang(muzzle, (target.global_position + Vector3.UP - muzzle).normalized(), target, parent, on_hit, flight, -1, 0.35))
+		var muzzle := shooter.global_position + cb.y * 3.4 + cb.x * (f.x * 3.3) + cb.z * 0.3
+		var flight := clampf(muzzle.distance_to(enemy.global_position) / BULLET_SPEED, 0.04, 0.25)
+		_bang(muzzle, (FX.Contact.body(enemy) - muzzle).normalized(), enemy, parent, on_hit, flight, -1, 0.35))
 
 
 ## 총구 불꽃·화약 연기·총소리·탄 궤적, 닿으면 불꽃·흙먼지와 on_hit(target, index).
 static func _bang(muzzle: Vector3, dir: Vector3, target: Node3D, parent: Node, on_hit: Callable, flight: float, index: int, flash_size: float) -> void:
-	var flash := VfxPlayer3D.play("hit_spark", muzzle, parent)
-	if flash != null:
-		flash.scale = Vector3.ONE * flash_size
-	_smoke(muzzle, parent, 0.9, Color(0.85, 0.83, 0.8))
-	_smoke(muzzle + dir * 0.4, parent, 0.6, Color(0.9, 0.88, 0.84))
+	FX.Contact.burst(parent, muzzle, "sun", clampf(flash_size, 0.27, 0.65))
+	_smoke(muzzle + dir * 0.35, parent, 1.0)
 	var audio := parent.get_tree().root.get_node_or_null("AudioManager")
 	if audio != null and audio.has_method("play_id"):
 		audio.play_id("musket_shot", muzzle)
-	if is_instance_valid(target):
-		_tracer(muzzle, target.global_position + Vector3.UP * 1.0, parent, flight)
-	parent.get_tree().create_timer(flight).timeout.connect(func():
-		if is_instance_valid(target) and target.get("alive"):
-			var hit_at := target.global_position + Vector3.UP * 1.0
-			var spark := VfxPlayer3D.play("hit_spark", hit_at, parent)
-			if spark != null:
-				spark.scale = Vector3.ONE * 0.4
-			_smoke(hit_at, parent, 0.5, Color(0.6, 0.52, 0.42))   # 맞은 자리 흙먼지
-			on_hit.call(target, index))
+	FX.Projectile.fly(parent, muzzle, FX.Contact.body(target), flight, "bullet", 1.0, target)
+	parent.get_tree().create_timer(flight, false).timeout.connect(_impact.bind(weakref(target), weakref(parent), on_hit, index))
 
 
-## 총알 궤적: 가늘고 밝은 줄이 거의 바로 날아간다.
-static func _tracer(from: Vector3, to: Vector3, parent: Node, flight: float) -> void:
-	var mesh := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(0.1, 0.1, 2.6)
-	mesh.mesh = box
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(1.0, 0.95, 0.75)
-	mat.emission_enabled = true
-	mat.emission = Color(1.0, 0.85, 0.5)
-	mat.emission_energy_multiplier = 3.0
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mesh.material_override = mat
-	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(mesh)
-	if from.distance_to(to) > 0.01:
-		mesh.look_at_from_position(from, to, Vector3.UP if absf((to - from).normalized().y) < 0.99 else Vector3.RIGHT)
-	var tw := mesh.create_tween()
-	tw.tween_property(mesh, "global_position", to, flight)
-	tw.tween_callback(mesh.queue_free)
+static func _impact(target_ref: WeakRef, parent_ref: WeakRef, on_hit: Callable, index: int) -> void:
+	var target := _live_target(target_ref)
+	var parent: Node = parent_ref.get_ref()
+	if target == null or parent == null or not parent.is_inside_tree() or not on_hit.is_valid():
+		return
+	var hit_at := FX.Contact.body(target)
+	FX.Contact.burst(parent, hit_at, "sun", 0.4, 0.0, index * 0.67)
+	_smoke(hit_at, parent, 0.51)
+	on_hit.call(target, index)
 
 
-## 연기 한 덩이: 커지며 위로 흩어지고 사라진다.
-static func _smoke(at: Vector3, parent: Node, size: float, tint: Color) -> void:
-	var s := Sprite3D.new()
-	s.texture = SMOKE
-	s.pixel_size = 0.16 * size
-	s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	s.shaded = false
-	s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
-	s.no_depth_test = true
-	s.render_priority = 7
-	s.modulate = Color(tint.r, tint.g, tint.b, 0.75)
-	parent.add_child(s)
-	s.global_position = at
-	var tw := s.create_tween().set_parallel()
-	tw.tween_property(s, "scale", Vector3.ONE * 2.2, 0.7).set_ease(Tween.EASE_OUT)
-	tw.tween_property(s, "global_position", at + Vector3.UP * 0.9 + Vector3(randf_range(-0.3, 0.3), 0, randf_range(-0.3, 0.3)), 0.7)
-	tw.tween_property(s, "modulate:a", 0.0, 0.7).set_ease(Tween.EASE_IN)
-	tw.chain().tween_callback(s.queue_free)
+## 여러 자루가 연달아 발사돼도 화약 연기는 한 메시와 재질을 공유한다.
+static func _smoke(at: Vector3, parent: Node, size: float) -> void:
+	if _powder == null:
+		var g := FX.Geo.new()
+		for i in 6:
+			var x := sin(4.21 * i)
+			var up := Vector3.UP * (1.1 + i * 0.18)
+			var side := Vector3.RIGHT * x
+			g.motion(i * 0.028, 0.77, up + side * 0.58, 0.32)
+			var tint := Color(0.88, 0.83, 0.76, 0.38) if i % 2 else Color(0.48, 0.41, 0.39, 0.33)
+			g.glow(side * 0.35, Vector3.RIGHT * (1.23 + 0.32 * x), Vector3.UP * 1.14, tint)
+		_powder = g.bake()
+	var axes := FX.Geo.view(parent).scaled(Vector3.ONE * size)
+	FX.Geo.play(parent, _powder, &"Powder", at, axes, 0.64)

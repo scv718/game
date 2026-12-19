@@ -11,13 +11,13 @@ class_name ElementSkills3D
 ## - 2026-12-09 바람·대지 스킬 추가. 2026-12-13 노엘에게 바람, 테오·하람에게 대지 배정.
 
 const VFX := preload("res://scripts/vfx_player_3d.gd")
+const FX := preload("res://scripts/vfx/skill_playback.gd")
 
 const LOOK_ELEMENTS := {
 	"greatstaff_mage": "water", "mothbound_scholar": "water", "w2_spark_girl": "water",
 	"f1_tsundere": "fire", "m1_lighter": "fire",
 	"s2_tempest_witch": "lightning", "moon_selene": "lightning",
 	"dusk_cartographer": "wind", "temple_healer": "ice", "battle_medic": "earth", "rune_artificer": "earth",
-	"crossbow_ranger": "ice",
 	"navy_musketeer": "arcane",  # 2026-12-04 란 전용(마탄: 등 뒤 마법진 + 떠오른 조총)
 	"immortal_knight": "void",  # 2026-12-06 발테르(무속성, ImmortalKnight3D)
 	"kardin_blade": "void",  # 2026-12-06 카르딘(무속성, KardinBlade3D)
@@ -51,6 +51,13 @@ const SWORDSMAN_SKILLS := {
 	"m3_knight": ["sword_mastery", "sword_lunge", "sword_hold_line", "sword_focus", "sword_finisher"],
 	"f2_wanderer": ["sword_mastery", "sword_quick_cut", "sword_hamstring", "sword_focus", "sword_round_cut"],
 }
+## 궁수 외형별 Lv1·3·5·7·10 궁술(2026-12-16). 세오는 쇠뇌라 한 발이 무거운 쪽, 비앙(예전 저장)은 여러 발 쪽.
+## 표에 없는 궁수 외형은 예전 등급 스킬(RangedSkills3D)을 쓴다. 남은 기술(다리 쏘기·발묶음·일제 사격)은 새 궁수 몫.
+const ARCHER_SKILLS := {
+	"crossbow_ranger": ["bow_mastery", "bow_aimed", "bow_pierce", "bow_focus", "bow_snipe"],
+	"beastkin_archer": ["bow_mastery", "bow_split", "bow_fan", "bow_focus", "bow_rain"],
+}
+const ARROW_COLOR := Color("ffd27a")
 ## 등급별 공용 액티브 단계.
 const SLOT_TIERS := {
 	"common": ["basic", "basic", "basic"], "rare": ["basic", "basic", "mid"], "unique": ["basic", "mid", "mid"],
@@ -101,7 +108,7 @@ const SKILLS := {
 	"e_spikes": {"name": "대지 가시", "element": "earth", "tier": "mid", "kind": "area", "power": 1.7, "radius": 4.5, "stun": 0.6, "delay": 0.3, "cooldown": 11.0, "vfx": "fx_rock_impact", "ground3d": "earth_spikes"},
 	"e_quake": {"name": "어스퀘이크", "element": "earth", "tier": "high", "kind": "area", "power": 2.4, "radius": 6.0, "stun": 1.0, "delay": 0.4, "cooldown": 15.0, "vfx": "fx_rock_hit", "ground3d": "quake"},
 
-	# 바람 — 빠른 견제·진형 흔들기(2026-12-09 초안). 회오리·돌풍은 형태 없는 2D(PixelLab /vfx pro, D:/game-art/vfx_wind_20261209).
+	# 바람 — 빠른 견제·진형 흔들기(2026-12-09 초안). 회오리·돌풍은 월드 좌표의 나선형 띠로 그린다.
 	# 물(해일 크게 밀기·소용돌이 크게 끌기)과 달리 짧게 밀고, 띄워(경직) 살짝 모은다.
 	"a_blade": {"name": "바람 칼날", "element": "wind", "tier": "basic", "kind": "single", "power": 1.6, "cooldown": 5.0, "proj": "bolt_wind", "hit": "fx_wind_hit"},
 	"a_gust": {"name": "돌풍", "element": "wind", "tier": "basic", "kind": "cone", "power": 0.9, "reach": 7.0, "angle": 70.0, "push": 2.5, "cooldown": 7.0, "vfx": "wind_gust"},
@@ -114,18 +121,30 @@ const SKILLS := {
 	# 검사 — 근접 무기 타격, 전방 베기, 직선 찌르기, 방패 제압.
 	"sword_mastery": {"name": "무기 숙련", "tier": "passive", "kind": "passive", "mod": {"power": 1.1}, "cooldown": 0.0},
 	"sword_focus": {"name": "검술 집중", "tier": "passive", "kind": "passive", "mod": {"cooldown": 0.85}, "cooldown": 0.0},
-	"sword_quick_cut": {"name": "빠른 베기", "tier": "basic", "kind": "single", "power": 1.35, "cooldown": 4.0, "hit": "crescent_slash"},
-	"sword_lunge": {"name": "정면 찌르기", "tier": "basic", "kind": "single", "power": 1.6, "cooldown": 5.0, "hit": "piercing_thrust"},
-	"sword_pommel": {"name": "자루 치기", "tier": "basic", "kind": "single", "power": 1.1, "stun": 0.6, "cooldown": 6.0, "hit": "hit_spark"},
-	"sword_shield_bash": {"name": "방패 강타", "tier": "basic", "kind": "single", "power": 1.05, "stun": 0.7, "push": 1.2, "cooldown": 7.0, "hit": "hit_spark"},
-	"sword_hamstring": {"name": "다리 베기", "tier": "mid", "kind": "single", "power": 1.25, "slow": [0.65, 2.0], "cooldown": 7.0, "hit": "shadow_strike_rare"},
-	"sword_sweep": {"name": "가로 베기", "tier": "mid", "kind": "cone", "power": 1.15, "angle": 110.0, "cooldown": 8.0, "hit": "crescent_slash"},
-	"sword_pierce": {"name": "관통 찌르기", "tier": "mid", "kind": "line", "power": 1.45, "width": 0.75, "count": 3, "cooldown": 8.0, "hit": "piercing_thrust"},
-	"sword_shield_push": {"name": "방패 밀어내기", "tier": "mid", "kind": "cone", "power": 0.9, "angle": 85.0, "push": 1.6, "cooldown": 9.0, "hit": "hit_spark"},
-	"sword_heavy_cut": {"name": "내려 베기", "tier": "mid", "kind": "cone", "power": 1.7, "angle": 55.0, "cooldown": 10.0, "hit": "crimson_cleave_unique"},
-	"sword_round_cut": {"name": "회전 베기", "tier": "high", "kind": "self_aoe", "power": 1.25, "radius": 4.5, "cooldown": 12.0, "hit": "crescent_slash"},
-	"sword_hold_line": {"name": "전열 끊기", "tier": "high", "kind": "cone", "power": 1.15, "angle": 95.0, "stun": 0.8, "cooldown": 12.0, "hit": "ground_slam"},
-	"sword_finisher": {"name": "결정타", "tier": "high", "kind": "single", "power": 2.3, "cooldown": 13.0, "hit": "critical_burst"},
+	"sword_quick_cut": {"name": "빠른 베기", "tier": "basic", "kind": "single", "power": 1.35, "cooldown": 4.0, "art": "quick_cut", "delay": 0.1, "art_sfx": "skill_blade_wave"},
+	"sword_lunge": {"name": "정면 찌르기", "tier": "basic", "kind": "single", "power": 1.6, "cooldown": 5.0, "art": "lunge", "delay": 0.14, "art_sfx": "skill_blade_wave"},
+	"sword_pommel": {"name": "자루 치기", "tier": "basic", "kind": "single", "power": 1.1, "stun": 0.6, "cooldown": 6.0, "hit": "hit_spark", "art": "pommel", "delay": 0.08, "art_sfx": "skill_knight_smash"},
+	"sword_shield_bash": {"name": "방패 강타", "tier": "basic", "kind": "single", "power": 1.05, "stun": 0.7, "push": 1.2, "cooldown": 7.0, "hit": "hit_spark", "art": "shield_bash", "delay": 0.16, "art_sfx": "skill_knight_smash"},
+	"sword_hamstring": {"name": "다리 베기", "tier": "mid", "kind": "single", "power": 1.25, "slow": [0.65, 2.0], "cooldown": 7.0, "hit": "shadow_strike_rare", "art": "hamstring", "delay": 0.15, "art_sfx": "skill_blade_wave"},
+	"sword_sweep": {"name": "가로 베기", "tier": "mid", "kind": "cone", "power": 1.15, "angle": 110.0, "cooldown": 8.0, "art": "sweep", "delay": 0.18, "art_sfx": "skill_blade_wave"},
+	"sword_pierce": {"name": "관통 찌르기", "tier": "mid", "kind": "line", "power": 1.45, "width": 0.75, "count": 3, "cooldown": 8.0, "art": "pierce", "delay": 0.16, "art_sfx": "skill_blade_wave"},
+	"sword_shield_push": {"name": "방패 밀어내기", "tier": "mid", "kind": "cone", "power": 0.9, "angle": 85.0, "push": 1.6, "cooldown": 9.0, "hit": "hit_spark", "art": "shield_push", "delay": 0.14, "art_sfx": "skill_knight_smash"},
+	"sword_heavy_cut": {"name": "내려 베기", "tier": "mid", "kind": "cone", "power": 1.7, "angle": 55.0, "cooldown": 10.0, "hit": "crimson_cleave_unique", "art": "heavy_cut", "delay": 0.32, "art_sfx": "skill_knight_smash"},
+	"sword_round_cut": {"name": "회전 베기", "tier": "high", "kind": "self_aoe", "power": 1.25, "radius": 4.5, "cooldown": 12.0, "art": "round_cut", "delay": 0.34, "art_sfx": "skill_blade_wave"},
+	"sword_hold_line": {"name": "전열 끊기", "tier": "high", "kind": "cone", "power": 1.15, "angle": 95.0, "stun": 0.8, "cooldown": 12.0, "hit": "ground_slam", "art": "hold_line", "delay": 0.3, "art_sfx": "skill_knight_smash"},
+	"sword_finisher": {"name": "결정타", "tier": "high", "kind": "single", "power": 2.3, "cooldown": 13.0, "hit": "critical_burst", "art": "finisher", "delay": 0.34, "art_sfx": "skill_execute"},
+	# 궁수 — 2026-12-16 궁술(무속성). 화살이 실제로 날아가 꽂힐 때 피해("arrows"). multi = 가까운 N명에게 한 발씩.
+	"bow_mastery": {"name": "궁술 숙련", "tier": "passive", "kind": "passive", "mod": {"power": 1.1}, "cooldown": 0.0},
+	"bow_focus": {"name": "사격 집중", "tier": "passive", "kind": "passive", "mod": {"cooldown": 0.85}, "cooldown": 0.0},
+	"bow_aimed": {"name": "조준 사격", "tier": "basic", "kind": "single", "power": 1.7, "cooldown": 5.0, "arrows": true, "hit": "hit_spark", "sfx": "merc_bow_shot"},
+	"bow_split": {"name": "갈래 화살", "tier": "basic", "kind": "multi", "power": 1.0, "count": 3, "cooldown": 6.0, "arrows": true, "sfx": "skill_arrow_volley"},
+	"bow_leg": {"name": "다리 쏘기", "tier": "basic", "kind": "single", "power": 1.2, "slow": [0.55, 2.5], "cooldown": 6.0, "arrows": true, "hit": "hit_spark", "sfx": "merc_bow_shot"},
+	"bow_pierce": {"name": "관통 화살", "tier": "mid", "kind": "line", "power": 1.5, "width": 1.0, "count": 4, "cooldown": 8.0, "arrows": true, "hit": "piercing_thrust", "sfx": "merc_bow_shot"},
+	"bow_fan": {"name": "부채 사격", "tier": "mid", "kind": "cone", "power": 1.1, "reach": 16.0, "angle": 60.0, "cooldown": 9.0, "arrows": true, "sfx": "skill_arrow_volley"},
+	"bow_pin": {"name": "발묶음 화살", "tier": "mid", "kind": "single", "power": 1.4, "stun": 1.2, "cooldown": 9.0, "arrows": true, "hit": "hit_spark", "sfx": "merc_bow_shot"},
+	"bow_rain": {"name": "화살비", "tier": "high", "kind": "area", "power": 1.9, "radius": 5.0, "delay": 0.45, "cooldown": 14.0, "vfx": "arrow_rain", "ground3d": "volley", "sfx": "skill_arrow_volley"},
+	"bow_snipe": {"name": "저격", "tier": "high", "kind": "single", "power": 3.0, "cooldown": 13.0, "arrows": true, "hit": "critical_burst", "sfx": "skill_execute"},
+	"bow_barrage": {"name": "일제 사격", "tier": "high", "kind": "multi", "power": 1.3, "count": 6, "cooldown": 13.0, "arrows": true, "sfx": "skill_arrow_volley"},
 	# 란(navy_musketeer) 고유 — 마총술사: 등 뒤 황금 무기고(총 2~6정)를 스킬마다 다른 형태로 운용한다.
 	"r_arsenal": {"name": "황금 무기고", "element": "arcane", "tier": "unique", "kind": "passive", "cooldown": 0.0,
 		"note": "등 뒤 마법진과 머스킷 상시 소환. 평타 대신 총들이 각자 적을 쏜다. 칸이 열릴수록 총 +1(2~6정)", "power": 0.55},
@@ -213,6 +232,8 @@ static func slots_for(merc: MercenaryData) -> Array:
 		return []
 	var look := MercSprite3D.look_for(merc.id)
 	var ids: Array = SWORDSMAN_SKILLS.get(look, []) if merc.merc_class == MercenaryData.MercClass.SWORDSMAN else []
+	if merc.merc_class == MercenaryData.MercClass.ARCHER:
+		ids = ARCHER_SKILLS.get(look, [])
 	if ids.is_empty():
 		var element := element_of_look(look)
 		if element == "":
@@ -254,7 +275,8 @@ static func casts_on_ground(merc: MercenaryData) -> bool:
 		return false
 	var look := MercSprite3D.look_for(merc.id)
 	return merc.merc_class == MercenaryData.MercClass.MAGE or LOOK_SKILLS.has(look) \
-		or (merc.merc_class == MercenaryData.MercClass.SWORDSMAN and SWORDSMAN_SKILLS.has(look))
+		or (merc.merc_class == MercenaryData.MercClass.SWORDSMAN and SWORDSMAN_SKILLS.has(look)) \
+		or (merc.merc_class == MercenaryData.MercClass.ARCHER and ARCHER_SKILLS.has(look))
 
 
 ## 쿨타임이 끝난 열린 액티브 중 높은 칸부터 하나 쓴다. cds = {스킬 id: 남은 초}. 쓰면 그 스킬 이름, 못 쓰면 "".
@@ -270,9 +292,9 @@ static func try_cast(merc: MercenaryData, cds: Dictionary, origin: Vector3, base
 		var def: Dictionary = s.def
 		var hits := 0
 		if s.id == "legacy":
-			hits = RangedSkills3D.cast(def, origin, base_damage, reach, parent)
+			hits = RangedSkills3D.cast(def, origin, base_damage, reach, parent, caster)
 		elif str(def.get("kind", "")) == "smash":
-			hits = ImmortalKnight3D.smash(def, merc, origin, dmg, reach, parent)
+			hits = ImmortalKnight3D.smash(def, merc, origin, dmg, reach, parent, caster)
 		elif str(def.get("kind", "")) == "wave":
 			hits = KardinBlade3D.wave(def, origin, dmg, reach, parent, caster)
 		elif str(def.get("kind", "")) == "execute":
@@ -293,7 +315,7 @@ static func try_cast(merc: MercenaryData, cds: Dictionary, origin: Vector3, base
 
 ## 칸 설명 한 줄씩: "Lv5 화염구 (기본·7초)" · 패시브는 "Lv1 속성 숙련 (패시브)".
 static func describe(element: String, grade: String, look: String = "") -> Array:
-	var ids := slot_ids(element, grade, look)
+	var ids: Array = ARCHER_SKILLS.get(look, slot_ids(element, grade, look))
 	var out: Array = []
 	for i in ids.size():
 		var d: Dictionary = SKILLS.get(ids[i], {})
@@ -327,7 +349,7 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 	if near.is_empty():
 		return 0
 	var dmg := maxi(1, roundi(base_damage * float(def.get("power", 1.0))))
-	var color: Color = ELEMENT_COLORS.get(str(def.get("element", "")), Color.WHITE)
+	var ink := FX.Contact.steel_for(caster) if def.has("art") else ""
 	var first: Node3D = near[0]
 	var dir := Vector3(first.global_position.x - origin.x, 0.0, first.global_position.z - origin.z).normalized()
 	var hits: Array = []
@@ -335,6 +357,8 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 	match str(def.get("kind", "")):
 		"single":
 			hits = [first]
+		"multi":
+			hits = near.slice(0, int(def.get("count", 3)))
 		"proj_aoe":
 			center = first.global_position
 			hits = EnemyGrid3D.near(tree, center, float(def.get("radius", 2.5)))
@@ -366,12 +390,14 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 					break
 	if hits.is_empty():
 		return 0
+	if def.has("art"):  # 검사 기술: 시전자가 직접 움직이며 벤다(피해는 아래 delay에)
+		SwordArts3D.perform(def, caster, origin, dir, first, reach, parent)
 	# 큰 그림(범위 이펙트)
 	var vfx := str(def.get("vfx", ""))
 	if vfx != "":
 		match str(def.get("kind", "")):
 			"area", "self_aoe":
-				# 2026-12-07 도트풍 3D(단단한 모양·바닥)와 2D 그림(빛·불꽃·물)을 섞는다. 사용자 기준.
+				# 마법진은 바닥 판정 크기, 그 위의 속성별 모양은 월드 공간의 메시다.
 				var r := float(def.get("radius", 4.0))
 				var delay0 := float(def.get("delay", 0.0))
 				match str(def.get("ground3d", "")):
@@ -391,58 +417,69 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 						_circle_fx(center, r, delay0, str(def.get("element", "")), parent, false, true)
 					"quake":
 						_earthquake(center, r, delay0, parent)
+					"volley":  # 화살비: 마법진 없이 쏟아지는 화살만
+						FX.Projectile.rain(parent, center, r, delay0)
 					"gale":
 						_wind_gale(center, r, parent)
 						_circle_fx(center, r, delay0, str(def.get("element", "")), parent, true, true)
 					"meteor":
-						_meteor_descent(vfx, center, r, delay0, parent)
-						tree.create_timer(delay0).timeout.connect(func(): if is_instance_valid(parent): _meteor_ground(center, r, parent))
+						if SmoothVfx3D.enabled:  # 2026-12-14 시험: 도트 없는 화면용 매끈한 3D 메테오
+							SmoothVfx3D.meteor(center, r, delay0, parent)
+						else:
+							_meteor_descent(vfx, center, r, delay0, parent)
+							parent.create_tween().tween_interval(delay0).finished.connect(_meteor_ground.bind(center, r, parent))
 					_:
-						_fx(vfx, center + Vector3.UP * 0.05, parent)
-						_circle_fx(center, r, delay0, str(def.get("element", "")), parent, str(def.get("tier", "")) == "high", true)
+						match vfx:
+							"aoe_fire_wall":
+								FX.Fire.flames(parent, center, r, 1.85, true)
+							"water_vortex":
+								FX.Currents.spiral(parent, center, r, "pool")
+							"fx_wind_swirl":
+								FX.Currents.spiral(parent, center, r, "swirl")
+							"aoe_tornado":
+								FX.Currents.spiral(parent, center, r, "funnel")
+							"fx_rock_impact":
+								FX.Fire.fall(parent, center, r, delay0, false)
+							"fx_discharge":
+								pass  # release에서 맞은 적에게만 연결한다.
+							_:
+								_fx(vfx, center + Vector3.UP * 0.05, parent)
+						_circle_fx(center, r, delay0, str(def.get("element", "")), parent, false, true)
 			"cone":
-				_sector_fx(origin, dir, float(def.get("reach", reach)), float(def.get("angle", 60.0)), float(def.get("delay", 0.15)), str(def.get("element", "")), parent)
+				FX.Currents.sector(parent, origin, dir, float(def.get("reach", reach)), float(def.get("angle", 60.0)), float(def.get("delay", 0.15)), str(def.get("element", "")))
 				if str(def.get("ground3d", "")) == "slam":  # 지면 충격: 맞은 자리 바닥이 갈라지고 돌이 튄다
 					_earth_slam(first.global_position, parent)
 				elif vfx == "water_wave":
 					_wave_front(origin, dir, float(def.get("reach", reach)), float(def.get("angle", 60.0)), float(def.get("delay", 0.0)), parent)
+				elif vfx in ["water_spray", "wind_gust"]:
+					FX.Currents.fan(parent, origin, dir, float(def.reach), float(def.angle), vfx == "water_spray", 0.18)
 				else:
 					_fx(vfx, first.global_position, parent, 1, dir)
-			"chain":
-				if vfx != "chain_strike":
-					_fx(vfx, hits[0].global_position, parent)
-	# 날아가는 투사체가 있으면 닿을 때 피해, 없으면 바로
-	var proj := str(def.get("proj", ""))
-	# delay: 떨어지는 그림(메테오·낙뢰·송곳)이 땅에 닿는 순간에 피해.
+	# 기존 높이와 속도로 비행 시간을 계산한다. 보이는 무기 위치나 카메라 각도가 판정을 바꾸지 않는다.
 	var delay := float(def.get("delay", 0.0))
-	if proj != "":
-		delay = _fly(proj, origin + Vector3.UP * 1.2, first.global_position + Vector3.UP * 1.0, parent)
-	elif str(def.get("kind", "")) == "chain":
-		if vfx == "chain_strike":
-			_chain_bolts(origin, hits, parent, color)
-			for i in hits.size():
-				var e: Node3D = hits[i]
-				tree.create_timer(i * 0.06).timeout.connect(func() -> void:
-					if is_instance_valid(parent) and is_instance_valid(e):
-						_hit_burst(e.global_position + Vector3.UP * 1.0, str(def.get("element", "")), parent, false))
-		else:
-			_chain_lines(origin, hits, parent, color)
+	var from := origin + Vector3.UP * 1.2
+	if def.has("proj"):
+		delay = clampf(from.distance_to(first.global_position + Vector3.UP) / RangedSkills3D.ORB_SPEED, 0.12, 0.8)
+	elif def.get("arrows", false):
+		for e in hits:
+			delay = maxf(delay, clampf(from.distance_to(e.global_position + Vector3.UP) / RangedSkills3D.SHOT_SPEED, 0.12, 0.8))
+	FX.release(def, parent, origin, caster, hits, center, dir, delay)
 	if str(def.get("kind", "")) == "proj_aoe":
 		_circle_fx(center, float(def.get("radius", 2.5)), delay, str(def.get("element", "")), parent, false, true)
-	if str(def.get("kind", "")) == "line":
-		_line_fx(origin, dir, reach, float(def.get("width", 1.4)) * 2.0, str(def.get("element", "")), parent)
+	if str(def.get("kind", "")) == "line" and not def.has("art") and not def.has("arrows"):
+		FX.Currents.channel(parent, origin, dir, reach, float(def.get("width", 1.4)) * 2.0, str(def.get("element", "")))
 	if delay > 0.0:
-		tree.create_timer(delay).timeout.connect(_land.bind(def, hits, center, dmg, dir, parent))
-		if str(def.get("kind", "")) == "proj_aoe" and vfx != "":
-			tree.create_timer(delay).timeout.connect(func(): if is_instance_valid(parent): _fx(vfx, center + Vector3.UP * 0.05, parent))
+		# 전술 일시정지 중에는 날아가는 메시와 피해 예약이 함께 멈춰야 한다.
+		tree.create_timer(delay, false).timeout.connect(_land.bind(def, hits, center, dmg, dir, parent, ink))
 	else:
-		_land(def, hits, center, dmg, dir, parent)
+		_land(def, hits, center, dmg, dir, parent, ink)
 	_play_sound(def, origin, tree)
 	return hits.size()
 
 
-static func _land(def: Dictionary, hits: Array, center: Vector3, dmg: int, dir: Vector3, parent: Node) -> void:
-	if not is_instance_valid(parent):
+## 장면이 먼저 끝나면 타이머에 바인딩된 부모가 무효가 된다. Node로 변환하기 전에 확인한다.
+static func _land(def: Dictionary, hits: Array, center: Vector3, dmg: int, dir: Vector3, parent: Variant, ink := "steel") -> void:
+	if not is_instance_valid(parent) or not parent.is_inside_tree() or parent.is_queued_for_deletion():
 		return
 	if def.has("light") and not hits.is_empty():  # 2026-12-07 맞는 순간 주변을 밝힌다(사용자: 메테오 전후 비교에서 "아래가 훨 좋다")
 		var lt: Array = def.light
@@ -454,24 +491,12 @@ static func _land(def: Dictionary, hits: Array, center: Vector3, dmg: int, dir: 
 		var spots: Array = [center] if def.get("kind", "") in ["area", "proj_aoe", "self_aoe"] else hits.filter(func(e): return is_instance_valid(e)).map(func(e): return e.global_position)
 		for at in spots:
 			_ground_patch(at, float(m[3]), parent, _patch_tex(), Color(m[0], m[1], m[2]), 1.0, 0.15, float(m[4]), 1.0)
-	if str(def.get("kind", "")) == "single" and not hits.is_empty() and is_instance_valid(hits[0]):
-		_hit_burst((hits[0] as Node3D).global_position + Vector3.UP * 1.0, str(def.get("element", "")), parent, str(def.get("tier", "")) == "mid")
-	var hit_vfx := str(def.get("hit", ""))
-	var vfx := str(def.get("vfx", ""))
+	if str(def.get("kind", "")) == "proj_aoe":
+		FX.Contact.burst(parent, center + FX.Geo.view(parent).y * 2.35, str(def.element), 1.38)
 	for e in hits:
 		if not is_instance_valid(e) or not e.get("alive"):
 			continue
-		if vfx == "water_wave":
-			var splash := VFX.play("fx_water_splash_small", e.global_position + Vector3.UP * 0.12, parent)
-			if splash != null:
-				splash.pixel_size *= 0.7
-		if hit_vfx != "":
-			# 불 붙은 반복(발화)은 적을 따라다니게 적 아래에 붙인다.
-			var burn_secs := float((def.get("burn", [0, 0]) as Array)[1])
-			var host: Node = e if hit_vfx == "fx_burn" else parent
-			var hit_fx := _fx(hit_vfx, e.global_position + Vector3.UP * 1.0, host, maxi(1, int(burn_secs / 0.8)) if hit_vfx == "fx_burn" else 1, dir)
-			if vfx == "chain_strike" and hit_fx != null:
-				hit_fx.pixel_size *= 0.4
+		FX.land(def, parent, e, dir, ink)
 		if e.has_method("take_damage"):
 			e.take_damage(dmg)
 		if def.has("slow"):
@@ -502,10 +527,12 @@ static func is_stunned(e: Node) -> bool:
 ## 화상: 1초마다 per_tick 피해, seconds초 동안.
 static func _burn(e: Node, per_tick: int, seconds: float) -> void:
 	var tree := e.get_tree()
+	var id := e.get_instance_id()  # 노드를 람다에 잡으면 화상 중 죽은 적마다 "Lambda capture was freed" 에러가 난다
 	for i in int(seconds):
-		tree.create_timer(1.0 + i).timeout.connect(func():
-			if is_instance_valid(e) and e.get("alive") and e.has_method("take_damage"):
-				e.take_damage(per_tick))
+		tree.create_timer(1.0 + i, false).timeout.connect(func():
+			var en := instance_from_id(id)
+			if is_instance_valid(en) and en.get("alive") and en.has_method("take_damage"):
+				en.take_damage(per_tick))
 
 
 static func _shove(e: Node3D, to: Vector3, seconds: float) -> void:
@@ -529,52 +556,6 @@ static func _chain(near: Array, count: int) -> Array:
 				next = e
 		current = next
 	return hits
-
-
-static func _chain_lines(origin: Vector3, hits: Array, parent: Node, color: Color) -> void:
-	var from := origin + Vector3.UP * 1.2
-	for e in hits:
-		var to: Vector3 = e.global_position + Vector3.UP * 1.0
-		RangedSkills3D.shot(from, to, parent, color)
-		from = to
-
-
-static func _chain_bolts(origin: Vector3, hits: Array, parent: Node, color: Color) -> void:
-	var from := origin + Vector3.UP * 1.25
-	var camera := parent.get_viewport().get_camera_3d()
-	var view_axis := camera.global_basis.z.normalized() if camera != null else Vector3.UP
-	var zigzag := [0.0, 0.65, -0.9, 0.6, -0.4, 0.0]
-	var widths := [-0.25, -0.085, 0.0, 0.085, 0.25]
-	var edge := Color(color.darkened(0.45), 0.55)
-	var colors := [edge, color.lightened(0.35), Color("fff3ff"), color.lightened(0.35), edge]
-	for hop in hits.size():
-		var target: Node3D = hits[hop]
-		var to := target.global_position + Vector3.UP * 1.25
-		var span := to - from
-		if span.length_squared() <= 0.0001:
-			continue
-		var across := view_axis.cross(span).normalized()
-		if across.is_zero_approx():
-			across = Vector3.RIGHT
-		var bend := minf(0.65, span.length() * 0.19)
-		var surface := SurfaceTool.new()
-		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for point in zigzag.size():
-			var along := float(point) / (zigzag.size() - 1)
-			var path := span * along + across * float(zigzag[point]) * bend
-			for rail in widths.size():
-				surface.set_color(colors[rail])
-				surface.add_vertex(path + across * float(widths[rail]))
-		var bolt := _make_vfx_mesh(parent, surface, widths.size(), zigzag.size())
-		bolt.global_position = from
-		bolt.hide()
-		var tween := bolt.create_tween()
-		tween.tween_interval(hop * 0.035)
-		tween.tween_callback(bolt.show)
-		tween.tween_interval(0.28)
-		tween.tween_property(bolt, "material_override:albedo_color:a", 0.0, 0.22)
-		tween.tween_callback(bolt.queue_free)
-		from = to
 
 
 static func _wave_front(origin: Vector3, dir: Vector3, reach: float, angle: float, delay: float, parent: Node) -> void:
@@ -605,12 +586,16 @@ static func _wave_front(origin: Vector3, dir: Vector3, reach: float, angle: floa
 	wave.global_position = origin + forward * reach * 0.30
 	wave.scale = Vector3(0.78, 0.77, 1.0)
 	var travel := maxf(delay, 0.01)
+	FX.Currents.foam(wave, half_width, sweep, travel)
 	var tween := wave.create_tween()
 	tween.tween_property(wave, "global_position", origin + forward * reach, travel)
 	tween.parallel().tween_property(wave, "scale", Vector3.ONE, travel).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_property(wave, "scale:y", 0.25, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tween.parallel().tween_property(wave, "material_override:albedo_color:a", 0.0, 0.30)
+	tween.parallel().tween_property(wave, "transparency", 1.0, 0.30)
 	tween.tween_callback(wave.queue_free)
+
+
+static var _vfx_mesh_mat: StandardMaterial3D
 
 
 static func _make_vfx_mesh(parent: Node, surface: SurfaceTool, columns: int, rows: int) -> MeshInstance3D:
@@ -620,31 +605,20 @@ static func _make_vfx_mesh(parent: Node, surface: SurfaceTool, columns: int, row
 			var b := a + columns
 			for index in [a, b, a + 1, a + 1, b, b + 1]:
 				surface.add_index(index)
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material.vertex_color_use_as_albedo = true
-	material.render_priority = 2
+	if _vfx_mesh_mat == null:  # 2026-12-16 줄기마다 새 재질이면 번개 사슬이 매번 ~13ms 멈췄다. 같이 쓰고 사라짐은 transparency로
+		_vfx_mesh_mat = StandardMaterial3D.new()
+		_vfx_mesh_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_vfx_mesh_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_vfx_mesh_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_vfx_mesh_mat.vertex_color_use_as_albedo = true
+		_vfx_mesh_mat.render_priority = 2
 	var instance := MeshInstance3D.new()
 	instance.mesh = surface.commit()
-	instance.material_override = material
+	instance.material_override = _vfx_mesh_mat
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	instance.top_level = true
 	parent.add_child(instance)
 	return instance
-
-
-## 투사체 그림을 from→to로 날린다. 걸리는 초를 돌려준다.
-static func _fly(proj: String, from: Vector3, to: Vector3, parent: Node) -> float:
-	var flight := clampf(from.distance_to(to) / RangedSkills3D.ORB_SPEED, 0.12, 0.8)
-	var p := _fx(proj, from, parent, 99, to - from)
-	if p == null:
-		return RangedSkills3D.orb(from, to, parent, Color.WHITE)
-	var tw := p.create_tween()
-	tw.tween_property(p, "global_position", to, flight)
-	tw.tween_callback(p.queue_free)
-	return flight
 
 
 ## 2026-12-07 서리 분출: 범위만큼 바닥에 서리 데칼(가장자리 페더링)이 번지고, 얼음 가루가 바깥으로 퍼진다.
@@ -663,7 +637,7 @@ static func _ground_patch(center: Vector3, radius: float, parent: Node, tex: Tex
 	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	pmat.albedo_texture = tex
 	pmat.albedo_color = Color(tint, 0.0)
-	pmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	pmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 	pmat.render_priority = 1  # 반투명 땅보다 나중에 그린다. 캐릭터는 깊이로 앞에 남는다
 	var decal := MeshInstance3D.new()
 	decal.mesh = plane
@@ -690,8 +664,8 @@ const _STORM_WHITE := Color(1.0, 0.97, 1.0)
 
 static func _lightning_storm(center: Vector3, radius: float, delay: float, parent: Node) -> void:
 	var root := Node3D.new()
-	root.position = center
 	parent.add_child(root)
+	root.global_transform = Transform3D(Basis.IDENTITY, center)
 	var mats: Array = []  # [재질, 기본 알파] — 마법진 전체 페이드용
 	var circle := _storm_circle(radius, mats)
 	root.add_child(circle)
@@ -723,8 +697,7 @@ static func _lightning_storm(center: Vector3, radius: float, delay: float, paren
 	var mote_fade := root.create_tween()
 	mote_fade.tween_interval(delay + 0.6)
 	mote_fade.tween_method(_storm_set_alpha.bind(mote_mats), 1.0, 0.0, 0.9)
-	var tree := parent.get_tree()
-	tree.create_timer(delay).timeout.connect(_storm_strike.bind(root, radius))
+	root.create_tween().tween_interval(delay).finished.connect(_storm_strike.bind(root, radius))
 	var rng := RandomNumberGenerator.new()
 	var count := 5
 	for i in count:
@@ -732,10 +705,8 @@ static func _lightning_storm(center: Vector3, radius: float, delay: float, paren
 		if i > 0:
 			var a := TAU * (i + rng.randf_range(-0.25, 0.25)) / (count - 1)
 			at = center + Vector3(cos(a), 0, sin(a)) * radius * rng.randf_range(0.35, 0.8)
-		tree.create_timer(delay + i * 0.06).timeout.connect(_bolt.bind(at, parent))
-	tree.create_timer(delay + 3.0).timeout.connect(func() -> void:
-		if is_instance_valid(root):
-			root.queue_free())
+		root.create_tween().tween_interval(delay + i * 0.06).finished.connect(_bolt.bind(at, parent))
+	root.create_tween().tween_interval(delay + 3.0).finished.connect(root.queue_free)
 
 
 ## 닿는 순간: 빛기둥 세 겹 + 충격파 고리 + 불꽃 + 그을음 + 빛.
@@ -1079,8 +1050,8 @@ static func _circle_fx(center: Vector3, radius: float, form: float, element: Str
 		return
 	var pal := _circle_palette(element)
 	var root := Node3D.new()
-	root.position = Vector3(center.x, 0.0, center.z)
 	parent.add_child(root)
+	root.global_transform = Transform3D(Basis.IDENTITY, center)
 	var mats: Array = []
 	var circle := _storm_circle(radius, mats, pal[0], pal[1])
 	root.add_child(circle)
@@ -1114,10 +1085,8 @@ static func _circle_fx(center: Vector3, radius: float, form: float, element: Str
 		var mote_fade := root.create_tween()
 		mote_fade.tween_interval(form + 0.4)
 		mote_fade.tween_method(_storm_set_alpha.bind(mote_mats), 1.0, 0.0, 0.8)
-	parent.get_tree().create_timer(form).timeout.connect(_circle_burst.bind(root, radius, pal, pillar))
-	parent.get_tree().create_timer(form + 2.4).timeout.connect(func() -> void:
-		if is_instance_valid(root):
-			root.queue_free())
+	root.create_tween().tween_interval(form).finished.connect(_circle_burst.bind(root, radius, pal, pillar))
+	root.create_tween().tween_interval(form + 2.4).finished.connect(root.queue_free)
 
 
 static func _circle_burst(root: Node3D, radius: float, pal: Array, pillar: bool) -> void:
@@ -1149,138 +1118,18 @@ static func _circle_burst(root: Node3D, radius: float, pal: Array, pillar: bool)
 	stw.tween_method(_storm_set_alpha.bind(spark_mats), 1.0, 0.0, 0.5)
 
 
-## 부채꼴 스킬용 지면 패턴: 사거리·각도와 맞는 부채꼴 고리+가장자리 선.
-static func _sector_fx(origin: Vector3, dir: Vector3, reach: float, angle_deg: float, form: float, element: String, parent: Node) -> void:
-	if not is_instance_valid(parent) or dir.length() < 0.01:
-		return
-	var pal := _circle_palette(element)
-	var base := atan2(dir.z, dir.x)
-	var half := deg_to_rad(angle_deg) * 0.5
-	var verts := PackedVector3Array()
-	var colors := PackedColorArray()
-	var seg := maxi(12, int(angle_deg / 4.0))
-	for band in [[0.9, 1.0, pal[0]], [0.48, 0.55, pal[1]], [0.68, 0.72, pal[1]]]:
-		for i in seg:
-			var a0 := base - half + 2.0 * half * float(i) / seg
-			var a1 := base - half + 2.0 * half * float(i + 1) / seg
-			_storm_quad_geo(verts, colors, [
-				Vector3(cos(a0) * reach * band[0], 0.12, sin(a0) * reach * band[0]),
-				Vector3(cos(a0) * reach * band[1], 0.12, sin(a0) * reach * band[1]),
-				Vector3(cos(a1) * reach * band[1], 0.12, sin(a1) * reach * band[1]),
-				Vector3(cos(a1) * reach * band[0], 0.12, sin(a1) * reach * band[0]),
-			], band[2])
-	for side in [-1.0, 1.0]:
-		var a: float = base + half * float(side)
-		var d := Vector3(cos(a), 0, sin(a))
-		_storm_strip_geo(verts, colors, d * reach * 0.3 + Vector3(0, 0.12, 0), d * reach + Vector3(0, 0.12, 0), 0.16, pal[0])
-	for i in 9:
-		var a := base - half + 2.0 * half * float(i) / 8.0
-		var d := Vector3(cos(a), 0, sin(a))
-		_storm_strip_geo(verts, colors, d * reach * 0.78 + Vector3(0, 0.12, 0), d * reach * 0.9 + Vector3(0, 0.12, 0), 0.14, pal[1])
-	var root := Node3D.new()
-	root.position = Vector3(origin.x, 0.0, origin.z)
-	parent.add_child(root)
-	var mats: Array = []
-	var mesh := _storm_vcolor_mesh(verts, colors, mats)
-	root.add_child(mesh)
-	form = maxf(form, 0.12)
-	root.scale = Vector3(0.6, 1.0, 0.6)
-	var tw := root.create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(root, "scale", Vector3.ONE, form).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_method(_storm_set_alpha.bind(mats), 0.0, 1.0, minf(form, 0.18))
-	var fade := root.create_tween()
-	fade.tween_interval(form + 0.25)
-	fade.tween_method(_storm_set_alpha.bind(mats), 1.0, 0.0, 0.7)
-	parent.get_tree().create_timer(form + 1.4).timeout.connect(func() -> void:
-		if is_instance_valid(root):
-			root.queue_free())
-
-
-## 직선 스킬용 지면 패턴: 양쪽 가장자리 선 + 가운데 룬 틱.
-static func _line_fx(origin: Vector3, dir: Vector3, length: float, width: float, element: String, parent: Node) -> void:
-	if not is_instance_valid(parent) or dir.length() < 0.01:
-		return
-	var pal := _circle_palette(element)
-	var side := Vector3(-dir.z, 0, dir.x)
-	var verts := PackedVector3Array()
-	var colors := PackedColorArray()
-	for s in [-1.0, 1.0]:
-		_storm_strip_geo(verts, colors,
-			side * width * 0.5 * s + Vector3(0, 0.12, 0),
-			dir * length + side * width * 0.5 * s + Vector3(0, 0.12, 0), 0.14, pal[0])
-	var ticks := maxi(3, int(length / 1.6))
-	for i in ticks:
-		var at := dir * (length * (float(i) + 0.5) / ticks)
-		_storm_strip_geo(verts, colors,
-			at - side * width * 0.32 + Vector3(0, 0.12, 0),
-			at + side * width * 0.32 + Vector3(0, 0.12, 0), 0.16, pal[1])
-	var root := Node3D.new()
-	root.position = Vector3(origin.x, 0.0, origin.z)
-	parent.add_child(root)
-	var mats: Array = []
-	root.add_child(_storm_vcolor_mesh(verts, colors, mats))
-	var tw := root.create_tween()
-	tw.tween_method(_storm_set_alpha.bind(mats), 0.0, 1.0, 0.15)
-	var fade := root.create_tween()
-	fade.tween_interval(0.4)
-	fade.tween_method(_storm_set_alpha.bind(mats), 1.0, 0.0, 0.7)
-	parent.get_tree().create_timer(1.6).timeout.connect(func() -> void:
-		if is_instance_valid(root):
-			root.queue_free())
-
-
-## 단일·체인 타격 이펙트(2026-12-16 사용자 정정: 마법진은 범위 스킬만,
-## 나머지는 스킬에 맞는 타격 연출). 맞은 자리에서 속성 파편이 터진다.
-## 불은 불씨가 오르고, 얼음은 파편이 떨어지고, 나머지는 옆으로 퍼진다.
-static func _hit_burst(pos: Vector3, element: String, parent: Node, big: bool) -> void:
-	if not is_instance_valid(parent):
-		return
-	var pal := _circle_palette(element)
-	var root := Node3D.new()
-	root.position = pos
-	parent.add_child(root)
-	var rng := RandomNumberGenerator.new()
-	if big:
-		var pillar := _storm_pillar(0.85, 3.4, pal[0])
-		pillar.position = Vector3(0, -1.0 + 1.7, 0)
-		root.add_child(pillar)
-		var ptw := root.create_tween()
-		ptw.tween_method(_storm_set_shader_alpha.bind(pillar), 0.55, 0.0, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	for spec in [[36 if big else 22, 1.5 if big else 1.0, 1.7 if big else 1.15, pal[1], 0.95],
-			[12, 0.65, 1.5, pal[2], 0.95]]:
-		var spark_mats: Array = []
-		var sparks := _storm_sparks(int(spec[0]), spec[1], spec[2], spec[3], spec[4], spark_mats, rng)
-		sparks.position = Vector3(0, -0.7, 0)
-		root.add_child(sparks)
-		var stw := root.create_tween()
-		stw.set_parallel(true)
-		match element:
-			"fire":
-				stw.tween_property(sparks, "position:y", 0.5, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-				stw.tween_property(sparks, "scale", Vector3(1.25, 1.1, 1.25), 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-			"ice":
-				stw.tween_property(sparks, "position:y", -1.5, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-				stw.tween_property(sparks, "scale", Vector3(1.3, 0.8, 1.3), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-			_:
-				stw.tween_property(sparks, "scale", Vector3(1.55, 0.72, 1.55), 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		stw.tween_method(_storm_set_alpha.bind(spark_mats), 1.0, 0.0, 0.5)
-	parent.get_tree().create_timer(1.0).timeout.connect(func() -> void:
-		if is_instance_valid(root):
-			root.queue_free())
-
-
 static func _bolt(at: Vector3, parent: Node) -> void:
 	if not is_instance_valid(parent):
 		return
-	_fx("chain_strike", at + Vector3.UP * 0.05, parent)  # 번개 줄기는 가늘고 각진 2D 그림(3D 기둥·굵은 storm_strike는 지렁이처럼 보였다, 사용자 2026-12-09)
+	var variant := absi(hash(at)) % 7
+	var offset := FX.Geo.view(parent).x * (variant - 3.0) * 0.65
+	FX.Lightning.arc(parent, at + Vector3.UP * 16.0 + offset, at + Vector3.UP * 0.2, variant, 0.0, 1.24)
 	_impact_glow(at, Color(0.75, 0.5, 1.0), 10.0, 7.0, 0.0, 0.3, parent)
 	_ground_patch(at, 1.8, parent, _patch_tex(), Color(1.0, 0.92, 1.0), 1.0, 0.04, 0.06, 0.18)  # 닿는 순간 섬광
 	_ground_patch(at, 1.3, parent, _patch_tex(), Color(0.16, 0.08, 0.22), 0.75, 0.08, 1.2, 0.8)  # 그을음
 
 
-## 2026-12-07 사용자 확정(2D 그림·매끈한 3D·도트풍 3D 비교 후): 서리 분출 본체는 도트풍 3D 결정.
-## 4면 각진 결정이 시전자 둘레에서 바깥으로 차례로 솟았다가 땅으로 꺼진다. 색은 3단 팔레트+디더링+남색 테두리.
+## 서리 분출은 기존 4면 결정이 바깥으로 솟는 순서를 유지하고, 각 면의 높이와 각도에 따라 서리와 반사를 칠한다.
 static func _frost_crystals(center: Vector3, radius: float, parent: Node) -> void:
 	var rng := RandomNumberGenerator.new()
 	var rings := [[0.8, 4], [1.9, 7], [3.0, 10], [radius * 0.88, 13]]
@@ -1317,7 +1166,7 @@ static func _crystal(parent: Node, pos: Vector3, basis: Basis, w: float, h: floa
 	return c
 
 
-## 결정(4면 원뿔)·바위(낮은 다면체) 메시와 도트 재질. 면마다 평평한 법선이라 면 단위로 색이 끊긴다.
+## 결정과 바위 메시 및 재질. 면마다 평평한 법선이라 면 단위로 색이 끊긴다.
 static var _rock_mesh: ArrayMesh
 static var _rock_mat: ShaderMaterial
 static var _stone_mat: ShaderMaterial
@@ -1330,7 +1179,7 @@ static func _ensure_crystal() -> void:
 	cyl.top_radius = 0.0
 	cyl.bottom_radius = 0.55
 	cyl.height = 1.0
-	cyl.radial_segments = 4
+	cyl.radial_segments = 6
 	cyl.rings = 1
 	_crystal_mesh = _flat_mesh(cyl, Vector3(0, 0.5, 0))  # 밑면이 기준점(땅에서 솟게)
 	var ball := SphereMesh.new()
@@ -1341,8 +1190,9 @@ static func _ensure_crystal() -> void:
 	_rock_mesh = _flat_mesh(ball, Vector3(0, 0.3, 0))
 	var outline := ShaderMaterial.new()
 	outline.shader = preload("res://shaders/frost_crystal_outline.gdshader")
+	outline.set_shader_parameter("width", 0.045)
 	_crystal_mat = ShaderMaterial.new()
-	_crystal_mat.shader = preload("res://shaders/frost_crystal_pixel.gdshader")
+	_crystal_mat.shader = preload("res://shaders/skill_facets.gdshader")
 	_crystal_mat.next_pass = outline
 	var rock_line := ShaderMaterial.new()
 	rock_line.shader = outline.shader
@@ -1350,6 +1200,7 @@ static func _ensure_crystal() -> void:
 	rock_line.set_shader_parameter("width", 0.06)
 	_rock_mat = ShaderMaterial.new()
 	_rock_mat.shader = _crystal_mat.shader
+	_rock_mat.set_shader_parameter("frost", 0.0)
 	_rock_mat.set_shader_parameter("dark", Color(0.27, 0.19, 0.13))
 	_rock_mat.set_shader_parameter("mid", Color(0.45, 0.35, 0.26))
 	_rock_mat.set_shader_parameter("light", Color(0.62, 0.53, 0.42))
@@ -1363,6 +1214,7 @@ static func _ensure_crystal() -> void:
 	stone_line.set_shader_parameter("width", 0.05)
 	_stone_mat = ShaderMaterial.new()
 	_stone_mat.shader = _crystal_mat.shader
+	_stone_mat.set_shader_parameter("frost", 0.0)
 	_stone_mat.set_shader_parameter("dark", Color("4a3f36"))
 	_stone_mat.set_shader_parameter("mid", Color("655953"))
 	_stone_mat.set_shader_parameter("light", Color("877666"))
@@ -1391,7 +1243,7 @@ static func _flat_mesh(src: PrimitiveMesh, offset: Vector3) -> ArrayMesh:
 	return mesh
 
 
-## 2026-12-07 얼음 송곳 도트풍 3D: 떨어지는 동안(delay) 범위에 옅은 서리가 깔리고, 하늘에서 거꾸로 선 고드름이 범위 곳곳에
+## 2026-12-07 얼음 송곳 3D: 떨어지는 동안(delay) 범위에 옅은 서리가 깔리고, 하늘에서 거꾸로 선 고드름이 범위 곳곳에
 ## 내리꽂힌다. 꽂힌 자리마다 결정 세 개가 솟고 서리가 남는다.
 static func _ice_spikes(center: Vector3, radius: float, delay: float, parent: Node) -> void:
 	_ensure_crystal()
@@ -1424,8 +1276,8 @@ const _PRISON_WHITE := Color(0.93, 0.99, 1.0)
 
 static func _frost_prison_circle(center: Vector3, radius: float, hold: float, parent: Node) -> void:
 	var root := Node3D.new()
-	root.position = center
 	parent.add_child(root)
+	root.global_transform = Transform3D(Basis.IDENTITY, center)
 	var mats: Array = []
 	var circle := _storm_circle(radius, mats, _PRISON_MAIN, _PRISON_SUB)
 	for entry in mats:  # 결정 벽에 가려지지 않고, 흰 서리 바닥 위에서도 읽히게 일반 혼합으로 위에 그린다
@@ -1485,12 +1337,10 @@ static func _frost_prison_circle(center: Vector3, radius: float, hold: float, pa
 		stw.set_parallel(true)
 		stw.tween_property(sparks, "scale", Vector3(1.3, 0.7, 1.3), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		stw.tween_method(_storm_set_alpha.bind(spark_mats), 1.0, 0.0, 0.5)
-	parent.get_tree().create_timer(hold + 2.2).timeout.connect(func() -> void:
-		if is_instance_valid(root):
-			root.queue_free())
+	root.create_tween().tween_interval(hold + 2.2).finished.connect(root.queue_free)
 
 
-## 2026-12-07 서리 감옥 도트풍 3D: 범위 가장자리를 따라 높은 결정 벽이 안쪽으로 기울어 솟아 가두고(경직 동안), 깨지듯 꺼진다.
+## 2026-12-07 서리 감옥 3D: 범위 가장자리를 따라 높은 결정 벽이 안쪽으로 기울어 솟아 가두고(경직 동안), 깨지듯 꺼진다.
 static func _frost_prison(center: Vector3, radius: float, hold: float, parent: Node) -> void:
 	_ensure_crystal()
 	_frost_prison_circle(center, radius, hold, parent)
@@ -1508,7 +1358,7 @@ static func _frost_prison(center: Vector3, radius: float, hold: float, parent: N
 	_frost_dust(center, radius, parent)
 
 
-## 2026-12-09 대지 가시(대지 중급) 도트풍 3D: 흙 자국·균열 위로 뾰족한 돌 가시가 안쪽부터 솟았다 가라앉는다(단단한 모양 = 3D, 먼지 = 2D).
+## 2026-12-09 대지 가시(대지 중급) 3D: 흙 자국·균열 위로 뾰족한 돌 가시가 안쪽부터 솟았다 가라앉는다(단단한 모양 = 3D, 먼지 = 2D).
 static func _earth_spikes(center: Vector3, radius: float, delay: float, parent: Node) -> void:
 	_ensure_crystal()
 	_ground_patch(center, radius, parent, _patch_tex(), Color("3a2c20"), 0.85, maxf(delay, 0.1), 1.2, 1.0)
@@ -1524,11 +1374,11 @@ static func _earth_spikes(center: Vector3, radius: float, delay: float, parent: 
 			_crystal(parent, center + out * (d + 0.5), Basis(Vector3(rng.randf(), 1.0, rng.randf()).normalized(), rng.randf() * TAU), 0.45, 0.4, delay + d / radius * 0.2, 0.8, "boulder")
 	for i in 2:
 		var a := rng.randf() * TAU
-		_fx("fx_rock_hit", center + Vector3(cos(a), 0.4, sin(a)) * radius * 0.45, parent)
+		FX.Contact.burst(parent, center + Vector3(cos(a), 0.4, sin(a)) * radius * 0.45, "earth", 0.94, delay)
 
 
-## 2026-11-30 사용자: 어스퀘이크는 진짜 땅이 갈라져 보이게 — 균열 흔적(땅에 눕힌 도트 균열 + 흙 자국이 남았다 사라짐, 먼지는 2D)
-## + 흙·바위 조각이 솟았다 가라앉음(도트풍 3D 바위) + 화면 흔들림. 지형 자체는 길찾기 때문에 바꾸지 않는다.
+## 어스퀘이크는 지면의 균열·흙 자국과 튀어 오르는 돌조각을 남긴다.
+## + 흙·바위 조각이 솟았다 가라앉음(3D 바위) + 화면 흔들림. 지형 자체는 길찾기 때문에 바꾸지 않는다.
 ## 2026-12-15 어스퀘이크 애니풍 마법진(보라 낙뢰·메테오·서리 감옥과 같은 기법):
 ## 흔들리기 전(delay) 실제 반경만큼 대지 마법진이 그려지며 돌고, 닿는 순간
 ## 먼지 충격파와 흙 파편이 터진다. 균열·바위·흔들림 등 기존 연출은 그대로.
@@ -1539,8 +1389,8 @@ const _QUAKE_WHITE := Color(1.0, 0.95, 0.85)
 
 static func _earthquake_circle(center: Vector3, radius: float, delay: float, parent: Node) -> void:
 	var root := Node3D.new()
-	root.position = center
 	parent.add_child(root)
+	root.global_transform = Transform3D(Basis.IDENTITY, center)
 	var mats: Array = []
 	var circle := _storm_circle(radius, mats, _QUAKE_MAIN, _QUAKE_SUB)
 	root.add_child(circle)
@@ -1571,10 +1421,8 @@ static func _earthquake_circle(center: Vector3, radius: float, delay: float, par
 	var mote_fade := root.create_tween()
 	mote_fade.tween_interval(delay + 0.6)
 	mote_fade.tween_method(_storm_set_alpha.bind(mote_mats), 1.0, 0.0, 0.9)
-	parent.get_tree().create_timer(delay).timeout.connect(_earthquake_burst.bind(root, radius))
-	parent.get_tree().create_timer(delay + 3.0).timeout.connect(func() -> void:
-		if is_instance_valid(root):
-			root.queue_free())
+	root.create_tween().tween_interval(delay).finished.connect(_earthquake_burst.bind(root, radius))
+	root.create_tween().tween_interval(delay + 3.0).finished.connect(root.queue_free)
 
 
 ## 닿는 순간: 먼지 충격파 고리 두 겹 + 흙 파편. 빛기둥 대신 낮고 넓게 터진다(대지 정체성).
@@ -1614,7 +1462,7 @@ static func _earthquake(center: Vector3, radius: float, delay: float, parent: No
 	for i in 4:
 		var a := rng.randf() * TAU
 		var spot := center + Vector3(cos(a), 0.4, sin(a)) * radius * rng.randf_range(0.2, 0.7)
-		parent.get_tree().create_timer(delay + i * 0.08).timeout.connect(func(): if is_instance_valid(parent): _fx("fx_rock_hit", spot, parent))
+		FX.Contact.burst(parent, spot, "earth", 1.12, delay + i * 0.08)
 	_shake(parent, 0.35, 0.9, delay)
 
 
@@ -1627,7 +1475,7 @@ static func _earth_slam(at: Vector3, parent: Node) -> void:
 		var a := rng.randf() * TAU
 		_crystal(parent, at + Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.3, 1.4), Basis(Vector3(rng.randf(), 1.0, rng.randf()).normalized(), rng.randf() * TAU),
 			rng.randf_range(0.4, 0.7), rng.randf_range(0.35, 0.6), rng.randf_range(0.0, 0.1), 0.4, "boulder")
-	_fx("fx_rock_hit", at + Vector3.UP * 0.4, parent)
+	FX.Contact.burst(parent, at + Vector3.UP * 0.4, "earth", 0.93)
 	_shake(parent, 0.12, 0.3)
 
 
@@ -1685,12 +1533,11 @@ static func _shake(parent: Node, strength: float, seconds: float, after: float =
 ## 2026-12-09 광풍(바람 상급 초안): 범위 둘레에 회오리 세 개가 차례로 서고 가운데에서 바람이 바깥으로 휘돈다. 바닥엔 옅은 흙먼지 자국.
 static func _wind_gale(center: Vector3, radius: float, parent: Node) -> void:
 	_ground_patch(center, radius * 0.8, parent, _patch_tex(), Color("896d57"), 0.35, 0.2, 0.8, 0.8)
-	_fx("fx_wind_swirl", center + Vector3.UP * 0.05, parent)
-	var tree := parent.get_tree()
+	FX.Currents.spiral(parent, center, radius, "swirl")
 	for i in 3:
 		var a := TAU * i / 3.0 + 0.4
 		var spot := center + Vector3(cos(a), 0, sin(a)) * radius * 0.5 + Vector3.UP * 0.05
-		tree.create_timer(i * 0.1).timeout.connect(func(): if is_instance_valid(parent): _fx("aoe_tornado", spot, parent))
+		FX.Currents.spiral(parent, spot, radius * 0.44, "funnel", i * 0.1)
 
 
 ## 이펙트가 주변을 밝히는 빛: rise초 동안 peak까지 밝아졌다가 fall초에 걸쳐 꺼진다(그림자 없음, 땅·캐릭터를 물들인다).
@@ -1720,6 +1567,8 @@ static func _impact_glow(at: Vector3, color: Color, peak: float, light_range: fl
 
 ## 번지는 광채: 카메라를 보는 둥근 빛 판을 더하기 혼합으로 그려 밝은 가운데가 하얗게 날아가 보이게 한다.
 static var _glow_tex: GradientTexture2D
+static var _glow_quad: QuadMesh
+static var _glow_mats: Dictionary = {}  # Color → StandardMaterial3D
 
 
 static func _glow_card(pos: Vector3, color: Color, size: float, dur: float, parent: Node) -> void:
@@ -1735,27 +1584,34 @@ static func _glow_card(pos: Vector3, color: Color, size: float, dur: float, pare
 		_glow_tex.fill_to = Vector2(1.0, 0.5)
 		_glow_tex.width = 64
 		_glow_tex.height = 64
-	var quad := QuadMesh.new()
-	quad.size = Vector2(size, size)
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.albedo_texture = _glow_tex
-	m.albedo_color = color
-	m.no_depth_test = true
-	m.render_priority = 11  # 이펙트 그림(10) 위에 더한다
+	# 2026-12-16 판마다 새 재질을 붙이면 붙일 때마다 ~11ms 멈췄다(낙뢰는 줄기마다). 색별 재질·판 하나를 같이 쓰고
+	# 크기는 scale, 사라짐은 판의 transparency로 한다.
+	if _glow_quad == null:
+		_glow_quad = QuadMesh.new()
+		_glow_quad.size = Vector2.ONE
+	var m: StandardMaterial3D = _glow_mats.get(color)
+	if m == null:
+		m = StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		m.billboard_keep_scale = true
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.albedo_texture = _glow_tex
+		m.albedo_color = color
+		m.no_depth_test = true
+		m.render_priority = 11  # 이펙트 그림(10) 위에 더한다
+		_glow_mats[color] = m
 	var card := MeshInstance3D.new()
-	card.mesh = quad
+	card.mesh = _glow_quad
 	card.material_override = m
 	card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(card)
 	card.global_position = pos
-	card.scale = Vector3.ONE * 0.5
+	card.scale = Vector3.ONE * size * 0.5
 	var tw := card.create_tween()
-	tw.tween_property(card, "scale", Vector3.ONE, 0.12).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(m, "albedo_color:a", 0.0, dur).set_ease(Tween.EASE_IN)
+	tw.tween_property(card, "scale", Vector3.ONE * size, 0.12).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(card, "transparency", 1.0, dur).set_ease(Tween.EASE_IN)
 	tw.tween_callback(card.queue_free)
 
 
@@ -1784,17 +1640,12 @@ const _METEOR_SUB := Color(1.0, 0.62, 0.2)
 const _METEOR_WHITE := Color(1.0, 0.92, 0.75)
 
 
-static func _meteor_descent(vfx: String, center: Vector3, radius: float, delay: float, parent: Node) -> void:
-	var meteor := VFX.play(vfx, center + Vector3.UP * 0.06, parent)
-	if meteor != null:
-		meteor.pixel_size *= radius / 20.0
-		meteor.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
-		meteor.modulate.a = 0.88
-		meteor.render_priority = 2
+static func _meteor_descent(_vfx: String, center: Vector3, radius: float, delay: float, parent: Node) -> void:
+	FX.Fire.fall(parent, center, radius, delay, true)
 	_effect_light(center, Color(1.0, 0.35, 0.1), 2.2, radius * 1.15, delay, 0.05, parent)
 	var root := Node3D.new()
-	root.position = center
 	parent.add_child(root)
+	root.global_transform = Transform3D(Basis.IDENTITY, center)
 	var mats: Array = []
 	var circle := _storm_circle(radius, mats, _METEOR_MAIN, _METEOR_SUB)
 	root.add_child(circle)
@@ -1825,9 +1676,7 @@ static func _meteor_descent(vfx: String, center: Vector3, radius: float, delay: 
 	var mote_fade := root.create_tween()
 	mote_fade.tween_interval(delay + 0.5)
 	mote_fade.tween_method(_storm_set_alpha.bind(mote_mats), 1.0, 0.0, 0.9)
-	parent.get_tree().create_timer(delay + 3.0).timeout.connect(func() -> void:
-		if is_instance_valid(root):
-			root.queue_free())
+	root.create_tween().tween_interval(delay + 3.0).finished.connect(root.queue_free)
 
 
 static func _meteor_ground(center: Vector3, radius: float, parent: Node) -> void:
@@ -1838,8 +1687,8 @@ static func _meteor_ground(center: Vector3, radius: float, parent: Node) -> void
 	var rng := RandomNumberGenerator.new()
 	# 화염 기둥 세 겹 + 충격파 고리 + 불꽃(보라 낙뢰와 같은 기법, 불 팔레트)
 	var root := Node3D.new()
-	root.position = center
 	parent.add_child(root)
+	root.global_transform = Transform3D(Basis.IDENTITY, center)
 	for spec in [[0.62, 2.2, _METEOR_MAIN, 0.5], [0.38, 1.9, _METEOR_SUB, 0.7], [0.2, 1.6, _METEOR_WHITE, 1.0]]:
 		var pillar := _storm_pillar(radius * spec[0], radius * spec[1], spec[2])
 		pillar.scale = Vector3(0.75, 1.0, 0.75)
@@ -1863,9 +1712,7 @@ static func _meteor_ground(center: Vector3, radius: float, parent: Node) -> void
 		stw.set_parallel(true)
 		stw.tween_property(sparks, "scale", Vector3(1.4, 0.7, 1.4), 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		stw.tween_method(_storm_set_alpha.bind(spark_mats), 1.0, 0.0, 0.55)
-	parent.get_tree().create_timer(1.2).timeout.connect(func() -> void:
-		if is_instance_valid(root):
-			root.queue_free())
+	root.create_tween().tween_interval(1.2).finished.connect(root.queue_free)
 	var pieces := 7
 	for i in pieces:
 		var a := TAU * (i + rng.randf_range(-0.3, 0.3)) / pieces
@@ -1939,6 +1786,80 @@ static func _frost_dust(center: Vector3, radius: float, parent: Node) -> void:
 	dust.global_position = center + Vector3.UP * 0.4
 	dust.emitting = true
 	dust.finished.connect(dust.queue_free)
+
+
+## 2026-12-16 첫 발동 끊김 제거: 스킬마다 처음 쓸 때 그림·셰이더·파티클·소리를 만드느라 20~40ms, 첫 낙뢰는 프레임이
+## ~200ms까지 멈췄다. 게임 시작 때 안 보이는 작은 화면(별도 World3D, 흔들림도 그 카메라에만)에서 한 번씩 그려 둔다.
+## 피해·소리 재생·화면 물들이기(_screen_wash)는 부르지 않는다. 한 번만 돈다.
+static var _warmed := false
+
+
+static func warm_up(tree: SceneTree) -> void:
+	if _warmed or tree == null:
+		return
+	_warmed = true
+	# 같은 월드(안개·그림자·환경이 같아야 실제 화면용 셰이더가 만들어진다)의 게임 카메라에서 먼 곳을 따로 비춘다.
+	# 땅 밑은 안 된다: 깊이 무시(no_depth_test) 그림이 땅을 뚫고 게임 화면에 보인다.
+	var vp := SubViewport.new()
+	vp.size = Vector2i(96, 96)
+	vp.world_3d = tree.root.world_3d
+	vp.msaa_3d = Viewport.MSAA_DISABLED  # PixelView3D 화면과 같게
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var cam := Camera3D.new()
+	vp.add_child(cam)
+	tree.root.add_child(vp)
+	var c := Vector3(5000, 0, 5000)
+	cam.look_at_from_position(c + Vector3(0, 14, 12), c)
+	var dummy := Node3D.new()  # 번개 사슬이 겨눌 자리
+	vp.add_child(dummy)
+	dummy.position = c + Vector3(3, 0, 0)
+	var audio := tree.root.get_node_or_null("AudioManager")
+	var ids := {}
+	for def in SKILLS.values():
+		if audio != null and audio.has_method("_streams_for") and sound_id(def) != "":
+			audio._streams_for(sound_id(def))
+		if audio != null and audio.has_method("_streams_for") and def.has("art_sfx"):
+			audio._streams_for(str(def.art_sfx))
+	for id in VFX.EFFECTS.keys() + VFX.ADVANCED_EFFECTS.keys():
+		ids[id] = true
+	var steps: Array[Callable] = [
+		func(): _frost_crystals(c, 4.5, vp); _frost_ground(c, 4.5, vp),
+		func(): _lightning_storm(c, 5.5, 0.3, vp),
+		func(): _ice_spikes(c, 4.5, 0.5, vp),
+		func(): _frost_prison(c, 5.0, 1.2, vp),
+		func(): _earth_spikes(c, 4.5, 0.3, vp),
+		func(): _earthquake(c, 6.0, 0.4, vp),
+		func(): _earth_slam(c, vp),
+		func(): _wind_gale(c, 6.0, vp),
+		func(): _meteor_descent("aoe_meteor", c, 6.0, 0.75, vp); _meteor_ground(c, 6.0, vp),
+		func(): _wave_front(c, Vector3.RIGHT, 11.0, 60.0, 0.4, vp),
+		func(): FX.Lightning.chain(vp, c, [dummy]),
+		func(): FX.Projectile.rain(vp, c, 5.0, 0.45),
+		func(): FX.Projectile.pin(dummy),
+		func(): FX.Currents.spiral(vp, c, 5.5, "pool"),
+		func(): FX.Currents.spiral(vp, c, 4.0, "funnel"),
+		func(): FX.Fire.flames(vp, c, 4.5, 1.85, true),
+		func(): _effect_light(c, Color.WHITE, 9.0, 8.0, 0.03, 0.3, vp); _glow_card(c, Color.WHITE, 6.0, 0.3, vp),
+		func(): SwordArts3D._swoosh(c, Vector3.RIGHT, 3.0, 0.0, 90.0, 0.1, vp); SwordArts3D._ring(c, 1.0, 2.0, vp, 0.0, 0.2); _glow_card(c, SwordArts3D.EDGE, 3.0, 0.2, vp),
+	]  # ArcaneVolley3D(마탄)는 총소리를 내서 뺐다
+	# 공용 셰이더를 한 번 그려 두고, 각 속성의 메시도 여러 프레임에 걸쳐 준비한다.
+	for kind in ["arrow", "snipe", "pierce", "iron", "bullet", "fire", "water", "ice", "wind", "earth", "lightning"]:
+		steps.append(func(): FX.Projectile.fly(vp, c, dummy.position, 0.3, kind))
+	for kind in FX.Contact.COLORS:
+		steps.append(func(): FX.Contact.burst(vp, c, kind))
+	for kind in ["steel", "silver", "iron", "rose", "sun"]:
+		steps.append(func(): FX.Blade.cut(vp, c, kind, -0.5, 0.81))
+	for id in ids:
+		steps.append(func(): _fx(id, c, vp))
+	for def in SKILLS.values():  # 빛 판 재질은 색별로 하나씩
+		if def.has("light"):
+			var lt: Array = def.light
+			steps.append(func(): _glow_card(c, Color(lt[0], lt[1], lt[2]), 4.0, 0.2, vp))
+	for f in steps:  # 한 프레임에 하나씩: 시작 화면이 한 번에 길게 멈추지 않게
+		f.call()
+		await tree.process_frame
+	await tree.create_timer(4.0).timeout  # 늦게 터지는 단계(지연 피해 시점의 그림)까지 그려지고 정리되게
+	vp.queue_free()
 
 
 ## 이펙트 그림은 카메라를 향해 기울어 서 있어, 기준점 아래(바닥 원·물결 아래쪽)가 땅에 묻혀 잘렸다. 땅에 가려지지 않게 그린다.

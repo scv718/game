@@ -10,6 +10,7 @@ const GROUP := "merc_detail_window"
 const DESIGN := preload("res://scripts/command_theme.gd")
 const PALETTE := DESIGN.WOOD_PALETTE
 const ItemIcons := preload("res://scripts/item_icons.gd")
+const SKILL_CONCEPT_ATLAS := preload("res://ui/icons/skills/skill_concepts_atlas.png")
 const ROLE_KO := {"elite": "정예", "leader": "부대장", "bench": "대기"}
 const FILTERS := [["", "전체"], ["elite", "정예"], ["leader", "부대장"], ["bench", "대기"]]
 
@@ -456,6 +457,17 @@ func _build_skills(merc: MercenaryData) -> void:
 			card.modulate.a = 0.72
 		var row := HBoxContainer.new()
 		card.add_child(row)
+		var icon_texture := _skill_icon(str(slot.get("id", "")))
+		if icon_texture != null:
+			var icon := TextureRect.new()
+			icon.custom_minimum_size = Vector2(48, 48)
+			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+			icon.texture = icon_texture
+			icon.tooltip_text = str(definition.get("name", ""))
+			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_child(icon)
 		var kind := _label("패시브" if passive else "액티브", row, 12, PALETTE.MUTED)
 		kind.custom_minimum_size.x = 52.0
 		kind.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -469,6 +481,25 @@ func _build_skills(merc: MercenaryData) -> void:
 			_label(details, text, 12, PALETTE.MUTED).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var state := _label("사용 가능" if unlocked else "Lv.%d 해금" % int(slot.unlock), row, 12, PALETTE.GOOD if unlocked else PALETTE.MUTED)
 		state.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+
+func _skill_icon(skill_id: String) -> Texture2D:
+	var region: Rect2
+	match skill_id:
+		"f_meteor":
+			region = Rect2(0, 0, 627, 627)
+		"l_chain":
+			region = Rect2(627, 0, 627, 627)
+		"w_wave":
+			region = Rect2(0, 627, 627, 627)
+		"k_aegis":
+			region = Rect2(627, 627, 627, 627)
+		_:
+			return null
+	var atlas := AtlasTexture.new()
+	atlas.atlas = SKILL_CONCEPT_ATLAS
+	atlas.region = region
+	return atlas
 
 
 func _skill_details(definition: Dictionary, passive: bool) -> String:

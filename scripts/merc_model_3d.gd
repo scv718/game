@@ -2,10 +2,10 @@ extends Node3D
 class_name MercModel3D
 
 ## Tripo 3D 용병(2026-12-19). 외형(look)에 3D 모델이 있으면 도트 스프라이트 대신 이걸 쓴다.
-## 모델·무기·rigs.json은 D:/Tools/trellis2/capture_tripo_walk.gd 캡처에서 맞춘 값 그대로다(DUMP_ONLY=1로 뽑음):
-## 무기마다 붙는 뼈와 그 뼈 기준 위치·회전이 들어 있어 여기선 계산 없이 붙인다.
+## 기본 부착값은 capture_tripo_walk.gd에서 가져온다. motion_set이 있으면 전용 클립과 손바닥 기준점을 쓴다.
+## 공격은 stance 라이브러리에서 교대로 고르며, release 표식에서 전투 판정과 발사 위치를 맞춘다.
 ## - 대기·공격: 무기를 손에, 이동: 허리·등에 넣는다.
-## - 지팡이·손 방패는 손목을 따라 돌지 않는다(지팡이는 머리가 위, 방패는 세워서 몸 바깥). 매 프레임 그리기 직전에 맞춘다.
+## - 지팡이는 머리가 위로 가게 한다. 아린은 손에 붙인 지팡이의 기울기를 클립에서 정한다. 방패는 세워서 몸 바깥에 둔다.
 ## - 화면은 무조명 텍스처 + 외곽선(스프라이트도 무조명이라 밤낮 표현이 같다).
 
 const DIR := "res://assets/production/ai_mercs/models/tripo/"
@@ -32,7 +32,17 @@ var _idle := &""
 var _run := &""
 var _attack := &""
 var _attack_left := 0.0
+var _motion_turn := 0
+var _motions: Array = []
+var release_time := 0.0
+var current_motion := &""
+var _windup_target := 0
+var _windup_clock := 0.0
+var _windup_frame := -1
+var _fired_frame := -1
+var _tick_seconds := 1.0 / 60.0
 var _mats: Array[ShaderMaterial] = []
+var _aegis := 0.0
 var weapon_hand: Node3D
 var weapon_back: Node3D
 var shield_hand: Node3D
@@ -55,7 +65,10 @@ static func has_look(look: String) -> bool:
 static func attach(visual: Node3D, body_mesh: MeshInstance3D, look: String) -> MercModel3D:
 	if visual == null or not has_look(look):
 		return null
-	var scene := load(DIR + look + ".glb") as PackedScene
+	var path := DIR + String(_rigs[look].get("motion_skin", look + ".glb"))
+	if not ResourceLoader.exists(path):
+		path = DIR + look + ".glb"
+	var scene := load(path) as PackedScene
 	if scene == null:
 		return null
 	var m := MercModel3D.new()
@@ -117,6 +130,16 @@ func _build(model: Node3D) -> bool:
 		if _rig.has(key):
 			var file: String = _rig["weapon2"] if key.begins_with("shield") else _rig["weapon"]
 			set(key, _weapon(_rig[key], DIR + "weapons/" + file + ".glb", outline, _dynamic(key)))
+	if _rig.has("motion_set"):
+		var path := DIR + "motions/" + String(_rig.motion_set) + ".res"
+		if ResourceLoader.exists(path):
+			var library := load(path) as AnimationLibrary
+			if library != null and library.has_animation(&"guard"):
+				_player.add_animation_library(&"stance", library)
+				for entry in _rig.strikes:
+					if library.has_animation(entry.name):
+						_motions.append(StringName("stance/" + String(entry.name)))
+				_idle = &"stance/guard"
 	_sheath(false)
 	if _player.has_animation(_idle):
 		_player.play(_idle)
@@ -124,7 +147,7 @@ func _build(model: Node3D) -> bool:
 
 
 func _dynamic(key: String) -> bool:
-	return key == "shield_hand" or (key == "weapon_hand" and _rig.get("staff", false))
+	return key == "shield_hand" or (key == "weapon_hand" and _rig.get("staff", false) and not _rig.get("animated_grip", false))
 
 
 func _enter_tree() -> void:
@@ -141,6 +164,15 @@ func _exit_tree() -> void:
 func update(speed: float, delta: float) -> void:
 	if _player == null:
 		return
+	if delta > 0.0:
+		_tick_seconds = delta
+	if _windup_target != 0:
+		_windup_clock += delta
+		if Engine.get_physics_frames() - _windup_frame > 1 or speed > MOVE_THRESHOLD:
+			cancel_windup()
+	# 타격 직후 이동 명령이 오면 고정 발 자세를 끌지 않고 바로 달리기로 전환한다.
+	if speed > MOVE_THRESHOLD and not _motions.is_empty():
+		_attack_left = 0.0
 	if _attack_left > 0.0:
 		_attack_left -= delta
 		if _attack_left > 0.0:
@@ -158,15 +190,90 @@ func update(speed: float, delta: float) -> void:
 
 ## 공격 한 번: 무기를 꺼내 공격 클립을 처음부터 재생한다. 공격 간격보다 길면 빨리 돌린다.
 func play_attack(interval: float) -> void:
-	if _player == null or not _player.has_animation(_attack):
+	if _player == null:
 		return
-	var length := _player.get_animation(_attack).length
-	var dur := clampf(interval * 0.95, 0.5, length)
+	current_motion = _attack
+	if not _motions.is_empty():
+		current_motion = _motions[_motion_turn % _motions.size()]
+		_motion_turn += 1
+	if not _player.has_animation(current_motion):
+		return
+	var anim := _player.get_animation(current_motion)
+	var length := anim.length
+	var dur := minf(length, maxf(0.08, interval * 0.95)) if not _motions.is_empty() else clampf(interval * 0.95, 0.5, length)
 	_player.speed_scale = length / dur
-	_player.play(_attack, 0.05)
+	release_time = anim.get_marker_time(&"release") / _player.speed_scale if anim.has_marker(&"release") else 0.0
+	_player.play(current_motion, 0.05)
 	_player.seek(0.0, true)
 	_attack_left = dur
 	_sheath(false)
+
+
+func has_strikes() -> bool:
+	return not _motions.is_empty()
+
+
+func cancel_windup() -> void:
+	if _windup_target != 0:
+		_windup_target = 0
+		_attack_left = 0.0
+		_motion_turn = maxi(0, _motion_turn - 1)
+
+
+func ready_to_strike(target: Node, cooldown: float, interval: float) -> bool:
+	if _motions.is_empty():
+		return cooldown <= 0.0
+	if not is_instance_valid(target):
+		cancel_windup()
+		return false
+	var id := target.get_instance_id()
+	if _windup_target != id:
+		cancel_windup()
+		var upcoming := _player.get_animation(_motions[_motion_turn % _motions.size()])
+		var duration := minf(upcoming.length, maxf(0.08, interval * 0.95))
+		var lead := upcoming.get_marker_time(&"release") * duration / upcoming.length
+		# 재사용 대기시간과 준비 시간을 같은 물리 틱으로 올림한다.
+		var lead_ticks := ceilf((lead - 0.00001) / _tick_seconds)
+		if cooldown > lead_ticks * _tick_seconds + 0.000001:
+			return false
+		play_attack(interval)
+		_windup_clock = 0.0
+		_windup_target = id
+	_windup_frame = Engine.get_physics_frames()
+	if cooldown > 0.0 or _windup_clock + 0.00001 < release_time:
+		return false
+	_windup_target = 0
+	_fired_frame = _windup_frame
+	_player.seek(_player.get_animation(current_motion).get_marker_time(&"release"), true)
+	_skel.force_update_all_bone_transforms()
+	_upright()
+	return true
+
+
+func released_now() -> bool:
+	return _fired_frame == Engine.get_physics_frames()
+
+
+func tip_position() -> Vector3:
+	if weapon_hand == null:
+		return global_position
+	var axis: Vector3 = weapon_hand.get_meta("axis_up")
+	var offset := (weapon_hand.get_child(0) as Node3D).position
+	return weapon_hand.global_transform * (offset + axis * 0.50)
+
+
+## 발테르의 보호를 받는 동료는 갑옷과 무기 실루엣에만 은빛을 두른다.
+func set_aegis(strength: float) -> void:
+	if is_equal_approx(_aegis, strength):
+		return
+	_aegis = strength
+	for mat in _mats:
+		mat.set_shader_parameter("aegis", strength)
+
+
+## 모션에 기록된 발사·타격 표식까지 남은 시간. 준비를 취소한 경우에도 0이다.
+func time_to_release() -> float:
+	return maxf(0.0, release_time - _windup_clock) if _windup_target != 0 else 0.0
 
 
 func set_flash(on: bool) -> void:
@@ -187,7 +294,14 @@ func _bone_pos(bone: String) -> Vector3:
 	return (_skel.global_transform * _skel.get_bone_global_pose(_skel.find_bone(bone))).origin
 
 
-## 지팡이(머리가 위, 살짝 앞으로)·손 방패(세워서 가슴->손 바깥을 보게, 손보다 조금 바깥)를 그리기 직전에 맞춘다.
+## 무기 손잡이가 통과하는 손바닥 안의 점이다.
+func _palm(side: String) -> Vector3:
+	var data: Array = _rig.get("palm_l", [0,0,0]) if side == "L" else _rig.weapon_hand.origin
+	var pose := _skel.get_bone_global_pose(_skel.find_bone(side + "_Hand"))
+	return _skel.global_transform * (pose * Vector3(data[0], data[1], data[2]))
+
+
+## 지팡이와 손 방패의 수직축을 화면에 보이는 몸과 맞춘다.
 func _upright() -> void:
 	if _skel == null or not is_visible_in_tree():
 		return
@@ -197,18 +311,28 @@ func _upright() -> void:
 	var vy := cam.global_rotation.y if cam != null else 0.0
 	var right := Vector3(sin(vy + PI / 2), 0, cos(vy + PI / 2))
 	global_basis = Basis(right, -TILT) * Basis(Vector3.UP, yaw)
+	if not _motions.is_empty() and weapon_hand != null and weapon_hand.visible and not weapon_hand.top_level:
+		(weapon_hand.get_parent() as BoneAttachment3D).on_skeleton_update()
 	var f := _model.global_basis.x.normalized()
 	var face := Vector3(f.x, 0, f.z).normalized()
 	if weapon_hand != null and weapon_hand.visible and weapon_hand.top_level:
 		var dir := (Vector3.UP + face * STAFF_TILT).normalized()
 		var rot := Basis(Quaternion(weapon_hand.get_meta("axis_up") as Vector3, dir))
-		weapon_hand.global_transform = Transform3D(rot.scaled(Vector3.ONE * float(weapon_hand.get_meta("k"))), _bone_pos("R_Hand"))
+		if not _motions.is_empty():
+			rot = global_basis.orthonormalized() * Basis(Vector3.BACK, -deg_to_rad(float(_rig.get("tilt", 0.0))))
+			if _rig.get("lantern_out", false):
+				rot = rot * Basis(Vector3.UP, -PI / 2.0)
+		weapon_hand.global_transform = Transform3D(rot.scaled(Vector3.ONE * float(weapon_hand.get_meta("k"))), _palm("R") if not _motions.is_empty() else _bone_pos("R_Hand"))
 	if shield_hand != null and shield_hand.visible:
-		var hand := _bone_pos("L_Hand")
+		var hand := _palm("L") if not _motions.is_empty() else _bone_pos("L_Hand")
 		var out := hand - _bone_pos("Spine02")
 		out.y = 0
 		var n := (out.normalized() + face * 0.4).normalized() if out.length() > 0.001 else face
 		var rot := Basis(Vector3.UP, Vector3.RIGHT.signed_angle_to(n, Vector3.UP)) * Basis(Quaternion(shield_hand.get_meta("axis_up") as Vector3, Vector3.UP))
+		if not _motions.is_empty():
+			var upright := global_basis.y.normalized()
+			n = ((hand - _bone_pos("Spine02")).slide(upright).normalized() + global_basis.x * 0.38).normalized()
+			rot = Basis(n, upright, n.cross(upright)) * Basis(Quaternion(shield_hand.get_meta("axis_up") as Vector3, Vector3.UP))
 		shield_hand.global_transform = Transform3D(rot.scaled(Vector3.ONE * float(shield_hand.get_meta("k"))), hand + n * HEIGHT * 0.07)
 
 
@@ -217,14 +341,23 @@ func _weapon(d: Dictionary, path: String, outline: ShaderMaterial, dynamic: bool
 	if scene == null:
 		return null
 	var w: Node3D = scene.instantiate()
+	if d["bone"] == "L_Hand" and _rig.has("shield_grip"):
+		var grip_path := DIR + "weapons/" + String(_rig.shield_grip) + ".glb"
+		if ResourceLoader.exists(grip_path):
+			var grip := (load(grip_path) as PackedScene).instantiate()
+			grip.name = "ShieldGrip"
+			w.add_child(grip)
 	for mi in w.find_children("Icosphere*", "MeshInstance3D", true, false):
 		mi.free()
 	for mi in w.find_children("*", "MeshInstance3D", true, false):
 		_shade(mi, outline)
 	var att := BoneAttachment3D.new()
+	if d["bone"] == "R_Hand":
+		att.name = "Primary"
 	att.bone_name = d["bone"]
 	_skel.add_child(att)
 	var pivot := Node3D.new()
+	pivot.name = "Grip"
 	att.add_child(pivot)
 	pivot.add_child(w)
 	var b: Array = d["basis"]
@@ -294,6 +427,7 @@ uniform sampler2D tex : source_color, filter_linear_mipmap;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float rim = 0.0;
 uniform float flash = 0.0;
+uniform float aegis = 0.0;
 uniform float sat = 1.0;
 uniform float con = 1.0;
 void fragment() {
@@ -303,6 +437,7 @@ void fragment() {
 	c = (c - 0.18) * con + 0.18;
 	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
 	c *= 1.0 - rim * f;
+	c = mix(c, vec3(0.73, 0.88, 1.0), aegis * smoothstep(0.21, 0.74, f));
 	c = mix(c, vec3(0.9, 0.15, 0.1), flash);
 	ALBEDO = clamp(c, 0.0, 1.0);
 }

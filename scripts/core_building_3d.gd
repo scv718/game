@@ -122,6 +122,34 @@ const LEVEL_LIGHTS := {"tavern": {1: {"EntranceTorch": Vector3(-5.6, 0.0, 3.4), 
 ## 모델 배율: 영주 저택은 마을에서 가장 큰 건물이 되도록 키운다(넓어진 영지 담장 안 28 x 28).
 const ART_SCALE := {"keep": 1.35}
 
+const FACADES := {
+	"tavern": [
+		preload("res://assets/production/westmarch/tavern1.res"),
+		preload("res://assets/production/westmarch/tavern2.res"),
+		preload("res://assets/production/westmarch/tavern3.res"),
+	],
+	"inn": [
+		preload("res://assets/production/westmarch/inn1.res"),
+		preload("res://assets/production/westmarch/inn2.res"),
+		preload("res://assets/production/westmarch/inn3.res"),
+	],
+	"grocery": [
+		preload("res://assets/production/westmarch/grocery1.res"),
+		preload("res://assets/production/westmarch/grocery2.res"),
+		preload("res://assets/production/westmarch/grocery3.res"),
+	],
+	"equipment": [
+		preload("res://assets/production/westmarch/equipment1.res"),
+		preload("res://assets/production/westmarch/equipment2.res"),
+		preload("res://assets/production/westmarch/equipment3.res"),
+	],
+	"keep": [
+		preload("res://assets/production/westmarch/keep1.res"),
+		preload("res://assets/production/westmarch/keep2.res"),
+		preload("res://assets/production/westmarch/keep3.res"),
+	],
+}
+
 const CUTESKULL_CITY := preload("res://assets/cuteskull-medieval-city/city16.fbx")
 const CUTESKULL_BUILDINGS := {
 	"keep": ["Church_2", "Castle_Tower_3", "Castle_Tower_1", "Castle_Tower_2"],
@@ -250,6 +278,9 @@ func _spawn_lowpoly(path: String) -> bool:
 	_apply_toon(_lowpoly_art)
 	if not _level_bodied():
 		BuildingDressing3D.attach_solid_collision(_lowpoly_art)
+	if FACADES.has(core_type):
+		var level := _level() if path != LOWPOLY_ART[core_type] else 2
+		BuildingDressing3D.add_detail(_lowpoly_art, FACADES[core_type][clampi(level, 1, 3) - 1])
 	return true
 
 

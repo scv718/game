@@ -52,6 +52,7 @@ const COBBLE_DARK := Color(0.36, 0.33, 0.29)
 const COBBLE_LIGHT := Color(0.55, 0.51, 0.45)
 const COBBLE_GAP := Color(0.27, 0.25, 0.22)
 const MAX_APRONS := 160
+const MAX_DOORSTEPS := 32
 ## 꽃 무리 수와 색(흰·노랑·붉은·보라)
 const FLOWER_PATCHES := 110
 const FLOWER_COLORS := [Color(0.92, 0.90, 0.84), Color(0.95, 0.80, 0.30), Color(0.80, 0.28, 0.24), Color(0.62, 0.48, 0.80)]
@@ -79,6 +80,8 @@ const GRASS_HQ_UNITS := 56.0
 const GROUND_SHADER := """
 shader_type spatial;
 render_mode diffuse_toon, specular_disabled;
+#include "res://shaders/village_surface_detail.gdshaderinc"
+uniform bool village_overview_detail = false;
 uniform sampler2D tone_noise : filter_linear, repeat_enable;
 uniform vec3 c_dark : source_color;
 uniform vec3 c_mid : source_color;
@@ -132,6 +135,8 @@ uniform vec3 c_bedrock : source_color;
 uniform vec3 c_bedrock_dark : source_color;
 uniform float relief;
 uniform int apron_count;
+uniform int doorstep_count;
+uniform vec4 doorsteps[32];
 uniform sampler2D far_noise : filter_linear_mipmap, repeat_enable;
 uniform float has_far;
 uniform vec2 far_blend;
@@ -214,6 +219,11 @@ void fragment(){
 	// 마을 공터: 밟혀 살짝 메마른 풀. 건물·동선이 먼저 읽히도록 얼룩 대비를 크게 줄인다.
 	float vill = 1.0 - smoothstep(village.z - 8.0, village.z + 4.0, length(xz - village.xy) + (mid - 0.5) * 12.0);
 	vec3 lawn = mix(c_base, col, 0.18) * mix(0.97, 1.03, mid);
+	if (!village_overview_detail && vill > 0.0) {
+		float pigment = 0.44*big + 0.38*mid + 0.18*edge;
+		vec3 meadow = mix(c_mid, c_lawn, smoothstep(0.23, 0.74, pigment));
+		lawn = mix(meadow, col, 0.38) * vec3(0.97, 1.05, 1.04);
+	}
 	col = mix(col, mix(lawn, c_dirt, 0.12), vill);
 	// 저택 담장 안: 손질한 잔디
 	if (abs(xz.x - estate.x) < estate.z && abs(xz.y - estate.y) < estate.w) {
@@ -335,11 +345,33 @@ void fragment(){
 	}
 	// 마을 안의 길만 광장과 같은 돌 포장으로 바꾼다. 건물 마당과 마을 밖 흙길은 유지한다.
 	if (vill > 0.5) dpave = min(dpave, ddirt);
+	if (!village_overview_detail && vill > 0.5) {
+		vec2 q = abs(xz - plaza.xy);
+		float yard = length(max(q - vec2(11.8, 10.5), vec2(0.0))) - 3.0;
+		if (dapron < 14.0) {
+			for (int i = 0; i < doorstep_count; i++) {
+				yard = min(yard, box_dist(xz, doorsteps[i]));
+			}
+		}
+		float rim = min(min(dpave, yard), dapron);
+		if (rim > 0.0 && rim < 2.4) {
+			float wear = 1.0 - smoothstep(0.1, 1.9, rim + (edge-0.5)*1.6);
+			col = mix(col, mix(c_dirt, c_dirt_light, mid), wear*0.70);
+		}
+		dpave = min(dpave, yard + (edge-0.5)*0.53);
+	}
 	if (min(dpave, dplaza) < 0.0) {
 		col = (use_tex > 0.5) ? texture(tex_cobble, xz / tex_units).rgb : ((dplaza < 0.0) ? radial_cobble(xz, plaza.xy) : cobble(xz));
 		float lip = min(dpave, dplaza) + (edge - 0.5)*0.60;
 		if (vill > 0.5) col *= (min(dpave, dplaza) > -0.3) ? 0.74 : 1.0;
 		else col = mix(col, dirt_t * 0.89, 0.76*smoothstep(-0.85, 0.15, lip));
+		if (!village_overview_detail && dplaza < 0.0) {
+			float r = dplaza + plaza.z;
+			vec3 stone = radial_cobble(xz * 0.80, plaza.xy * 0.80);
+			if (r < 5.25 || r > 9.75) stone *= vec3(0.50, 0.66, 0.79);
+			else if (r < 6.0 || r > 9.0) stone *= vec3(1.32, 1.03, 0.75);
+			col = stone * (1.0 + 0.18*mid);
+		}
 	}
 	// 마을 안 건물 마당: 흙 대신 길과 같은 돌을 깐 반듯한 기단 + 테두리 한 줄 + 바깥 그림자 띠
 	if (vill > 0.5 && dapron < 0.3) {
@@ -360,6 +392,31 @@ void fragment(){
 		float access = 1.0 - smoothstep(-0.1, 1.1, ddirt);
 		col = mix(col, packed, pit * (1.0 - access * 0.62));
 	}
+	float paving_height = 0.0;
+	if (village_overview_detail && vill > 0.0) {
+		float paved_edge = min(min(dpave, dplaza), dapron - 0.3);
+		float brush = village_pigment(xz * 0.73);
+		vec3 meadow = mix(c_mid, c_light, clamp(0.16 + big * 0.72 + (brush - 0.5) * 0.32, 0.0, 1.0));
+		meadow *= 0.82 + brush * 0.31;
+		col = mix(col, meadow, vill * (1.0 - 0.93 * (1.0 - smoothstep(-0.6, 0.4, paved_edge))));
+		if (paved_edge < 0.5) {
+			vec2 courses = xz / vec2(1.37, 0.91);
+			if (dplaza < 0.0) {
+				vec2 from_fountain = xz - plaza.xy;
+				float r = length(from_fountain);
+				float ring = floor(r / 0.84);
+				float count = floor(max(8.0, 6.283185 * (ring + 0.5) * 0.84 / 1.22));
+				courses = vec2((atan(from_fountain.y, from_fountain.x + 0.0001) / 6.283185 + 0.5) * count, r / 0.84);
+			}
+			vec3 joint = village_course(courses, 0.050, 0.038);
+			vec3 block = mix(c_cob, c_cob_light, 0.18 + joint.x * 0.54);
+			block *= (0.83 + 0.32 * brush) * mix(0.9, 1.07, joint.y);
+			vec3 dressed_paving = mix(c_cob_gap * 1.18, block, joint.z);
+			float wear_edge = vill * (1.0 - smoothstep(-0.41, 0.39, paved_edge));
+			col = mix(col, dressed_paving, wear_edge);
+			paving_height = joint.y * wear_edge * 0.072;
+		}
+	}
 	ALBEDO = col;
 	EMISSION = glow;
 	ROUGHNESS = 1.0;
@@ -369,6 +426,9 @@ void fragment(){
 	float hz = texture(tone_noise, (xz + vec2(0.0, e)) / 45.0).r - texture(tone_noise, (xz - vec2(0.0, e)) / 45.0).r;
 	vec3 nw = normalize(vec3(-hx * relief, 1.0, -hz * relief));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
+	if (village_overview_detail) {
+		NORMAL = village_relief_normal(VERTEX, NORMAL, paving_height);
+	}
 }
 """
 
@@ -376,6 +436,11 @@ var _tuft_count := 0
 var _flower_count := 0
 var _apron_cache: Array[Rect2] = []
 var _material: ShaderMaterial
+
+
+func set_village_overview_detail(enabled: bool) -> void:
+	if _material != null:
+		_material.set_shader_parameter("village_overview_detail", enabled)
 
 
 func _ready() -> void:
@@ -430,6 +495,35 @@ func _upload_aprons() -> void:
 	aprons.resize(MAX_APRONS)
 	_material.set_shader_parameter("aprons", aprons)
 	_material.set_shader_parameter("apron_count", apron_count)
+	_upload_doorsteps()
+
+
+func _upload_doorsteps() -> void:
+	var paths := PackedVector4Array()
+	for lot in _apron_cache:
+		if paths.size() >= MAX_DOORSTEPS:
+			break
+		var center := lot.get_center()
+		var nearest := center
+		var gap := 11.0
+		for road in FortressLayout3D.ROADS:
+			var point := Geometry2D.get_closest_point_to_segment(center, road[0], road[1])
+			var offset := (point - center).abs()
+			if minf(offset.x, offset.y) > 0.05:
+				continue
+			var reach := offset - lot.size * 0.5
+			var free := maxf(reach.x, reach.y) - float(road[2])
+			if free < gap:
+				nearest = point
+				gap = free
+		if gap <= 0.3 or gap >= 11.0:
+			continue
+		var mid := center.lerp(nearest, 0.5)
+		var half := ((nearest - center).abs() * 0.5).max(Vector2(2.1, 2.1))
+		paths.append(Vector4(mid.x, mid.y, half.x, half.y))
+	_material.set_shader_parameter("doorstep_count", paths.size())
+	paths.resize(MAX_DOORSTEPS)
+	_material.set_shader_parameter("doorsteps", paths)
 
 
 func _in_apron(p: Vector2) -> bool:

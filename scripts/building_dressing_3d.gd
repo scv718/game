@@ -130,6 +130,15 @@ func is_night_lit() -> bool:
 	return not _night_lights.is_empty() and (_night_lights[0] as OmniLight3D).visible
 
 
+static func add_detail(parent: Node3D, mesh: Mesh) -> MeshInstance3D:
+	var detail := MeshInstance3D.new()
+	detail.name = mesh.resource_name
+	detail.mesh = mesh
+	detail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(detail)
+	return detail
+
+
 static func _toon_no_shadow(node: Node) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D

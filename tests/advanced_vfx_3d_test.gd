@@ -1,6 +1,7 @@
 extends SceneTree
 
 const VFX = preload("res://scripts/vfx_player_3d.gd")
+const FX = preload("res://scripts/vfx/skill_playback.gd")
 const PROFILES = preload("res://scripts/mercenary_vfx_profiles_3d.gd")
 const REQUIRED_EFFECT_GROUPS := {
 	"advanced set": ["arcane_bolt_rare", "arcane_vortex_unique", "astral_collapse_legendary", "fire_lance_rare",
@@ -36,7 +37,7 @@ func _effects(id: String) -> Array:
 
 
 func _clear_effects() -> void:
-	for effect in get_nodes_in_group("vfx_players_3d"):
+	for effect in get_nodes_in_group("vfx_players_3d") + get_nodes_in_group("skill_vfx_3d"):
 		effect.queue_free()
 	await process_frame
 
@@ -104,11 +105,22 @@ func _run() -> void:
 		var hp := enemy.current_hp
 		var damage := merc._get_attack_damage()
 		merc._tick_attack(0.016)
+		if merc._model3d and merc._model3d.has_strikes():
+			_check(merc._model3d.time_to_release() > 0.0 and enemy.current_hp == hp, "no early hit during the windup: " + look)
+			merc._model3d.update(0.0, merc._model3d.release_time)
+			merc._tick_attack(0.016)
 		var effects := _effects(id)
-		_check(effects.size() == 1, "real attack spawns its own profile: " + look)
-		_check(effects.any(func(effect): return effect.global_position.is_equal_approx(enemy.global_position + Vector3.UP * PROFILES.impact_height(id))), "ground/body placement follows the effect anchor: " + look)
+		if MercModel3D.has_look(look):
+			var mark := _world.get_node_or_null("BladeMark") as MeshInstance3D
+			_check(effects.is_empty() and mark != null and mark.mesh != null, "3D hit replaces legacy art: " + look)
+			_check(mark != null and mark.global_position.is_equal_approx(FX.Contact.body(enemy)), "3D mark at torso: " + look)
+			var model := merc._model3d
+			_check(model != null and model._player.current_animation == model.current_motion and model.has_node("BladeTrail"), "live weapon motion drives the 3D ribbon: " + look)
+		else:
+			_check(effects.size() == 1, "real attack spawns its own profile: " + look)
+			_check(effects.any(func(effect): return effect.global_position.is_equal_approx(enemy.global_position + Vector3.UP * PROFILES.impact_height(id))), "ground/body placement follows the effect anchor: " + look)
+			_check(merc._sprite != null and merc._sprite.animation == &"attack_east", "profile leaves target-facing character animation intact: " + look)
 		_check(enemy.current_hp == hp - damage and is_equal_approx(merc._attack_cd, merc._get_attack_interval()), "visual tier does not change damage or cooldown: " + look)
-		_check(merc._sprite.animation == &"attack_east", "profile leaves target-facing character animation intact: " + look)
 		merc.free()
 		enemy.free()
 		await _clear_effects()
@@ -121,9 +133,14 @@ func _run() -> void:
 	var hp_before := target.current_hp
 	var damage := selena._get_attack_damage()
 	selena._tick_attack(0.016)
+	if selena._model3d and selena._model3d.has_strikes():
+		_check(not _world.has_node("SkillFlight") and target.current_hp == hp_before, "Selena's shot waits for the staff release")
+		selena._model3d.update(0.0, selena._model3d.release_time)
+		selena._tick_attack(0.016)
 	_check(target.current_hp == hp_before, "Selena's basic attack waits for the normal magic projectile")
 	await create_timer(0.3).timeout
-	_check(_effects("void_cut").is_empty() and _effects("crescent_slash").size() == 1, "Selena's basic attack uses her shared hit effect")
+	_check(_effects("void_cut").is_empty() and _effects("crescent_slash").is_empty() and _world.has_node("SkillImpact"),
+		"Selena hits with her elemental impact, without the old slash or void cut")
 	_check(target.current_hp == hp_before - damage, "Selena's basic attack deals normal unmodified damage")
 	selena.free()
 	target.free()
@@ -166,7 +183,13 @@ func _run() -> void:
 	_check(PROFILES.attack_for("unknown") == "crescent_slash" and PROFILES.heal_for("unknown") == "heal", "unknown appearance keeps compatible common effects")
 	_world.free()
 	await process_frame
-	_check(get_nodes_in_group("vfx_players_3d").is_empty(), "teardown leaves no VFX orphans")
+	var audio := root.get_node("AudioManager")
+	var deadline := Time.get_ticks_msec() + 1500
+	while audio.sfx_voice_count() > 0 and Time.get_ticks_msec() < deadline:
+		await process_frame
+	audio.stop_one_shots()
+	await create_timer(0.15).timeout
+	_check(get_nodes_in_group("vfx_players_3d").is_empty() and get_nodes_in_group("skill_vfx_3d").is_empty(), "teardown leaves no VFX orphans")
 	print("ADVANCED_VFX_ASSERTIONS=%d/%d" % [_checks - _failures, _checks])
 	print("ADVANCED_VFX_RESULT=" + ("PASS" if _failures == 0 else "FAIL"))
 	quit(0 if _failures == 0 else 1)

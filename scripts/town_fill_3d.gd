@@ -28,6 +28,20 @@ const ENV := "res://assets/production/lowpoly_env/"
 ## 기능(요리·포션·교역 등)은 각 서비스가 맡는다.
 const SVC := "res://assets/production/lowpoly_services/"
 const STREET_PROPS := "res://scenes/props/"
+const FACADES := {
+	"house": preload("res://assets/production/westmarch/plaster_home.res"),
+	"hero_townhouse": preload("res://assets/production/westmarch/plaster_home.res"),
+	"stonehouse": preload("res://assets/production/westmarch/stone_home.res"),
+	"svc_expedition": preload("res://assets/production/westmarch/expedition.res"),
+	"svc_infirmary": preload("res://assets/production/westmarch/infirmary.res"),
+	"svc_kitchen": preload("res://assets/production/westmarch/kitchen.res"),
+	"svc_alchemy": preload("res://assets/production/westmarch/alchemy.res"),
+	"svc_smithy": preload("res://assets/production/westmarch/smithy.res"),
+	"svc_engineer": preload("res://assets/production/westmarch/engineer.res"),
+	"svc_runesmith": preload("res://assets/production/westmarch/runes.res"),
+	"svc_warehouse": preload("res://assets/production/westmarch/warehouse.res"),
+	"stall": preload("res://assets/production/westmarch/stalls.res"),
+}
 ## 종류: [glb 경로, footprint(x, z), 충돌 여부, 밤 불빛(0 없음 / 1 창문 / 2 화톳불 / 3 등불)]
 const KINDS := {
 	"fountain": [TOWN + "town_fountain.glb", Vector2(9.9, 9.9), true, 0],
@@ -44,7 +58,7 @@ const KINDS := {
 	"svc_runesmith": [SVC + "runesmith.glb", Vector2(13.2, 13.5), true, 1],
 	"svc_expedition": [SVC + "expedition.glb", Vector2(15.3, 12.9), true, 1],
 	"svc_infirmary": [SVC + "infirmary.glb", Vector2(14.7, 12.75), true, 1],
-	# 2026-11-24 목욕탕(원정 피로 풀기). 그래픽 작업 보류 중(11-30까지)이라 옛 교역소 회관 모델을 임시로 쓴다.
+	# 2026-11-24 목욕탕(원정 피로 풀기).
 	"svc_bathhouse": [SVC + "trading.glb", Vector2(14.7, 12.75), true, 1],
 	"svc_memorial": [SVC + "memorial.glb", Vector2(13.5, 13.5), true, 2],
 	# 2026-11-17: 공병소 → 건축 길드 회관(Blender, build_services.builders_guild)
@@ -306,10 +320,18 @@ func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bo
 			node.hide()
 	if spec[2]:
 		BuildingDressing3D.attach_solid_collision(node)
+	if kind == "svc_bathhouse":
+		var hall := node.find_child("Svc_Trading_Mesh", true, false) as MeshInstance3D
+		if hall != null:
+			hall.mesh = preload("res://assets/production/westmarch/bathhouse.res")
+			for surface in hall.mesh.get_surface_count():
+				hall.set_surface_override_material(surface, null)
 
 	if kind in ["windmill", "cliffrock", "watchtower", "mage_tower", "longhouse", "hero_townhouse", "hero_hall"] or kind.begins_with("svc_"):
 		for mi in node.find_children("*", "MeshInstance3D", true, false):
 			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if FACADES.has(kind):
+		BuildingDressing3D.add_detail(node, FACADES[kind])
 	if spec[2]:
 		var shape := BoxShape3D.new()
 		var foot: Vector2 = spec[1]

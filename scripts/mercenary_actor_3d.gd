@@ -2,6 +2,7 @@ extends CharacterBody3D
 class_name MercenaryActor3D
 
 const VFX = preload("res://scripts/vfx_player_3d.gd")
+const SKILL_FX := preload("res://scripts/vfx/skill_playback.gd")
 const VFX_PROFILES = preload("res://scripts/mercenary_vfx_profiles_3d.gd")
 
 ## TASK-3D-CMB-001-1 Mercenary Actor3D.
@@ -102,6 +103,8 @@ var _attack_cd := 0.0
 ## 2026-12-01 속성 스킬: 스킬별 남은 쿨타임, 마지막으로 쓴 스킬 이름.
 var _skill_cds := {}
 var last_skill := ""
+## 2026-12-16 검사 기술 동작 중 남은 초(SwordArts3D가 정한다). 그동안 AI가 위치·방향을 건드리지 않는다.
+var art_lock := 0.0
 var _stuck_timer := 0.0
 var _last_move_pos := Vector3.ZERO
 var _retreat_point := Vector3.ZERO
@@ -149,6 +152,8 @@ var _potion_consumed := false
 var model_look := ""
 var _vfx_look := ""
 var _sprite: AnimatedSprite3D = null
+const MORA_MODEL := "res://assets/production/ai_mercs/models/mora.glb"
+var _mora_animation: AnimationPlayer
 var _model3d: MercModel3D = null   # 2026-12-19 Tripo 3D 용병(모델이 있는 외형만)
 var _potion_service = null
 
@@ -176,13 +181,40 @@ func _ready() -> void:
 	# 캡슐 placeholder 대신 도트 스프라이트(캡슐은 숨김, 계약 유지). 시트가 없으면 기존 low-poly 용병.
 	var look: String = model_look if model_look != "" else MercSprite3D.look_for(merc_data.id if merc_data != null else String(name))
 	_vfx_look = look
-	_model3d = MercModel3D.attach(_visual, _body_mesh, look)
-	if _model3d == null:
+	if look == "s2_tempest_witch" and not MercModel3D.has_look(look) and merc_data != null and merc_data.merc_class == MercenaryData.MercClass.MAGE:
+		_mora_animation = _attach_mora_model()
+	if _mora_animation == null:
+		_model3d = MercModel3D.attach(_visual, _body_mesh, look)
+	if _mora_animation == null and _model3d == null:
 		_sprite = MercSprite3D.attach(_visual, _body_mesh, look)
 		if _sprite == null:
 			ActorModel3D.attach(_visual, _body_mesh, ActorModel3D.MERC)
 	attack_performed.connect(_on_attack_visual)
 	refresh_runes()
+
+
+func _attach_mora_model() -> AnimationPlayer:
+	var pivot := ActorModel3D.attach(_visual, null, MORA_MODEL)
+	if pivot == null:
+		return null
+	var player := pivot.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if player == null or not (player.has_animation(&"idle") and player.has_animation(&"walk") and player.has_animation(&"cast")):
+		_visual.remove_child(pivot)
+		pivot.queue_free()
+		return null
+	for child in pivot.find_children("*", "MeshInstance3D", true, false):
+		var part := child as MeshInstance3D
+		for surface in part.get_surface_override_material_count():
+			var material := part.get_surface_override_material(surface) as StandardMaterial3D
+			if material != null and (part.mesh.surface_get_format(surface) & Mesh.ARRAY_FORMAT_COLOR) != 0:
+				material.vertex_color_use_as_albedo = true
+				material.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
+				material.albedo_color = Color(1.35, 1.35, 1.35)
+	player.get_animation(&"idle").loop_mode = Animation.LOOP_LINEAR
+	player.get_animation(&"walk").loop_mode = Animation.LOOP_LINEAR
+	player.play(&"idle")
+	_body_mesh.hide()
+	return player
 
 
 const IDLE_SCAN := 0.15
@@ -195,8 +227,13 @@ func _physics_process(delta: float) -> void:
 	var speed := Vector2(velocity.x, velocity.z).length() if moving else 0.0
 	if _model3d != null:
 		_model3d.update(speed, delta)
-	else:
+	elif _mora_animation == null:
 		MercSprite3D.update(_sprite, MercSprite3D.facing_from_yaw(_visual.rotation.y), speed)
+	elif _mora_animation.current_animation != &"cast":
+		var clip := &"walk" if speed > MercSprite3D.MOVE_THRESHOLD else &"idle"
+		_mora_animation.speed_scale = clampf(speed / 14.0, 0.55, 1.65) if clip == &"walk" else 1.0
+		if _mora_animation.current_animation != clip:
+			_mora_animation.play(clip, 0.10)
 	_tick_debuff_ring(moving)
 	if not alive or state == MercState.DEAD:
 		velocity = Vector3.ZERO
@@ -209,6 +246,10 @@ func _physics_process(delta: float) -> void:
 	ImmortalKnight3D.tick(self, delta)   # 발테르: 갑주 재생·그림(다른 용병은 바로 돌아간다)
 	_unreachable_cooldown = maxf(0.0, _unreachable_cooldown - delta)
 	_tick_hit_flash(delta)
+	if art_lock > 0.0:
+		art_lock -= delta
+		velocity = Vector3.ZERO
+		return
 	if on_wall:
 		_tick_wall(delta)
 		return
@@ -413,8 +454,27 @@ func _tick_attack(delta: float) -> void:
 	_attack_step()
 
 
-## 공격 대기시간이 끝났으면 _target을 한 번 친다(원거리는 화살·마력탄이 날아간다).
+## 준비 동작의 마지막에만 무기에 빛을 모은다. 공격 시점은 모델의 release 표식이 정한다.
+func _prepare_attack_vfx() -> void:
+	var lead := _model3d.time_to_release()
+	if lead <= 0.0:
+		return
+	if is_instance_valid(_target):
+		_face_towards(_target.global_position, 1.0)
+	if lead > 0.16:
+		return
+	if merc_data and merc_data.is_ranged():
+		SKILL_FX.focus(_model3d, ElementSkills3D.element_of_look(_vfx_look))
+	else:
+		SKILL_FX.Blade.trace(self, lead)
+
+
+## 대상이 사거리 내에 있을 때 준비 자세를 시작하고 release에서 공격한다.
 func _attack_step() -> void:
+	if _model3d != null and _model3d.has_strikes():
+		if not _model3d.ready_to_strike(_target, _attack_cd, _get_attack_interval()):
+			_prepare_attack_vfx()
+			return
 	if _attack_cd <= 0.0:
 		var attack_effect := VFX_PROFILES.attack_for(_vfx_look)
 		var impact_position: Vector3 = _target.global_position + Vector3.UP * VFX_PROFILES.impact_height(attack_effect)
@@ -433,7 +493,7 @@ func _attack_step() -> void:
 			if Arsenal3D.fire(merc_data, global_position, dmg, _attack_range(), get_parent(), self):
 				_attack_cd = _get_attack_interval() * Arsenal3D.rate(merc_data)
 				attack_performed.emit(_target)
-				ArcaneVolley3D.hand_shot(self, hit_target, func(t: Node3D, _i: int): _land_hit(t, dmg, attack_effect, attack_direction))
+				ArcaneVolley3D.hand_shot(self, hit_target, func(t: Node3D, _i: int): _land_hit(t, dmg, "", attack_direction))
 				return
 		attack_performed.emit(_target)
 		if merc_data != null and merc_data.merc_class == MercenaryData.MercClass.HEALER and _try_heal(dmg):
@@ -451,15 +511,26 @@ func _attack_step() -> void:
 			attack_effect = "void_cut"
 		if attack_effect == "void_cut":
 			# 2026-12-06 사용자: 셀레나 공간 절단은 날아가는 구슬 없이 적 자리의 공간이 바로 베인다(지팡이 휘두르는 칸에 맞춤).
-			get_tree().create_timer(VoidSpace3D.CUT_DELAY).timeout.connect(_land_hit.bind(hit_target, dmg, attack_effect, attack_direction))
+			if _model3d != null and _model3d.released_now():
+				_land_hit(hit_target, dmg, attack_effect, attack_direction)
+			else:
+				get_tree().create_timer(VoidSpace3D.CUT_DELAY).timeout.connect(_land_hit.bind(hit_target, dmg, attack_effect, attack_direction))
 			return
 		if merc_data != null and merc_data.is_ranged():
 			# 2026-11-19: 화살·마력 구슬이 눈에 보이게 날아가고, 맞는 순간에 피해가 들어간다.
 			var color: Color = RangedSkills3D.SHOT_COLORS.get(merc_data.merc_class, Color.WHITE)
 			var from := global_position + Vector3.UP * 1.2
-			var flight := RangedSkills3D.orb(from, impact_position, get_parent(), color) if merc_data.merc_class == MercenaryData.MercClass.MAGE \
-				else RangedSkills3D.shot(from, impact_position, get_parent(), color)
-			get_tree().create_timer(flight).timeout.connect(_land_hit.bind(hit_target, dmg, attack_effect, attack_direction))
+			var flight: float
+			if _model3d != null or _mora_animation != null:
+				var magic := merc_data.merc_class == MercenaryData.MercClass.MAGE
+				flight = RangedSkills3D.flight_time(from, impact_position, magic)
+				var src := SKILL_FX.Contact.source(self, from, attack_direction.normalized())
+				var style := ElementSkills3D.element_of_look(_vfx_look) if magic else "arrow"
+				SKILL_FX.Projectile.fly(get_parent(), src, SKILL_FX.Contact.body(hit_target), flight, style, 0.68, hit_target, 0.15, 3.0, self)
+			else:
+				flight = RangedSkills3D.orb(from, impact_position, get_parent(), color) if merc_data.merc_class == MercenaryData.MercClass.MAGE \
+					else RangedSkills3D.shot(from, impact_position, get_parent(), color)
+			get_tree().create_timer(flight, false).timeout.connect(_land_hit.bind(hit_target, dmg, attack_effect, attack_direction))
 			return
 		if ImmortalKnight3D.undying_active(self):   # 발테르 불멸 중: 평타가 주변 광역 참격
 			ImmortalKnight3D.undying_sweep(self, dmg)
@@ -469,7 +540,18 @@ func _attack_step() -> void:
 		if hit_target.has_method("take_damage"):
 			hit_target.take_damage(dmg)
 		Runes3D.on_hit(rune_fx, self, hit_target, dmg)
-		VFX.play(attack_effect, impact_position, get_parent(), 1, attack_direction)
+		if _model3d != null:
+			SKILL_FX.Blade.trace(self, minf(_attack_cd, 0.53))
+			if is_instance_valid(hit_target) and hit_target.is_inside_tree():
+				var point := SKILL_FX.Contact.body(hit_target)
+				var ink := SKILL_FX.Contact.steel_for(self)
+				if _vfx_look in ["polearm_lancer", "rose_sash_duelist"]:
+					SKILL_FX.Blade.thrust(get_parent(), point, ink, attack_direction, 0.76)
+				else:
+					var angle := -0.36 if attack_direction.dot(SKILL_FX.Geo.view(self).x) >= 0.0 else 0.36
+					SKILL_FX.Blade.cut(get_parent(), point, ink, angle, 0.72)
+		else:
+			VFX.play(attack_effect, impact_position, get_parent(), 1, attack_direction)
 		KardinBlade3D.after_basic(self, hit_target, dmg, was_alive)   # 처치 확인 + 검귀의 잔상
 
 
@@ -496,8 +578,10 @@ func _try_heal(power: int) -> bool:
 	return true
 
 
-func _land_heal(ally: Node, amount: int) -> void:
-	if not is_instance_valid(ally) or not ally.get("alive") or ally.get("merc_data") == null:
+func _land_heal(ally: Variant, amount: int) -> void:
+	if not is_instance_valid(ally) or not ally.is_inside_tree() or ally.is_queued_for_deletion():
+		return
+	if not ally.get("alive") or ally.get("merc_data") == null:
 		return
 	ally.current_hp = mini(int(ally.merc_data.max_hp), int(ally.current_hp) + amount)
 	if ally.has_signal("healed"):
@@ -513,11 +597,19 @@ func _land_hit(hit_target: Variant, dmg: int, attack_effect: String, attack_dire
 		hit_target.take_damage(dmg)
 	if is_instance_valid(self) and is_inside_tree():
 		Runes3D.on_hit(rune_fx, self, hit_target, dmg)
+	if not is_instance_valid(hit_target) or not hit_target.is_inside_tree():
+		return
+	if attack_effect.is_empty():
+		return  # 란의 손에 든 총은 ArcaneVolley3D가 이미 적중 불꽃을 그렸다.
 	var parent := (hit_target as Node3D).get_parent()
 	if attack_effect == "void_cut":   # 셀레나 절단: 공용 타격 불꽃과 적 그림에 묻히지 않게 위에 그린다
 		ElementSkills3D._fx(attack_effect, (hit_target as Node3D).global_position + Vector3.UP * 4.0, parent)   # 크게 키워서 몸통 높이로
 		return
-	VFX.play(attack_effect, (hit_target as Node3D).global_position + Vector3.UP * VFX_PROFILES.impact_height(attack_effect), parent, 1, attack_direction)
+	if _model3d != null or _mora_animation != null:
+		var style := ElementSkills3D.element_of_look(_vfx_look)
+		SKILL_FX.Contact.burst(parent, SKILL_FX.Contact.body(hit_target), style if not style.is_empty() else "sun", 0.53)
+	else:
+		VFX.play(attack_effect, (hit_target as Node3D).global_position + Vector3.UP * VFX_PROFILES.impact_height(attack_effect), parent, 1, attack_direction)
 
 
 func _tick_return(delta: float) -> void:
@@ -1016,8 +1108,17 @@ func _tick_hit_flash(delta: float) -> void:
 
 
 func _on_attack_visual(attack_target: Node) -> void:
+	# 직전 이동 방향으로 사격·검광이 나가지 않게 첫 프레임에 모델의 회전을 끝낸다.
+	if (_model3d != null or _mora_animation != null) and is_instance_valid(attack_target) and attack_target is Node3D:
+		_face_towards(attack_target.global_position, 1.0)
+	if _mora_animation != null:
+		_mora_animation.speed_scale = 1.0
+		_mora_animation.play(&"cast", 0.04)
+		_mora_animation.seek(0.0, true)
+		return
 	if _model3d != null:
-		_model3d.play_attack(_get_attack_interval())
+		if not _model3d.released_now():
+			_model3d.play_attack(_get_attack_interval())
 		return
 	var facing := MercSprite3D.facing_from_yaw(_visual.rotation.y)
 	if is_instance_valid(attack_target) and attack_target is Node3D:

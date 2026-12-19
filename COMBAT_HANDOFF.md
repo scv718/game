@@ -211,3 +211,28 @@ Godot에서 원정 테스트 77개와 3D baseline을 통과했다. 전체 저장
 `MercModel3D`(scripts/merc_model_3d.gd)가 `rigs.json`에 있는 look을 3D 모델로 표시하고, 없으면 기존 도트 스프라이트를 쓴다. `MercenaryActor3D`의 `_ready`·`_physics_process`·피격 번쩍임·`_on_attack_visual`에 연결했다. 전투 수치는 바꾸지 않았다.
 
 검증: 이 커밋만 담은 체크아웃에서 `baseline_3d_health_test` PASS, 배치 확인 10/11(세오는 용병이 생성되지 않음). 추가 방법·남은 문제는 `TRIPO_MERCS_HANDOFF.md`.
+
+
+
+## 2026-12-20 잔존 교전 중 중복 출전 방지와 재건·지연 전투 수정
+
+`WatchTower3D.on_field(tree, merc_id)`로 지상에 출전한 용병을 확인해 탑 배치와 원정 출발에서 제외한다. 교전이 끝나면 다시 배치할 수 있다. 감시탑의 기본 재건 비용인 목재 10과 석재 5는 체력 1을 복구할 때도 차감한다. 수리 계획이 바뀐 경우 HUD가 비용을 갱신하고 결제를 보류한다. 지연 치유와 사격, 연쇄 번개는 대상과 장면의 유효성을 확인한다.
+
+`85686a6` 기반 `fix/combat-recovery-3d` 커밋 직전 작업본에서 Godot 4.7.1로 검사했다. 각 검사에 별도 APPDATA와 LOCALAPPDATA를 사용했다. 로그는 검증 PC의 `D:/game-art/combat-push-20261220/<name>.log`에 있다.
+
+- `Godot_v4.7.1-stable_win64_console.exe --headless --audio-driver Dummy --path . --fixed-fps 60 --quit-after 2400 --script res://tests/<name>_test.gd`
+- `baseline_3d_health` PASS 31/31, `lingering_assignment_3d` PASS 30/30, `repair_cost_3d` PASS 39/39, `dungeon_expedition` PASS 93/93, `lingering_save_3d` PASS 35/35.
+- `Godot_v4.7.1-stable_win64_console.exe --headless --audio-driver Dummy --path . --max-fps 90 --quit-after 2400 --script res://tests/deferred_combat_3d_test.gd` PASS 17/17.
+
+첫 임포트 중 채석장 리소스 로딩 오류가 있었고, 임포트 후 위 6개 검사는 오류 없이 종료했다. 이 브랜치에는 별도 PC HUD나 트리포 모델을 포함하지 않았다. 분리 브랜치의 전체 캠페인과 렌더링 화면은 검증하지 않았다.
+
+## 2026-12-20 마을과 전투 통합
+
+`integration/v3-combat-village`의 9486a8b 작업본에 PC HUD 877dc91과 전투 수정 35cd20f를 통합했다. 13명의 기본 공격 A·B와 대기 자세를 각각 78개 관절에 연결했다. 아린은 물결 휘두르기와 사선 올려치기를 쓴다. 공격 준비와 피해 판정은 애니메이션의 release 표식을 따르고, 실제 투사체는 무기 끝에서 출발한다. 전경 카메라는 전경이 열린 동안에만 씬에 둔다. 4라운드 암살자 분산 실험은 적용하지 않았다.
+
+Godot 4.7.1에서 저장 경로를 분리해 실행했다. 검증 PC 로그는 `D:/game-art/integration-release-20261220/`에 있다. 명령에서 <name>은 아래 검사명이다.
+
+- `Godot_v4.7.1-stable_win64_console.exe --headless --audio-driver Dummy --path . --fixed-fps 60 --quit-after 2400 --script res://tests/<name>_test.gd` 로 pc_hud_input_3d 15, lingering_assignment_3d 30, repair_cost_3d 39개 PASS.
+- 같은 명령에 `--fixed-fps 60` 대신 `--max-fps 90`으로 baseline_3d_health 31, deferred_combat_3d 17, merc_attack_direction_3d 47, vfx_integration_3d 51, skill_vfx_3d 368개 PASS. 연속 일제사격은 실시간 잠금 때문에 가속 모드 결과와 차이가 있다.
+- `--max-fps 60 --verbose`로 advanced_vfx_3d 408개 PASS. 물약 음향을 정리한 뒤 종료한다.
+- `D:/game-art/tripo-attacks-20261219/`의 combat.gd와 skills.gd를 같은 헤드리스 환경에서 고정 표적으로 검증했다. 13인 52회 기본 공격과 13개 기술 PASS. 전경 진입, 픽셀 전환, 원래 카메라와 일시정지 복구를 두 번 확인했다. 새 게임 전체 캠페인과 모든 지형의 렌더링은 검증하지 않았다.

@@ -22,7 +22,8 @@ func _run() -> void:
 	root.add_child(world)
 	var merc: MercenaryActor3D = load("res://scenes/mercenary_3d.tscn").instantiate()
 	merc.merc_data = MercenaryData.new("direction_merc", "Direction Merc", MercenaryData.MercClass.SWORDSMAN)
-	merc.model_look = "rustcloak_swordsman"
+	merc.model_look = "night_courier"
+	MercSprite3D.assign_look(merc.merc_data.id, merc.model_look)
 	world.add_child(merc)
 	merc.set_physics_process(false)
 	var enemy: EnemyActor3D = load("res://scenes/enemy_3d.tscn").instantiate()
@@ -50,6 +51,40 @@ func _run() -> void:
 	enemy.position = merc.position
 	merc.attack_performed.emit(enemy)
 	_check(merc._sprite.animation == &"attack_north", "overlapping target preserves existing facing")
+	var model: MercenaryActor3D = load("res://scenes/mercenary_3d.tscn").instantiate()
+	model.merc_data = MercenaryData.new("direction_3d", "Direction 3D", MercenaryData.MercClass.SWORDSMAN)
+	model.model_look = "rustcloak_swordsman"
+	MercSprite3D.assign_look(model.merc_data.id, model.model_look)
+	world.add_child(model)
+	model.set_physics_process(false)
+	for at in positions:
+		enemy.position = at
+		model._visual.rotation.y = 0.0
+		model.attack_performed.emit(enemy)
+		var facing := MercSprite3D.facing_from_yaw(model._visual.rotation.y)
+		_check(facing.dot(enemy.position.normalized()) > 0.999, "rig faces the new target on the first frame, %s" % at)
+		model._model3d.update(0.0, 0.016)
+		_check(model._model3d._player.current_animation == model._model3d.current_motion, "the rig keeps the selected attack while stationary")
+		model._model3d.update(3.0, 0.016)
+		var expected := model._model3d._run if model._model3d.has_strikes() else model._model3d._attack
+		_check(model._model3d._player.current_animation == expected, "movement follows the rig's recovery policy")
+	model._visual.rotation.y = 1.28
+	model.attack_performed.emit(null)
+	enemy.position = model.position
+	model.attack_performed.emit(enemy)
+	_check(is_equal_approx(model._visual.rotation.y, 1.28), "model keeps yaw for null and overlapping targets")
+	enemy.position = Vector3.RIGHT * 2
+	model._target = enemy
+	model._attack_cd = 0.0
+	hp_before = enemy.current_hp
+	model._tick_attack(0.016)
+	if model._model3d.has_strikes():
+		_check(enemy.current_hp == hp_before and model._model3d.time_to_release() > 0.0, "the windup does not advance damage")
+		model._model3d.update(0.0, model._model3d.release_time)
+		model._tick_attack(0.016)
+	_check(enemy.current_hp < hp_before and model._model3d.has_node("BladeTrail") and
+			MercSprite3D.facing_from_yaw(model._visual.rotation.y).dot(Vector3.RIGHT) > 0.999,
+			"real model attack faces east and leaves a blade trace")
 	world.free()
 	print("MERC_ATTACK_DIRECTION_ASSERTIONS=%d/%d" % [_checks - _failures, _checks])
 	print("MERC_ATTACK_DIRECTION_RESULT=" + ("PASS" if _failures == 0 else "FAIL"))

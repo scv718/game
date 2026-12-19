@@ -53,6 +53,9 @@ func separate() -> int:
 			# 2026-11-24 성능: 한가한 행군 중인 적(둘레 40 안에 용병·닫힌 성문 없음)은 밀지 않는다. 교전 근처에 오면 다시 민다.
 			if g == 1 and float(u.get("_calm_left")) > 0.0:
 				continue
+			# 2026-12-16 검사 기술 동작 중(돌진·관통)인 용병은 적 사이로 파고들어야 하니 밀지 않는다.
+			if g == 0 and float(u.get("art_lock")) > 0.0:
+				continue
 			units.append(u)
 			side.append(g)
 	var grid := {}

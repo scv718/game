@@ -17,9 +17,11 @@ class_name PixelView3D
 
 var _sub: SubViewport = null
 var _cam: Camera3D = null
+var _outline: MeshInstance3D = null
 var _rect: TextureRect = null
 var _layer: CanvasLayer = null
 var _main_cam: Camera3D = null
+var overview_camera: Camera3D = null
 var _screen := Vector2i.ZERO
 
 
@@ -37,6 +39,8 @@ func set_enabled(value: bool) -> void:
 		_build()
 	if _layer != null:
 		_layer.visible = value
+	if _outline != null:
+		_outline.visible = value
 	if _sub != null:
 		_sub.render_target_update_mode = SubViewport.UPDATE_ALWAYS if value else SubViewport.UPDATE_DISABLED
 	get_viewport().disable_3d = value
@@ -72,6 +76,7 @@ func _build() -> void:
 	om.shader = outline_shader
 	quad.material_override = om
 	_cam.add_child(quad)
+	_outline = quad
 	_cam.current = true
 	_layer = CanvasLayer.new()
 	_layer.name = "PixelLayer"
@@ -110,14 +115,15 @@ func _process(_delta: float) -> void:
 		_main_cam = ctrl.get_camera()
 		if _main_cam == null:
 			return
+	var source := overview_camera if is_instance_valid(overview_camera) else _main_cam
 	var low_h := float(_screen.y) / float(maxi(pixel_scale, 1))
-	_cam.size = _main_cam.size * float(_sub.size.y) / low_h
-	_cam.near = _main_cam.near
-	_cam.far = _main_cam.far
-	var xf := _main_cam.global_transform
+	_cam.size = source.size * float(_sub.size.y) / low_h
+	_cam.near = source.near
+	_cam.far = source.far
+	var xf := source.global_transform
 	var off := Vector2.ZERO
 	if snap:
-		var texel: float = _main_cam.size / low_h      # world unit per 저해상도 px
+		var texel: float = source.size / low_h      # world unit per 저해상도 px
 		var right := xf.basis.x
 		var up := xf.basis.y
 		var px := xf.origin.dot(right)

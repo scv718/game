@@ -6,6 +6,8 @@ class_name ImmortalKnight3D
 ## 발동(kind "trigger")은 try_cast가 쓰지 않고 여기서 조건이 맞을 때 쓴다. 쿨타임은 액터의 _skill_cds를 같이 쓴다.
 ## 사망·망령 귀환은 그대로: 불멸 상태가 끝나면 보통처럼 죽을 수 있다.
 
+const FX := preload("res://scripts/vfx/skill_playback.gd")
+const Guard := preload("res://scripts/vfx/skill_guard.gd")
 const LOOK := "immortal_knight"
 const SHIELD_RATIO := 0.3        # 불멸의 갑주: 최대 체력의 30%
 const SHIELD_REGEN_DELAY := 3.0  # 맞지 않은 지 3초부터
@@ -49,6 +51,10 @@ static func shield(actor: Node) -> float:
 ## 액터가 매 프레임 부른다: 보호막 재생 + 보호막·불멸 그림 유지.
 static func tick(actor: Node3D, delta: float) -> void:
 	if not is_knight(actor):
+		# 기사가 먼저 전장을 떠나도 마지막으로 보호받던 아군에 윤곽선이 남지 않게 한다.
+		if actor.has_meta(ALLY_UNTIL_META) and Time.get_ticks_msec() > int(actor.get_meta(ALLY_UNTIL_META)):
+			_keep_outline(actor, false, 0.0)
+			actor.remove_meta(ALLY_UNTIL_META)
 		return
 	var mx := shield_max(actor)
 	if mx <= 0:
@@ -78,7 +84,7 @@ static func _tick_allies(knight: Node3D, delta: float) -> void:
 		if since >= SHIELD_REGEN_DELAY and s < mx:
 			s = minf(float(mx), s + mx * SHIELD_REGEN * delta)
 		m.set_meta(SHIELD_META, s)
-		_keep_outline(m, s >= 1.0, clampf(s / maxf(1.0, mx), 0.25, 0.55))
+		_keep_outline(m, mx > 0 and s >= 1.0, clampf(s / maxf(1.0, mx), 0.25, 0.55))
 
 
 ## 2026-12-06 사용자: 보호막 받은 아군은 큰 그림 대신 같은 색(은빛)으로 캐릭터를 따라 은은한 선만(오오라).
@@ -88,6 +94,10 @@ const OUTLINE_COLOR := Color(0.86, 0.88, 0.95)
 
 
 static func _keep_outline(m: Node3D, on: bool, strength: float) -> void:
+	var model := m.get("_model3d") as MercModel3D
+	if model:
+		model.set_aegis(strength if on else 0.0)
+		return
 	var sprite: AnimatedSprite3D = m.find_child("MercSprite", true, false)
 	if sprite == null:
 		return
@@ -129,6 +139,9 @@ static func ally_shield_max(m: Node) -> int:
 
 static func _keep_aura(actor: Node3D, node_name: String, fx_id: String, on: bool, alpha: float) -> void:
 	var aura := actor.get_node_or_null(node_name)
+	if actor.get("_model3d") != null:
+		Guard.aura(actor, node_name, node_name == UNDYING_AURA_NAME, on, alpha)
+		return
 	if on and aura == null:
 		aura = ElementSkills3D._fx(fx_id, body_center(actor), actor, 99999)
 		if aura == null:
@@ -186,17 +199,17 @@ static func _counter(actor: Node3D) -> void:
 	actor.last_skill = str(def.name)
 	actor.attack_performed.emit(actor)   # 대검 휘두르는 그림
 	var dmg := maxi(1, roundi(actor._get_attack_damage() * float(def.power) * ElementSkills3D.passive_mod(m, "power")))
-	_sweep(actor, float(def.radius), dmg, "knight_counter", 1.0)
+	_sweep(actor, float(def.radius), dmg, false)
 
 
 ## 주변 적 모두 피해 + 그림. 맞힌 수.
-static func _sweep(actor: Node3D, radius: float, dmg: int, fx_id: String, fx_scale: float) -> int:
-	var fx := ElementSkills3D._fx(fx_id, body_center(actor, 2.5), actor.get_parent())
-	if fx != null:
-		fx.pixel_size *= fx_scale
+static func _sweep(actor: Node3D, radius: float, dmg: int, undying: bool) -> int:
+	FX.Blade.trace(actor, 0.41)
+	Guard.shock(actor.get_parent(), actor.global_position, Vector3.RIGHT, radius, 360.0, undying)
 	var n := 0
 	for e in EnemyGrid3D.near(actor.get_tree(), actor.global_position, radius):
 		if is_instance_valid(e) and e.get("alive") and e.has_method("take_damage"):
+			FX.Blade.cut(actor.get_parent(), FX.Contact.body(e), "sun" if undying else "silver", 0.19, 0.75 if undying else 1.0)
 			e.take_damage(dmg)
 			n += 1
 	return n
@@ -218,7 +231,7 @@ static func _undying_floor(actor: Node, amount: int) -> int:
 	ElementSkills3D._play_sound(def, (actor as Node3D).global_position, actor.get_tree())
 	actor.last_skill = str(def.name)
 	actor.set_meta(UNDYING_META, Time.get_ticks_msec() + int(float(def.seconds) * 1000.0))
-	ElementSkills3D._fx("knight_undying_burst", body_center(actor), actor.get_parent())
+	FX.Contact.burst(actor.get_parent(), body_center(actor), "sun", 1.77, 0.0, 1.32)
 	return maxi(0, hp - 1)
 
 
@@ -229,7 +242,7 @@ static func undying_active(actor: Node) -> bool:
 ## 불멸 중 평타: 주변 광역 참격(액터 근접 평타 대신).
 static func undying_sweep(actor: Node3D, dmg: int) -> void:
 	var def: Dictionary = ElementSkills3D.SKILLS["k_undying"]
-	_sweep(actor, float(def.radius), maxi(1, roundi(dmg * float(def.power))), "knight_counter", 0.75)
+	_sweep(actor, float(def.radius), maxi(1, roundi(dmg * float(def.power))), true)
 
 
 ## 기사의 맹세: 맹세가 열린 발테르가 가까이 있으면 이 아군 피해의 일부를 대신 받는다.
@@ -247,13 +260,13 @@ static func _redirect(target: Node, amount: int) -> int:
 		if part <= 0:
 			return amount
 		k.take_damage(part)
-		ElementSkills3D._fx("knight_oath", body_center(target as Node3D), target.get_parent())
+		FX.lance(target.get_parent(), body_center(target as Node3D), body_center(k), "silver")
 		return amount - part
 	return amount
 
 
 ## 대지 분쇄: 앞쪽 부채꼴(넘어뜨림 = 경직) + 그림은 발테르 앞 땅에.
-static func smash(def: Dictionary, merc: MercenaryData, origin: Vector3, dmg: int, reach: float, parent: Node) -> int:
+static func smash(def: Dictionary, merc: MercenaryData, origin: Vector3, dmg: int, reach: float, parent: Node, caster: Node3D = null) -> int:
 	if not is_instance_valid(parent) or not parent.is_inside_tree():
 		return 0
 	var near := RangedSkills3D.enemies_in_range(parent.get_tree(), origin, maxf(reach, 3.0))
@@ -266,5 +279,8 @@ static func smash(def: Dictionary, merc: MercenaryData, origin: Vector3, dmg: in
 	plain.erase("vfx")
 	var hits := ElementSkills3D.cast(plain, origin, dmg, maxf(reach, 3.0), parent)
 	if hits > 0:
-		ElementSkills3D._fx(str(def.vfx), origin + dir * 1.0 + Vector3.UP * 0.3, parent, 1, dir)   # 그림 기준점 = 부채꼴 시작(왼쪽)
+		FX.Blade.trace(caster, 0.52)
+		Guard.shock(parent, origin, dir, float(def.reach), float(def.angle))
+		if is_instance_valid(first) and first.is_inside_tree():
+			FX.Contact.burst(parent, FX.Contact.body(first, 2.2), "silver", 1.35)
 	return hits

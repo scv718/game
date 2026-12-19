@@ -149,7 +149,9 @@ static func _edge_basis(dir: Vector2, mid: Vector2, ref: Vector2) -> Basis:
 func _place_tower(pos: Vector3, s: float, st: Dictionary) -> void:
 	var w: float = float(st["corner_w"]) * s
 	var h: float = float(st["corner_h"]) * s
-	_add_visual(st["corner"], Transform3D(Basis.IDENTITY.scaled(Vector3(s, s, s)), pos), st["shadow"])
+	var tower := _add_visual(st["corner"], Transform3D(Basis.IDENTITY.scaled(Vector3(s, s, s)), pos), st["shadow"])
+	if st == STYLES["fortress"]:
+		BuildingDressing3D.add_detail(tower, preload("res://assets/production/westmarch/tower_masonry.res"))
 	_add_box(Transform3D(Basis.IDENTITY, pos + Vector3(0, h / 2.0, 0)), Vector3(w, h, w))
 	if st["corner_light"]:
 		# 그림자를 끈 점광원이라 탑 몸체 안쪽 높이에 둬도 사방을 비춘다.
@@ -193,16 +195,17 @@ func _is_broken(ring_name: String, edge_index: int, k: int) -> bool:
 	return false
 
 
-func _add_visual(path: String, xf: Transform3D, shadow: bool) -> void:
+func _add_visual(path: String, xf: Transform3D, shadow: bool) -> Node3D:
 	var node := (load(path) as PackedScene).instantiate() as Node3D
 	node.transform = xf
 	add_child(node)
 	BuildingDressing3D._toon_no_shadow(node)
 	if not shadow:
-		return
+		return node
 	# 요새 성벽은 지형 실루엣이라 그림자를 남긴다.
 	for mi in node.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	return node
 
 
 func _add_box(xf: Transform3D, size: Vector3) -> void:
@@ -286,6 +289,8 @@ static func _add_segment_visual(piece: StaticBody3D, style_name: String, s: floa
 		for mi in [visual] + visual.find_children("*", "MeshInstance3D", true, false):
 			if mi is MeshInstance3D:
 				(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if style_name == "fortress" and not broken:
+		BuildingDressing3D.add_detail(visual, preload("res://assets/production/westmarch/rampart.res"))
 
 
 ## 2026-12-11 목책 외형 교체(참고 사진: 뾰족하게 깎은 통나무 말뚝 + 안쪽 가로대). 예전 GLB 두 줄 + 상자 덮개를 대신한다.

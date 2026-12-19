@@ -109,7 +109,7 @@ func _add_actor(unit: Dictionary, origin: Vector3, look: String) -> void:
 	var sprite := MonsterSprite3D.attach(actor, body, look) if enemy else MercSprite3D.attach(actor, body, look)
 	if sprite != null:
 		sprite.pixel_size *= 0.32
-		sprite.play(StringName("idle_" + MercSprite3D.dir_name(facing)))
+		sprite.play(StringName("idle_" + MercSprite3D.dir_name(facing, 0.0)))
 	var marker := MeshInstance3D.new()
 	var ring := TorusMesh.new()
 	ring.inner_radius = 0.56
@@ -135,7 +135,7 @@ func _refresh_actors() -> void:
 			view.marker.visible = unit.side == "enemy" and unit.slot == _battle.focus_target
 			var sprite: AnimatedSprite3D = view.sprite
 			if sprite != null and not sprite.is_playing():
-				sprite.play(StringName("idle_" + MercSprite3D.dir_name(view.facing)))
+				sprite.play(StringName("idle_" + MercSprite3D.dir_name(view.facing, 0.0)))
 
 
 func _on_acted(attacker: Dictionary, target: Dictionary, healing: bool) -> void:

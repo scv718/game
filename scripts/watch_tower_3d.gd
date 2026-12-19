@@ -104,6 +104,15 @@ func _add_interact_area() -> void:
 
 # ── 조회 ─────────────────────────────────────────────────────
 
+## 새벽 잔적 전투 중에도 지상에서 싸우는 정예는 탑·원정에 중복 배치하지 않는다.
+static func on_field(tree: SceneTree, merc_id: String) -> bool:
+	var live := tree.get_first_node_in_group("mercenary_roster_3d")
+	if live == null or not live.has_method("get_actor"):
+		return false
+	var actor: Node = live.get_actor(merc_id)
+	return is_instance_valid(actor) and actor.is_inside_tree() and not actor.is_queued_for_deletion() and actor.alive
+
+
 static func towers(tree: SceneTree) -> Array:
 	return tree.get_nodes_in_group("watch_towers_3d").filter(func(t): return is_instance_valid(t) and t.is_inside_tree())
 
@@ -194,7 +203,7 @@ func eligible_elites() -> Array:
 	if prep != null:
 		away = prep.get_unavailable_member_ids()
 	return _roster().get_alive().filter(func(m): return m.is_shooter() and not away.has(m.id) \
-		and (not taken.has(m.id) or taken[m.id] == self))
+		and (not taken.has(m.id) or taken[m.id] == self) and not on_field(get_tree(), m.id))
 
 
 func station_block_reason(merc_id: String) -> String:
@@ -205,6 +214,8 @@ func station_block_reason(merc_id: String) -> String:
 		return "없는 용병입니다"
 	if not merc.is_shooter():
 		return "궁수·마법사만 오를 수 있습니다"
+	if on_field(get_tree(), merc_id):
+		return "지상에서 교전 중입니다. 전투가 끝나면 배치할 수 있습니다."
 	if not merc in eligible_elites():
 		return "다른 탑이나 원정에 나가 있습니다"
 	return ""

@@ -133,6 +133,7 @@ func _apply_fixed_orientation() -> void:
 	var basis := Basis(Vector3.UP, deg_to_rad(yaw_degrees)) \
 		* Basis(Vector3.RIGHT, deg_to_rad(pitch_degrees))
 	_camera.basis = basis
+	MercSprite3D.view_yaw = deg_to_rad(yaw_degrees)  # 8방향 그림은 화면 기준으로 고른다
 	if not _focus_active:
 		var extent_per_unit := _ground_half_extent_per_unit()
 		var view_size := _world_view_rect().size

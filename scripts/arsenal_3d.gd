@@ -7,6 +7,7 @@ extends RefCounted
 ## - 절대 사수구역(칸 4 패시브): 무기고가 아군 가까이 온 적부터 노리고, 맞은 적 감속, 사격 주기 짧게.
 ## 그림은 ArcaneVolley3D.
 
+const FX := preload("res://scripts/vfx/skill_playback.gd")
 const MARK_META := "arcane_mark_until"
 const MARK_BONUS_META := "arcane_mark_bonus"
 
@@ -145,18 +146,29 @@ static func cast(def: Dictionary, merc: MercenaryData, origin: Vector3, dmg: int
 			var first_end := ArcaneVolley3D.play(origin, t, parent, func(e, _i): _explode(e.global_position, per, radius, parent), caster, {"circle": 1.8, "gap": 0.18, "flash": 0.6})
 			if is_instance_valid(caster):
 				hold(caster, first_end + 2.5)   # 두 번째(일제 사격)까지 다른 스킬이 끼지 않게
-			tree.create_timer(first_end + 0.1).timeout.connect(func():
-				if not is_instance_valid(parent):
-					return
-				var now := RangedSkills3D.enemies_in_range(tree, caster.global_position if is_instance_valid(caster) else origin, reach)
-				if now.is_empty():
-					return
-				var t2: Array = []
-				for i in n:
-					t2.append(now[i % now.size()])
-				ArcaneVolley3D.play(caster.global_position if is_instance_valid(caster) else origin, t2, parent, func(e, _i): _hit(e, per, []), caster, {"circle": 1.8, "gap": 0.0, "flash": 0.5}))
+			var caster_ref: WeakRef = weakref(caster) if caster != null else null
+			tree.create_timer(first_end + 0.1, false).timeout.connect(_judgment_followup.bind(weakref(parent), caster_ref, origin, reach, n, per))
 			return t.size()
 	return 0
+
+
+static func _judgment_followup(parent_ref: WeakRef, caster_ref: WeakRef, origin: Vector3, reach: float, n: int, per: int) -> void:
+	var parent: Node = parent_ref.get_ref()
+	if parent == null or not parent.is_inside_tree() or parent.is_queued_for_deletion():
+		return
+	var caster: Node3D
+	if caster_ref != null:
+		caster = caster_ref.get_ref()
+		if caster == null or not caster.is_inside_tree() or caster.is_queued_for_deletion() or caster.get("alive") == false:
+			return
+		origin = caster.global_position
+	var now := RangedSkills3D.enemies_in_range(parent.get_tree(), origin, reach)
+	if now.is_empty():
+		return
+	var targets: Array = []
+	for i in n:
+		targets.append(now[i % now.size()])
+	ArcaneVolley3D.play(origin, targets, parent, func(e, _i): _hit(e, per, []), caster, {"circle": 1.8, "gap": 0.0, "flash": 0.5})
 
 
 ## 무기고 탄 한 발: 표식 받은 적은 더 아프다. slow = [배율, 초].
@@ -174,10 +186,7 @@ static func _hit(e: Node, dmg: int, slow: Array) -> void:
 static func _explode(at: Vector3, dmg: int, radius: float, parent: Node) -> void:
 	if not is_instance_valid(parent):
 		return
-	var fx := VfxPlayer3D.play("fireball_explosion", at + Vector3.UP * 0.5, parent)
-	if fx != null:
-		fx.scale = Vector3.ONE * 0.7
-		fx.modulate = Color(1.0, 0.9, 0.55)
+	FX.Contact.burst(parent, at + FX.Geo.view(parent).y * 1.2, "sun", clampf(radius * 0.54, 0.75, 1.6))
 	for e in EnemyGrid3D.near(parent.get_tree(), at, radius):
 		_hit(e, dmg, [])
 

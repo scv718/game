@@ -6,7 +6,7 @@ class_name RangedSkills3D
 ## - 감시탑에 올린 원거리 정예는 등급별 스킬 1개를 쿨타임마다 자동으로 쓴다(레어 이상).
 ##   일반 등급은 스킬이 없다. 수치는 프로토타입 값이다.
 
-const VFX = preload("res://scripts/vfx_player_3d.gd")
+const FX := preload("res://scripts/vfx/skill_playback.gd")
 
 ## 땅에서의 사거리(유닛). 근접 사거리는 3.25, 캐릭터 폭은 약 3.
 ## 2026-11-19 사용자: "마법사랑 궁수 사거리가 너무 짧다, 창이랑 똑같아 보인다" → 9/8에서 20/17로.
@@ -63,7 +63,13 @@ static func enemies_in_range(tree: SceneTree, origin: Vector3, reach: float) -> 
 	return out
 
 
-## 화살·마력탄이 쏜 곳에서 맞는 곳까지 날아가는 모습(피해는 쏘는 순간 들어간다).
+## 기본 원거리 공격의 도착 시점. 표현 방식과 무관하게 원래 속도와 최소·최대 시간을 공유한다.
+static func flight_time(from: Vector3, to: Vector3, magic: bool) -> float:
+	if magic:
+		return clampf(from.distance_to(to) / ORB_SPEED, 0.15, 1.0)
+	return clampf(from.distance_to(to) / SHOT_SPEED, 0.12, 0.8)
+
+
 ## 화살(가늘고 긴 빛 막대)이 날아간다. 날아가는 시간(초)을 돌려준다(맞는 순간에 피해를 주려면 이만큼 기다린다).
 static func shot(from: Vector3, to: Vector3, parent: Node, color: Color) -> float:
 	if not is_instance_valid(parent) or not parent.is_inside_tree():
@@ -84,7 +90,7 @@ static func shot(from: Vector3, to: Vector3, parent: Node, color: Color) -> floa
 	mesh.global_position = from
 	if from.distance_to(to) > 0.01:
 		mesh.look_at_from_position(from, to, Vector3.UP if absf((to - from).normalized().y) < 0.99 else Vector3.RIGHT)
-	var flight := clampf(from.distance_to(to) / SHOT_SPEED, 0.12, 0.8)
+	var flight := flight_time(from, to, false)
 	var tween := mesh.create_tween()
 	tween.tween_property(mesh, "global_position", to, flight)
 	tween.tween_callback(mesh.queue_free)
@@ -112,7 +118,7 @@ static func orb(from: Vector3, to: Vector3, parent: Node, color: Color) -> float
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mesh)
 	mesh.global_position = from
-	var flight := clampf(from.distance_to(to) / ORB_SPEED, 0.15, 1.0)
+	var flight := flight_time(from, to, true)
 	var tween := mesh.create_tween()
 	tween.tween_property(mesh, "global_position", to, flight).set_trans(Tween.TRANS_SINE)
 	var pulse := mesh.create_tween().set_loops(int(ceil(flight / 0.2)))
@@ -123,7 +129,7 @@ static func orb(from: Vector3, to: Vector3, parent: Node, color: Color) -> float
 
 
 ## 스킬을 쓴다. 맞은 적 수를 돌려준다(쓸 대상이 없으면 0, 쿨타임을 쓰지 않는다).
-static func cast(skill: Dictionary, origin: Vector3, base_damage: int, reach: float, parent: Node) -> int:
+static func cast(skill: Dictionary, origin: Vector3, base_damage: int, reach: float, parent: Node, caster: Node3D = null) -> int:
 	if skill.is_empty() or not is_instance_valid(parent) or not parent.is_inside_tree():
 		return 0
 	var tree := parent.get_tree()
@@ -164,7 +170,28 @@ static func cast(skill: Dictionary, origin: Vector3, base_damage: int, reach: fl
 		"rain", "nova", "meteor":
 			var center := _densest(near, float(skill.get("radius", 4.0)))
 			hits = EnemyGrid3D.near(tree, center, float(skill.get("radius", 4.0)))
-			VFX.play(vfx, center + Vector3.UP * 0.05, parent)
+			var radius := float(skill.get("radius", 4.0))
+			match skill.kind:
+				"rain":
+					FX.Projectile.rain(parent, center, radius, 0.18)
+				"nova":
+					ElementSkills3D._frost_prison(center, radius, float(skill.get("slow_time", 3.0)), parent)
+				"meteor":
+					FX.Fire.fall(parent, center, radius, 0.15, true)
+					ElementSkills3D._meteor_ground(center, radius, parent)
+	# 등급별 예전 스킬은 원래의 즉시 피해를 유지한다. 공용 이펙트가 정한 시간은 그림에만 쓴다.
+	var source := FX.Contact.source(caster, origin + Vector3.UP * 1.2, origin.direction_to(near[0].global_position))
+	if not hits.is_empty():
+		match skill.kind:
+			"chain":
+				FX.Lightning.chain(parent, source, hits)
+			"single":
+				FX.lance(parent, source, FX.Contact.body(hits[0]), "fire", caster)
+			"multi", "pierce":
+				var pierce: bool = skill.kind == "pierce"
+				for enemy in ([hits.back()] if pierce else hits):
+					var time := flight_time(origin, enemy.global_position + Vector3.UP, false)
+					FX.Projectile.fly(parent, source, FX.Contact.body(enemy), time, "pierce" if pierce else "arrow", 1.0, enemy, 0.0, 3.0, caster)
 	# 2026-11-24: 화염 계열 마법(화염창·유성우)은 파이어볼 소리.
 	# 2026-12-10: 그 밖은 표의 "sfx" 키(궁수 관통·다중·화살비, 서리 감옥).
 	var sfx := "skill_fireball" if vfx.begins_with("fire") or vfx.begins_with("meteor") else str(skill.get("sfx", ""))
@@ -175,9 +202,8 @@ static func cast(skill: Dictionary, origin: Vector3, base_damage: int, reach: fl
 	for e in hits:
 		if not is_instance_valid(e):
 			continue
-		if str(skill.get("kind", "")) in ["single", "multi", "pierce", "chain"]:
-			shot(origin, e.global_position + Vector3.UP * 1.0, parent, Color("ffd27a"))
-			VFX.play(vfx, e.global_position + Vector3.UP * 1.2, parent, 1, e.global_position - origin)
+		if skill.kind in ["single", "multi", "pierce", "rain"]:
+			FX.Contact.burst(parent, FX.Contact.body(e), "fire" if skill.kind == "single" else "sun", 0.66)
 		if skill.has("slow"):
 			_slow(e, float(skill["slow"]), float(skill.get("slow_time", 3.0)))
 		if e.has_method("take_damage"):
@@ -210,7 +236,9 @@ static func _slow(enemy: Node, factor: float, seconds: float) -> void:
 		enemy.move_speed = float(enemy.move_speed) * factor
 	enemy.set_meta("slow_token", int(enemy.get_meta("slow_token", 0)) + 1)
 	var token: int = enemy.get_meta("slow_token")
+	var id := enemy.get_instance_id()  # 노드를 람다에 잡으면 둔화 중 죽은 적마다 "Lambda capture was freed" 에러가 난다
 	enemy.get_tree().create_timer(seconds, false).timeout.connect(func():
-		if is_instance_valid(enemy) and enemy.get_meta("slow_token", -1) == token and enemy.has_meta("base_move_speed"):
-			enemy.move_speed = float(enemy.get_meta("base_move_speed"))
-			enemy.remove_meta("base_move_speed"))
+		var en := instance_from_id(id)
+		if is_instance_valid(en) and en.get_meta("slow_token", -1) == token and en.has_meta("base_move_speed"):
+			en.move_speed = float(en.get_meta("base_move_speed"))
+			en.remove_meta("base_move_speed"))

@@ -1,7 +1,7 @@
 extends Node3D
 ## 2026-11-08 바깥 경계(컨셉아트 반영). NaturalWorld3D 자식으로 붙는다.
 ## - 서쪽(x = WALL_X)·북쪽(z = WALL_Z) 산맥 대신 탑을 두른 긴 바깥 성벽. 적 길목에 넓은 관문(문짝 없음).
-## - 성벽 너머 = 오염지대: 죽은 숲, 검은 바위 첨탑, 바닥의 보라 균열, 땅에 뚫린 소용돌이 포탈.
+## - 서쪽 오염지대에는 균열 끝의 낮은 판석과 포탈 빛만 두고 고사목 등 평면 소품은 배치하지 않는다.
 ## - 성벽 안쪽 길목 = 전선: 방책 줄, 나무 망루, 화톳불, 붉은 깃발, 보급 야영지.
 ## 시각 전용 소품은 충돌이 없고, 성벽과 망루만 RESOURCE 충돌 상자로 길찾기에서 막는다.
 
@@ -35,9 +35,9 @@ static var _billboards := {}
 func _ready() -> void:
 	name = "Frontier3D"
 	rng.seed = 90817
-	var north_end := _north_wall_end()
-	# 2026-11-21 사용자: "다시 평지로" → 서쪽 암붕(west_escarpments_3d.gd)은 세우지 않는다(파일은 되돌릴 때를 위해 남김).
-	_dead_lands(north_end)
+	_west_rift()
+	if NORTH_PORTAL:
+		_north_dead_lands(_north_wall_end())
 	# 2026-11-22 사용자: 전선의 깃발·화톳불·말뚝 줄·천막 야영지는 "게임과 안 맞는다" → 세우지 않는다(함수는 남김).
 	# 들판의 도트 바위(natural_world·map_zones가 모아 둔 것)
 	for id in world.rock_sprites:
@@ -222,14 +222,21 @@ func _draw_batch(id: String, xfs: Array, tint := Color.WHITE) -> void:
 	add_child(node)
 
 
-func _dead_lands(north_end: float) -> void:
-	var west_spawn := WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["west"])
+func _west_rift() -> void:
+	var spawn := WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["west"])
+	_light(Vector3(spawn.x - 240.0, 30.0, spawn.z), Color(0.65, 0.25, 1.0), 4.0, 320.0)
+	# 판석은 균열 문턱을 원점으로 양쪽 가장자리에만 배치한 충돌 없는 메시다.
+	var slate := MeshInstance3D.new()
+	slate.name = "WestGateSlate"
+	slate.mesh = preload("res://assets/production/westmarch/west_gate_slate.res")
+	slate.position = Vector3(WorldCoords3D.WEST_GATE_THRESHOLD_X, 0.0, spawn.z)
+	add_child(slate)
+
+
+func _north_dead_lands(north_end: float) -> void:
 	var north_spawn := WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["north"])
-	var portal := Vector2(west_spawn.x - 240.0, west_spawn.z)
 	var north_portal := Vector2(north_spawn.x, north_spawn.z)
 	var half := WorldCoords3D.WORLD_HALF_UNITS + 120.0
-	# 2026-11-15: 포탈 뒤(맵 서쪽 끝 너머)가 비어 보여서 죽은 숲을 서쪽으로 훨씬 더 넓게 심는다(시각 전용)
-	var far_west := WorldCoords3D.WORLD_HALF_UNITS
 	var noise := FastNoiseLite.new()
 	noise.seed = 4411
 	noise.frequency = 0.009
@@ -237,20 +244,15 @@ func _dead_lands(north_end: float) -> void:
 	var spires := {"rock_spire_a": [], "rock_spire_b": [], "corrupt_crystal_a": [], "corrupt_crystal_b": [], "corrupt_rock": [],
 		"corrupt_bones": [], "corrupt_stump": [], "corrupt_thorns": []}
 	var spacing := 20
-	for x in range(int(-far_west), int(north_end), spacing):
-		for z in range(int(-half), int(half), spacing):
+	# 북쪽 포탈을 다시 켜더라도 소품은 북쪽 성벽 밖에만 둔다.
+	for x in range(int(WALL_X), int(north_end), spacing):
+		for z in range(int(-half), int(WALL_Z), spacing):
 			var p := Vector2(x, z) + Vector2(rng.randf_range(-6, 6), rng.randf_range(-6, 6))
-			# 2026-11-21: 서쪽 끝 너머는 허공(NaturalWorld3D 서쪽 허공 판)이라 아무것도 두지 않는다.
-			if p.x < -WorldCoords3D.WORLD_HALF_UNITS + 5.0 or not is_corrupt(p, north_end):
+			if p.x < WALL_X or p.x >= north_end or p.y >= WALL_Z - 14.0:
 				continue
-			# 성벽 바로 바깥 띠, 포탈 둘레, 포탈→관문 길은 비운다.
-			if absf(p.y - WALL_Z) < 14.0 and p.x > WALL_X - 14.0:
+			if ((p - north_portal) * Vector2(1.0, 1.6)).length() < 120.0:
 				continue
-			if ((p - portal) * Vector2(1.0, 1.6)).length() < 190.0 or ((p - north_portal) * Vector2(1.0, 1.6)).length() < 120.0:
-				continue
-			if p.x < WALL_X and absf(p.y - WEST_GATE_Z) < 34.0 and p.x > portal.x:
-				continue
-			if p.y < WALL_Z and absf(p.x - NORTH_GATE_X) < 34.0 and p.y > north_portal.y:
+			if absf(p.x - NORTH_GATE_X) < 34.0 and p.y > north_portal.y:
 				continue
 			var n := noise.get_noise_2d(p.x, p.y)
 			var r := rng.randf()
@@ -278,19 +280,16 @@ func _dead_lands(north_end: float) -> void:
 	for id in spires:
 		_draw_batch(id, spires[id])
 	# 포탈 둘레: 바위 첨탑이 둥글게 둘러선다(구덩이 가장자리).
-	for c in ([[north_portal, 84.0, 24]] if NORTH_PORTAL else []):
-		var ring := {"rock_spire_a": [], "rock_spire_b": [], "corrupt_crystal_a": [], "corrupt_crystal_b": []}
-		for i in int(c[2]):
-			var a := TAU * i / float(c[2]) + rng.randf_range(-0.12, 0.12)
-			var rr: float = float(c[1]) + rng.randf_range(-4.0, 6.0)
-			var q: Vector2 = c[0] + Vector2(cos(a) * 1.25, sin(a) * 0.55) * rr
-			ring[["rock_spire_a", "corrupt_crystal_a", "rock_spire_b", "corrupt_crystal_b"][i % 4]].append(
-				Transform3D(Basis.from_scale(Vector3.ONE * rng.randf_range(12.0, 20.0)), Vector3(q.x, 0, q.y)))
-		for id in ring:
-			_draw_batch(id, ring[id])
-	_light(Vector3(portal.x, 30, portal.y), Color(0.65, 0.25, 1.0), 4.0, 320.0)
-	if NORTH_PORTAL:
-		_light(Vector3(north_portal.x, 16, north_portal.y), Color(0.65, 0.25, 1.0), 3.0, 140.0)
+	var ring := {"rock_spire_a": [], "rock_spire_b": [], "corrupt_crystal_a": [], "corrupt_crystal_b": []}
+	for i in 24:
+		var a := TAU * i / 24.0 + rng.randf_range(-0.12, 0.12)
+		var rr := 84.0 + rng.randf_range(-4.0, 6.0)
+		var q := north_portal + Vector2(cos(a) * 1.25, sin(a) * 0.55) * rr
+		ring[["rock_spire_a", "corrupt_crystal_a", "rock_spire_b", "corrupt_crystal_b"][i % 4]].append(
+			Transform3D(Basis.from_scale(Vector3.ONE * rng.randf_range(12.0, 20.0)), Vector3(q.x, 0, q.y)))
+	for id in ring:
+		_draw_batch(id, ring[id])
+	_light(Vector3(north_portal.x, 16, north_portal.y), Color(0.65, 0.25, 1.0), 3.0, 140.0)
 
 
 # ── 전선(성벽 안쪽 길목) ─────────────────────────────────

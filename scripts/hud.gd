@@ -90,7 +90,7 @@ func _ready() -> void:
 	_on_language_changed(GameSettings.locale)
 	if has_node("MiniMap3D"):
 		var command_hud := Control.new()
-		command_hud.set_script(preload("res://scripts/command_hud_3d.gd"))
+		command_hud.set_script(preload("res://scripts/pc_command_hud_3d.gd"))
 		add_child.call_deferred(command_hud)
 
 

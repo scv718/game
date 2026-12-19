@@ -589,8 +589,8 @@ func info_text(c: Dictionary) -> String:
 	lines.append("[color=%s]스킬[/color]" % gold)
 	var skill: Dictionary = RangedSkills3D.skill_of(merc_class, grade)
 	var element := ElementSkills3D.element_of_look(str(c.get("look", "")))
-	if element != "":
-		lines.append("%s 속성" % ElementSkills3D.ELEMENT_NAMES[element])
+	if element != "" or ElementSkills3D.ARCHER_SKILLS.has(str(c.get("look", ""))):
+		lines.append("%s 속성" % ElementSkills3D.ELEMENT_NAMES[element] if element != "" else "궁술")
 		for row in ElementSkills3D.describe(element, grade, str(c.get("look", ""))):
 			lines.append("[color=%s]%s[/color]" % [dim, row])
 		lines.append("[color=%s]밤을 넘길 때마다 Lv+1, 땅·감시탑 모두에서 자동[/color]" % dim)

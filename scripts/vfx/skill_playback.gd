@@ -1,0 +1,188 @@
+extends RefCounted
+
+## 전투가 확정한 표적·피해 시점을 받아 연출만 재생한다. 표적 선택과 피해 적용은 호출자가 담당한다.
+const Geo := preload("res://scripts/vfx/skill_geometry.gd")
+const Contact := preload("res://scripts/vfx/skill_contact.gd")
+const Projectile := preload("res://scripts/vfx/skill_projectile.gd")
+const Lightning := preload("res://scripts/vfx/skill_lightning.gd")
+const Blade := preload("res://scripts/vfx/skill_blade.gd")
+const Currents := preload("res://scripts/vfx/skill_currents.gd")
+const Fire := preload("res://scripts/vfx/skill_fire.gd")
+const X := Vector3.RIGHT
+const Y := Vector3.UP
+const Z := Vector3.BACK
+const O := Vector3.ZERO
+static var _lances := {}
+static var _focus := {}
+
+
+## 손과 지팡이가 뼈를 따라간 뒤 같은 프레임에 불씨를 붙인다. 취소하면 즉시 사라진다.
+class Focus extends MeshInstance3D:
+	var model: Node3D
+
+	func _ready() -> void:
+		RenderingServer.frame_pre_draw.connect(_sample)
+		_sample()
+
+	func _exit_tree() -> void:
+		if RenderingServer.frame_pre_draw.is_connected(_sample):
+			RenderingServer.frame_pre_draw.disconnect(_sample)
+
+	func _process(_delta: float) -> void:
+		if not is_instance_valid(model) or model.time_to_release() <= 0.0:
+			hide()
+			queue_free()
+
+	func _sample() -> void:
+		if not is_instance_valid(model) or not model.is_inside_tree():
+			return
+		var t := clampf(1.0 - model.time_to_release() / 0.16, 0.0, 1.0)
+		var cb := Geo.view(model)
+		global_transform = Transform3D(cb, Contact.tip(model) + cb.z * 0.21)
+		set_instance_shader_parameter(&"phase", t)
+		set_instance_shader_parameter(&"opacity", smoothstep(0.0, 0.56, t))
+
+
+static func focus(model: Node3D, element: String) -> void:
+	if model.has_node("WeaponFocus") or model.get("weapon_hand") == null:
+		return
+	if not Contact.COLORS.has(element):
+		element = "sun"
+	if not _focus.has(element):
+		var p: Array = Contact.COLORS[element]
+		var g := Geo.new()
+		g.glow(O, X * 1.37, Y * 1.37, Color(p[1], 0.68))
+		g.glow(O, X * 0.51, Y * 0.51, p[3])
+		for i in 6:
+			var a := i * TAU / 6.0 + 0.24
+			var v := X * cos(a) + Y * sin(a)
+			g.motion(-0.04 + (i % 3) * 0.05, 0.95, -v * 1.17)
+			g.shard(v * 1.82, v * 1.05, v.cross(Z) * 0.073, p[1], p[3])
+		_focus[element] = g.bake()
+	var light := Focus.new()
+	light.name = "WeaponFocus"
+	light.model = model
+	light.mesh = _focus[element]
+	light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	light.top_level = true
+	model.add_child(light)
+	light.add_to_group(&"skill_vfx_3d")
+
+
+static func release(def: Dictionary, parent: Node, origin: Vector3, caster: Node3D, hits: Array,
+		center: Vector3, dir: Vector3, delay: float) -> void:
+	if def.has("art"):
+		return
+	var first: Node3D = hits[0]
+	var element := str(def.get("element", ""))
+	var kind := str(def.get("kind", ""))
+	var source := Contact.source(caster, origin + Y * 1.2, dir)
+	var archery: bool = def.get("arrows", false) == true or def.get("ground3d") == "volley"
+	if archery:
+		_charge(parent, source, caster, dir, "sun", 0.47)
+		if def.get("arrows", false):
+			_arrows(def, parent, source, hits, delay, caster)
+		return
+	if not Contact.COLORS.has(element):
+		return
+	if caster != null:
+		_charge(parent, source, caster, dir, element, 0.64 if def.get("tier") == "high" else 0.43)
+	if def.has("proj"):
+		# 폭발은 시전 시점에 확정된 지점, 단일탄은 움직이는 표적을 따른다.
+		var target: Node3D = hits.back() if kind == "line" else first
+		var follow := target if kind == "single" else null
+		var end := Contact.body(target)
+		if kind == "proj_aoe":
+			end = center + Geo.view(parent).y * 2.35
+		var lift := 0.0 if kind == "line" else 0.38
+		Projectile.fly(parent, source, end, delay, element, 1.22 if kind == "proj_aoe" else 1.0, follow, lift, 3.0, caster)
+	elif kind == "chain":
+		Lightning.chain(parent, source, hits)
+	elif element == "lightning" and kind in ["single", "self_aoe"]:
+		for i in hits.size():
+			Lightning.arc(parent, source, Contact.body(hits[i]), i, 0.0, 1.0 if kind == "single" else 0.62)
+	elif str(def.get("hit", "")) in ["fire_lance_rare", "frost_lance_rare"]:
+		lance(parent, source, Contact.body(first), element, caster)
+
+
+## 손이 올라올 때까지 짧게 모이는 빛. 발사 뒤에는 손을 따라 잔광이 끌려가지 않는다.
+static func _charge(parent: Node, source: Vector3, caster: Node3D, dir: Vector3, element: String, size: float) -> void:
+	var flash := Contact.burst(parent, source, element, size)
+	if caster != null and caster.get("_model3d") != null and not caster.get("_model3d").released_now():
+		flash.create_tween().tween_method(_follow_hand.bind(flash, weakref(caster), dir), 0.0, 1.0, 0.065)
+
+
+static func _follow_hand(_t: float, flash: MeshInstance3D, actor_ref: WeakRef, dir: Vector3) -> void:
+	flash.global_position = Contact.source(actor_ref.get_ref(), flash.global_position, dir)
+
+
+static func _arrows(def: Dictionary, parent: Node, source: Vector3, hits: Array, delay: float, caster: Node3D) -> void:
+	var snipe: bool = def.get("hit") == "critical_burst"
+	var pierce: bool = def.get("kind") == "line"
+	var leg := def.has("slow") or def.has("stun")
+	var height := 1.15 if leg else 2.85
+	var style := "snipe" if snipe else ("pierce" if pierce else "arrow")
+	# 관통은 한 발의 직선, 갈래·부채 사격은 맞는 적마다 다른 궤도.
+	var targets := [hits.back()] if pierce else hits
+	for i in targets.size():
+		var enemy: Node3D = targets[i]
+		var arc := 0.0 if pierce or snipe else 0.56 + 0.38 * (i % 3)
+		var end := Contact.body(enemy, height)
+		Projectile.fly(parent, source, end, delay, style, 1.14 if snipe else 1.0, enemy, arc, height, caster)
+
+
+static func land(def: Dictionary, parent: Node, target: Node3D, dir: Vector3, ink: String) -> void:
+	if def.has("art"):
+		Blade.strike(parent, target, str(def.art), ink, dir)
+		return
+	var kind := str(def.get("kind", ""))
+	if def.get("arrows", false) or def.get("ground3d") == "volley":
+		var leg := def.has("slow") or def.has("stun")
+		var point := Contact.body(target, 1.15 if leg else 2.85)
+		var snipe: bool = def.get("hit") == "critical_burst"
+		Contact.burst(parent, point, "sun", 1.25 if snipe else (0.8 if kind == "single" else 0.55))
+		if snipe:
+			Blade.cut(parent, point, "sun", 1.23, 0.98)
+		if def.has("stun"):
+			Projectile.pin(target)
+		return
+	var element := str(def.get("element", ""))
+	if not Contact.COLORS.has(element) or kind in ["chain", "proj_aoe"]:
+		return
+	if kind == "single":
+		if def.get("hit") == "water_geyser":
+			Currents.geyser(parent, target.global_position)
+		Contact.burst(parent, Contact.body(target), element, 1.08)
+	elif def.get("ground3d") == "slam":
+		# 부채꼴 안에 적이 겹쳐 있어도 각자 맞은 지점의 돌가루가 보이게 한다.
+		Contact.burst(parent, Contact.body(target, 1.7) + Geo.view(parent).z * 1.45, element, 0.88)
+	elif kind in ["cone", "line"] or def.has("hit"):
+		Contact.burst(parent, Contact.body(target, 2.2), element, 0.62)
+	if def.has("burn"):
+		Fire.flames(target, target.global_position + Geo.view(target).y * 1.05, 1.05, float(def.burn[1]))
+
+
+static func lance(parent: Node, from: Vector3, to: Vector3, element: String, caster: Node3D = null) -> void:
+	var length := from.distance_to(to)
+	if length < 0.05:
+		return
+	if not _lances.has(element):
+		var p: Array = Contact.COLORS[element]
+		var g := Geo.new()
+		g.glow(X * 0.66, X * 0.58, Y * 1.17, Color(p[1], 0.54))
+		g.shard(O, X, Y * 0.46, p[1], p[3], 0.78)
+		for s in [-1.0, 1.0]:
+			var side: Vector3 = Y * s
+			g.shard(X * 0.07 + side * 0.29, X * 0.94, side * 0.11, Color(p[1], 0.4), p[2])
+			g.shard(X * 0.68 + side * 0.69, X, side * 0.15, p[1], p[3])
+		_lances[element] = g.bake()
+	var axes := Geo.along(to - from, Geo.view(parent))
+	var beam := Geo.play(parent, _lances[element], &"SkillLance", from, axes.scaled_local(Vector3(length, 1, 1)), 0.28, 0.0, 0.16)
+	if caster != null and caster.get("_model3d") != null and not caster.get("_model3d").released_now():
+		beam.create_tween().tween_method(_aim_lance.bind(beam, weakref(caster), to), 0.0, 1.0, 0.09)
+
+
+static func _aim_lance(_t: float, beam: MeshInstance3D, actor_ref: WeakRef, to: Vector3) -> void:
+	var from := Contact.source(actor_ref.get_ref(), beam.global_position, (to - beam.global_position).normalized())
+	var axes := Geo.along(to - from, Geo.view(beam))
+	beam.global_transform = Transform3D(axes.scaled_local(Vector3(maxf(0.01, from.distance_to(to)), 1, 1)), from)

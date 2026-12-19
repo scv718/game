@@ -247,7 +247,7 @@ func idle_mercenaries() -> Array:
 		return []
 	var tower := WatchTower3D.garrisoned_ids(get_tree())
 	var away := away_ids()
-	return roster.get_alive().filter(func(m): return not tower.has(m.id) and not away.has(m.id))
+	return roster.get_alive().filter(func(m): return not tower.has(m.id) and not away.has(m.id) and not WatchTower3D.on_field(get_tree(), m.id))
 
 
 func merc_block_reason(merc_id: String) -> String:
@@ -259,6 +259,8 @@ func merc_block_reason(merc_id: String) -> String:
 		return "감시탑에 올라가 있습니다"
 	if away_ids().has(merc_id):
 		return "원정 중입니다"
+	if WatchTower3D.on_field(get_tree(), merc_id):
+		return "지상에서 교전 중입니다. 전투가 끝나면 출발할 수 있습니다."
 	return MercCare3D.busy_reason(m)
 
 

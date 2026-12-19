@@ -90,6 +90,13 @@ func _rebuild_visual() -> void:
 		BuildingDressing3D._toon_no_shadow(_house)
 		for mi in _house.find_children("*", "MeshInstance3D", true, false):
 			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if doors_outward:
+			BuildingDressing3D.add_detail(_house, preload("res://assets/production/westmarch/west_threshold.res"))
+		if st >= 70:
+			BuildingDressing3D.add_detail(_house, preload("res://assets/production/westmarch/gate_masonry.res"))
+		if st == 100:
+			var roofs := BuildingDressing3D.add_detail(_house, preload("res://assets/production/westmarch/gate_roofs.res"))
+			roofs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var door_state := st if DOORS.has(st) else -1
 	if door_state != _door_state:
 		_door_state = door_state
@@ -108,6 +115,8 @@ func _rebuild_visual() -> void:
 				pivot.add_child(leaf)
 				add_child(pivot)
 				BuildingDressing3D._toon_no_shadow(leaf)
+				if door_state == 100:
+					BuildingDressing3D.add_detail(leaf, preload("res://assets/production/westmarch/gate_leaf.res"))
 				_pivots.append(pivot)
 		_update_doors(false)
 

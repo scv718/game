@@ -43,7 +43,8 @@ func _run() -> void:
 	_check(MercSprite3D.dir_name(MercSprite3D.facing_from_yaw(atan2(-1.0, 0.0))) == "east", "yaw convention maps to east")
 	_check(MercSprite3D.look_for("merc_a") == MercSprite3D.look_for("merc_a"), "same merc keeps the same look")
 	_merc = (load("res://scenes/mercenary_3d.tscn") as PackedScene).instantiate() as MercenaryActor3D
-	_merc.model_look = "crossbow_ranger"
+	# 세오는 Tripo 모델을 쓰므로 실제 시트로 남아 있는 궁수의 호환 경로를 확인한다.
+	_merc.model_look = "beastkin_archer"
 	root.add_child(_merc)
 	_sprite = _merc._sprite
 	_check(_sprite != null, "mercenary uses a sprite")
@@ -58,6 +59,9 @@ func _run() -> void:
 	# 방패병(2026-11-30): 막기 칸이 있는 외형만 맞을 때 막기를 재생하고, 걷기가 막기를 끊지 않는다.
 	var holder := Node3D.new()
 	root.add_child(holder)
+	var crossbow := MercSprite3D.attach(holder, null, "crossbow_ranger")
+	_check(crossbow != null and crossbow.sprite_frames.get_frame_count(&"attack_east") == MercSprite3D.ATTACK_FRAMES,
+			"crossbow sheet is still available as a fallback")
 	var shield := MercSprite3D.attach(holder, null, "shield_bulwark")
 	_check(shield != null and shield.sprite_frames.get_frame_count(&"block_south") == MercSprite3D.BLOCK_FRAMES, "shield look has block frames")
 	_check(MercSprite3D.play_block(shield, Vector3(1, 0, 0)) and shield.animation == &"block_east", "hit on a shield look plays block_east")
