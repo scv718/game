@@ -93,7 +93,22 @@ func _run() -> void:
 	_check(ui.elite_panel.visible, "mercenary button opens the portrait column by day")
 	ui.toggle_elites()
 	ui._layout()
-	_check(not ui.elite_panel.visible and not ui.map.visible and not ui.gate_summary.visible, "day hides night controls")
+	_check(not ui.elite_panel.visible and ui.map.visible == root.get_node("GameSettings").show_minimap and not ui.gate_summary.visible, "day keeps the configured minimap without combat controls")
+	_check(ui.strip.size.x == root.size.x and ui.dock.position.y < 45, "PC menu bar spans the viewport with commands at the top")
+	_check(ui.resource_labels.gold.text == str(resources.get_amount("gold")), "PC resource strip reads the live balance")
+	_check(ui.report.visible and ui.garrison.visible, "day checklist includes the forecast and deployment")
+	var fold_key := InputEventKey.new()
+	fold_key.keycode = KEY_V
+	fold_key.pressed = true
+	Input.parse_input_event(fold_key)
+	await _frames(3)
+	_check(not ui.report.visible and ui.fold.visible, "V collapses the checklist without hiding its toggle")
+	fold_key = fold_key.duplicate()
+	fold_key.pressed = false
+	Input.parse_input_event(fold_key)
+	ui.fold.pressed.emit()
+	await _frames(2)
+	_check(ui.report.visible, "checklist expands from its heading")
 	_check(ui.time_label.tooltip_text.begins_with("오늘 밤"), "day clock tooltip retains the raid forecast")
 	_check(not ui.has_node("BattleBanner"), "central raid banner is absent")
 	_check(ui.cycle_progress() < 0.5, "clock hand stays in the day half")
@@ -198,7 +213,7 @@ func _run() -> void:
 				e.take_damage(99999)
 		await _frames(5)
 		ui._refresh()
-	_check(not ui.elite_panel.visible and not ui.map.visible, "day hides night-only panels again")
+	_check(not ui.elite_panel.visible and ui.map.visible == previous_minimap, "day restores the configured minimap after combat")
 	ui._open_management("inn_roster_ui")
 	await _frames(4)
 	var inn := get_first_node_in_group("inn_roster_ui")
@@ -291,7 +306,7 @@ func _run() -> void:
 
 func _check_layout(resolution: Vector2i) -> void:
 	var bounds := Rect2(Vector2.ZERO, Vector2(resolution))
-	var shown := [ui.top, ui.resource_panel, ui.dock, ui.elite_panel, ui.context_panel, ui.gate_summary, ui.map].filter(func(panel): return panel.visible)
+	var shown := [ui.top, ui.resource_panel, ui.dock, ui.checklist, ui.elite_panel, ui.context_panel, ui.unit_panel, ui.gate_summary, ui.map].filter(func(panel): return panel.visible)
 	for panel in shown:
 		_check(bounds.encloses(panel.get_global_rect()), "panel inside %s: %s" % [resolution, panel.name])
 	for a in shown.size():
