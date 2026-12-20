@@ -13,7 +13,7 @@ const SHEET := "res://assets/vfx/rune_aura/rune_aura_%s.png"
 const FRAMES := 16
 const FPS := 8.0
 const FRAME_W := 48
-const PIXEL_SIZE := 0.125
+const PIXEL_SIZE := 0.125 * WorldCoords3D.ACTOR_SCALE
 
 var ids: Array = []
 var faint := false

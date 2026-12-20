@@ -17,6 +17,10 @@ const EFFECTS := {
 	"arrow_rain": {"dir": "arrow_rain", "file": "shared-arrow-rain"},
 }
 const PIXEL_SIZE := 0.125
+## 몸에 붙는 이펙트는 캐릭터 배율을 따른다. 범위를 보여 주는 이펙트는 판정 크기 그대로 둔다.
+const BODY_EFFECTS := ["hit_spark", "heal", "crescent_slash", "critical_burst", "buff_aura", "debuff_effect", "barrier", "piercing_thrust",
+	"holy_mend_rare", "shadow_strike_rare", "aegis_barrier_unique", "chain_hit", "fx_burn", "fx_spark_hit", "fx_wind_hit", "fx_rock_hit", "fx_water_splash_small", "void_prison", "void_veil",
+	"knight_aegis", "knight_counter", "knight_oath", "knight_undying", "kardin_execute", "kardin_afterimage", "kardin_behead", "kardin_instinct"]
 static var _effect_cache: Dictionary = {}
 
 var effect_name := ""
@@ -39,6 +43,8 @@ static func play(id: String, world_pos: Vector3, parent: Node, loops: int = 1, f
 		player.free()
 		return null
 	player.pixel_size *= float(info.get("scale", 1.0))   # 2026-12-06 같은 그림을 작게/크게(셀레나 절단 타격 등)
+	if id in BODY_EFFECTS:
+		player.pixel_size *= WorldCoords3D.ACTOR_SCALE
 	parent.add_child(player)
 	player.global_position = world_pos
 	if info.get("directional", false):

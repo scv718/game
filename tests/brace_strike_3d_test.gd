@@ -258,7 +258,7 @@ func _poses() -> void:
 			var rig := look + " " + String(id)
 			var changed := _posture(m, id, at)
 			_check(id.begins_with("brace/") and m._player.get_animation(id).get_marker_time(&"release") == at, rig + " 타격 시간")
-			_check(original[2].y - changed[2].y > 0.4 and original[3].distance_to(changed[3]) > 1.0, rig + " 상체 낮춤과 자루 방향")
+			_check(original[2].y - changed[2].y > 0.4 * WorldCoords3D.ACTOR_SCALE and original[3].distance_to(changed[3]) > 1.0 * WorldCoords3D.ACTOR_SCALE, rig + " 상체 낮춤과 자루 방향")
 			var drift := 0.0
 			var prev := changed[3]
 			var jump := 0.0

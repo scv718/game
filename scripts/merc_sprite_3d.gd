@@ -28,7 +28,7 @@ const WALK_FRAMES := 6
 const WALK_FPS := 10.0
 ## 칸 아래쪽 여백(px): 그림을 칸 가운데에 놓았을 때 발이 원점에 오도록 내린다.
 const FEET_OFFSET := 20.0
-const PIXEL_SIZE := 0.125
+const PIXEL_SIZE := 0.125 * WorldCoords3D.ACTOR_SCALE
 const MOVE_THRESHOLD := 0.05
 
 

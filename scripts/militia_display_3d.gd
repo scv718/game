@@ -115,7 +115,7 @@ func _equip() -> bool:
 ## 고정 배치 인물은 시설의 크기와 바라보는 방향을 따로 받는다.
 func station(facing: Vector3, size: float, tilt := TILT) -> void:
 	_tilt = tilt
-	unit *= size
+	unit *= size / WorldCoords3D.ACTOR_SCALE
 	_post_yaw = atan2(-facing.z, facing.x)
 	face(_post_yaw, 0.0)
 

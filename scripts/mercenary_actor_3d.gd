@@ -1002,7 +1002,7 @@ func _land_hit(hit_target: Variant, dmg: int, attack_effect: String, attack_dire
 		return  # 란의 손에 든 총은 ArcaneVolley3D가 이미 적중 불꽃을 그렸다.
 	var parent := (hit_target as Node3D).get_parent()
 	if attack_effect == "void_cut":   # 셀레나 절단: 공용 타격 불꽃과 적 그림에 묻히지 않게 위에 그린다
-		ElementSkills3D._fx(attack_effect, (hit_target as Node3D).global_position + Vector3.UP * 4.0, parent)   # 크게 키워서 몸통 높이로
+		ElementSkills3D._fx(attack_effect, (hit_target as Node3D).global_position + Vector3.UP * 4.0 * WorldCoords3D.ACTOR_SCALE, parent)   # 크게 키워서 몸통 높이로
 		return
 	if _militia != null:
 		SKILL_FX.Contact.burst(parent, SKILL_FX.Contact.body(hit_target), "steel", 0.48)

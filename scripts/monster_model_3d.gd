@@ -81,8 +81,8 @@ static func attach(visual: Node3D, placeholder: MeshInstance3D, look: String) ->
 	var model := MonsterModel3D.new()
 	model.name = "MonsterModel3D"
 	model._look = look
-	model.display_height = float(rig[1])
-	model.scale = Vector3.ONE * float(rig[0])
+	model.display_height = float(rig[1]) * WorldCoords3D.ACTOR_SCALE
+	model.scale = Vector3.ONE * float(rig[0]) * WorldCoords3D.ACTOR_SCALE
 	# The review GLBs face +Z. EnemyActor3D faces -Z.
 	model.rotation.y = PI
 	visual.add_child(model)

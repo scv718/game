@@ -54,7 +54,7 @@ static func prison(def: Dictionary, origin: Vector3, dmg: int, reach: float, par
 	ElementSkills3D.stun(best, secs)
 	if best.has_method("take_damage"):
 		best.take_damage(maxi(1, roundi(dmg * float(def.get("power", 0.0)))))
-	var cage := ElementSkills3D._fx("void_prison", best.global_position + Vector3.UP * 4.5, best, 99)
+	var cage := ElementSkills3D._fx("void_prison", best.global_position + Vector3.UP * 4.5 * WorldCoords3D.ACTOR_SCALE, best, 99)
 	if cage != null:
 		cage.modulate.a = 0.85   # 갇힌 적이 비쳐 보이게
 		parent.get_tree().create_timer(secs).timeout.connect(func(): if is_instance_valid(cage): cage.queue_free())

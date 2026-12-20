@@ -9,11 +9,11 @@ class_name MercModel3D
 ## - 화면은 무조명 텍스처 + 외곽선(스프라이트도 무조명이라 밤낮 표현이 같다).
 
 const DIR := "res://assets/production/ai_mercs/models/tripo/"
-const HEIGHT := 6.9 * 1.25   # 캡처와 같은 키(도트 스프라이트 크기에 맞춘 값)
+const HEIGHT := 6.9 * 1.25 * WorldCoords3D.ACTOR_SCALE   # 캡처와 같은 키(도트 스프라이트 크기에 맞춘 값)
 const OUTLINE := 0.012
 const OUTLINE_PUSH := 0.4
 const RIM := 0.5
-const BASE_SPEED := 15.0   # 캡처에서 달리기 재생 속도를 맞춘 이동 속도(unit/s)
+const BASE_SPEED := 15.0 * WorldCoords3D.ACTOR_SCALE   # 캡처에서 달리기 재생 속도를 맞춘 이동 속도(unit/s)
 const MOVE_THRESHOLD := 0.05
 const STAFF_TILT := 0.15
 const TILT := deg_to_rad(30.0)   # 카메라 쪽으로 몸을 뒤로 젖힌다(내려다보는 카메라에서도 얼굴·몸이 보이게, 캡처와 같은 값)
@@ -1023,7 +1023,7 @@ func _weapon(d: Dictionary, path: String, outline: ShaderMaterial, dynamic: bool
 				_shade(mi, outline)
 			pivot.add_child(book)
 	pivot.set_meta("axis_up", Vector3(au[0], au[1], au[2]))
-	pivot.set_meta("k", float(d["k"]))
+	pivot.set_meta("k", float(d["k"]) * WorldCoords3D.ACTOR_SCALE)
 	if dynamic:
 		pivot.top_level = true   # 위치·방향은 _upright가 정한다
 	else:

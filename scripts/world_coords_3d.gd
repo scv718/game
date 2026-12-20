@@ -22,6 +22,9 @@ class_name WorldCoords3D
 ##   - 2D 상수 자체는 읽기 전용 참조(migration map 운영 규칙 2)이고 수정하지 않는다.
 
 const PX_TO_UNIT := 0.125
+## 용병·병사·주민·몬스터의 표시 배율(2026-12-21 사용자: 건물에 비해 커서 75%로). 판정 거리와 간격은 그대로다.
+## 일꾼 도트(이미 작음)와 시설에 맞춘 고정 배치 병사(MilitiaDisplay3D.station)는 제외.
+const ACTOR_SCALE := 0.75
 const UNIT_PER_PX := 8.0
 
 ## 기존 logical grid 의미 보존: TILE_SIZE=16px(grid 1칸) -> 2.0 world unit.
