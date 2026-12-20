@@ -154,6 +154,7 @@ var _vfx_look := ""
 var _sprite: AnimatedSprite3D = null
 const MORA_MODEL := "res://assets/production/ai_mercs/models/mora.glb"
 var _mora_animation: AnimationPlayer
+var _militia: MilitiaDisplay3D = null
 var _model3d: MercModel3D = null   # 2026-12-19 Tripo 3D 용병(모델이 있는 외형만)
 var _potion_service = null
 
@@ -181,11 +182,12 @@ func _ready() -> void:
 	# 캡슐 placeholder 대신 도트 스프라이트(캡슐은 숨김, 계약 유지). 시트가 없으면 기존 low-poly 용병.
 	var look: String = model_look if model_look != "" else MercSprite3D.look_for(merc_data.id if merc_data != null else String(name))
 	_vfx_look = look
+	_militia = MilitiaDisplay3D.attach(_visual, _body_mesh, look)
 	if look == "s2_tempest_witch" and not MercModel3D.has_look(look) and merc_data != null and merc_data.merc_class == MercenaryData.MercClass.MAGE:
 		_mora_animation = _attach_mora_model()
-	if _mora_animation == null:
+	if _militia == null and _mora_animation == null:
 		_model3d = MercModel3D.attach(_visual, _body_mesh, look)
-	if _mora_animation == null and _model3d == null:
+	if _militia == null and _mora_animation == null and _model3d == null:
 		_sprite = MercSprite3D.attach(_visual, _body_mesh, look)
 		if _sprite == null:
 			ActorModel3D.attach(_visual, _body_mesh, ActorModel3D.MERC)
@@ -225,7 +227,10 @@ func _physics_process(delta: float) -> void:
 	# 스프라이트는 직전 프레임 이동 속도와 바라보는 방향으로 맞춘다.
 	var moving := alive and state != MercState.DEAD
 	var speed := Vector2(velocity.x, velocity.z).length() if moving else 0.0
-	if _model3d != null:
+	if _militia != null:
+		var aim := _target as Node3D if moving and is_instance_valid(_target) else null
+		_militia.advance(speed, delta, _attack_cd, _get_attack_interval(), aim, _attack_range(aim))
+	elif _model3d != null:
 		_model3d.update(speed, delta)
 	elif _mora_animation == null:
 		MercSprite3D.update(_sprite, MercSprite3D.facing_from_yaw(_visual.rotation.y), speed)
@@ -524,7 +529,10 @@ func _attack_step() -> void:
 			var color: Color = RangedSkills3D.SHOT_COLORS.get(merc_data.merc_class, Color.WHITE)
 			var from := global_position + Vector3.UP * 1.2
 			var flight: float
-			if _model3d != null or _mora_animation != null:
+			if _militia != null and _militia.archer:
+				flight = RangedSkills3D.flight_time(from, impact_position, false)
+				_militia.release_arrow(get_parent(), SKILL_FX.Contact.body(hit_target), flight, hit_target as Node3D)
+			elif _model3d != null or _mora_animation != null:
 				var magic := merc_data.merc_class == MercenaryData.MercClass.MAGE
 				flight = RangedSkills3D.flight_time(from, impact_position, magic)
 				var src := SKILL_FX.Contact.source(self, from, attack_direction.normalized())
@@ -552,6 +560,8 @@ func _attack_step() -> void:
 				else:
 					var angle := -0.36 if attack_direction.dot(SKILL_FX.Geo.view(self).x) >= 0.0 else 0.36
 					SKILL_FX.Blade.cut(get_parent(), point, ink, angle, 0.72)
+		elif _militia != null:
+			SKILL_FX.Contact.burst(get_parent(), _militia.spear_impact(hit_target as Node3D), "steel", 0.52)
 		else:
 			VFX.play(attack_effect, impact_position, get_parent(), 1, attack_direction)
 		KardinBlade3D.after_basic(self, hit_target, dmg, was_alive)   # 처치 확인 + 검귀의 잔상
@@ -605,7 +615,9 @@ func _land_hit(hit_target: Variant, dmg: int, attack_effect: String, attack_dire
 	if attack_effect == "void_cut":   # 셀레나 절단: 공용 타격 불꽃과 적 그림에 묻히지 않게 위에 그린다
 		ElementSkills3D._fx(attack_effect, (hit_target as Node3D).global_position + Vector3.UP * 4.0, parent)   # 크게 키워서 몸통 높이로
 		return
-	if _model3d != null or _mora_animation != null:
+	if _militia != null:
+		SKILL_FX.Contact.burst(parent, SKILL_FX.Contact.body(hit_target), "steel", 0.48)
+	elif _model3d != null or _mora_animation != null:
 		var style := ElementSkills3D.element_of_look(_vfx_look)
 		SKILL_FX.Contact.burst(parent, SKILL_FX.Contact.body(hit_target), style if not style.is_empty() else "sun", 0.53)
 	else:
@@ -1110,6 +1122,8 @@ func _apply_hit_visual() -> void:
 		(mat as StandardMaterial3D).emission_enabled = true
 		(mat as StandardMaterial3D).emission = Color(0.9, 0.15, 0.1)
 	ActorModel3D.set_flash(_visual, true)
+	if _militia != null:
+		_militia.set_flash(true)
 	if _model3d != null:
 		_model3d.set_flash(true)
 	# 방패병은 붉은 번쩍임 대신 막기 그림(흰 효과)을 쓴다.
@@ -1127,12 +1141,17 @@ func _tick_hit_flash(delta: float) -> void:
 		if mat is StandardMaterial3D:
 			(mat as StandardMaterial3D).emission_enabled = false
 		ActorModel3D.set_flash(_visual, false)
+		if _militia != null:
+			_militia.set_flash(false)
 		if _model3d != null:
 			_model3d.set_flash(false)
 		MercSprite3D.set_flash(_sprite, false)
 
 
 func _on_attack_visual(attack_target: Node) -> void:
+	if _militia != null and is_instance_valid(attack_target) and attack_target is Node3D:
+		_militia.strike(attack_target as Node3D, _get_attack_interval())
+		return
 	# 직전 이동 방향으로 사격·검광이 나가지 않게 첫 프레임에 모델의 회전을 끝낸다.
 	if (_model3d != null or _mora_animation != null) and is_instance_valid(attack_target) and attack_target is Node3D:
 		_face_towards(attack_target.global_position, 1.0)

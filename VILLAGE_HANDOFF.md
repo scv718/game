@@ -175,3 +175,31 @@ Codex 사용이 당분간 어려워 마을 작업을 통합 브랜치(`integrati
   village_supply_ui 29/29, village_economy, integration_main_village_loop PASS.
 - 남은 일: 건설 비용(사용자 커밋 b7dfad6에서 의도적으로 0), 유료 고용, 대장간 제작·강화 화면, 창고 용량과
   물류 운반, 훈련장·치료소·공병소 기능, 시설 자체를 건설 메뉴로 짓는 흐름.
+
+## 2026-12-20 일반병 두 종류와 낮 주민 여섯 종류
+
+- `assets/production/village_people/`에 몸체 8개, 창·방패·활·화살통·화살 5개와 동작 라이브러리 8개를 둔다. 주민은 기존 외형 순서와 키를 그대로 쓴다. `VillageBody3D.resident()`가 78관절 몸체와 원본 48fps 대기·보행을 연결한다. `MilitiaDisplay3D.attach()`가 일반병 외형 두 개에만 장비와 동작을 연결한다. 모델을 쓸 수 없을 때는 기존 시트가 남는다.
+- 일반 창병은 검사 평타의 원래 공격 신호에 찌르기를 맞춘다. 왼손은 가로 방패 손잡이를 붙든다. 궁병은 화살통에서 꺼낸 화살을 시위에 건 뒤 같은 인스턴스를 비행에 넘긴다. 부대와 성벽은 기존 비행 시간, 감시탑은 발사 즉시 피해를 적용한다. 처음부터 공격이 가능하면 준비를 건너뛰고 첫 판정에 맞춘다. 전용 용병의 공격 지연 조건을 일반병에 적용하지 않는다.
+- 훈련장의 장식용 창병은 허수아비 옆에 보이도록 마당 기준점에서 대각선으로 표시한다. 과녁은 메시의 중심을 겨눈다. 성문 경비는 바깥쪽을 향한다. 감시탑 일반 궁병은 카메라 쪽 발판의 기둥 사이에 표시한다. 시설별로 인물 표시 크기를 조정했다. 주민 생성·경로·귀가와 부대 편성·집결·전투 수치는 유지했다. 같은 지점에 여러 부대가 모일 때의 겹침과 성문 뒤쪽 시야 가림이 남는다.
+
+### 검증
+
+Godot 4.7.1.stable.mono.official.a13da4feb 실행 파일은 `D:/tools/godot-dotnet/Godot_v4.7.1-stable_mono_win64/Godot_v4.7.1-stable_mono_win64_console.exe`다. 기준은 `267fb42`와 이 변경만 합친 사본 `clean08`, 같은 기준의 공유 작업본에 이 변경을 합친 `active08`이다. 검수 루트는 `D:/game-art/tripo-motion-revision-20261220`이며 두 사본은 `local/` 아래에 있다. 사용자 데이터 경로는 각각 격리했고 검수에서 Godot AI 편집기 플러그인을 비활성화했다.
+
+```powershell
+$godot = 'D:/tools/godot-dotnet/Godot_v4.7.1-stable_mono_win64/Godot_v4.7.1-stable_mono_win64_console.exe'
+foreach ($job in 'clean08','active08') {
+    $folder = "D:/game-art/tripo-motion-revision-20261220/local/$job"
+    foreach ($case in 'baseline_3d_health','militia_motion_3d','villager_life_3d','town_npcs_3d','watch_tower_3d','wall_rampart_3d','squad_tactics_3d','squad_upgrades_3d','watch_tower_siege_3d','mage_tower_3d','deferred_combat_3d','merc_attack_direction_3d','squad_cap_town_scale_3d','squad_elite_leader_3d','soldier_ghost_return_3d') {
+        & $godot --path $folder --headless --fixed-fps 60 --script "res://tests/${case}_test.gd" --
+    }
+}
+```
+
+- 두 사본 모두 PASS. 기본 31, 일반병 59, 낮 주민 18, 성문·훈련장 22, 감시탑 49, 성벽 26, 부대 전술 14, 감시탑 공성 19, 공격 방향 47, 병사 귀환 12개를 확인했다. 일반병 5개 거리 조건에서 15회 공격의 신호·피해 틱과 피해량이 교체 전과 일치했다.
+- 기존 편성 기대값을 쓰는 세 검사에서 FAIL. `squad_upgrades_3d` 24/29, `squad_cap_town_scale_3d` 12/19, `squad_elite_leader_3d` 19/21이다. 원본 비교 결과도 같다. 현행 훈련장 레벨별 정원과 5개 부대 규칙을 유지했다.
+- 마력탑 33/33과 지연 전투 17/17은 판정 PASS. 마력탑의 빈 재질 오류와 공유본의 지연 콜백 해제 오류가 원본에서도 출력된다. 기준 사본의 지연 전투 종료 때 한 번 출력된 잔여 리소스 메시지는 `--verbose`로 두 번 재실행했을 때 나오지 않았다.
+- 새 사본 `release08`에서 `& $godot --path $folder --headless --editor --import`를 두 번 실행했다. 최초 채석장 GLB 선로딩 오류 12줄은 변경 전과 같았다. 두 번째 가져오기에는 오류가 없었고 기본 검사와 일반병 검사 PASS. 가져오기 결과물은 게임 저장소에서 제외했다.
+- Vulkan 화면 검수는 검수 루트에서 `python militia/render_final.py old before beforecrowd oldtown new after crowd newtown instant near far`로 `visual08` 전용 사본에 실행했다. 60fps 전후 비교에서 훈련장 3레벨의 낮 주민 30명, 밤 창병 20명과 궁병 10명의 이동 경로·집결점·귀가 시점을 대조했다. 5레벨 별도 사본은 주민 40명, 창병 35명과 궁병 15명이다. 장면 전체 플레이와 모든 세이브 변형은 검사 범위에 포함하지 않았다.
+- 커밋 직전 공유본의 반격 사격 변경을 검수용 사본에도 병합했다. 같은 옵션으로 일반병 59/59, 기본 검사 31개, 공격 방향 47/47과 공유본 전용 `tests/return_fire_3d_test.gd` 19/19 PASS. 반격 사격 코드는 공유본에 남겨 두었다.
+- 로그는 검수 루트의 `inspection/militia/{clean08,active08}-q4-*.log`, `*-after.log`, `active08-q5-*.log`, `prior*08-baseline-*.log`, `release08-*.log`에 있다. 전후 영상과 시각별 기록은 `deliverables/08-village/index.html`에서 확인할 수 있다.

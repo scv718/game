@@ -1,6 +1,6 @@
 extends SceneTree
 
-## 낮 마을 주민 = 일반병(VillagerLife3D): 낮에 소집된 일반병 수만큼 창병·궁병 차림으로 걸어 다니고, 밤이면 집으로 돌아가 사라진다.
+## 낮 마을 주민 = 일반병(VillagerLife3D): 낮에 소집된 일반병 수만큼 주민 차림으로 걸어 다니고, 밤이면 집으로 돌아가 사라진다.
 
 var checks := 0
 var failures := 0
@@ -38,9 +38,14 @@ func _run() -> void:
 	var want := life.target_count()
 	var roster: SquadRoster3D = get_first_node_in_group("squad_roster_3d")
 	_check(want > 0 and want == roster.total_soldiers(), "townsfolk count equals the mustered soldiers (%d)" % want)
-	_check(life.villagers.size() == want, "soldiers walk the town by day (%d/%d)" % [life.villagers.size(), want])
-	_check(get_nodes_in_group("villagers_3d").all(func(n): return n.find_child("*", true, false) != null and n.find_children("*", "AnimatedSprite3D", true, false).size() == 1), "every townsfolk soldier has a pixel sprite")
-	_check(VillagerLife3D.resident_look(0).begins_with("resident_") and VillagerLife3D.resident_look(5) != VillagerLife3D.resident_look(0), "townsfolk wear the PixelLab resident looks, not soldier armor")
+	_check(life.villagers.size() == want, "residents walk the town by day (%d/%d)" % [life.villagers.size(), want])
+	_check(life.villagers.all(func(v): return v.model != null and v.sprite == null and v.model.skeleton.get_bone_count() == 78), "every resident has one rig and no duplicate sprite")
+	_check(life.villagers.all(func(v): return v.model.player.current_animation in ["idle", "walk"]), "each resident is playing a day clip")
+	for i in VillagerLife3D.RESIDENT_LOOKS.size():
+		var look: String = VillagerLife3D.RESIDENT_LOOKS[i]
+		var bank := load(VillageBody3D.DIR + "motion/" + look + ".res") as AnimationLibrary
+		_check(VillagerLife3D.resident_look(i) == look and bank != null and bank.get_animation("idle").track_get_key_count(0) == 97 and bank.get_animation("walk").track_get_key_count(0) == 49, look + " preserves both original 48 fps cycles")
+	_check(VillagerLife3D.resident_look(0).begins_with("resident_") and VillagerLife3D.resident_look(5) != VillagerLife3D.resident_look(0), "townsfolk wear the resident looks, not soldier armor")
 	var start := {}
 	for v in life.villagers:
 		start[v] = v.node.global_position

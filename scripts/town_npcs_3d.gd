@@ -21,6 +21,7 @@ const SIGN_OUT := 1.0
 const SIGN_SOUTH_INSET := 1.2
 
 var guards: Array[Node3D] = []
+var _guard_models: Array[MilitiaDisplay3D] = []
 var signs: Array[Node3D] = []
 var _built := false
 var _night := false
@@ -40,9 +41,11 @@ func _on_phase_changed(phase: int, _day: int) -> void:
 	_apply_visible()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _built:
-		set_process(false)
+		if not _night:
+			for guard in _guard_models:
+				guard.advance(0.0, delta, 0.0, 1.0, null, 0.0)
 		return
 	# 시설 건물이 장면에 다 놓인 뒤 한 번 만든다.
 	if get_tree().get_nodes_in_group("service_buildings_3d").is_empty():
@@ -84,9 +87,13 @@ func _build_guards() -> void:
 			node.global_position = WorldCoords3D.flatten(gate + outward * GUARD_OUT + side * half * s)
 			var visual := Node3D.new()
 			node.add_child(visual)
-			var sprite := MercSprite3D.attach(visual, null, look)
-			if sprite != null:
-				MercSprite3D.update(sprite, outward, 0.0)  # 성문 바깥을 본다
+			var model := MilitiaDisplay3D.attach(visual, null, look)
+			if model != null:
+				model.station(outward, 0.78)
+				_guard_models.append(model)
+			else:
+				var sprite := MercSprite3D.attach(visual, null, look)
+				MercSprite3D.update(sprite, outward, 0.0)
 			guards.append(node)
 
 

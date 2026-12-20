@@ -1,12 +1,9 @@
 extends Node3D
 class_name VillagerLife3D
 
-## 낮 마을 주민 = 일반병(2026-11-17, 사용자 결정: "주민들은 병사들로"). 훈련장을 올리면 일반병이 늘고, 그 일반병이
-## 낮에는 창병·궁병 차림 그대로 광장·핵심 건물·민가 사이를 걸어 다닌다. 밤이 되면 집으로 돌아가 사라지고
-## 실제 전투 병력(SquadRoster3D의 부대 출전)으로 나선다. 전투·클릭에 끼어들지 않는 장식용(충돌체 없음).
-## 인원 = 지금 소집된 일반병 수(SquadRoster3D.total_soldiers, MAX_COUNT 상한).
-## 2026-11-19 외형을 일반 주민으로(사용자: "지금은 임시로 병사들만 움직이는데 일반 주민들도 있어야지").
-## PixelLab 주민 시트(RESIDENT_LOOKS, 걷기 8방향)를 돌아가며 쓴다. 시트가 하나도 없으면 예전처럼 병사 차림.
+## 낮에는 일반병 수에 맞춰 주민 여섯 외형을 순환한다. 밤에는 귀가한 뒤 사라진다.
+## 3D 몸체와 대기·보행을 먼저 사용하고, 자산이 빠진 외형은 기존 도트 시트로 표시한다.
+## 주민은 충돌체가 없으며 전투와 클릭에 참여하지 않는다.
 ## 가게 NPC·낮 성문 경비는 TownNpcs3D(이 노드의 자식)가 맡는다.
 
 const MAX_COUNT := 40
@@ -31,6 +28,7 @@ class Villager:
 	var node: Node3D
 	var visual: Node3D
 	var sprite: AnimatedSprite3D
+	var model: VillageBody3D
 	var home: Vector3
 	var path := PackedVector3Array()
 	var path_i := 0
@@ -104,14 +102,17 @@ func _spawn(home: Vector3) -> void:
 	v.visual = Node3D.new()
 	v.visual.name = "Visual"
 	v.node.add_child(v.visual)
-	v.sprite = MercSprite3D.attach(v.visual, null, resident_look(villagers.size()))
+	var look := resident_look(villagers.size())
+	v.model = VillageBody3D.resident(v.visual, look, villagers.size())
+	if v.model == null:
+		v.sprite = MercSprite3D.attach(v.visual, null, look)
 	v.pause = _rng.randf_range(0.0, PAUSE_MAX)
 	villagers.append(v)
 
 
-## i번째 주민 외형. 시트가 있는 주민 외형만 돌아가며 쓰고, 없으면 병사 차림.
+## i번째 주민 외형. 3D 모델이나 시트가 있는 주민 외형만 돌아가며 쓰고, 없으면 병사 차림.
 static func resident_look(i: int) -> String:
-	var looks := RESIDENT_LOOKS.filter(func(l): return ResourceLoader.exists(MercSprite3D.sheet_path(l)))
+	var looks := RESIDENT_LOOKS.filter(func(l): return VillageBody3D.has_model(l) or ResourceLoader.exists(MercSprite3D.sheet_path(l)))
 	if looks.is_empty():
 		return SquadRoster3D.soldier_look(SquadRoster3D.is_archer_slot(i))
 	return looks[i % looks.size()]
@@ -125,7 +126,7 @@ func _step(v: Villager, delta: float) -> void:
 		if v.going_home:
 			_remove(v)
 			return
-		MercSprite3D.update(v.sprite, v.facing, 0.0)
+		_animate(v, 0.0, delta)
 		v.pause -= delta
 		if v.pause <= 0.0:
 			_route(v, _next_destination(v))
@@ -141,7 +142,14 @@ func _step(v: Villager, delta: float) -> void:
 	var dir := to.normalized()
 	v.facing = dir
 	v.node.global_position = WorldCoords3D.flatten(pos + dir * minf(WALK_SPEED * delta, to.length()))
-	MercSprite3D.update(v.sprite, dir, WALK_SPEED)
+	_animate(v, WALK_SPEED, delta)
+
+
+func _animate(v: Villager, speed: float, delta: float) -> void:
+	if v.model != null:
+		v.model.step(v.facing, speed, delta)
+	else:
+		MercSprite3D.update(v.sprite, v.facing, speed)
 
 
 func _route(v: Villager, dest: Vector3) -> void:

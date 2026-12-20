@@ -12,6 +12,12 @@ const SPEAR_SPOTS := [Vector2(-8.1, 1.6), Vector2(-1.9, 1.6), Vector2(-6.1, -1.8
 const SPEAR_TARGETS := [Vector2(-7.0, 1.6), Vector2(-3.0, 1.6), Vector2(-5.0, -1.8)]
 const BOW_SPOTS := [Vector2(2.4, -3.2), Vector2(4.4, -3.2), Vector2(6.4, -3.2), Vector2(8.0, -3.2)]
 const BOW_TARGETS := [Vector2(2.4, 5.0), Vector2(4.4, 5.0), Vector2(6.4, 5.0), Vector2(8.0, 5.0)]
+## 마당의 허수아비 간격(1.65)과 궁수 사선(최소 2.4)에 맞춘 전시 크기.
+const DRILL_SCALE := 0.39
+const DRILL_ANGLE := deg_to_rad(70.0)
+const DUMMY_DISTANCE := 2.07
+const BULLSEYE_HEIGHT := 1.79
+const BULLSEYE_DEPTH := 0.22
 const SWING_EVERY := 1.4
 const SHOOT_EVERY := 2.2
 const ARROW_COLOR := Color(0.85, 0.75, 0.45)
@@ -55,10 +61,31 @@ func _add(yard: Node3D, spot: Vector2, target: Vector2, archer: bool, delay: flo
 	node.global_position = _local_to_world(yard, spot)
 	var visual := Node3D.new()
 	node.add_child(visual)
-	var sprite := MercSprite3D.attach(visual, null, SquadRoster3D.soldier_look(archer))
+	var look := SquadRoster3D.soldier_look(archer)
+	var model := MilitiaDisplay3D.attach(visual, null, look)
+	var sprite := MercSprite3D.attach(visual, null, look) if model == null else null
 	var aim := _local_to_world(yard, target)
 	drillers.append({"node": node, "sprite": sprite, "archer": archer, "aim": aim, "left": delay})
-	MercSprite3D.update(sprite, aim - node.global_position, 0.0)
+	drillers.back().model = model
+	if model != null:
+		drillers.back().turn = DRILL_ANGLE * signf(target.x - spot.x)
+		model.station(aim - node.global_position, DRILL_SCALE, 0.0)
+		_drill_pose(drillers.back(), 0.0)
+	else:
+		MercSprite3D.update(sprite, aim - node.global_position, 0.0)
+
+
+## 마당에 그려진 기준점은 그대로 두고 허수아비 옆에서 찌른다. 마당 회전도 같은 축을 따른다.
+func _drill_pose(row: Dictionary, delta: float) -> Vector3:
+	var model: MilitiaDisplay3D = row.model
+	var axis: Vector3 = (row.node.global_position - row.aim).normalized()
+	var point: Vector3 = row.aim
+	if row.archer:
+		point += Vector3.UP * BULLSEYE_HEIGHT + axis * BULLSEYE_DEPTH
+	else:
+		model.global_position = point + axis.rotated(Vector3.UP, row.turn) * DUMMY_DISTANCE
+	model.drill(delta, row.left, point)
+	return point
 
 
 func _process(delta: float) -> void:
@@ -68,11 +95,21 @@ func _process(delta: float) -> void:
 	if _night or not visible:
 		return
 	for d in drillers:
+		var model: MilitiaDisplay3D = d.model
+		var point: Vector3 = d.aim
+		if model != null:
+			point = _drill_pose(d, delta)
 		d.left -= delta
 		if d.left > 0.0:
 			continue
 		d.left = (SHOOT_EVERY if d.archer else SWING_EVERY) * randf_range(0.85, 1.15)
 		var from: Vector3 = d.node.global_position
+		if model != null:
+			model.strike_at(d.aim, point, 1.0)
+			if d.archer:
+				var flight := RangedSkills3D.flight_time(from + Vector3.UP * 1.2, d.aim + Vector3.UP * 1.1, false)
+				model.release_arrow(self, point, flight)
+			continue
 		MercSprite3D.play_attack(d.sprite, d.aim - from)
 		if d.archer:
 			RangedSkills3D.shot(from + Vector3.UP * 1.2, d.aim + Vector3.UP * 1.1, self, ARROW_COLOR)

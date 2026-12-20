@@ -18,7 +18,7 @@ const MERCENARY_SCENE := "res://scenes/mercenary_3d.tscn"
 const SQUAD_SIZE := 6
 const SOLDIER_LOOK := "polearm_lancer"
 ## 2026-11-16 사용자 선택: 일반병 전용 그림(창병 후보 1번, 궁병 후보 12번, D:/game-art/mercs_ai/pixellab/militia_*).
-## 일반병 3명 중 1명이 궁병(원거리, MercClass.ARCHER)이다. 시트가 없으면 예전 그림으로 돌아간다.
+## 일반병 3명 중 1명이 궁병(원거리, MercClass.ARCHER)이다. 모델과 시트가 모두 없으면 예전 그림으로 돌아간다.
 const MILITIA_SPEAR_LOOK := "militia_spear"
 const MILITIA_ARCHER_LOOK := "militia_archer"
 const ARCHER_EVERY := 3
@@ -44,7 +44,7 @@ var _muster_left := 0.0
 
 static func soldier_look(archer: bool) -> String:
 	var look := MILITIA_ARCHER_LOOK if archer else MILITIA_SPEAR_LOOK
-	if ResourceLoader.exists(MercSprite3D.sheet_path(look)):
+	if VillageBody3D.has_model(look) or ResourceLoader.exists(MercSprite3D.sheet_path(look)):
 		return look
 	return "crossbow_ranger" if archer else SOLDIER_LOOK
 

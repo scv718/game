@@ -34,6 +34,8 @@ var _skill_cds := {}
 var _figures: Node3D
 var _elite_sprite: AnimatedSprite3D
 var _soldier_sprites: Array = []
+var _soldier_model: MilitiaDisplay3D
+var _last_victim: Node3D
 var last_skill := ""
 
 
@@ -265,6 +267,11 @@ func _place_figures() -> void:
 func _physics_process(delta: float) -> void:
 	_place_figures()
 	Runes3D.Combat.tick(self, delta)
+	if _soldier_model != null and _figures.visible:
+		# 마지막 표적은 다음 발의 준비 자세에만 사용한다. 실제 표적은 발사 틱에 선택한다.
+		if _is_day() or not is_instance_valid(_last_victim) or not _last_victim.is_inside_tree() or _last_victim.get("alive") == false:
+			_last_victim = null
+		_soldier_model.advance(0.0, delta, _soldier_cd, SOLDIER_INTERVAL, _last_victim, RangedSkills3D.TOWER_ARCHER_RANGE)
 	if _is_day() or not is_active():
 		_soldier_cd = 0.0
 		_elite_cd = 0.0
@@ -300,7 +307,13 @@ func fire_soldiers() -> int:
 	var dmg: int = squads.soldier_stats().attack_damage if squads != null else SquadRoster3D.SOLDIER_STATS["attack_damage"]
 	for i in soldiers:
 		var e: Node3D = targets[i % targets.size()]
-		RangedSkills3D.shot(top_position(), e.global_position + Vector3.UP, _world_parent(), RangedSkills3D.SHOT_COLORS[MercenaryData.MercClass.ARCHER])
+		if _soldier_model != null:
+			_last_victim = e
+			var flight := RangedSkills3D.flight_time(top_position(), e.global_position + Vector3.UP, false)
+			_soldier_model.strike(e, SOLDIER_INTERVAL)
+			_soldier_model.release_arrow(_world_parent(), MilitiaDisplay3D.Contact.body(e), flight, e)
+		else:
+			RangedSkills3D.shot(top_position(), e.global_position + Vector3.UP, _world_parent(), RangedSkills3D.SHOT_COLORS[MercenaryData.MercClass.ARCHER])
 		if e.has_method("take_damage"):
 			e.take_damage(dmg)
 		if i < _soldier_sprites.size():
@@ -341,6 +354,8 @@ func _rebuild_figures() -> void:
 	for child in _figures.get_children():
 		child.queue_free()
 	_soldier_sprites.clear()
+	_soldier_model = null
+	_last_victim = null
 	_elite_sprite = null
 	# 망대(6.8 x 6.8) 위 카메라 쪽(+Z) 앞줄 가운데에 한 명이 선다.
 	# 좌표는 FIGURE_SCALE로 줄어들기 전 값이다(월드 = 값 x 0.7).
@@ -354,6 +369,13 @@ func _figure(look: String, offset: Vector3) -> AnimatedSprite3D:
 	var visual := Node3D.new()
 	visual.position = offset
 	_figures.add_child(visual)
+	if elite_id == "" and look == MilitiaDisplay3D.ARCHER:
+		_soldier_model = MilitiaDisplay3D.attach(visual, null, look)
+		if _soldier_model != null:
+			# 망대 바닥에서 처마까지 약 3.1이다. 카메라 쪽 두 기둥 사이에 선다.
+			visual.position = Vector3(2.69, 0.4, 0.0) / FIGURE_SCALE
+			_soldier_model.station(Vector3.RIGHT, 0.324, 0.0)
+			return null
 	var placeholder := MeshInstance3D.new()
 	visual.add_child(placeholder)
 	var sprite := MercSprite3D.attach(visual, placeholder, look)

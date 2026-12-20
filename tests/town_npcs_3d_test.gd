@@ -41,7 +41,9 @@ func _run() -> void:
 	var gate_ok: bool = npcs.guards.all(func(g):
 		return FortressLayout3D.TOWN_GATES.any(func(t): return Vector2(g.global_position.x, g.global_position.z).distance_to(t) < 16.0))
 	_check(gate_ok, "guards stand at the gates")
-	_check(npcs.guards.all(func(g): return g.find_children("*", "AnimatedSprite3D", true, false).size() == 1), "guards wear the spearman sprite")
+	_check(npcs.guards.all(func(g):
+		var model := g.find_child("MilitiaDisplay", true, false) as MilitiaDisplay3D
+		return model != null and not model.archer and model.shield != null and model.player.current_animation == "idle" and g.find_children("*", "AnimatedSprite3D", true, false).is_empty()), "each gate guard carries a spear and shield with no duplicate sprite")
 	# 카메라 쪽 간판: 정면이 동·서인 시설(대장간·건축 길드·룬 공방·창고·시장)마다 하나, 건물 부지 밖 정면 쪽
 	_check(npcs.signs.size() == npcs.SIGNS.size(), "one camera-facing sign per sideways shop (%d)" % npcs.signs.size())
 	var sign_ok: bool = npcs.signs.all(func(n):
@@ -54,6 +56,11 @@ func _run() -> void:
 		return not rect.has_point(p) and rect.grow(3.0).has_point(p))
 	_check(sign_ok, "signs stand just outside their shop")
 	_check(npcs.sign_spot("svc_alchemy").is_empty(), "camera-facing shops get no extra sign")
+	var yard := get_first_node_in_group("training_drill_3d") as TrainingDrill3D
+	_check(yard != null and yard.drillers.size() == yard.SPEAR_SPOTS.size() + yard.BOW_SPOTS.size(), "all training positions have a soldier")
+	if yard != null:
+		_check(yard.drillers.all(func(row): return row.model != null and row.model.archer == row.archer and row.sprite == null), "one matching 3D figure per training position")
+		_check(yard.drillers.all(func(row): return row.node.find_children("*", "CollisionObject3D", true, false).is_empty()), "training figures have no combat colliders")
 	var all: Array = npcs.guards
 	_check(all.all(func(n): return n.visible), "guards are out by day")
 	_check(all.all(func(n): return n.find_children("*", "CollisionObject3D", true, false).is_empty()), "no collision on NPCs")
