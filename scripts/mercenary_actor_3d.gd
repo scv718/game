@@ -8,6 +8,7 @@ const SNARE_AIM := preload("res://scripts/path_snare_aim_3d.gd")
 const RETURN_FIRE := preload("res://scripts/return_fire_3d.gd")
 const PRESSURE := preload("res://scripts/pressure_reversal_3d.gd")
 const FRACTURE := preload("res://scripts/weakness_fracture_3d.gd")
+const RETREAT_WEDGE := preload("res://scripts/retreat_wedge_3d.gd")
 const IRON_STANDARD := preload("res://scripts/iron_standard_3d.gd")
 const BRACE := preload("res://scripts/brace_strike_3d.gd")
 const WEIGHT_BREAK := preload("res://scripts/weight_break_3d.gd")
@@ -119,6 +120,7 @@ var _weight_aim: WEIGHT_BREAK
 var _brace_guard: BRACE
 var _pressure_interrupted := false
 var _post_order: Dictionary
+var _wedge: RETREAT_WEDGE
 var last_skill := ""
 ## 2026-12-16 검사 기술 동작 중 남은 초(SwordArts3D가 정한다). 그동안 AI가 위치·방향을 건드리지 않는다.
 var art_lock := 0.0
@@ -679,26 +681,32 @@ func _pressure_turn(slots: Array) -> bool:
 	return true
 
 
-## 후방에서 대기 중인 전사는 동료만 싸우고 있어도 군령을 내릴 수 있다.
-## 직접 붙은 적이나 이동 명령이 있으면 기존 공격과 명령 처리를 따른다.
+## 방어 자리의 전사와 도적은 직접 칠 적이 없어도 동료를 지원할 수 있다.
+## 추격이나 이동 명령이 있으면 기존 명령 처리를 따른다.
 func _try_order_at_post() -> bool:
-	if _attack_cd > 0.0 or merc_data == null or merc_data.merc_class != MercenaryData.MercClass.WARRIOR:
+	if _attack_cd > 0.0 or merc_data == null or merc_data.merc_class not in [MercenaryData.MercClass.WARRIOR, MercenaryData.MercClass.ROGUE]:
 		return false
 	if is_instance_valid(_target) or is_instance_valid(_order_target) or is_instance_valid(_focus_target):
 		return false
 	if not velocity.is_zero_approx():
 		return false
-	_post_order = IRON_STANDARD.at_post(self, _ground_skill_slots())
+	if merc_data.merc_class == MercenaryData.MercClass.ROGUE:
+		_post_order = RETREAT_WEDGE.at_post(self, _ground_skill_slots())
+	else:
+		_post_order = IRON_STANDARD.at_post(self, _ground_skill_slots())
 	if _post_order.is_empty():
 		return false
 	_attack_step()
 	_post_order = {}
-	return _attack_cd > 0.0 or (_model3d != null and _model3d.time_to_release() > 0.0)
+	return _attack_cd > 0.0 or is_instance_valid(_wedge) or (_model3d != null and _model3d.time_to_release() > 0.0)
 
 
 ## 대상이 사거리 내에 있을 때 준비 자세를 시작하고 release에서 공격한다.
 func _attack_step() -> void:
 	if not _post_order.is_empty():
+		if _post_order.def.kind == RETREAT_WEDGE.KIND:
+			RETREAT_WEDGE.take_turn(self, [_post_order], true)
+			return
 		if _model3d != null and _model3d.has_strikes() and not _model3d.ready_to_strike(self, _attack_cd, _get_attack_interval()):
 			return
 		var command := ElementSkills3D._try_cast_slots([_post_order], merc_data, _skill_cds, global_position,
@@ -734,6 +742,10 @@ func _attack_step() -> void:
 				if visible_target != _target:
 					_target = visible_target
 					_face_towards(_target.global_position, 1.0)
+		elif merc_data.merc_class == MercenaryData.MercClass.ROGUE:
+			turn_slots = _ground_skill_slots()
+			if RETREAT_WEDGE.take_turn(self, turn_slots, false):
+				return
 		elif merc_data.merc_class == MercenaryData.MercClass.WARRIOR:
 			turn_slots = IRON_STANDARD.usable_slots(self, _ground_skill_slots())
 			if _pressure_turn(turn_slots):
@@ -751,7 +763,6 @@ func _attack_step() -> void:
 		_pressure_interrupted = false
 		var hit_target: Node = _target
 		if merc_data != null and merc_data.merc_class == MercenaryData.MercClass.ROGUE and not on_wall:
-			turn_slots = _ground_skill_slots()
 			var opening := FRACTURE.preferred(self, turn_slots, _skill_cds)
 			if opening != null:
 				hit_target = opening
