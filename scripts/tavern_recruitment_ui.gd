@@ -1,14 +1,11 @@
 extends Control
 class_name TavernRecruitmentUI
 
-## TASK-011-3 주점 Worker 고용 프로토타입 UI.
-## TASK-014-1 용병 고용 후보 1명을 별도 섹션으로 추가한다.
-## TASK-019-2 Farmer 고용 후보 2명(Farmer A/B)을 추가한다.
-## 고정된 프로토타입 후보 목록(Lumberjack A/B, Miner A/B, Farmer A/B)을 표시하고,
-## 고용 시 WorkerData를 WorkerRoster에 정확히 1회 추가한다.
-## 용병 후보는 고용 시 MercenaryData를 MercenaryRoster에 정확히 1회 추가한다.
-## 경제/Gold 시스템이 없으므로 고용 비용은 임시로 0이며 비용 시스템은 만들지 않는다.
-## 고용 직후 월드 Worker/전투 Actor는 생성하지 않는다.
+## 마을과 주점이 공유하는 고용 처리. 게시판에서 빠르게 고용하거나 실내로 돌아가 용병을 살펴본다.
+signal profile_requested(id: String)
+
+const Art := preload("res://scripts/tavern_style.gd")
+const Guest := preload("res://scripts/tavern_guest_3d.gd")
 
 const CANDIDATES := [
 	{ "id": "lumberjack_A", "name": "Lumberjack A", "job": WorkerData.Job.LUMBERJACK },
@@ -31,32 +28,117 @@ var _hire_buttons := {}
 var _mercenary_hire_buttons := {}
 var _merc_box: VBoxContainer
 var _merc_key := ""
+var _in_room := false
+var _models := {}  # 오늘 미고용 인물의 장면·동작 참조만 유지
+var _pending: Array[String] = []
+var _queued := false
+@onready var _margin: MarginContainer = $Margin
+@onready var _capacity: Label = %Capacity
 
 
 func _ready() -> void:
+	process_mode = PROCESS_MODE_ALWAYS
+	set_process(false)
+	_margin.texture_filter = TEXTURE_FILTER_LINEAR
 	theme = preload("res://scripts/command_theme.gd").create()
 	add_to_group("recruitment_ui")
+	GameTime.phase_changed.connect(func(_phase, _day):
+		_queue_models()
+		if visible:
+			_refresh_candidate_states.call_deferred()
+	)
 	WorkerRoster.workers_changed.connect(_refresh_candidate_states)
 	MercenaryRoster.mercenaries_changed.connect(_refresh_candidate_states)
 	InnCapacity.level_changed.connect(func(_level: int, _workers: int, _mercs: int): _refresh_candidate_states())
 	_close_button.pressed.connect(_close)
 	_build_candidate_list()
-	# 2026-12-03 UI v0.2: HUD 위·아래 바 사이 가운데 1120×640 창, 제목 18px
-	$Margin/Panel/Content/Heading/Title.add_theme_font_size_override("font_size", 18)
+	var title := $Margin/Panel/Content/Heading/Title as Label
+	title.text = "고용 게시판"
+	title.add_theme_font_override("font", Art.typeface(true))
+	title.add_theme_font_size_override("font_size", 23)
+	title.add_theme_color_override("font_color", Art.PAPER)
+	_capacity.add_theme_color_override("font_color", Art.GOLD)
+	Art.style_button(_close_button, "")
+	Art.trim($Margin/Panel)
+	$Margin/Panel.add_theme_stylebox_override("panel", Art.box(Color("181416fc"), Art.RIM, 22))
+	$Margin/Panel/Content/Hint.text = "새 후보는 매일 아침 찾아옵니다. 정예 자리가 차면 부대 편성에서 부대장으로 배치할 수 있습니다."
+	$Margin/Panel/Content/Hint.add_theme_color_override("font_color", Art.SOFT)
+	$Shade.color = Color("0a080bbb")
+	# HUD의 고정 노드 경로를 유지하면서 주점과 전경 버튼 위에 목록을 띄운다.
+	var layer := CanvasLayer.new()
+	layer.layer = 42
+	layer.name = "RecruitmentLayer"
+	add_child(layer)
+	$Shade.reparent(layer, false)
+	_margin.reparent(layer, false)
+	visibility_changed.connect(func(): layer.visible = visible)
+	layer.visible = visible
+	VillageResources.changed.connect(func(key: String, _amount: int):
+		if visible and key == "gold":
+			_refresh_candidate_states.call_deferred()
+	)
 	get_viewport().size_changed.connect(_fit)
 	_fit()
 	visible = false
 
 
+## 동기 로드로 클릭 시 화면이 멎지 않도록 오늘 필요한 모델만 백그라운드에서 읽는다.
+func _queue_models() -> void:
+	if not _queued:
+		_queued = true
+		prepare_models.call_deferred()
+
+
+func prepare_models(entering := false) -> void:
+	_queued = false
+	if not is_inside_tree() or get_tree().get_first_node_in_group("core_buildings_3d") == null:
+		return
+	var wanted: Array[String] = []
+	if entering or GameTime.get_phase() == GameTime.Phase.DAY:
+		wanted.append_array(Guest.asset_paths(Guest.HOST))
+		for c in MercCandidates.today(get_tree()):
+			if MercenaryRoster.get_mercenary(str(c.id)) == null:
+				wanted.append_array(Guest.asset_paths(str(c.look)))
+	for path in _models.keys():
+		if path not in wanted:
+			_models.erase(path)
+	for path in wanted:
+		if not _models.has(path):
+			_models[path] = null
+			if not _pending.has(path) and ResourceLoader.load_threaded_request(path) == OK:
+				_pending.append(path)
+	_collect_models(entering)
+
+
+func _process(_delta: float) -> void:
+	_collect_models(false)
+
+
+func _collect_models(wait: bool) -> void:
+	for i in range(_pending.size() - 1, -1, -1):
+		var path := _pending[i]
+		if not wait and ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			continue
+		var resource := ResourceLoader.load_threaded_get(path)
+		_pending.remove_at(i)
+		if _models.has(path):
+			_models[path] = resource
+	set_process(not _pending.is_empty())
+
+
+func _exit_tree() -> void:
+	_models.clear()
+	_collect_models(true)
+
+
 func _fit() -> void:
 	var view := get_viewport_rect().size
-	var margin: MarginContainer = $Margin
-	var side := maxf(24.0, (view.x - 1120.0) / 2.0)
-	var spare := maxf(12.0, (view.y - 52.0 - 57.0 - 640.0) / 2.0)
-	margin.add_theme_constant_override("margin_left", int(side))
-	margin.add_theme_constant_override("margin_right", int(side))
-	margin.add_theme_constant_override("margin_top", int(52.0 + spare))
-	margin.add_theme_constant_override("margin_bottom", int(57.0 + spare))
+	var side := maxi(12, int((view.x - 850.0) * 0.5))
+	var spare := maxi(12, int((view.y - 602.0) * 0.5))
+	_margin.add_theme_constant_override("margin_left", side)
+	_margin.add_theme_constant_override("margin_right", side)
+	_margin.add_theme_constant_override("margin_top", spare)
+	_margin.add_theme_constant_override("margin_bottom", spare)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -102,7 +184,7 @@ func _build_candidate_list() -> void:
 
 
 func _refresh_candidate_states() -> void:
-	var caption := get_node_or_null("%Capacity") as Label
+	var caption := _capacity
 	if caption != null:
 		caption.text = "용병 %d / %d   ·   골드 %d" % [MercenaryRoster.get_count(), InnCapacity.get_mercenary_capacity(), VillageResources.get_amount("gold")]
 	for c in CANDIDATES:
@@ -154,7 +236,9 @@ func _on_mercenary_hire_pressed(candidate_id: String) -> void:
 	_refresh_candidate_states()
 
 
-func open() -> void:
+func open(in_room := false) -> void:
+	_in_room = in_room
+	_close_button.text = "주점으로  Esc" if _in_room else "닫기  Esc"
 	_refresh_candidate_states()
 	visible = true
 
@@ -167,49 +251,58 @@ func _close() -> void:
 	close()
 
 
-## 오늘의 정예 용병 후보 카드(초상·이름·등급·능력치·골드 비용).
+## 오늘의 정예 용병 후보 카드(직업 문장·이름·등급·능력치·골드 비용).
 func _rebuild_merc_candidates() -> void:
 	if _merc_box == null or not is_inside_tree():
 		return
 	var candidates := MercCandidates.today(get_tree())
-	var key := "%s/%d/%d/%d" % [JSON.stringify(candidates.map(func(c): return c.id)), MercenaryRoster.get_count(), InnCapacity.get_mercenary_capacity(), VillageResources.get_amount("gold")]
+	var key := "%s/%s/%d/%d/%d" % [str(_in_room), JSON.stringify(candidates), MercenaryRoster.get_count(), InnCapacity.get_mercenary_capacity(), VillageResources.get_amount("gold")]
 	if key == _merc_key:
 		return
 	_merc_key = key
+	_queue_models()
 	for child in _merc_box.get_children():
 		_merc_box.remove_child(child)
 		child.queue_free()
+	_mercenary_hire_buttons.clear()
 	for c in candidates:
 		var card := PanelContainer.new()
+		card.set_meta("keep_style", true)
+		card.add_theme_stylebox_override("panel", Art.box(Color("2d2520"), Color("544432"), 11))
 		_merc_box.add_child(card)
 		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
 		card.add_child(row)
-		var portrait := TextureRect.new()
-		portrait.custom_minimum_size = Vector2(56, 56)
-		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		var atlas := AtlasTexture.new()
-		atlas.atlas = load(MercSprite3D.sheet_path(String(c.look)))
-		atlas.region = MercSprite3D.portrait_region(atlas.atlas)
-		portrait.texture = atlas
-		row.add_child(portrait)
-		var info := Label.new()
-		var merc_class := int(c.get("merc_class", MercenaryData.MercClass.SWORDSMAN))
-		info.text = "%s  ·  %s %s\n체력 %d · 공격 %d · 골드 %d%s" % [c.name, MercCandidates.GRADE_NAMES[c.grade], MercenaryData.CLASS_NAMES_KO.get(merc_class, "검사"),
-			c.max_hp, c.attack_damage, c.cost, (" · 원거리 · 감시탑 가능" if MercenaryData.class_is_shooter(merc_class) else (" · 후방 치료" if MercenaryData.class_is_ranged(merc_class) else ""))]
-		info.add_theme_color_override("font_color", Color(MercCandidates.GRADE_COLORS[c.grade]))
-		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(info)
-		var btn := Button.new()
-		var hired := MercenaryRoster.get_mercenary(String(c.id)) != null
+		var kind := int(c.merc_class)
+		var ink := Color(MercCandidates.GRADE_COLORS[c.grade]).lightened(0.2)
+		Art.icon(row, Art.CLASS_ICONS[kind], 28, ink)
+		var names := VBoxContainer.new()
+		names.size_flags_horizontal = SIZE_EXPAND_FILL
+		row.add_child(names)
+		Art.label(names, "%s    %s · %s" % [c.name, MercCandidates.GRADE_NAMES[c.grade],
+				MercenaryData.CLASS_NAMES_KO[kind]], 16, ink, true)
+		Art.label(names, "체력 %d    공격력 %d    %s" % [c.max_hp, c.attack_damage,
+				"감시탑 배치 가능" if MercenaryData.class_is_shooter(kind) else ("후방 치료" if MercenaryData.class_is_ranged(kind) else "근접")], 14, Art.SOFT)
+		var id := str(c.id)
+		var hired := MercenaryRoster.get_mercenary(id) != null
 		var full := MercenaryRoster.get_count() >= InnCapacity.get_mercenary_capacity()
 		var poor := VillageResources.get_amount("gold") < int(c.cost)
-		btn.text = "고용됨" if hired else ("정원 부족" if full else ("골드 부족" if poor else "고용 · 골드 %d" % int(c.cost)))
+		if _in_room and not hired:
+			Art.button(row, "살펴보기", "", _inspect.bind(id))
+		var caption := "고용됨" if hired else ("정원 부족" if full else ("골드 부족" if poor else "고용"))
+		if not hired:
+			caption += "   %d 골드" % int(c.cost)
+		var btn := Art.button(row, caption, "", hire_candidate.bind(id))
+		btn.custom_minimum_size.x = 166
 		btn.disabled = hired or full or poor
-		btn.pressed.connect(hire_candidate.bind(String(c.id)))
-		_mercenary_hire_buttons[String(c.id)] = btn
-		row.add_child(btn)
+		_mercenary_hire_buttons[id] = btn
+	if candidates.is_empty():
+		Art.label(_merc_box, "오늘은 새로 찾아온 용병이 없습니다.", 16, Art.SOFT)
+
+
+func _inspect(id: String) -> void:
+	close()
+	profile_requested.emit(id)
 
 
 func hire_candidate(candidate_id: String) -> bool:
