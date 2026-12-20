@@ -17,6 +17,7 @@ const FIRE_BARRIER := preload("res://scripts/vfx/skill_fire_barrier.gd")
 const SHADOW_DECOY := preload("res://scripts/shadow_decoy_3d.gd")
 const FRACTURE := preload("res://scripts/weakness_fracture_3d.gd")
 const RETREAT_WEDGE := preload("res://scripts/retreat_wedge_3d.gd")
+const SIDESTEP := preload("res://scripts/sidestep_thrust_3d.gd")
 const VOLLEY_CORDON := preload("res://scripts/volley_cordon_3d.gd")
 const IRON_STANDARD := preload("res://scripts/iron_standard_3d.gd")
 const BRACE := preload("res://scripts/brace_strike_3d.gd")
@@ -180,6 +181,9 @@ const SKILLS := {
 	"dagger_twin": {"name": "쌍날 찌르기", "tier": "basic", "kind": "single", "power": 0.75, "echo": 0.14, "cooldown": 4.5, "art": "dagger_twin", "delay": 0.10, "art_sfx": "skill_dagger", "note": "대상을 두 번 찌른다. 두 번째 타격 전 적이 근접 범위를 벗어나면 빗나간다."},
 	"dagger_slow": {"name": "힘줄 끊기", "tier": "mid", "kind": "single", "power": 1.03, "slow": [0.52, 2.25], "cooldown": 7.5, "art": "dagger_low", "delay": 0.15, "art_sfx": "skill_dagger", "note": "다리를 낮게 베어 진격을 늦춘다."},
 	"dagger_interrupt": {"name": "틈새 급습", "tier": "high", "kind": "single", "power": 1.7, "stun": 1.1, "target_roles": [MonsterRoles3D.Role.ASSASSIN, MonsterRoles3D.Role.DISRUPTOR, MonsterRoles3D.Role.SUPPORT], "only_roles": true, "cooldown": 11.0, "art": "dagger_interrupt", "delay": 0.17, "art_sfx": "skill_dagger", "note": "가까운 암살자·교란병·지원병을 찔러 행동을 끊고 한 걸음 물러선다."},
+	"dagger_sidestep": {"name": "비껴 찌르기", "tier": "basic", "kind": "sidestep_thrust", "candidate": true,
+		"power": 1.0, "distance": 1.6, "duration": 0.16, "cooldown": 6.0, "sfx": "skill_dagger",
+		"note": "자신을 노리는 근접 적을 찌르고 옆뒤로 최대 1.6유닛 물러난다. 양쪽이 비면 방어점에 가까운 쪽을 택한다."},
 	"dagger_retreat_wedge": {"name": "퇴로 쐐기", "tier": "high", "kind": "retreat_wedge", "candidate": true,
 		"radius": 12.0, "windup": 0.30, "behind": 1.4, "width": 5.0, "duration": 2.0,
 		"limit": 3, "factor": 0.58, "slow": 0.9, "cooldown": 14.0,
@@ -365,7 +369,7 @@ static func _try_cast_slots(slots: Array, merc: MercenaryData, cds: Dictionary, 
 	for s in list:
 		# 60Hz에서 5초를 빼면 약 1e-14초가 남아 서리 자국이 한 공격 차례 늦어질 수 있다.
 		var remaining := float(cds.get(s.id, 0.0))
-		if remaining > 0.0 and not (s.id in ["i_frost_trace", "axe_weight_break", "dagger_retreat_wedge", "bow_legend_cordon"] and is_zero_approx(remaining)):
+		if remaining > 0.0 and not (s.id in ["i_frost_trace", "axe_weight_break", "dagger_retreat_wedge", "bow_legend_cordon", "dagger_sidestep"] and is_zero_approx(remaining)):
 			continue
 		var def: Dictionary = s.def.duplicate()
 		def.rune_action = Runes3D.Combat.action(tower if tower != null else caster)
@@ -453,6 +457,11 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 		return WEIGHT_BREAK.strike(def, caster, weapon_target, base_damage)
 	if def.get("kind") == "brace_strike":
 		return BRACE.strike(def, caster, weapon_target, base_damage)
+	if def.get("kind") == SIDESTEP.KIND:
+		if not SIDESTEP.strike(def, caster, weapon_target, base_damage):
+			return 0
+		_play_sound(def, origin, tree)
+		return 1
 	if def.get("kind") == "weakness_fracture":
 		if not FRACTURE.strike(def, caster, weapon_target, base_damage):
 			return 0

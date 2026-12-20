@@ -9,6 +9,7 @@ const RETURN_FIRE := preload("res://scripts/return_fire_3d.gd")
 const PRESSURE := preload("res://scripts/pressure_reversal_3d.gd")
 const FRACTURE := preload("res://scripts/weakness_fracture_3d.gd")
 const RETREAT_WEDGE := preload("res://scripts/retreat_wedge_3d.gd")
+const SIDESTEP := preload("res://scripts/sidestep_thrust_3d.gd")
 const IRON_STANDARD := preload("res://scripts/iron_standard_3d.gd")
 const BRACE := preload("res://scripts/brace_strike_3d.gd")
 const WEIGHT_BREAK := preload("res://scripts/weight_break_3d.gd")
@@ -121,6 +122,7 @@ var _brace_guard: BRACE
 var _pressure_interrupted := false
 var _post_order: Dictionary
 var _wedge: RETREAT_WEDGE
+var _sidestep: SIDESTEP
 var last_skill := ""
 ## 2026-12-16 검사 기술 동작 중 남은 초(SwordArts3D가 정한다). 그동안 AI가 위치·방향을 건드리지 않는다.
 var art_lock := 0.0
@@ -293,6 +295,8 @@ func _physics_process(delta: float) -> void:
 	ImmortalKnight3D.tick(self, delta)   # 발테르: 갑주 재생·그림(다른 용병은 바로 돌아간다)
 	_unreachable_cooldown = maxf(0.0, _unreachable_cooldown - delta)
 	_tick_hit_flash(delta)
+	if _sidestep != null and _sidestep.advance(delta):
+		return
 	if art_lock > 0.0:
 		art_lock -= delta
 		velocity = Vector3.ZERO
@@ -740,6 +744,9 @@ func _attack_step() -> void:
 			turn_slots = _ground_skill_slots()
 			if RETREAT_WEDGE.take_turn(self, turn_slots, false):
 				return
+			# 옆걸음을 못 해도 열린 사선에서만 원래 공격으로 돌아간다.
+			if turn_slots.any(func(s): return s.def.get("kind") == SIDESTEP.KIND) and not SIDESTEP.open_attack(self, _target):
+				return
 		elif merc_data.merc_class == MercenaryData.MercClass.WARRIOR:
 			turn_slots = IRON_STANDARD.usable_slots(self, _ground_skill_slots())
 			if _pressure_turn(turn_slots):
@@ -1121,6 +1128,7 @@ func _receive_hp(amount: int, melee_attacker: EnemyActor3D) -> void:
 func die() -> void:
 	if not alive or state == MercState.DEAD:
 		return
+	_cancel_sidestep()
 	set_meta("death_runes", ",".join(PackedStringArray(Runes3D.active(get_tree(), merc_data))))
 	alive = false
 	state = MercState.DEAD
@@ -1512,8 +1520,14 @@ func _apply_death_visual() -> void:
 	VFX.play("critical_burst", global_position + Vector3.UP * 1.5, get_parent())
 
 
+func _cancel_sidestep() -> void:
+	if _sidestep != null:
+		_sidestep.finish(true)
+
+
 func _state_to(new_state: MercState) -> void:
 	if state != new_state:
+		_cancel_sidestep()
 		state = new_state
 		_approach_best = INF
 		_approach_timer = 0.0
@@ -1821,6 +1835,7 @@ func get_retreat_point() -> Vector3:
 func set_drafted(on: bool) -> void:
 	if on == drafted or not alive:
 		return
+	_cancel_sidestep()
 	if on:
 		leave_wall()
 	drafted = on
@@ -1845,6 +1860,7 @@ signal drafted_changed(on: bool)
 func order_move(point: Vector3) -> void:
 	if not alive:
 		return
+	_cancel_sidestep()
 	set_drafted(true)
 	defense_point = Vector3(point.x, global_position.y, point.z)
 	_settle_best = INF
@@ -1859,6 +1875,7 @@ func order_move(point: Vector3) -> void:
 func order_attack(enemy: Node) -> void:
 	if not alive or enemy == null or not is_instance_valid(enemy):
 		return
+	_cancel_sidestep()
 	set_drafted(true)
 	_order_target = enemy
 	_has_nav_dest = false
@@ -1868,6 +1885,7 @@ func order_attack(enemy: Node) -> void:
 func order_hold() -> void:
 	if not alive:
 		return
+	_cancel_sidestep()
 	set_drafted(true)
 	defense_point = global_position
 	_order_target = null
