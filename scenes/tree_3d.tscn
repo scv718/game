@@ -1,6 +1,8 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/tree_3d.gd" id="1_script"]
+
+[ext_resource type="ArrayMesh" path="res://assets/production/landscape/stump.res" id="2_stump"]
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_interact"]
 radius = 1.875
@@ -27,16 +29,6 @@ roughness = 1.0
 material = SubResource("StandardMaterial3D_canopy")
 radius = 1.7
 height = 2.7
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_stump"]
-albedo_color = Color(0.36, 0.25, 0.14, 1)
-roughness = 1.0
-
-[sub_resource type="CylinderMesh" id="CylinderMesh_stump"]
-material = SubResource("StandardMaterial3D_stump")
-top_radius = 0.55
-bottom_radius = 0.62
-height = 0.5
 
 [node name="Tree3D" type="Area3D"]
 collision_layer = 16
@@ -68,4 +60,4 @@ mesh = SubResource("SphereMesh_canopy")
 [node name="StumpVisual" type="MeshInstance3D" parent="Visual"]
 visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 0)
-mesh = SubResource("CylinderMesh_stump")
+mesh = ExtResource("2_stump")

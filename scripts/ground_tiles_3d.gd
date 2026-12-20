@@ -14,6 +14,8 @@ class_name GroundTiles3D
 ## - 꽃 무리: 풀밭에 흰·노랑·붉은·보라 작은 꽃을 무리 지어(참고작의 잔디테일) 흩는다.
 ## - 시각 전용: 충돌·내비게이션은 기존 Ground(StaticBody3D)가 맡는다.
 
+const RIDGES := preload("res://scripts/northern_terrain_3d.gd")
+const NATURAL := preload("res://scripts/natural_world_3d.gd")
 const CENTER := Vector2(-21.0, 0.0)
 ## 분지 전체(고개 너머 출현 지점·채석장·농장)까지 덮는다.
 const RADIUS := Vector2(451.5, 420.0)
@@ -53,6 +55,20 @@ const COBBLE_LIGHT := Color(0.55, 0.51, 0.45)
 const COBBLE_GAP := Color(0.27, 0.25, 0.22)
 const MAX_APRONS := 160
 const MAX_DOORSTEPS := 32
+const MAX_DOOR_GAP := 23.0
+# Footpaths between the existing avenues. These are part of the ground art.
+# They do not reserve construction space or consume the player's road slots.
+const LANES := [
+	[Vector2(-25.85, -49.8), Vector2(-25.85, 0.), 1.42],
+	[Vector2(-25.85, -49.8), Vector2(-124.2, -49.8), 1.42],
+	[Vector2(-124.2, -49.8), Vector2(-124.2, 55.9), 1.42],
+	[Vector2(-124.2, 55.9), Vector2(-116.6, 55.9), 1.42],
+	[Vector2(123.6, -49.8), Vector2(123.6, 55.9), 1.42],
+	[Vector2(-62.0, -86.3), Vector2(-62.0, -49.8), 1.28],
+	[Vector2(-62.0, -86.3), Vector2(62.0, -86.3), 1.28],
+	[Vector2(62.0, -86.3), Vector2(62.0, -49.8), 1.28],
+	[Vector2(-60.3, 84.5), Vector2(60.3, 84.5), 1.53],
+]
 ## 꽃 무리 수와 색(흰·노랑·붉은·보라)
 const FLOWER_PATCHES := 110
 const FLOWER_COLORS := [Color(0.92, 0.90, 0.84), Color(0.95, 0.80, 0.30), Color(0.80, 0.28, 0.24), Color(0.62, 0.48, 0.80)]
@@ -122,7 +138,11 @@ uniform vec3 stream;
 uniform float stream_half;
 uniform bool quarry_floor_enabled = false;
 uniform vec2 quarry_floor_origin;
+uniform vec2 lumber_floor_origin = vec2(10000.0);
 #include "res://assets/production/tributary.gdshaderinc"
+#include "res://shaders/meadow.gdshaderinc"
+#include "res://shaders/trail_verge.gdshaderinc"
+#include "res://shaders/woodland_shade.gdshaderinc"
 uniform vec4 fields[8];
 uniform float field_kind[8];
 uniform int field_count;
@@ -137,6 +157,10 @@ uniform float relief;
 uniform int apron_count;
 uniform int doorstep_count;
 uniform vec4 doorsteps[32];
+uniform vec4 civic_lanes[9];
+uniform int lookout_count = 0;
+uniform vec4 lookout_trails[16];
+uniform sampler2D living_cover : hint_default_black, filter_linear, repeat_disable;
 uniform sampler2D far_noise : filter_linear_mipmap, repeat_enable;
 uniform float has_far;
 uniform vec2 far_blend;
@@ -194,6 +218,7 @@ vec3 far_color(vec2 xz){
 	vec3 g = texture(tex_grass, xz / grass_units).rgb * grass_tint * mix(0.86, 1.1, n);
 	return mix(g, g * vec3(1.1, 1.06, 0.82), smoothstep(0.55, 0.8, n) * 0.5);
 }
+#include "res://shaders/royal_paving.gdshaderinc"
 varying vec3 world;
 void vertex(){ world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment(){
@@ -225,13 +250,31 @@ void fragment(){
 		lawn = mix(meadow, col, 0.38) * vec3(0.97, 1.05, 1.04);
 	}
 	col = mix(col, mix(lawn, c_dirt, 0.12), vill);
+	if (has_far > 0.5) {
+		col = meadow_paint(xz, col, far_noise, vill);
+		if (xz.x < -230.) col = west_verge(col, xz, far_noise, dirt_t);
+		if (xz.x > 195.) {
+			float trunk = river_axis(xz.y);
+			float bank_radius = river_half_width(xz.y);
+			col = wet_margin(xz, abs(xz.x-trunk)-bank_radius, col, dirt_t, 5.7);
+		}
+	}
 	// 저택 담장 안: 손질한 잔디
 	if (abs(xz.x - estate.x) < estate.z && abs(xz.y - estate.y) < estate.w) {
 		col = (mid < 0.4) ? c_base : c_lawn;
 	}
-	// 서쪽 군사 구역: 흙이 드러난 땅
-	if (box_dist(xz, military) + (mid - 0.5) * 6.0 < 0.0 && edge + mid * 0.5 < 0.95) {
-		col = (use_tex > 0.5) ? dirt_t * ((mid < 0.35) ? 0.85 : 1.0) : ((mid < 0.35) ? c_dirt_dark : c_dirt);
+	// 서문 밖은 큰길과 망루 사이의 순찰로를 따라 흙이 드러나고 가장자리는 풀로 이어진다.
+	vec2 military_edge = abs(xz - military.xy) - military.zw;
+	if (max(military_edge.x, military_edge.y) < 24.0) {
+		float drift = (big - 0.5) * 15.0 + (mid - 0.5) * 17.0 + (edge - 0.5) * 6.0;
+		float reach = 1.0 - smoothstep(-10.0, 10.0, box_dist(xz, military) + drift);
+		float mouth = smoothstep(military.x - military.z, military.x + military.z, xz.x);
+		float entry = 1.0 - smoothstep(0.0, mix(5.0, 18.0, mouth), abs(xz.y) + drift * 0.25);
+		float patrol = 1.0 - smoothstep(4.5, 21.0, abs(xz.x + 171.6) + drift * 0.36);
+		float tufts = smoothstep(0.34, 0.65, mid + 0.39 * (edge - 0.5) + 0.65 * (big - 0.5));
+		vec3 silt = mix(col * vec3(1.17, 1.01, 0.86), dirt_t, 0.94 - 0.33 * tufts);
+		float wear = max(0.27 * (1.0 - tufts), max(entry, 0.56 * patrol));
+		col = mix(col, silt, wear * reach);
 	}
 	// 서쪽 방벽 바깥: 그을린 땅 → 고개 너머 보라빛 오염. 북쪽 고개 너머: 붉은 균열 지대.
 	// 그을린 땅은 고개 통로(|z| < 32)에만. 산 뒤쪽은 오염 기울기만 받는다.
@@ -287,7 +330,7 @@ void fragment(){
 	}
 	// 동쪽 개울: 물(가운데 밝은 물살) + 흙둑
 	float sx = abs(xz.x - tributary_x(xz.y, stream));
-	if (sx < stream_half + 1.0) col = c_dirt_dark;
+	if (sx < stream_half + 7.) col = wet_margin(xz, sx-stream_half, col, dirt_t, 3.9);
 	if (sx < stream_half) col = tributary_water(xz.x - tributary_x(xz.y, stream), stream_half, xz.y, c_water, c_water_light, TIME);
 	// 길: 흙길(가장자리 노이즈로 흔들림), 포장 길은 자갈. 광장은 동심원 자갈.
 	float ddirt = 1e9;
@@ -300,7 +343,8 @@ void fragment(){
 		else if (dd < ddirt) {
 			ddirt = dd;
 			// 바퀴 자국: 중심선에서 반폭의 45% 떨어진 두 줄
-			rut = abs(cd - road_w[i] * 0.45);
+			// Keep wide dirt pads clear of circular ruts.
+			rut = road_w[i] > 4.0 ? 1e9 : abs(cd - road_w[i] * 0.45);
 		}
 	}
 	// Extend the north gate road to overlap the far terrain at the edge of this mesh.
@@ -335,7 +379,17 @@ void fragment(){
 			// 길 가장자리로 밀려드는 풀 조각
 			if (ddirt > -0.35 && edge > 0.66) col = mix(col, c_mid, 0.5);
 			// 바퀴 자국(어두운 두 줄)과 길에 박힌 작은 돌
-			if (ddirt < -0.4 && rut < 0.11) col = mix(col, c_dirt_dark, (vill > 0.5) ? 0.22 : 0.55);
+			vec2 laydown = xz - lumber_floor_origin;
+			if (abs(laydown.x - 5.0) < 17.7 && abs(laydown.y-4.) < 9.8) {
+				// The cart swings away from the plank stacks before joining the road.
+				float turn = smoothstep(-13., 12., laydown.x);
+				float path = 2.82 + turn * 4.43 - 12.92 * smoothstep(10., 24.12, laydown.x);
+				float track = abs(abs(laydown.y - path + (mid - .5) * .46) - 1.12);
+				float dust = (1. - smoothstep(1.5, 3.24, abs(laydown.y - path))) * smoothstep(-11.,-5.,laydown.x);
+				col = mix(col, c_dirt_light, dust * .17);
+				if (edge > .28 && track < .106) col = mix(col, c_dirt_dark, .44 * dust);
+			}
+			if (ddirt < -0.4 && rut + .09 * (edge - .5) < 0.11 && mid > .22) col = mix(col, c_dirt_dark, (vill > 0.5) ? 0.22 : 0.55);
 			vec2 cell = floor(xz / 0.75);
 			if (vill < 0.5 && ddirt < -0.3 && hash(cell) > 0.965) col = (hash(cell + 3.1) > 0.5) ? c_bedrock : c_cob_light;
 			col = mix(col, verge, smoothstep(-1.2, 0.0, yard_edge) * 0.54);
@@ -343,12 +397,43 @@ void fragment(){
 			col = mix(col, dirt_t, 0.46 * (1.0 - smoothstep(0.0, 1.4, yard_edge)));
 		}
 	}
+	if (has_far > .5) col = field_road(col,xz,far_noise,dirt_t);
+	// The two sentry approaches are worn grass, with stone packed under the tower.
+	if (lookout_count > 0 && xz.x < -149. && xz.x > -225. && abs(xz.y)<126.) {
+		float sentry = 1e4;
+		float base = 1e4;
+		for (int i=0; i<lookout_count; i++) {
+			vec4 t = lookout_trails[i];
+			sentry = min(sentry,seg_dist(xz, t.xy, t.zw));
+			vec2 q = abs(xz-t.xy);
+			base = min(base,length(max(vec2(0.),q-vec2(3.2))));
+		}
+		float roughness = (edge-.5)*1.44 + (mid-.5)*1.2;
+		float wear = min(sentry-1.27, base-1.72) + roughness;
+		float grass_edge = 1.-smoothstep(-.62, 1.15, wear);
+		vec3 soil = mix(dirt_t, c_dirt_light, .16+.24*edge);
+		if (base>.01) soil *= 1.-.13*(1.-smoothstep(.08,.32,abs(sentry-.52)+.2*roughness));
+		col = mix(col, soil, grass_edge*.863);
+		if (base+.36*roughness < 1.36) {
+			vec2 q = xz*1.16;
+			q.y += floor(q.x)*.5;
+			vec2 margin = abs(fract(q)-.5);
+			vec3 flag = mix(c_cob_dark,c_cob_light,.24+.51*hash(floor(q)));
+			if (max(margin.x,margin.y)>.434) flag*=.61;
+			col = mix(col,flag,1.-smoothstep(.54,1.32,base+.27*roughness));
+		}
+	}
 	// 마을 안의 길만 광장과 같은 돌 포장으로 바꾼다. 건물 마당과 마을 밖 흙길은 유지한다.
 	if (vill > 0.5) dpave = min(dpave, ddirt);
-	if (!village_overview_detail && vill > 0.5) {
+	if (abs(xz.x)<127. && xz.y> -89.0 && xz.y<87.) {
+		for (int i = 0; i < 9; i++) {
+			dpave = min(dpave, box_dist(xz, civic_lanes[i]));
+		}
+	}
+	if (vill > 0.5) {
 		vec2 q = abs(xz - plaza.xy);
 		float yard = length(max(q - vec2(11.8, 10.5), vec2(0.0))) - 3.0;
-		if (dapron < 14.0) {
+		if (dapron < 26.0) {
 			for (int i = 0; i < doorstep_count; i++) {
 				yard = min(yard, box_dist(xz, doorsteps[i]));
 			}
@@ -363,7 +448,12 @@ void fragment(){
 	if (min(dpave, dplaza) < 0.0) {
 		col = (use_tex > 0.5) ? texture(tex_cobble, xz / tex_units).rgb : ((dplaza < 0.0) ? radial_cobble(xz, plaza.xy) : cobble(xz));
 		float lip = min(dpave, dplaza) + (edge - 0.5)*0.60;
-		if (vill > 0.5) col *= (min(dpave, dplaza) > -0.3) ? 0.74 : 1.0;
+		if (vill > 0.5) {
+			if (dpave < 0. && dplaza > .0) {
+				col = capital_paving(xz, col, -dpave, edge);
+			}
+			if (min(dpave, dplaza)>-.16) col *= .8;
+		}
 		else col = mix(col, dirt_t * 0.89, 0.76*smoothstep(-0.85, 0.15, lip));
 		if (!village_overview_detail && dplaza < 0.0) {
 			float r = dplaza + plaza.z;
@@ -417,7 +507,11 @@ void fragment(){
 			paving_height = joint.y * wear_edge * 0.072;
 		}
 	}
-	ALBEDO = col;
+	if (max(abs(xz.x),abs(xz.y)) > 109. && min(abs(xz.x),abs(xz.y)) < 27.) {
+		col = gate_apron(xz, col, edge, mid);
+	}
+	float contact = texture(living_cover, (floor(xz*4.)*.25 + 256.5) / 512.).r;
+	ALBEDO = under_canopy(col, xz) * (1.-vec3(.56,.49,.42)*contact);
 	EMISSION = glow;
 	ROUGHNESS = 1.0;
 	// 큰 굴곡 명암: 저주파 노이즈의 기울기로 법선을 기울여 평면이 언덕처럼 빛을 받게 한다.
@@ -436,6 +530,8 @@ var _tuft_count := 0
 var _flower_count := 0
 var _apron_cache: Array[Rect2] = []
 var _material: ShaderMaterial
+var _gardens := preload("res://scripts/capital_gardens_3d.gd").new()
+var _tree_shade := preload("res://scripts/woodland_shade_3d.gd").new()
 
 
 func set_village_overview_detail(enabled: bool) -> void:
@@ -444,8 +540,12 @@ func set_village_overview_detail(enabled: bool) -> void:
 
 
 func _ready() -> void:
+	_gardens.name = "CapitalGardens"
+	add_child(_gardens)
 	_build_ground()
 	_scatter_tufts()
+	if DisplayServer.get_name() != "headless":
+		_tree_shade.watch_harvestables.call_deferred(get_parent(), _material)
 
 
 
@@ -498,14 +598,45 @@ func _upload_aprons() -> void:
 	_upload_doorsteps()
 
 
+# Recompute visible footpaths only after a building or navigation update.
+# This adds no saved roads and leaves the construction grid available.
+func sync_lookout_trails() -> PackedVector4Array:
+	var trails := PackedVector4Array()
+	if _material == null:
+		return trails
+	for node: Node3D in get_tree().get_nodes_in_group("town_buildings_3d"):
+		if node.is_queued_for_deletion() or node.get_meta("town_kind", "") not in ["watchtower", "mage_tower"]:
+			continue
+		var p := node.global_position
+		if p.x < -215.0 or p.x > -157.0 or absf(p.z) > 116.0 or absf(p.z) < 9.0:
+			continue
+		var z := clampf(p.z, -105.2, 92.9)
+		trails.append(Vector4(p.x, p.z, -171.6, z))
+		if trails.size() == 16:
+			break
+	_material.set_shader_parameter("lookout_count", trails.size())
+	var slots := trails.duplicate()
+	slots.resize(16)
+	_material.set_shader_parameter("lookout_trails", slots)
+	return trails
+
+
 func _upload_doorsteps() -> void:
+	var lanes := PackedVector4Array()
+	for lane in LANES:
+		var a: Vector2 = lane[0]
+		var b: Vector2 = lane[1]
+		var center := a.lerp(b, .5)
+		var half := (a - b).abs() * .5 + Vector2.ONE * float(lane[2])
+		lanes.append(Vector4(center.x, center.y, half.x, half.y))
+	_material.set_shader_parameter("civic_lanes", lanes)
 	var paths := PackedVector4Array()
 	for lot in _apron_cache:
 		if paths.size() >= MAX_DOORSTEPS:
 			break
 		var center := lot.get_center()
 		var nearest := center
-		var gap := 11.0
+		var gap := MAX_DOOR_GAP
 		for road in FortressLayout3D.ROADS:
 			var point := Geometry2D.get_closest_point_to_segment(center, road[0], road[1])
 			var offset := (point - center).abs()
@@ -516,11 +647,12 @@ func _upload_doorsteps() -> void:
 			if free < gap:
 				nearest = point
 				gap = free
-		if gap <= 0.3 or gap >= 11.0:
+		if gap <= 0.3 or gap >= MAX_DOOR_GAP:
 			continue
 		var mid := center.lerp(nearest, 0.5)
-		var half := ((nearest - center).abs() * 0.5).max(Vector2(2.1, 2.1))
+		var half := ((nearest - center).abs() * 0.5).max(Vector2(1.66, 1.66))
 		paths.append(Vector4(mid.x, mid.y, half.x, half.y))
+	_gardens.set_streets(_apron_cache, paths)
 	_material.set_shader_parameter("doorstep_count", paths.size())
 	paths.resize(MAX_DOORSTEPS)
 	_material.set_shader_parameter("doorsteps", paths)
@@ -540,6 +672,7 @@ func _build_ground() -> void:
 	shader.code = GROUND_SHADER
 	var mat := ShaderMaterial.new()
 	mat.shader = shader
+	mat.set_shader_parameter("meadow_marks", preload("res://assets/production/landscape/meadow.res"))
 	var noise := FastNoiseLite.new()
 	noise.seed = SEED
 	noise.frequency = 0.01
@@ -625,6 +758,7 @@ func _link_far_ground(mat: ShaderMaterial) -> void:
 		var tm = c.get("terrain_material")
 		if tm is ShaderMaterial:
 			mat.set_shader_parameter("far_noise", (tm as ShaderMaterial).get_shader_parameter("terrain_noise"))
+			mat.set_shader_parameter("canopy_cover", (tm as ShaderMaterial).get_shader_parameter("canopy_cover"))
 			mat.set_shader_parameter("has_far", 1.0)
 			return
 
@@ -660,7 +794,8 @@ func _scatter_tufts() -> void:
 			continue
 		if in_town:
 			continue
-		if clear or road_distance(p) < (3.5 if in_town else 2.2) or _in_apron(p) or FortressLayout3D.wall_distance(p) < 3.0 \
+		if clear or not NATURAL.clear_for_foliage(p, .85) or RIDGES.village_height(p) > .15 \
+				or road_distance(p) < 2.2 or _in_apron(p) or FortressLayout3D.wall_distance(p) < 3.0 \
 				or FortressLayout3D.in_field(p, 0.5) or FortressLayout3D.in_stream(p, 1.5) \
 				or FortressLayout3D.in_mountain(p) or p.x < FortressLayout3D.WEST_WALL[0].x:
 			continue
@@ -677,7 +812,9 @@ func _scatter_tufts() -> void:
 		for k in int(perim * 1.6):
 			var t := rng.randf() * perim
 			var p := _rect_perimeter_point(r.grow(0.4), t) + Vector2(rng.randf_range(-0.5, 0.5), rng.randf_range(-0.5, 0.5))
-			if sin(p.x * 0.65 + p.y * 0.38) < -0.15 or road_distance(p) < 1.3 or FortressLayout3D.in_field(p) or FortressLayout3D.in_stream(p, 1.0):
+			if not NATURAL.clear_for_foliage(p, .85) or RIDGES.village_height(p) > .15 \
+					or sin(p.x * 0.65 + p.y * 0.38) < -0.15 \
+					or road_distance(p) < 1.3 or FortressLayout3D.in_field(p) or FortressLayout3D.in_stream(p, 1.0):
 				continue
 			var s := rng.randf_range(0.9, 1.5)
 			var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(p.x, Y, p.y))
@@ -713,7 +850,7 @@ func _scatter_flowers(blocked: Array[Vector2]) -> void:
 				if p.distance_to(q) < BUILDING_CLEAR:
 					near_building = true
 					break
-			if near_building:
+			if near_building or not NATURAL.clear_for_foliage(p, 1.25) or RIDGES.village_height(p) > .15:
 				continue
 			(by_color[color] as Array[Transform3D]).append(Transform3D(Basis.IDENTITY.scaled(Vector3(s, s, s)), Vector3(p.x, Y, p.y)))
 	var total := 0
@@ -791,32 +928,27 @@ func _add_tufts(node_name: String, xfs: Array[Transform3D], color: Color) -> voi
 	add_child(mmi)
 
 
-## 작은 덤불: 바깥으로 기운 사각뿔 잎 3장(픽셀 화면에서 1~3px 점 크기).
+## Two-sided bent blades use an upward normal. The lower leaf is cool and
+## darker while the tip catches the sun even at a low camera angle.
 static func _tuft_mesh(color: Color) -> Mesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for k in 3:
-		var ang := TAU * float(k) / 3.0
-		var dir := Vector3(cos(ang), 0.0, sin(ang))
-		var side := Vector3(-dir.z, 0.0, dir.x) * 0.09
-		var base := dir * 0.06
-		var tip := dir * 0.16 + Vector3(0.0, 0.32, 0.0)
-		var a := base - side
-		var b := base + side
-		var c := base + dir * 0.05
-		for tri in [[a, b, tip], [b, c, tip], [c, a, tip]]:
-			var n := ((tri[1] - tri[0]) as Vector3).cross(tri[2] - tri[0]).normalized()
-			if n.y < 0.0:
-				n = -n
-			for v in tri:
-				st.set_normal(n)
-				st.add_vertex(v)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.roughness = 1.0
+	for k in 4:
+		var a := float(k) * 2.4
+		var dir := Vector3(cos(a), 0, sin(a))
+		var side := Vector3(-dir.z, 0, dir.x) * (0.09 if k < 3 else 0.065)
+		var h := 0.43 + 0.17 * sin(1.2 + float(k) * 4.1)
+		var root := dir * 0.09
+		var mid := root + dir * 0.08 + Vector3.UP * h * 0.58
+		var tip := root + dir * (0.33 - h * 0.26) + Vector3.UP * h
+		var base := color.lerp(Color("3b592f"), 0.65)
+		var top := color.lerp(Color("bed163"), 0.63 - 0.06 * k)
+		for v in [root-side, mid-side, root+side, mid-side, tip, root+side]:
+			st.set_normal((Vector3.UP + dir * 0.26).normalized())
+			st.set_color(base.lerp(top, v.y / h).srgb_to_linear())
+			st.add_vertex(v)
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/meadow_tufts.gdshader")
 	st.set_material(mat)
 	return st.commit()
 
@@ -824,6 +956,11 @@ static func _tuft_mesh(color: Color) -> Mesh:
 ## ── 플레이어가 까는 길 (2026-11-04) ─────────────────────────────
 ## [시작 xz, 끝 xz, 반폭, 자갈 여부]. 지면 셰이더의 길 칸에 고정 길 뒤로 이어 올린다.
 var player_roads: Array = []
+
+
+func set_lumber_floor(origin: Vector2) -> void:
+	if _material != null:
+		_material.set_shader_parameter("lumber_floor_origin", origin)
 
 
 func set_quarry_floor(origin: Vector2) -> void:
@@ -862,3 +999,4 @@ func _upload_roads(mat: ShaderMaterial) -> void:
 	mat.set_shader_parameter("road_w", widths)
 	mat.set_shader_parameter("road_paved", paved)
 	mat.set_shader_parameter("road_count", road_count)
+	_gardens.request_refresh()

@@ -2,6 +2,12 @@ extends Node3D
 
 const DIRECTORY := "res://assets/production/damage_states/"
 const GATE_RUINS := preload("res://assets/production/damage_states/gate_0.glb")
+const WATCHTOWER_DETAIL := {
+	70: preload("res://assets/production/capital/sentry70.res"),
+	30: preload("res://assets/production/capital/sentry30.res"),
+	0: preload("res://assets/production/capital/sentry0.res"),
+}
+
 var role := ""
 var damage_state := 100
 var integrity := 1.0
@@ -37,7 +43,9 @@ func _update_model() -> void:
 		_model = scene.instantiate() as Node3D
 		add_child(_model)
 		BuildingDressing3D._toon_no_shadow(_model)
-		if role == "gate":
+		if role == "watchtower" and WATCHTOWER_DETAIL.has(damage_state):
+			BuildingDressing3D.add_detail(_model, WATCHTOWER_DETAIL[damage_state])
+		elif role == "gate":
 			var body := _owner.get_node_or_null("Visual/BodyMesh") as MeshInstance3D
 			if body != null and body.mesh != null:
 				var dimensions := body.mesh.get_aabb().size

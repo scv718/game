@@ -18,9 +18,12 @@ const SQUAD_SIZES := {1: 2, 2: 4, 3: 6, 4: 8, 5: 10}
 const LEVEL_COSTS := {2: {"gold": 40, "wood": 25}, 3: {"gold": 70, "wood": 35, "stone": 15},
 	4: {"gold": 100, "wood": 40, "stone": 30}, 5: {"gold": 150, "wood": 60, "stone": 50}}
 const LOOK_NODE := "TrainingLevelLook"
-const WOOD := Color(0.45, 0.31, 0.19)
-const BANNER := Color(0.62, 0.14, 0.12)
-const GOLD := Color(0.95, 0.75, 0.3)
+const LEVEL_DETAILS := [
+	preload("res://assets/production/capital/drill2.res"),
+	preload("res://assets/production/capital/drill3.res"),
+	preload("res://assets/production/capital/drill4.res"),
+	preload("res://assets/production/capital/drill5.res"),
+]
 
 
 static func find(tree: SceneTree) -> Node3D:
@@ -40,7 +43,7 @@ static func level_of(node: Node) -> int:
 	return int(node.get_meta(META_LEVEL, 1)) if node != null else 1
 
 
-## 부대당 인원(훈련장이 없는 장면은 Lv.1 = 6명).
+## 부대당 인원(훈련장이 없는 장면은 Lv.1 = 2명).
 static func squad_size(tree: SceneTree) -> int:
 	return int(SQUAD_SIZES.get(level_of(find(tree)), SQUAD_SIZES[1]))
 
@@ -94,48 +97,8 @@ static func refresh_look(node: Node) -> void:
 	var look := Node3D.new()
 	look.name = LOOK_NODE
 	node.add_child(look)
-	var flags := [Vector2(-8.6, 6.1), Vector2(8.6, 6.1)]
-	if level >= 4:
-		flags += [Vector2(-8.6, -6.1), Vector2(8.6, -6.1)]
-	for p in flags:
-		_box(look, p, 0.0, Vector3(0.15, 4.0, 0.15), WOOD)
-		_box(look, p + Vector2(0.45, 0.0), 2.6, Vector3(0.8, 1.2, 0.05), BANNER)
-		if level >= 5:
-			_box(look, p, 4.0, Vector3(0.3, 0.3, 0.3), GOLD)
-	if level >= 3:
-		for x in [-6.0, -1.0]:
-			_box(look, Vector2(x, 6.1), 0.0, Vector3(1.8, 0.12, 0.12), WOOD).position.y = 1.4
-			for dx in [-0.8, 0.8]:
-				_box(look, Vector2(x + dx, 6.1), 0.0, Vector3(0.12, 1.6, 0.12), WOOD)
-			for dx in [-0.5, -0.1, 0.3]:
-				_box(look, Vector2(x + dx, 6.0), 0.0, Vector3(0.05, 1.7, 0.05), Color(0.7, 0.7, 0.72))
-	if level >= 4:
-		for x in [-9.3, 9.3]:
-			for i in 7:
-				_box(look, Vector2(x, -5.4 + i * 1.8), 0.0, Vector3(0.15, 1.0, 0.15), WOOD)
-			_box(look, Vector2(x, 0.0), 0.7, Vector3(0.08, 0.1, 10.8), WOOD)
-	if level >= 5:
-		for p in [Vector2(-7.4, -6.1), Vector2(7.4, -6.1)]:
-			_box(look, p, 0.0, Vector3(0.6, 0.9, 0.6), Color(0.3, 0.3, 0.32))
-			_box(look, p, 0.9, Vector3(0.4, 0.4, 0.4), Color(1.0, 0.55, 0.15), true)
-		_box(look, Vector2(0.0, 6.3), 0.0, Vector3(0.2, 6.0, 0.2), WOOD)
-		_box(look, Vector2(0.7, 6.3), 4.0, Vector3(1.3, 1.8, 0.05), GOLD)
-
-
-static func _box(parent: Node3D, p: Vector2, y: float, size: Vector3, color: Color, glow := false) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	if glow:
-		mat.emission_enabled = true
-		mat.emission = color
-		mat.emission_energy_multiplier = 2.0
-	mesh.material = mat
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.position = Vector3(p.x, y + size.y * 0.5, -p.y)
-	parent.add_child(mi)
-	return mi
+	# Each layer is in world units. The service root retains the original GLB scale.
+	look.scale = Vector3.ONE / node.scale
+	for i in mini(level - 1, LEVEL_DETAILS.size()):
+		var model := BuildingDressing3D.add_detail(look, LEVEL_DETAILS[i])
+		model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON

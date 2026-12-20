@@ -1,6 +1,6 @@
 extends Node3D
 
-## 2026-11-13: 마을 남서쪽 가까운 숲을 깎아 낸 벌목장(Blender 키트 모델, D:/game-art/pipeline/build_lumber_camp.py).
+## 원본 키트의 건물과 수레 위치는 이동·채집 충돌 기준으로 유지한다.
 ## 2026-11-15: 채석장처럼 누르면 창이 뜨고 벌목꾼을 고용·업그레이드한다(보이지 않는 Lumberyard3D가 붙어 있다).
 ## 숲 나무는 NaturalWorld3D.in_lumber_camp()로 비우고, 벌목꾼이 벨 나무는 빈터 둘레에 따로 심는다.
 const ART := preload("res://assets/production/lumber_camp/lumber_camp_loading.glb")
@@ -9,7 +9,7 @@ const ART := preload("res://assets/production/lumber_camp/lumber_camp_loading.gl
 func _ready() -> void:
 	name = "LumberCampSite"
 	var model := ART.instantiate() as Node3D
-	BuildingDressing3D._toon_no_shadow(model)
+	model.hide()
 	add_child(model)
 	var blockers := StaticBody3D.new()
 	blockers.name = "LumberCampObstacles"
@@ -34,6 +34,12 @@ func _ready() -> void:
 	cart_collider.shape = cart_box
 	cart_collider.transform = blockers.global_transform.affine_inverse() * cart.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 1.05, 0))
 	blockers.add_child(cart_collider)
+	# The authored planks, saw, mill and stacked logs share a single mesh.
+	var mill := BuildingDressing3D.add_detail(self, preload("res://assets/production/capital/sawyer.res"))
+	var wagon := BuildingDressing3D.add_detail(self, preload("res://assets/production/capital/lumber_wagon.res"))
+	wagon.global_transform = cart.global_transform
+	mill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	wagon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	_ground.call_deferred()
 	_make_workplace.call_deferred()
 
@@ -46,6 +52,7 @@ func _ground() -> void:
 	if ground == null:
 		return
 	var o := Vector2(global_position.x, global_position.z)
+	ground.set_lumber_floor(o)
 	ground.add_road(o + Vector2(-15, 2), o + Vector2(16, 2), 11.0, false)
 	ground.add_road(o + Vector2(-12, 10), o + Vector2(18, 10), 6.0, false)
 	var road := PackedVector2Array([o + Vector2(22, -6), Vector2(-126.3, 193.6), Vector2(-111.6, 163.6), Vector2(-53.0, 146.8), Vector2(-2.0, 140.9)])  # 2026-11-29 마을 넓이 2배로 옮김

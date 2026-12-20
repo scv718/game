@@ -1,0 +1,8 @@
+[gd_resource type="ShaderMaterial" load_steps=2 format=3]
+
+[ext_resource type="Shader" path="res://shaders/lantern_spill.gdshader" id="1_glow"]
+
+[resource]
+render_priority = 3
+shader = ExtResource("1_glow")
+shader_parameter/evening = 0.0

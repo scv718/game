@@ -3,7 +3,7 @@ extends Node3D
 ## 맵 구역 꾸미기(2026-11-08 사용자 템플릿 "맵 배치"를 따라). NaturalWorld3D가 마지막에 붙인다.
 ## 템플릿 구역 → 이 맵 좌표(월드 유닛, 북 = -Z):
 ##   북쪽 산맥·북부 균열(북쪽 출현 지점 -18,-920) / 북부 전장(북문 앞 평원)
-##   동쪽 왕도(동문 → 강 돌다리 → 동쪽 끝 '왕국' 이정표, 푸른 왕실 깃발)
+##   동쪽 왕도(동문 → 개울 → 큰 강의 돌다리)
 ##   북동 고대 던전 입구(501,-614) / 남동 석재 지대(채석장 284,142 둘레 바위 노두)
 ##   남쪽 생산 지대(밭 둘레 약초밭·건초·물자 더미) / 남쪽 야생지(남쪽 출현 지점 95,680 둘레 메마른 땅)
 ##   들판 곳곳: 꽃밭·그루터기(빈 평원이 단조롭지 않게)
@@ -13,13 +13,14 @@ extends Node3D
 
 const ZONE_DIR := "res://assets/production/map_zones/"
 const CORRUPT_DIR := "res://assets/production/corruption/"
-const DUNGEON_RUINS := preload("res://assets/production/map_zones/dungeon_old_ruins.glb")
+const DUNGEON_RUINS := preload("res://assets/production/capital/ruin.res")
 const DUNGEON_CENTER := Vector2(501, -614)
 const DUNGEON_TRAIL := [
 	Vector2(382, 9.9), Vector2(398, 8.4), Vector2(397, -36), Vector2(351, -105),
 	Vector2(306, -178), Vector2(283, -239), Vector2(292, -310),
 	Vector2(325, -385), Vector2(363, -457), Vector2(393, -526),
-	Vector2(421, -562), Vector2(480, -576), Vector2(501, -608),
+	Vector2(421, -562), Vector2(473, -575), Vector2(495, -582),
+	Vector2(508, -593), Vector2(508, -600), Vector2(505.6, -606),
 ]
 const SOUTH_TRAIL := [
 	Vector2(0.5, 300), Vector2(10, 364), Vector2(32, 422),
@@ -29,6 +30,9 @@ const SOUTH_TRAIL := [
 const TRAIL_SHADER := """
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
+#include "res://shaders/trail_verge.gdshaderinc"
+#include "res://shaders/woodland_shade.gdshaderinc"
+uniform sampler2D terrain_noise : filter_linear_mipmap, repeat_enable;
 uniform sampler2D dirt : source_color, filter_nearest, repeat_enable;
 uniform float opacity = 0.9;
 uniform float fade_in = 0.03;
@@ -39,14 +43,13 @@ void vertex() {
 }
 void fragment() {
 	vec3 soil = texture(dirt, ground / 28.0).rgb;
-	float grain = texture(dirt, ground / 15.5).r;
-	float side = abs(UV.x * 2.0 - 1.0);
-	float edge = 1.0 - smoothstep(0.48, 0.98, side + (grain - 0.38) * 0.65);
+	vec4 worn = worn_track(ground, (UV.x*2.-1.)*7.2, 7.2, terrain_noise, soil);
 	float ends = smoothstep(0.0, fade_in, UV.y) * (1.0 - smoothstep(1.0 - fade_out, 1.0, UV.y));
-	vec2 cell = floor(ground * 3.5);
-	float stipple = fract(sin(dot(cell, vec2(41.37, 93.53))) * 43758.54);
-	if (edge * ends * opacity < stipple) discard;
-	ALBEDO = vec3(0.22, 0.145, 0.088) * mix(0.75, 1.23, smoothstep(0.02, 0.16, soil.r));
+	float coverage = worn.a * ends * opacity;
+	float scatter = texture(terrain_noise, floor(ground*4.) / 18.).r;
+	if (coverage < .11 + scatter*.24) discard;
+	vec3 verge = vec3(.163, .239, .087) * (.91 + .26*scatter);
+	ALBEDO = under_canopy(mix(verge, worn.rgb, coverage), ground);
 	ROUGHNESS = 1.0;
 }
 """
@@ -180,59 +183,32 @@ func _rock(key: String, pos: Vector3, height: float) -> Node3D:
 # ── 동쪽 왕도 ─────────────────────────────────────────────
 
 func _royal_road() -> void:
-	# 동문 밖 길(FortressLayout 동서 큰길: (100.8,0)→(172,21)→(420,2)) 양옆에 왕실 깃발과 이정석.
-	var pts := [Vector2(155.6, 6.0), Vector2(217.6, 25.2), Vector2(465.6, 2.0)]  # 2026-11-29 마을 넓이 2배로 옮김
-	var d := 0.0
-	for i in range(1, pts.size()):
-		var a: Vector2 = pts[i - 1]
-		var b: Vector2 = pts[i]
-		var dir := (b - a).normalized()
-		var side := Vector2(-dir.y, dir.x)
-		var length := a.distance_to(b)
-		var t := 20.0 - fmod(d, 40.0)
-		while t < length:
-			var p := a + dir * t
-			for s in [-1.0, 1.0]:
-				var q: Vector2 = p + side * s * 7.5
-				# 2026-11-22 사용자: 왕도 양옆 파란 깃발은 지움(이정석·다리·이정표는 둔다).
-				pass
-			t += 40.0
-		d += length
-	for x in [200.0, 300.0, 400.0]:
-		var stone := Vector2(x, 30.0 - x * 0.06)
-		# 2026-12-11 사용자: x 200 이정석이 개울 한가운데(다리 옆 물 위)에 서 있었다 → 물·둑 위면 건너뛴다.
-		if FortressLayout3D.in_stream(stone, 2.0) or absf(stone.x - world.river_x(stone.y)) < world.river_width(stone.y) * 0.5 + 3.0:
-			continue
-		_lay("milestone", Vector3(stone.x, 0, stone.y), 1.0)
-	# 왕도 끝 이정표(동쪽 = 왕국·수도)
-	_lay("signpost", Vector3(475.6, 0, -10), 1.6, 0.0, 0.1)
+	# 왕도와 다리 입구는 이정석·팻말 없이 열어 둔다.
 	# 강 건너는 자리(여울): 왕도(217.8,25.2)→(465.6,2.1)가 강을 건너는 z(ROYAL_BRIDGE_Z)에 판자 나무다리를 동서로 놓는다.
-	# 2026-12-11: 늘인 판자 그림(wooden_bridge) 대신 3D 다리(Blender D:/game-art/bridge_river_20261211/build_bridge.py).
+	# Keep the crossing on the navigable strip as the river width changes.
 	# 시각 전용: 걷기는 NaturalWorld3D가 다리 폭만큼 열어 둔 여울이 맡는다.
 	var bridge_z: float = world.ROYAL_BRIDGE_Z
-	var bridge_scene := load("res://assets/production/lowpoly_valley/river_bridge.glb") as PackedScene
-	if bridge_scene == null:
-		push_warning("MapZones3D: river_bridge.glb not imported, royal road bridge skipped")
-		return
-	var bridge := bridge_scene.instantiate() as Node3D
+	var bridge := MeshInstance3D.new()
+	bridge.mesh = preload("res://assets/production/capital/causeway.res")
 	bridge.name = "RiverBridge"
 	bridge.position = Vector3(world.river_x(bridge_z), 0.0, bridge_z)
 	bridge.scale = Vector3.ONE * (world.river_width(bridge_z) + 10.0) / 30.0
 	add_child(bridge)
-	BuildingDressing3D._toon_no_shadow(bridge)
 
 
 # ── 북동 고대 던전 ────────────────────────────────────────
 
 func _dungeon_ruins() -> void:
 	var c := Vector3(DUNGEON_CENTER.x, 0, DUNGEON_CENTER.y)
-	var ruins := DUNGEON_RUINS.instantiate() as Node3D
+	var ruins := MeshInstance3D.new()
+	ruins.mesh = DUNGEON_RUINS
 	ruins.name = "DungeonEntrance"
 	ruins.position = c
+	# Curved stair at the south trail, arch facing the west-facing camera.
+	ruins.rotation.y = deg_to_rad(63.0)
 	add_child(ruins)
-	BuildingDressing3D._toon_no_shadow(ruins)
 	placed += 1
-	_trail("DungeonApproachTrail", DUNGEON_TRAIL, 7.5, 0.95, 0.02)
+	_trail("DungeonApproachTrail", DUNGEON_TRAIL, 7.5, 0.95, 0.006)
 	_ruins_foothill()
 
 	var entrance := ServiceInteractable3D.new()
@@ -279,6 +255,8 @@ func _trail(label: String, points: Array, width: float, opacity: float, fade_out
 		var direction := curve.sample_baked(minf(length, offset + 2.0)) - curve.sample_baked(maxf(0.0, offset - 2.0))
 		var side := Vector3(-direction.z, 0.0, direction.x).normalized()
 		var radius := width * (0.96 + 0.12 * sin(offset * 0.033) + 0.07 * sin(offset * 0.105))
+		# Taper the opening to meet the narrow farm and bridge roads.
+		radius *= lerpf(.42, 1., smoothstep(.0, 43.0, offset))
 		for edge in [1.0, -1.0]:
 			surface.set_normal(Vector3.UP)
 			surface.set_uv(Vector2(edge * 0.5 + 0.5, t))
@@ -290,6 +268,9 @@ func _trail(label: String, points: Array, width: float, opacity: float, fade_out
 	material.set_shader_parameter("dirt", preload("res://assets/production/ground/dirt_track.png"))
 	material.set_shader_parameter("opacity", opacity)
 	material.set_shader_parameter("fade_out", fade_out)
+	material.set_shader_parameter("fade_in", 8.0 / length)
+	material.set_shader_parameter("terrain_noise", world.terrain_material.get_shader_parameter("terrain_noise"))
+	material.set_shader_parameter("canopy_cover", world.terrain_material.get_shader_parameter("canopy_cover"))
 	var trail := MeshInstance3D.new()
 	trail.name = label
 	trail.mesh = surface.commit()

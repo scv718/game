@@ -11,7 +11,7 @@ class_name TownWall3D
 ## WorldContent3D 아래에 붙어 NavigationManager3D의 첫 bake보다 먼저 존재한다.
 
 const WALLS := "res://assets/production/lowpoly_walls/"
-const MANOR := "res://assets/production/lowpoly_manor/"
+const MANOR := "res://assets/production/capital/"
 const GATE_SCENE := preload("res://scenes/gate_3d.tscn")
 const TOWN_GATE_SCRIPT := preload("res://scripts/town_gate_3d.gd")
 ## 양식별 GLB와 기준 치수(배율 1). corner = 꼭짓점 탑/문기둥, corner_light = 꼭짓점 불빛 여부.
@@ -31,8 +31,8 @@ const STYLES := {
 		"gate_open": 6.0, "gate_tower_w": 3.6, "gate_depth": 6.6, "gate_h": 7.6, "shadow": true,
 	},
 	"garden": {
-		"straight": MANOR + "gwall_straight.glb", "broken": MANOR + "gwall_straight.glb",
-		"corner": MANOR + "gwall_pier.glb", "gate": MANOR + "gwall_gate.glb",
+		"straight": MANOR + "balustrade.res", "broken": MANOR + "balustrade.res",
+		"corner": MANOR + "corner_lantern.res", "gate": MANOR + "estate_arch.res",
 		"seg_len": 4.0, "thick": 0.6, "wall_h": 1.7, "corner_w": 0.95, "corner_h": 2.0, "corner_light": false,
 		"gate_open": 4.0, "gate_tower_w": 0.9, "gate_depth": 0.9, "gate_h": 2.6, "shadow": false,
 	},
@@ -195,8 +195,18 @@ func _is_broken(ring_name: String, edge_index: int, k: int) -> bool:
 	return false
 
 
+static func _wall_model(path: String) -> Node3D:
+	var asset := load(path)
+	if asset is Mesh:
+		var detail := MeshInstance3D.new()
+		detail.mesh = asset
+		detail.name = asset.resource_name
+		return detail
+	return (asset as PackedScene).instantiate() as Node3D
+
+
 func _add_visual(path: String, xf: Transform3D, shadow: bool) -> Node3D:
-	var node := (load(path) as PackedScene).instantiate() as Node3D
+	var node := _wall_model(path)
 	node.transform = xf
 	add_child(node)
 	BuildingDressing3D._toon_no_shadow(node)
@@ -280,7 +290,7 @@ static func _add_segment_visual(piece: StaticBody3D, style_name: String, s: floa
 	if style_name == "palisade" and not broken:
 		visual = palisade_visual(length, s, bool(piece.get_meta(SiegeTarget3D.META_REINFORCED, false)))
 	else:
-		visual = (load(st["broken"] if broken else st["straight"]) as PackedScene).instantiate() as Node3D
+		visual = _wall_model(st["broken"] if broken else st["straight"])
 		visual.set_meta("wall_visual", true)
 		visual.scale = Vector3(length / float(st["seg_len"]), s, s)
 	piece.add_child(visual)

@@ -340,6 +340,9 @@ func _sync_model(xf: Transform3D, size: Vector3) -> void:
 		if _ghost_model != null:
 			_ghost_model.name = "Model"
 			_ghost_model.scale = scale
+			if mode == "house":
+				var capital := preload("res://scripts/capital_art_3d.gd")
+				capital.home(_ghost_model, key, capital.next_home(get_tree(), key))
 			_ghost.add_child(_ghost_model)
 			for mi in [_ghost_model] + _ghost_model.find_children("*", "MeshInstance3D", true, false):
 				if not mi is MeshInstance3D:

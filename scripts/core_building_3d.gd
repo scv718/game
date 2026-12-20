@@ -122,6 +122,7 @@ const LEVEL_LIGHTS := {"tavern": {1: {"EntranceTorch": Vector3(-5.6, 0.0, 3.4), 
 ## 모델 배율: 영주 저택은 마을에서 가장 큰 건물이 되도록 키운다(넓어진 영지 담장 안 28 x 28).
 const ART_SCALE := {"keep": 1.35}
 
+const CAPITAL := preload("res://scripts/capital_art_3d.gd")
 const FACADES := {
 	"tavern": [
 		preload("res://assets/production/westmarch/tavern1.res"),
@@ -259,7 +260,7 @@ func _replace_with_lowpoly() -> bool:
 	_roof_mesh.visible = false
 	_name_label.visible = false
 	# 바닥 패드 + 밤 조명(입구 횃불·창문 빛)
-	BuildingDressing3D.attach(_visual, core_type)
+	CAPITAL.doorway(BuildingDressing3D.attach(_visual, core_type))
 	_fit_collision_to_body()
 	_add_reserved_lot()
 	return true
@@ -281,6 +282,7 @@ func _spawn_lowpoly(path: String) -> bool:
 	if FACADES.has(core_type):
 		var level := _level() if path != LOWPOLY_ART[core_type] else 2
 		BuildingDressing3D.add_detail(_lowpoly_art, FACADES[core_type][clampi(level, 1, 3) - 1])
+		CAPITAL.core_facade(_lowpoly_art, core_type, level)
 	return true
 
 

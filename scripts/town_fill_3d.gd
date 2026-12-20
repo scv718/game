@@ -6,7 +6,7 @@ class_name TownFill3D
 ##   집 사이 텃밭·울타리·나무, 길가 등불. 영주 저택 앞마당 정원.
 ## - 서쪽 군사 구역(방벽 안쪽): 막사·망루·훈련장·천막촌·전사자 묘지와 추모비.
 ## - 서쪽 전선: 목책 두 줄·화톳불·방책. 그 너머 오염 지대: 수정·죽은 나무.
-## - 북쪽 고개 너머 균열, 남쪽 농장(풍차·농가·울타리), 동쪽 개울 돌다리, 동남쪽 채석장(기중기·바위).
+## - 북쪽 고개 너머 균열, 남쪽 농장(풍차·농가·울타리), 동쪽 개울 목교, 동남쪽 채석장(기중기·바위).
 ## - 무너진 방벽 구간마다 안쪽에 보수 비계와 석재 더미(TownWall3D.get_broken_transforms).
 ## - 숲(FOREST_BELTS): 산기슭과 분지 가장자리를 침엽수·활엽수 MultiMesh로 채운다(시각 전용).
 ##   참고작처럼 고르게 흩지 않고 덩어리(군락)로 뭉쳐 숲 사이에 빈터가 생기게 한다.
@@ -17,6 +17,9 @@ class_name TownFill3D
 ## - 놓은 집들의 흙 마당을 지면(GroundTiles3D.set_aprons)에 넘긴다.
 ## WorldContent3D 아래에서 TownWall3D 다음에 생성되어 첫 nav bake 전에 존재한다.
 
+const CAPITAL := preload("res://scripts/capital_art_3d.gd")
+const RIDGES := preload("res://scripts/northern_terrain_3d.gd")
+const NATURAL := preload("res://scripts/natural_world_3d.gd")
 const TOWN := "res://assets/production/lowpoly_town/"
 ## 건물 표준(문 2.1·석조 1층 2.6·목골 2층 2.4·지붕 ~47도)으로 다시 만든 마을 집·막사
 const HERO := "res://assets/production/lowpoly_hero/"
@@ -28,19 +31,12 @@ const ENV := "res://assets/production/lowpoly_env/"
 ## 기능(요리·포션·교역 등)은 각 서비스가 맡는다.
 const SVC := "res://assets/production/lowpoly_services/"
 const STREET_PROPS := "res://scenes/props/"
+## 원본으로 충돌을 만든 뒤에만 외형을 바꾼다. 망루는 사수 쪽을 열고 서문 상점은 중복 간판을 뺐다.
+const DISPLAY_MODELS := {
+	"watchtower": preload("res://assets/production/westmarch/lookout.res"),
+}
 const FACADES := {
-	"house": preload("res://assets/production/westmarch/plaster_home.res"),
 	"hero_townhouse": preload("res://assets/production/westmarch/plaster_home.res"),
-	"stonehouse": preload("res://assets/production/westmarch/stone_home.res"),
-	"svc_expedition": preload("res://assets/production/westmarch/expedition.res"),
-	"svc_infirmary": preload("res://assets/production/westmarch/infirmary.res"),
-	"svc_kitchen": preload("res://assets/production/westmarch/kitchen.res"),
-	"svc_alchemy": preload("res://assets/production/westmarch/alchemy.res"),
-	"svc_smithy": preload("res://assets/production/westmarch/smithy.res"),
-	"svc_engineer": preload("res://assets/production/westmarch/engineer.res"),
-	"svc_runesmith": preload("res://assets/production/westmarch/runes.res"),
-	"svc_warehouse": preload("res://assets/production/westmarch/warehouse.res"),
-	"stall": preload("res://assets/production/westmarch/stalls.res"),
 }
 ## 종류: [glb 경로, footprint(x, z), 충돌 여부, 밤 불빛(0 없음 / 1 창문 / 2 화톳불 / 3 등불)]
 const KINDS := {
@@ -52,7 +48,7 @@ const KINDS := {
 	"svc_warehouse": [SVC + "warehouse.glb", Vector2(15.0, 12.75), true, 1],
 	# 2026-11-18: 교역소 회관 → 열린 장터(시장, Blender build_yard_market.market_square)
 	"svc_trading": [SVC + "market_square.glb", Vector2(20.4, 15.9), true, 1],  # 2026-11-18 집보다 큰 장터(14 x 11 × 1.5)
-	# 2026-11-18: 훈련 회관 → 허수아비·과녁 마당(Blender build_yard_market.training_yard), 병사 연습은 TrainingDrill3D
+	# 2026-11-18: 훈련 회관 → 허수아비·과녁 마당(목표 좌표는 원본과 동일), 병사 연습은 TrainingDrill3D
 	"svc_training": [SVC + "training_yard.glb", Vector2(27.0, 19.5), true, 1],  # 2026-11-18 집보다 큰 마당(18 x 13 × 1.5)
 	# 2026-11-18: 룬 공방(Blender build_runesmith.runesmith, 부지 8.75 x 8.94 × 1.5)
 	"svc_runesmith": [SVC + "runesmith.glb", Vector2(13.2, 13.5), true, 1],
@@ -100,10 +96,9 @@ const KINDS := {
 	"royal_planter": [TOWN + "royal_planter.glb", Vector2(2.4, 2.4), false, 0],
 	"palisade": [VALLEY + "valley_palisade.glb", Vector2(12.0, 3.0), true, 0],
 	"windmill": [VALLEY + "valley_windmill.glb", Vector2(6.9, 6.9), true, 1],
-	# 2026-12-11: 장난감 같던 돌판 다리 → 판자 나무다리(Blender D:/game-art/bridge_river_20261211/build_bridge.py)
+	# 개울 목교. 원본 씬의 중심선과 크기는 유지한다.
 	"bridge": [VALLEY + "creek_bridge.glb", Vector2(18.75, 6.6), false, 0],
 	"crystals": [VALLEY + "valley_crystals.glb", Vector2(4.05, 2.85), false, 0],
-	"deadtree": [VALLEY + "valley_deadtree.glb", Vector2(1.8, 1.8), false, 0],
 	"rift": [VALLEY + "valley_rift.glb", Vector2(15.45, 4.35), false, 0],
 	"crane": [VALLEY + "valley_crane.glb", Vector2(12.3, 4.5), false, 0],
 	# 2026-11-08 사용자: "돌을 돌산 하나로 표현"하던 valley_cliff 대신 계단식 채석장 암벽(Blender, D:/game-art/pipeline/build_quarry.py).
@@ -122,12 +117,12 @@ const FREE_KINDS := ["fountain", "scaffold", "bridge", "rift"]
 const LAYOUT := [
 	# 중앙 광장: 분수대, 네 귀퉁이 노점, 광장 둘레 등불
 	["fountain", 0.0, 0.0, S],
-	["stall", -12.0, 10.5, E], ["stall", 12.0, 10.5, W], ["stall", -12.0, -10.5, E], ["stall", 12.0, -10.5, W],
+	["stall", -12.0, 11.7, E], ["stall", 12.0, 11.7, W], ["stall", -12.0, -11.7, E], ["stall", 12.0, -11.7, W],
 	["lamp", -8.55, -8.55, S], ["lamp", 8.55, 8.55, S], ["lamp", -8.55, 8.55, S], ["lamp", 8.55, -8.55, S],
 	# 성 앞마당(동쪽 끝, 2026-11-04 이동): 서쪽 정문 안 등주, 성 뒤 생울타리. 선대 영주 석상 둘은 정문 밖 큰길 양옆
 	["lamp", 81.2, -4.2, S], ["lamp", 81.2, 4.2, S],
 	["hedge", 89.6, -16.8, S], ["hedge", 108.4, -16.8, S],
-	["statue", 74.9, -5.25, S], ["statue", 74.9, 5.25, S],
+	["statue", 74.9, -5.25, E], ["statue", 74.9, 5.25, E],
 	# 생산·지원 시설: 핵심 가게 바깥 블록에 큰길을 바라보게 선다(북쪽 줄 z -9.5, 남쪽 줄 z 11, 남쪽 골목 너머 z 42)
 	["svc_alchemy", -84.5, -15.3, S], ["svc_expedition", -112.0, -15.3, S],
 	["svc_kitchen", -66.9, 18.6, N], ["svc_infirmary", -98.8, 18.6, N],
@@ -145,26 +140,22 @@ const LAYOUT := [
 	# 남쪽 농장: 풍차·농가·울타리·수레
 	# (2026-11-22 사용자: 숲속에 홀로 선 집 둘(장옥·민가)은 지움)
 	# (2026-11-22 사용자: 남쪽 농가·풍차·논밭은 지움)
-	# 동쪽 개울 돌다리(왕도), 동남쪽 채석장
+	# 동쪽 개울 목교(왕도), 동남쪽 채석장
 	["bridge", 198.1, 22.1, -0.163],  # 큰길(180,19)→(217.8,25.2)이 개울을 건너는 자리, 길 방향으로
 ]
+# Keyed by house type and appearance in the original six plots. Clear the
+# north end first so the stone house can occupy the adjacent street front.
 const CENTRAL_HOME_SLOTS := [
-	# Northeast of the plaza: one house overlooks the yard, two face the lanes.
-	[Vector3(14.8, 0.0, -31.5), S],
-	[Vector3(8.4, 0.0, -19.9), W],
-	[Vector3(20.7, 0.0, -14.9), E],
+	["house", 1, Vector3(13.16, 0.0, -43.8)],
+	["stonehouse", 0, Vector3(13.16, 0.0, -25.8)],
+	["house", 2, Vector3(13.16, 0.0, 27.1)],
+	["house", 3, Vector3(13.16, 0.0, 44.46)],
 ]
 const PLAZA_DRESSING := [
-	["street_lamp", 18.0, -4.2, W],
-	["street_lamp", 18.0, 4.3, E],
-	["street_lamp", -4.4, -17.0, S],
-	["street_lamp", 4.4, 17.0, N],
-	["bench", -6.3, -11.5, S], ["bench", 6.3, -11.5, S],
-	["bench", -16.6, 5.4, N], ["bench", 6.3, 11.5, N],
-	# Two planters mark the plaza's east exit from the grass beyond the paving.
+	["bench", -5.9, -13.6, S], ["bench", 5.9, -13.6, S],
+	["bench", -5.9, 13.6, N], ["bench", 5.9, 13.6, N],
+	["royal_planter", -15.0, -5.5, S], ["royal_planter", -15.0, 5.5, S],
 	["royal_planter", 15.0, -5.5, S], ["royal_planter", 15.0, 5.5, S],
-	# One pair of standards frames the avenue past the north alley junction.
-	["royal_standard", 34.0, -7.0, S], ["royal_standard", 34.0, 7.0, N],
 ]
 ## 숲 띠: [사각형, 개수, 활엽수 비율]. 길·밭·개울·마을·산 몸통·건물은 비운다(시각 전용).
 const FOREST_BELTS := [
@@ -197,7 +188,10 @@ var _grove_centers: Array[Vector2] = []
 var _homes: Array = []
 var _street_houses := 0
 var _clutter_count := 0
+const LANTERN_SPILL := preload("res://shaders/lantern_spill.tres")
 var _night_on := false
+var _spill := -1.0
+var _town_clock: Node
 
 
 func _ready() -> void:
@@ -226,16 +220,17 @@ func _ready() -> void:
 	for entry in PLAZA_DRESSING:
 		if not _place(entry[0], Vector3(entry[1], 0.0, entry[2]), entry[3], cores, false, true):
 			push_warning("TownFill3D: %s at (%s, %s) overlaps road/wall/core, skipped" % [entry[0], entry[1], entry[2]])
+	CAPITAL.estate(self)
 	_place_repairs()
 	_place_yards(cores)
 	_add_field_fences()
 	_plant_forests(cores)
 	_scatter_clutter(cores)
 	refresh_aprons()
-	var game_time := get_node_or_null("/root/GameTime")
-	if game_time != null:
-		game_time.phase_changed.connect(_on_phase_changed)
-		_set_night(game_time.get_phase() == game_time.Phase.NIGHT)
+	_town_clock = get_node_or_null("/root/GameTime")
+	if _town_clock != null:
+		_town_clock.phase_changed.connect(_on_phase_changed)
+		_set_night(_town_clock.get_phase() == _town_clock.Phase.NIGHT)
 	else:
 		_set_night(false)
 
@@ -299,33 +294,18 @@ func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bo
 	node.scale = Vector3.ONE * (WatchTower3D.MODEL_SCALE if kind in ["watchtower", "mage_tower"] else FortressLayout3D.BUILDING_SCALE)
 	holder.add_child(node)
 	BuildingDressing3D._toon_no_shadow(node)
-	if kind in ["fountain", "stall"]:
-		for mesh: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
-			for surface in mesh.mesh.get_surface_count():
-				var base := mesh.mesh.surface_get_material(surface)
-				if base != null and base.resource_name == "pal_water":
-					var water := ShaderMaterial.new()
-					water.shader = preload("res://shaders/plaza_fountain.gdshader")
-					mesh.set_surface_override_material(surface, water)
-				elif kind == "stall" and base != null and base.resource_name == "pal_cloth_red":
-					var cloth := ShaderMaterial.new()
-					cloth.shader = preload("res://shaders/plaza_awning.gdshader")
-					var colors := [Color("#954d38"), Color("#506956"), Color("#616981"), Color("#a57a44")]
-					var quadrant := int(pos.x > 0.0) + 2 * int(pos.z > 0.0)
-					cloth.set_shader_parameter("dyed", colors[quadrant])
-					mesh.set_surface_override_material(surface, cloth)
-	if kind == "deadtree":
-		var art := preload("res://scripts/map_pixel_art_3d.gd")
-		if art.add_sprite(holder, "blighted_stump", node.position, Vector2(4.5, 4.5)) != null:
-			node.hide()
 	if spec[2]:
 		BuildingDressing3D.attach_solid_collision(node)
-	if kind == "svc_bathhouse":
-		var hall := node.find_child("Svc_Trading_Mesh", true, false) as MeshInstance3D
-		if hall != null:
-			hall.mesh = preload("res://assets/production/westmarch/bathhouse.res")
-			for surface in hall.mesh.get_surface_count():
-				hall.set_surface_override_material(surface, null)
+	if kind in HOUSE_KINDS and force:
+		CAPITAL.home(node, kind, CAPITAL.next_home(get_tree(), kind, holder))
+	elif CAPITAL.has_display(kind):
+		CAPITAL.dress(node, kind, pos)
+	elif DISPLAY_MODELS.has(kind):
+		var model := node.find_child("*_Mesh", true, false) as MeshInstance3D
+		if model != null:
+			model.mesh = DISPLAY_MODELS[kind]
+			for surface in model.mesh.get_surface_count():
+				model.set_surface_override_material(surface, null)
 
 	if kind in ["windmill", "cliffrock", "watchtower", "mage_tower", "longhouse", "hero_townhouse", "hero_hall"] or kind.begins_with("svc_"):
 		for mi in node.find_children("*", "MeshInstance3D", true, false):
@@ -357,13 +337,24 @@ func _place(kind: String, pos: Vector3, yaw: float, cores: Array[Rect2], lit: bo
 	var light_root: Node3D = holder
 	var base := Vector3.ZERO if movable else pos
 	var light_yaw := 0.0 if movable else yaw
+	if kind == "svc_smithy":
+		# The hearth is on the yard side. Keep the glow local when the shop moves.
+		_add_accent(Vector3(-3.62, 2.4, -4.8), Color(1.0, .39, .145), 3.4, 6.2, holder)
+	elif kind == "svc_kitchen":
+		_add_accent(Vector3(-5.68, 2.2, 3.16), Color(1.0, .47, .183), 2.25, 5.9, holder)
+	elif kind == "svc_bathhouse":
+		_add_accent(Vector3(-3.47, 2.05, 2.88), Color(.22, .79, 1.0), 1.75, 5.11, holder)
+	elif kind == "svc_runesmith":
+		_add_accent(Vector3(-.9, 12.6, 2.12), Color(.24, .86, 1.0), 1.72, 5.5, holder)
+	elif kind == "fountain":
+		_add_accent(pos + Vector3.UP * 4.4, Color(0.45, 0.78, 1.0), 4.79, 9.2)
 	if light_kind == 1 and lit:
 		var front := Vector3(sin(light_yaw), 0.0, cos(light_yaw))
-		_add_light(base + front * (spec[1].y / 2.0 + 0.6) + Vector3(0, 1.3, 0), WINDOW_LIGHT, 0.9, 4.5, light_root)
+		_add_light(base + front * (spec[1].y / 2.0 + 0.6) + Vector3(0, 1.3, 0), WINDOW_LIGHT, 1.45, 4.5, light_root)
 	elif light_kind == 2:
 		_add_light(base + Vector3(0, 1.6 if kind != "watchtower" else 7.8, 0), FIRE_LIGHT, 1.6, 7.0, light_root)
 	elif light_kind == 3:
-		_add_light(base + Vector3(0, 2.3, 0), WINDOW_LIGHT, 1.0, 4.5, light_root)
+		_add_light(base + Vector3(0, 2.3, 0), WINDOW_LIGHT, 3.75, 4.5, light_root)
 	elif kind == "street_lamp":
 		_night_lights.append(node.get_node("Model/NightLight"))
 	_placed += 1
@@ -438,17 +429,23 @@ func _plant_forests(cores: Array[Rect2]) -> void:
 	var batches := [[], [], [], [], [], []]
 	for trees in [pines, oaks]:
 		for xf: Transform3D in trees:
-			if preload("res://scripts/natural_world_3d.gd").in_lumber_camp(Vector2(xf.origin.x, xf.origin.z)):
-				continue   # 2026-11-13: 벌목장 빈터
+			var point := Vector2(xf.origin.x, xf.origin.z)
+			if NATURAL.in_lumber_camp(point) or not NATURAL.clear_for_foliage(point, 6.5):
+				continue
+			var rise := RIDGES.village_height(point)
+			if rise > 6.0:
+				continue
+			xf.origin.y = rise
 			var species := PIXEL_TREE.species_at(xf.origin.z)
-			if FortressLayout3D.inside_town(Vector2(xf.origin.x, xf.origin.z)):
+			if FortressLayout3D.inside_town(point):
 				species = 3
 			var size := posmod(hash(xf.origin), 3)
 			var height := xf.basis.x.length() * (2.7 + size * 0.55)
 			batches[species + size].append(Transform3D(Basis.from_scale(Vector3.ONE * height), xf.origin))
+	_forest_trees = 0
 	for variant in batches.size():
 		PIXEL_TREE.add_batch(self, batches[variant], variant)
-	_forest_trees = pines.size() + oaks.size()
+		_forest_trees += batches[variant].size()
 
 
 ## Three low clumps share the village ground-art palette and sit flush with the lawn.
@@ -637,6 +634,8 @@ func _scatter_clutter(cores: Array[Rect2]) -> void:
 
 func _add_clutter(out: Array[Transform3D], p: Vector2, s: float, rng: RandomNumberGenerator, cores: Array[Rect2]) -> void:
 	var yaw := rng.randf() * TAU
+	if not NATURAL.clear_for_foliage(p, 1.2) or RIDGES.village_height(p) > .15:
+		return
 	if FortressLayout3D.road_distance(p) < 0.3 or FortressLayout3D.in_field(p, 0.3) \
 			or FortressLayout3D.in_stream(p, 0.8) or FortressLayout3D.in_mountain(p) \
 			or FortressLayout3D.wall_distance(p) < 2.5 or FortressLayout3D.inside_estate(p):
@@ -661,7 +660,6 @@ func _tree_ok(p: Vector2, cores: Array[Rect2], road_clear: float) -> bool:
 			or FortressLayout3D.wall_distance(p) < 4.0 or FortressLayout3D.inside_estate(p):
 		return false
 	# 동쪽 큰 강(NaturalWorld3D) 물 위와 둑에도 심지 않는다. 다리 어귀(강가 길 둘레)는 다리를 가리지 않게 더 비운다.
-	const NATURAL := preload("res://scripts/natural_world_3d.gd")
 	var river_gap := absf(p.x - NATURAL.river_x(p.y)) - NATURAL.river_width(p.y) * 0.5
 	if river_gap < 6.0 or (river_gap < 16.0 and FortressLayout3D.road_distance(p) < 12.0):
 		return false
@@ -777,6 +775,12 @@ func _core_rects() -> Array[Rect2]:
 
 
 func _add_light(pos: Vector3, color: Color, energy: float, light_range: float, parent: Node = null) -> void:
+	var light := _add_accent(pos, color, energy, light_range, parent)
+	NightLight3D.register(light, light_range)
+
+
+# The extra glow on coals and water never changes night detection or targeting.
+func _add_accent(pos: Vector3, color: Color, energy: float, light_range: float, parent: Node = null) -> OmniLight3D:
 	var l := OmniLight3D.new()
 	l.position = pos
 	l.light_color = color
@@ -787,7 +791,7 @@ func _add_light(pos: Vector3, color: Color, energy: float, light_range: float, p
 	(parent if parent != null else self).add_child(l)
 	_night_lights.append(l)
 	l.visible = _night_on
-	NightLight3D.register(l, light_range)
+	return l
 
 
 func _on_phase_changed(phase: int, _day_number: int) -> void:
@@ -797,9 +801,25 @@ func _on_phase_changed(phase: int, _day_number: int) -> void:
 
 func _set_night(on: bool) -> void:
 	_night_on = on
+	set_process(on)
+	_update_lanterns()
 	_night_lights = _night_lights.filter(func(l): return is_instance_valid(l))
 	for l in _night_lights:
 		(l as OmniLight3D).visible = on
+
+
+func _process(_delta: float) -> void:
+	_update_lanterns()
+
+
+func _update_lanterns() -> void:
+	var value := 0.0
+	if _night_on and _town_clock != null:
+		var p: float = _town_clock.get_phase_progress()
+		value = smoothstep(0., .16, p) * (1. - smoothstep(.88, 1., p))
+	if not is_equal_approx(value, _spill):
+		_spill = value
+		LANTERN_SPILL.set_shader_parameter("evening", value)
 
 
 ## ── 민가 (2026-11-04) ──────────────────────────────────────────
@@ -820,21 +840,33 @@ func _convert_street_houses_to_plots(cores: Array[Rect2]) -> void:
 		remove_child(house)
 		house.queue_free()
 	_homes = _homes.filter(func(entry): return kept.any(func(h): return is_equal_approx(h.position.x, float(entry[1])) and is_equal_approx(h.position.z, float(entry[2]))))
-	var unlit_homes := kept.filter(func(h): return h.find_children("*", "OmniLight3D", false, false).is_empty())
-	for i in mini(unlit_homes.size(), CENTRAL_HOME_SLOTS.size()):
-		var house: Node3D = unlit_homes[i]
+	# The same six plots keep their identity after moves and save restoration.
+	# Only replace models on the retained plots, not the candidate rows.
+	var variants := {}
+	for house: Node3D in kept:
 		var kind: String = house.get_meta("town_kind")
-		var slot: Array = CENTRAL_HOME_SLOTS[i]
+		for child in house.get_children():
+			if child.scene_file_path == KINDS[kind][0]:
+				if not variants.has(kind):
+					variants[kind] = []
+				CAPITAL.home(child, kind, variants[kind].size())
+				variants[kind].append(house)
+				break
+	for slot in CENTRAL_HOME_SLOTS:
+		var kind: String = slot[0]
+		if not variants.has(kind) or variants[kind].size() <= int(slot[1]):
+			continue
+		var house: Node3D = variants[kind][slot[1]]
 		var old_pos := house.position
 		var old_lot := _footprint(kind, old_pos, house.rotation.y).grow(0.6)
-		var lot := _footprint(kind, slot[0], slot[1])
+		var lot := _footprint(kind, slot[2], W)
 		var clearance := lot.grow(1.2)
 		if _blocked(clearance, cores, true) or _taken.any(func(t): return t != old_lot and t.intersects(clearance)):
 			continue
 		_taken.erase(old_lot)
 		_taken.append(lot.grow(0.6))
-		house.position = slot[0]
-		house.rotation.y = slot[1]
+		house.position = slot[2]
+		house.rotation.y = W
 		for entry in _homes:
 			if is_equal_approx(entry[1], old_pos.x) and is_equal_approx(entry[2], old_pos.z):
 				entry[1] = house.position.x

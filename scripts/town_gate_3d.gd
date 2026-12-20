@@ -18,6 +18,18 @@ const DOORS := {
 	70: preload("res://assets/production/gate_v2/gate_door_70.glb"),
 	30: preload("res://assets/production/gate_v2/gate_door_30.glb"),
 }
+# 기울어진 지붕과 남아 있는 문짝에 맞춘 장식. 폐허에는 통로 옆에만 잔해를 남긴다.
+const HOUSE_DETAIL := {
+	100: preload("res://assets/production/westmarch/gate_roofs.res"),
+	70: preload("res://assets/production/capital/breach70.res"),
+	30: preload("res://assets/production/capital/breach30.res"),
+	0: preload("res://assets/production/capital/breach0.res"),
+}
+const DOOR_DETAIL := {
+	100: preload("res://assets/production/westmarch/gate_leaf.res"),
+	70: preload("res://assets/production/capital/split70.res"),
+	30: preload("res://assets/production/capital/split30.res"),
+}
 ## 모델 기준 치수(배율 1): 통로 폭 6, 경첩은 통로 가장자리, 안쪽으로 0.35(Blender -Y = Godot +Z).
 const MODEL_OPEN := 6.0
 const HINGE_INSET := 0.35
@@ -94,9 +106,8 @@ func _rebuild_visual() -> void:
 			BuildingDressing3D.add_detail(_house, preload("res://assets/production/westmarch/west_threshold.res"))
 		if st >= 70:
 			BuildingDressing3D.add_detail(_house, preload("res://assets/production/westmarch/gate_masonry.res"))
-		if st == 100:
-			var roofs := BuildingDressing3D.add_detail(_house, preload("res://assets/production/westmarch/gate_roofs.res"))
-			roofs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		var trim := BuildingDressing3D.add_detail(_house, HOUSE_DETAIL[st])
+		trim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var door_state := st if DOORS.has(st) else -1
 	if door_state != _door_state:
 		_door_state = door_state
@@ -115,8 +126,7 @@ func _rebuild_visual() -> void:
 				pivot.add_child(leaf)
 				add_child(pivot)
 				BuildingDressing3D._toon_no_shadow(leaf)
-				if door_state == 100:
-					BuildingDressing3D.add_detail(leaf, preload("res://assets/production/westmarch/gate_leaf.res"))
+				BuildingDressing3D.add_detail(leaf, DOOR_DETAIL[door_state])
 				_pivots.append(pivot)
 		_update_doors(false)
 

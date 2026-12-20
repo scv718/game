@@ -15,6 +15,7 @@ var models: Dictionary = {}
 var bounds: Dictionary = {}
 var forest_count := 0
 var terrain_material: ShaderMaterial
+var _cover := ImageTexture.new()
 var river_collision: SurfaceTool
 
 func _ready() -> void:
@@ -43,6 +44,15 @@ func _ready() -> void:
 	northern_terrain.name = "NorthernTerrain"
 	add_child(northern_terrain)
 	northern_terrain.build(self, terrain_material)
+	# TownFill is created later in the same frame. Share one mask across all receiving materials.
+	if DisplayServer.get_name() != "headless":
+		_paint_ground_cover.call_deferred()
+
+
+func _paint_ground_cover() -> void:
+	if is_inside_tree():
+		preload("res://scripts/woodland_shade_3d.gd").new().paint(get_parent(), _cover)
+
 
 ## 2026-11-13 v3: 사용자 참고 이미지(공간이 찢어진 균열) — 땅에 박힌 소용돌이 대신 게이트처럼 서 있는 균열.
 ## 카메라를 향하는 판(나무와 같은 빌보드)에 도트 격자로 그린다: 들쭉날쭉한 검은 구멍 + 흰 보라 테두리 +
@@ -398,6 +408,29 @@ static func river_x(z: float) -> float:
 static func river_width(z: float) -> float:
 	return 26.0 + 8.0 * sin(z * 0.021 / 3.0 + 1.0)
 
+## 장식용 지류는 tributary.gdshaderinc와 같은 곡선에서 합류한다.
+static func tributary_center(z: float) -> float:
+	var creek := FortressLayout3D.STREAM
+	return lerpf(creek.x + creek.y * sin(z * creek.z), river_x(z), smoothstep(290.0, 565.0, absf(z)))
+
+
+## Only for decorative plants and stones. Harvestables and solid trunks have their own placement rules.
+static func clear_for_foliage(point: Vector2, margin: float) -> bool:
+	if point.x > 145.0:
+		if absf(point.x - river_x(point.y)) < river_width(point.y) * 0.5 + margin:
+			return false
+		if absf(point.y) < 565.0 and absf(point.x - tributary_center(point.y)) < FortressLayout3D.STREAM_HALF + margin:
+			return false
+	var clearance := 4.5 + margin
+	if point.x > -24.0 and point.x < 145.0 and point.y > 280.0 and point.y < 730.0:
+		if MAP_ZONES.trail_distance(point, MAP_ZONES.SOUTH_TRAIL) < clearance:
+			return false
+	if point.x > 258.0 and point.x < 534.0 and point.y > -630.0 and point.y < 20.0:
+		if MAP_ZONES.trail_distance(point, MAP_ZONES.DUNGEON_TRAIL) < clearance:
+			return false
+	return true
+
+
 ## 왕도가 큰 강을 건너는 나무다리(MapZones3D)의 중심 z. 다리는 동서로 곧게 놓인다.
 const ROYAL_BRIDGE_Z := 12.0
 ## 걸어서 건너는 자리. 왕도 여울은 다리 둘레 z 5~20만 연다(2026-12-11, 다리 옆 깊은 물로 건너지 않게).
@@ -417,8 +450,10 @@ func _ground() -> void:
 	uniform float stream_half;
 	uniform vec3 stream_water : source_color;
 	uniform vec3 stream_light : source_color;
-	uniform vec3 stream_bank : source_color;
 	#include "res://assets/production/tributary.gdshaderinc"
+	#include "res://shaders/woodland_shade.gdshaderinc"
+	#include "res://shaders/meadow.gdshaderinc"
+	#include "res://shaders/trail_verge.gdshaderinc"
 	float noise(vec2 p){return texture(terrain_noise,p*.025).r;}
 	// 2026-11-08 컨셉아트 색감: 마을 바닥과 같은 PixelLab 풀·흙 그림을 맵 전체에 깐다.
 	uniform sampler2D tex_grass : source_color, filter_nearest, repeat_enable;
@@ -443,6 +478,10 @@ func _ground() -> void:
 	void vertex() {
 		world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 		massif_normal = MODEL_NORMAL_MATRIX * NORMAL;
+		if (ridge_mode == 1 || ridge_mode == 2) {
+			VERTEX.y += split_stone(world, normalize(massif_normal), terrain_noise);
+			world = (MODEL_MATRIX * vec4(VERTEX,1.)).xyz;
+		}
 	}
 	void fragment(){
 	if (ridge_mode != 0 && world.y < .06) discard;
@@ -452,20 +491,24 @@ func _ground() -> void:
 	float fine=noise(world.xz*2.8);
 	vec3 grass=texture(tex_grass, world.xz / grass_units).rgb*mix(.86,1.1,n)*grass_tint;
 	grass=mix(grass, grass*vec3(1.1,1.06,.82), smoothstep(.55,.8,n)*.5);
-	float rx=(112.0+sin(p.y*.016)*27.0+sin(p.y*.033+.7)*9.0)*3.0;
-	float rw=26.0+8.0*sin(p.y*.021+1.0);
+	float rx = river_axis(world.z);
+	float rw = river_half_width(world.z)*2.;
 	vec3 dirt_sample=texture(tex_dirt, world.xz / 43.0).rgb;
 	vec3 dirt=dirt_sample*mix(.85,1.05,n);
 	float bank=1.0-smoothstep(rw*.5+2.0,rw*.5+9.0,abs(world.x-rx)+noise(p*.2)*2.0);
-	grass=mix(grass,dirt,bank*.85);
+	if (ridge_mode == 0 || (ridge_mode == 2 && world.y < 22.0)) {
+		grass = meadow_paint(world.xz, grass, terrain_noise, 0.);
+		if (bank > 0.) grass = wet_margin(world.xz, abs(world.x-rx) - rw*.5, grass, dirt_sample, 5.7);
+	}
 	// 전선: 바깥 관문에서 마을까지 이어지는 밟힌 흙 띠(서쪽·북쪽)와 관문 길
 	float wn=(n-.5)*90.0;
-	float front=max(smoothstep(-640.0,-760.0,world.x+wn*.6),smoothstep(-300.0,-440.0,world.x+wn)*(1.0-smoothstep(110.0,230.0,abs(world.z-18.0)+wn)));
+	if (world.x < -230.) grass = west_verge(grass,world.xz,terrain_noise,dirt_sample);
 	float nfront=smoothstep(-560.0,-640.0,world.z+wn*.6)*(1.0-smoothstep(north_end-40.0,north_end,world.x))*north_corrupt;
-	grass=mix(grass,dirt,max(front,nfront)*.8);
+	grass=mix(grass,dirt,nfront*.8);
 	float bend = sin((world.x-wall_x)*.027) * 3.4 * (1.0-smoothstep(wall_x-8.0,wall_x+4.0,world.x));
 	float road_w=(world.x<-300.0)?1.0-smoothstep(3.4,6.8,abs(world.z-18.0-bend)+(fine-.5)*3.4):0.0;
-	grass=mix(grass,dirt*.78,road_w);
+	grass=mix(grass,dirt*.78,road_w*(1.-smoothstep(-715.,-668.,world.x)));
+	if (ridge_mode == 0) grass = field_road(grass,world.xz,terrain_noise,dirt_sample);
 	// 남쪽 끝: 마른 풀
 	float dry=smoothstep(600.0,820.0,world.z+wn)*.35;
 	grass=mix(grass,dirt*1.05,dry);
@@ -505,6 +548,30 @@ func _ground() -> void:
 	float fault = 1.0-smoothstep(1.0,9.0,trace);
 	ash=mix(ash,vec3(.14,.12,.15)*(dl+.3),fault*near_p*.80);
 	float vein=(1.0-smoothstep(.35,1.5,trace))*near_p*smoothstep(.5,.68,shelf)*.36;
+	// Shallow strata break open into the two existing faults. Keep the entire
+	// spawn band open, with only a thin ash glaze over the travelled ground.
+	if (world.x < -712. && dead > .025) {
+		vec2 rock_uv = vec2(q.x+.37*q.y, q.y-.24*q.x);
+		float bedrock = texture(terrain_noise, rock_uv/vec2(237.,104.)).r;
+		float shards = texture(terrain_noise, rock_uv/vec2(74.,91.)).r;
+		float splinters = texture(terrain_noise,q*.112).r;
+		float t = .53*bedrock+.32*shards+.15*splinters;
+		float belt = smoothstep(7.,26.,abs(fault_pos.y)) * smoothstep(.0,.91,dead);
+		float scrapes = smoothstep(.34,.69,t + fault*.076);
+		float seam = abs(fract((rock_uv.y+13.1*bedrock+3.6*shards)*.046)-.5);
+		float gouge = (1.-smoothstep(.012,.039,seam)) * smoothstep(.41,.56,shards);
+		float lift = floor(clamp(t*1.18,0.,1.)*6.)/6.;
+		vec3 slate = mix(vec3(.056,.047,.073),vec3(.229,.194,.256),lift);
+		slate = mix(slate,vec3(.117,.057,.177),near_p*.41);
+		slate *= 1.04 - .48*gouge - .137*step(.68,shards);
+		slate = mix(slate,vec3(.277,.227,.31),step(.73,splinters)*.61);
+		float flake = smoothstep(.354,.587,scrapes+.22*step(.66,shards));
+		ash = mix(ash,slate,belt*(.39+.45*flake));
+		// The pale lip faces the rift. Its lower edge stays in shade.
+		ash *= 1. + .23*belt*(1.-smoothstep(.019,.075,abs(t-.537)))*step(.5,splinters);
+		ash *= 1. - .31*belt*step(.494,t)*(1.-step(.542,t));
+		vein += (1.-smoothstep(.2,2.3,trace))*near_p*step(.34,shards)*.186;
+	}
 	vec3 terrain = mix(grass, ash, dead);
 	terrain=mix(terrain,terrain*.5,crack_edge*dead);
 	terrain=mix(terrain,vec3(.07,.05,.10),crack*dead);
@@ -523,7 +590,7 @@ func _ground() -> void:
 	glow*=.35;
 	float tributary = abs(world.x - tributary_x(world.z, stream));
 	if (abs(world.z) < 565.0) {
-		if (tributary < stream_half + 1.0) terrain = stream_bank;
+		if (tributary < stream_half + 7.) terrain = wet_margin(world.xz, tributary-stream_half, terrain, dirt_sample, 3.9);
 		if (tributary < stream_half) terrain = tributary_water(world.x - tributary_x(world.z, stream), stream_half, world.z, stream_water, stream_light, TIME);
 	}
 	vec2 foot = world.xz-west_threshold;
@@ -545,39 +612,67 @@ func _ground() -> void:
 	vec3 ballast = mix(ash,dirt*vec3(.86,.79,.76),.66);
 	float ruts=1.-smoothstep(.35,1.35,abs(lateral-width*.31)+(fine-.5)*.7);
 	terrain=mix(terrain,ballast*(1.-ruts*.22),road*.76);
+	if (foot.x > 3. && foot.x < 472. && lateral < 28.) {
+		float clay = texture(terrain_noise, q/58.+.071).r;
+		float grit = texture(terrain_noise, q/10.2).r;
+		float spread = smoothstep(4.,31.,foot.x) * (1.-smoothstep(386.,472.,foot.x));
+		float berm = lateral / max(4.,width) + (clay-.5)*.37 + (grit-.5)*.19;
+		float line = 1.-smoothstep(.057,.139,abs(berm-.46));
+		float step_wear = (1.-smoothstep(.5,1.17,berm))*spread;
+		float mud = floor(mix(clay,grit,.39)*5.)*.2;
+		terrain = mix(terrain, mix(ash*.812, dirt*vec3(.94,.74,.827),.74)*(.72+.52*mud),step_wear*.69);
+		terrain *= 1. - step_wear*line*.28 - .22*spread*(1.-smoothstep(.041,.169,abs(berm-.93)))*step(.38,clay);
+		float pebbles = step(.737,grit)*(.42+.58*smoothstep(.4,.85,berm)) * (1.-smoothstep(1.,1.62,berm));
+		terrain = mix(terrain,vec3(.335,.278,.31),pebbles*spread*.67);
+	}
 	terrain=mix(terrain,dirt*vec3(.92,.78,.89),reflection*.43);
 	glow += reflection * vec3(.065,.012,.092);
 	float north = -world.z;
-	float wheel_span = abs(world.x-north_pass_x(world.z));
-	float wheel_grain = fine*.65+noise(world.xz*.32)*.35;
-	float trail_width = mix(2.4,8.5,smoothstep(363.6,490.0,north))+(wheel_grain-.5)*1.5;
-	float north_track_mask = (1.0-smoothstep(trail_width-1.5,trail_width+1.9,wheel_span))
-		*smoothstep(355.0,368.0,north)*(1.0-smoothstep(.15,2.1,world.y));
-	float north_wheel_rut = 1.0-smoothstep(.58,1.4,abs(wheel_span-3.1)+(wheel_grain-.5)*.8);
-	vec3 track_clay = mix(vec3(.41,.309,.215),vec3(.63,.498,.341),floor(wheel_grain*4.0)*.25);
-	terrain = mix(terrain,track_clay*(1.0-north_wheel_rut*.19),north_track_mask*.82);
+	float wheel_span = world.x-north_pass_x(world.z);
+	if (north > 355. && abs(wheel_span)<15. && world.y < 2.1) {
+		float trail_width = mix(3.3, 9.5, smoothstep(363.6,490.0,north));
+		float wiggle = 1.46*sin(north*.037) + .39*sin(north*.092);
+		vec4 trail = worn_track(world.xz, wheel_span+wiggle, trail_width, terrain_noise, dirt_sample);
+		float opening = smoothstep(355.0,368.0,north)*(1.0-smoothstep(.15,2.1,world.y));
+		terrain = mix(terrain,trail.rgb,trail.a*opening*.93);
+	}
 	float edge_frost = smoothstep(1125.0,1198.0,north)*(1.0-smoothstep(1254.0,1343.0,north));
 	float frost_pocket = smoothstep(.53,.78,noise(world.xz*.117+vec2(7.1,2.4)));
 	float west_foothill = 1.0-smoothstep(49.0,136.0,abs(world.x+620.0));
 	float east_foothill = 1.0-smoothstep(37.0,92.0,abs(world.x-225.0));
 	float dust = edge_frost*frost_pocket*max(west_foothill,east_foothill)*(1.0-bank)*.19;
 	terrain = mix(terrain,vec3(.50,.53,.53),dust);
-	float beyond_wet = smoothstep(1187.0,1204.0,north)*(1.0-smoothstep(1232.0,1335.0,north));
-	float water_path = 1.0-smoothstep(rw*.31,rw*.54,abs(world.x-rx));
-	vec3 faded_water = mix(vec3(.12,.26,.29),vec3(.28,.38,.39),smoothstep(1201.0,1295.0,north));
-	terrain = mix(terrain,faded_water,water_path*beyond_wet);
+	// Continue the rendered river into the unplayable backdrop beyond the
+	// last collision strip, without extending the physics or navigation mesh.
+	if (ridge_mode == 0 && abs(world.z)>1197. && abs(world.x-rx)<rw*.5) {
+		float flow_z = floor(world.z*5.)*.2;
+		float lateral_flow = floor((world.x-rx)*6.)/6.;
+		terrain = river_course(lateral_flow,rw*.5,flow_z,TIME,0.,0.);
+	}
 	if (ridge_mode != 0) {
 		vec3 surface_position = world;
 		if (ridge_mode == 3) surface_position.y *= 2.4;
-		terrain = massif_surface(surface_position, massif_normal, terrain, dead);
+		vec3 face_normal = exposed_face(world, massif_normal);
+		vec3 worn_stone = massif_surface(surface_position, face_normal, terrain, dead, terrain_noise);
+		if (ridge_mode == 2 && world.x > 390.) {
+			float face = 1.-smoothstep(.65, .97, face_normal.y);
+			float foot_slope = max(face, smoothstep(4.,26.,world.y+wn*.079));
+			terrain = mix(worn_stone,terrain,(1.-foot_slope)*smoothstep(390.,478.,world.x));
+		} else terrain = worn_stone;
+		NORMAL = normalize((VIEW_MATRIX * vec4(skylit_slope(face_normal), 0.)).xyz);
 		if (ridge_mode == 3) {
 			float shelf_stone = smoothstep(1.6, 7.0, world.y + (n-.5)*2.4);
 			vec3 limestone = mix(vec3(.20,.22,.205), vec3(.37,.36,.31), floor(fine*5.0)*.25);
 			terrain = mix(terrain, limestone, shelf_stone*.66);
 		}
+		if (ridge_mode == 2 && world.z > -1271. && world.z < -1170. && abs(world.x-rx)<31.) {
+			vec4 torrent = headwater_surface(world, terrain, TIME);
+			terrain = torrent.rgb;
+			NORMAL = normalize(mix(NORMAL,(VIEW_MATRIX * vec4(0.,1.,0.,0.)).xyz,torrent.a*.71));
+		}
 		glow *= 1.0 - smoothstep(0.0, 13.0, world.y);
 	}
-	ALBEDO = terrain;
+	ALBEDO = under_canopy(terrain, world.xz);
 	EMISSION = glow;
 	ROUGHNESS = ridge_mode == 0 ? .95 : 1.0;
 	}
@@ -594,6 +689,8 @@ func _ground() -> void:
 	texture.seamless=true
 	texture.noise=noise
 	material.set_shader_parameter("terrain_noise",texture)
+	material.set_shader_parameter("canopy_cover", _cover)
+	material.set_shader_parameter("meadow_marks", preload("res://assets/production/landscape/meadow.res"))
 	var meadow := GroundTiles3D.use_hq_grass and ResourceLoader.exists(GroundTiles3D.GRASS_HQ)
 	material.set_shader_parameter("tex_grass", load(GroundTiles3D.GRASS_HQ if meadow else GroundTiles3D.GROUND_TEXTURES["tex_grass"]))
 	material.set_shader_parameter("tex_dirt", load(GroundTiles3D.GROUND_TEXTURES["tex_dirt"]))
@@ -615,7 +712,6 @@ func _ground() -> void:
 	material.set_shader_parameter("stream_half", FortressLayout3D.STREAM_HALF)
 	material.set_shader_parameter("stream_water", GroundTiles3D.WATER)
 	material.set_shader_parameter("stream_light", GroundTiles3D.WATER_LIGHT)
-	material.set_shader_parameter("stream_bank", GroundTiles3D.DIRT_DARK)
 	var ground := get_parent().get_parent().get_node("GroundVisual") as MeshInstance3D
 	ground.visible = false
 	# Extend the backdrop beyond all gameplay bounds, hiding the rectangular edge.
@@ -629,21 +725,39 @@ func _river() -> void:
 	var water := Shader.new()
 	water.code = """
 	shader_type spatial;
-	render_mode cull_disabled;
+	render_mode cull_disabled, specular_disabled;
+	#include "res://assets/production/tributary.gdshaderinc"
+	#include "res://shaders/woodland_shade.gdshaderinc"
+	uniform vec3 stream;
+	uniform float stream_half;
 	varying vec3 world;
-	void vertex(){world=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;}
-	void fragment(){
-	float edge=pow(abs(UV.x*2.0-1.0),7.0);
-	float ripple=sin(world.z*1.6+world.x*.6-TIME*1.7)*sin(world.x*3.1+TIME*.6);
-	float foam=ripple*.015+edge*.13;
-	// 2026-12-11: 왕도 여울(z 0)은 나무다리를 놓아 회색 자갈 띠를 지운다. 남쪽 여울(z 350)은 그대로. 둘 다 걸어서 건넌다.
-	float ford=1.0-smoothstep(10.0,17.0,abs(world.z-350.0));
-	ALBEDO=mix(mix(vec3(.045,.16,.17),vec3(.20,.34,.28),edge),vec3(.24,.30,.23),ford*.7)+foam;
-	ROUGHNESS=.3;METALLIC=.16;
+	void vertex() {
+		world = (MODEL_MATRIX * vec4(VERTEX,1.0)).xyz;
+	}
+	void fragment() {
+		float z = floor(world.z*5.)*.2;
+		float radius = river_half_width(z);
+		float across = floor((UV.x*2.-1.)*radius*6.)/6.;
+		float bar = abs(z-350.)+(tributary_noise(world.xz*.137)-.5)*5.8;
+		float ford = 1.-smoothstep(8.,16.,bar);
+		float shadow = 1.-smoothstep(3.2,5.7,abs(z-12.1));
+		vec3 course = river_course(across,radius,z,TIME,0.,ford);
+		// The western branch flows into the channel. Carry its surface across
+		// the strip boundary instead of drawing a foam line across the mouth.
+		if (abs(z)>411. && abs(z)<559. && UV.x<.48) {
+			float channel = world.x-tributary_x(z,stream);
+			float plume = (1.-smoothstep(3.6,stream_half+.95,abs(channel))) * (1.-smoothstep(.02,.48,UV.x));
+			course = mix(course,river_course(channel,stream_half,z,TIME,1.,0.),plume);
+		}
+		ALBEDO = under_canopy(course, world.xz)*(1.-.22*shadow);
+		ROUGHNESS = 1.;
 	}
 	"""
 	var mat := ShaderMaterial.new()
 	mat.shader = water
+	mat.set_shader_parameter("stream", FortressLayout3D.STREAM)
+	mat.set_shader_parameter("stream_half", FortressLayout3D.STREAM_HALF)
+	mat.set_shader_parameter("canopy_cover", _cover)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(480):
@@ -684,13 +798,18 @@ func _river() -> void:
 		left.append_array(right)
 		obstacle.vertices=left
 		add_child(obstacle)
-	# Fords are submerged gravel: water remains visible above the crossing.
+	# Use the same position, scale and yaw draws as the original riverbank.
+	# The world seed also determines the solid forest trunks created next.
+	var shore := preload("res://scripts/riverbank_3d.gd").new()
+	shore.name = "Riverbank"
+	add_child(shore)
 	for i in range(330):
 		var z := rng.randf_range(-RIVER_END, RIVER_END)
 		if is_ford(z): continue
 		var side := -1.0 if i%2==0 else 1.0
 		var pos := Vector3(river_x(z)+side*(river_width(z)*.5+rng.randf_range(1.5,5)),0,z)
-		_model("rock/medium_1" if i%3==0 else "veg/grass_common_tall",pos,rng.randf_range(.8,2.2))
+		shore.add_margin(pos, i % 3 == 0, rng.randf_range(.8, 2.2), rng.randf() * TAU)
+	shore.populate(self)
 
 func _forests() -> void:
 	# Authored overlapping groves, with scalloped edges and broad unplanted lanes.
@@ -816,11 +935,30 @@ func _outer_forests() -> void:
 			var dungeon_lane := p.x > 258.0 and p.x < 534.0 and p.y > -630.0 and p.y < 20.0 \
 				and MAP_ZONES.trail_distance(p, MAP_ZONES.DUNGEON_TRAIL) < 22.0
 			var replaces_south := p.y > 565.0 + 76.0 * sin(p.x * 0.009) and p.y > 500.0
-			if dungeon_lane or replaces_south:
+			if dungeon_lane or replaces_south or not clear_for_foliage(p, 4.5):
 				forest_count -= 1
 			else:
 				kept.append(tree)
 		batches[variant] = kept
+	# Continue the outer treeline behind the northern play boundary. A separate
+	# seed preserves the positions of all trees inside the playable forest.
+	var rim_rng := RandomNumberGenerator.new()
+	rim_rng.seed = SEED + 109
+	for x in range(421, 1215, 13):
+		for z in range(-1221, -1467, -13):
+			var point := Vector2(x, z) + Vector2(rim_rng.randf_range(-5., 5.), rim_rng.randf_range(-5., 5.))
+			var grain := noise.get_noise_2dv(point)
+			var ridge := 1311.0 + 71.*sin(point.x*.018) + 47.*sin(point.x*.041) + 34.*grain
+			var fade := 1.0 - smoothstep(ridge - 84., ridge + 47., -point.y)
+			fade *= smoothstep(418.0, 524.0, point.x)
+			if grain < -0.12 or rim_rng.randf() > fade * clampf(.6 + grain*2., .0, .965):
+				continue
+			for j in 3:
+				var tip := point + Vector2.from_angle(rim_rng.randf_range(-PI,PI)) * rim_rng.randf_range(.6,6.4)
+				var size := rim_rng.randi_range(0,2)
+				var h := (9.0 + 4.0*size) * rim_rng.randf_range(.87,1.12)
+				batches[size].append(Transform3D(Basis.from_scale(Vector3.ONE*h),Vector3(tip.x,0.,tip.y)))
+				forest_count += 1
 	_draw_trees(batches)
 	var south_spawn := WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["south"])
 	_southern_woodland(routes, Vector2(south_spawn.x, south_spawn.z))
@@ -942,8 +1080,29 @@ var _fill_rng := RandomNumberGenerator.new()
 
 
 func _draw_trees(batches: Array, ash := false) -> void:
+	var yard := WorldCoords3D.to_world_xz(MapLayout3D.outer_stone_deposit())
 	for variant in batches.size():
-		PIXEL_TREE.add_batch(self, batches[variant], variant, ash)
+		var trees: Array = batches[variant]
+		# Short saplings on the near edge keep the workshop in view from the west-facing camera.
+		# This only changes foliage, preserving all trunk positions and the forest seed.
+		for i in trees.size():
+			var tree: Transform3D = trees[i]
+			var delta := tree.origin - yard
+			# Taper the last few crowns beside the track into the eastern wood.
+			if tree.origin.x > 456.0 and tree.origin.x < 514.0 and absf(tree.origin.z-3.1) < 14.0:
+				var depth := smoothstep(460.,510.,tree.origin.x)
+				var side := smoothstep(5.,14.,absf(tree.origin.z-3.1))
+				var tip := minf(tree.basis.y.length(), 2.86+16.*maxf(depth,side))
+				tree.basis = Basis.from_scale(Vector3.ONE*tip)
+				trees[i] = tree
+			if delta.x < 17.0 or delta.x > 47.0 or absf(delta.z) > 22.0:
+				continue
+			var height := tree.basis.y.length()
+			var edge := smoothstep(11.0, 22.0, absf(delta.z))
+			var limit := maxf(4.1, (delta.x - 16.0) * 0.71)
+			tree.basis = Basis.from_scale(Vector3.ONE * lerpf(minf(limit, height), height, edge))
+			trees[i] = tree
+		PIXEL_TREE.add_batch(self, trees, variant, ash)
 
 
 ## 도트 바위 그림 묶음: id → [Transform3D]. frontier_3d가 _ready에서 한꺼번에 그린다(MultiMesh).
@@ -987,6 +1146,16 @@ func _rocklands() -> void:
 		if pos.x < WALKABLE_WEST_X + 60.0:
 			continue
 		if pos.z < -WorldCoords3D.WORLD_HALF_UNITS and pos.x + hill_r >= -160.0 and pos.x - hill_r <= 51.0:
+			continue
+		# Draw the old backdrop outside the last decorative rows. Its coarse
+		# silhouette used to cut the forest in half at the southern camera limit.
+		if pos.z > absf(pos.x):
+			pos.z = maxf(pos.z, 1390.0 + hill_r)
+		elif pos.z < -absf(pos.x):
+			pos.z = minf(pos.z, -1470.0 - hill_r)
+		elif pos.x > 0.0:
+			pos.x = maxf(pos.x, 1225.0 + 1.22 * hill_r)
+		else:
 			continue
 		_hill(pos,hill_r,hill_h,i)
 

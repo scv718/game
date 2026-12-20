@@ -1,19 +1,17 @@
 extends Node3D
 
 const ART := preload("res://assets/production/quarry/quarry_cart_yard.glb")
+const YARD_ART := {
+	&"PaintedCliff": preload("res://assets/production/capital/stoneface.res"),
+	&"ShedVisual": preload("res://assets/production/capital/mason.res"),
+	&"StoneHandcart": preload("res://assets/production/capital/stone_wagon.res"),
+	&"WestEmptyCart": preload("res://assets/production/capital/empty_wagon.res"),
+	&"YardLoadedCart": preload("res://assets/production/capital/stone_wagon.res"),
+}
 
 
 func _ready() -> void:
 	var model := ART.instantiate() as Node3D
-	BuildingDressing3D._toon_no_shadow(model)
-	var cliff := model.find_child("PaintedCliff", true, false) as MeshInstance3D
-	var cliff_paint := cliff.get_active_material(0).duplicate() as StandardMaterial3D
-	cliff_paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	cliff_paint.alpha_scissor_threshold = 0.5
-	cliff_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	cliff_paint.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	cliff_paint.cull_mode = BaseMaterial3D.CULL_DISABLED
-	cliff.set_surface_override_material(0, cliff_paint)
 	add_child(model)
 	var blockers := StaticBody3D.new()
 	blockers.name = "QuarryObstacles"
@@ -33,6 +31,13 @@ func _ready() -> void:
 		collider.position += collider.basis * bounds.get_center()
 		blockers.add_child(collider)
 		marker.hide()
+	# Use the original transforms. Each cart includes its wheels, load and rails.
+	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if YARD_ART.has(part.name):
+			part.mesh = YARD_ART[part.name]
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		else:
+			part.hide()
 	_add_access_road()
 
 

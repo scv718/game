@@ -2,6 +2,7 @@ extends Node3D
 
 const TREE_STYLE := preload("res://scripts/pixel_tree_visual_3d.gd")
 const ASSETS := "res://assets/production/northern_terrain/"
+const VILLAGE_PROFILE := preload(ASSETS + "village_profile.json")
 const VILLAGE_MESH := preload(ASSETS + "valley_ridges.glb")
 const WEST_MESH := preload(ASSETS + "frontier_joined_range.glb")
 const EAST_MESH := preload(ASSETS + "east_northern_range.glb")
@@ -14,7 +15,7 @@ const FOOTPRINT_HEIGHT := 4.2
 
 
 func build(nature: Node3D, floor_material: ShaderMaterial) -> void:
-	var village := _profile("village_profile.json")
+	var village: Array = VILLAGE_PROFILE.data["patches"]
 	var west := _profile("west_profile.json")
 	var east := _profile("east_ridge_profile.json")
 	var horizon := _profile("north_horizon_profile.json")
@@ -22,8 +23,9 @@ func build(nature: Node3D, floor_material: ShaderMaterial) -> void:
 	var village_material := ShaderMaterial.new()
 	village_material.shader = preload(ASSETS + "ridge_surface.gdshader")
 	village_material.set_shader_parameter("meadow", preload(ASSETS + "meadow.png"))
-	village_material.set_shader_parameter("dirt", preload(ASSETS + "packed_earth.png"))
+	village_material.set_shader_parameter("meadow_marks", floor_material.get_shader_parameter("meadow_marks"))
 	village_material.set_shader_parameter("tone_noise", floor_material.get_shader_parameter("terrain_noise"))
+	village_material.set_shader_parameter("canopy_cover", floor_material.get_shader_parameter("canopy_cover"))
 	_add_ridge(VILLAGE_MESH, "VillageRidges", village_material)
 
 	var massif := floor_material.duplicate() as ShaderMaterial
@@ -34,11 +36,86 @@ func build(nature: Node3D, floor_material: ShaderMaterial) -> void:
 	distant.set_shader_parameter("ridge_mode", 2)
 	_add_ridge(HORIZON_MESH, "NorthernHorizon", distant)
 
+	_add_outcrops(village + west + east, horizon, village_material)
 	_add_footprints(village + west + east)
 	var foliage := horizon + west + east + village
 	_forest_massif(nature, self, foliage)
 	_plant_outer_conifers(self, horizon)
 	_add_light_snow(self)
+
+
+## Small crowns of split stone follow the local fall line. Their feet stay
+## inside the blocked ridge profiles. No additional gameplay obstacles.
+func _add_outcrops(patches: Array, horizon: Array, ridge_material: ShaderMaterial) -> void:
+	const SHELF := preload("res://assets/production/landscape/shelf.res")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 631145
+	var material := ridge_material.duplicate() as ShaderMaterial
+	material.set_shader_parameter("outcrop", true)
+	var batches := {}
+	for patch: Dictionary in patches:
+		var grid := [patch]
+		var pitch := 13 if float(patch["step"]) < 2.0 else 18
+		var width := int(float(patch["width"]) * float(patch["step"]))
+		var depth := int(float(patch["height"]) * float(patch["step"]))
+		var corner := Vector2(patch["x"], patch["z"])
+		for i in range(0, width, pitch):
+			for j in range(0, depth, pitch):
+				var p := corner + Vector2(i, j) + Vector2(rng.randf(), rng.randf()) * pitch
+				if p.y < -1160.0:
+					continue
+				var h := _height_at(grid, p)
+				if h < 5.5 or h > 57.0 or rng.randf() > .48:
+					continue
+				var grade := Vector2(
+					_height_at(grid, p + Vector2(3,0)) - _height_at(grid, p - Vector2(3,0)),
+					_height_at(grid, p + Vector2(0,3)) - _height_at(grid, p - Vector2(0,3))
+				) / 6.0
+				if grade.length() < .31 or grade.length() > .99:
+					continue
+				var scale_factor := rng.randf_range(.61, 1.41) * lerpf(.39,.97,smoothstep(5.5,25.,h))
+				var s := Vector3(scale_factor*.84, scale_factor*rng.randf_range(.46, .85), scale_factor*rng.randf_range(.87, 1.5))
+				var axis := Basis(Vector3.UP, PI - grade.angle() + rng.randf_range(-.42, .42))
+				var position_3d := Vector3(p.x, h, p.y)
+				var id := Vector2i(floori(p.x / 304.), floori(p.y / 304.))
+				if not batches.has(id):
+					batches[id] = []
+				batches[id].append(Transform3D(axis.scaled_local(s), position_3d))
+	# Anchor the two rapids and the pool at the foot of the spring. These
+	# ledges are on the non-playable side of the northern camera boundary.
+	const FALLS := [
+		Vector3(329.7, -1185, .35), Vector3(344.4, -1193, .36),
+		Vector3(318.8, -1200, .69), Vector3(318.3, -1205, .77),
+		Vector3(334.7, -1203, .57), Vector3(328.1, -1207, .39),
+		Vector3(311.8, -1212, .60), Vector3(324.2, -1213, .66),
+		Vector3(319.2, -1220, .74), Vector3(306.3, -1224, .70),
+		Vector3(310.2, -1227, .47), Vector3(316.9, -1230, .62),
+		Vector3(304.3, -1233, .76), Vector3(305.6, -1239, .47),
+		Vector3(291.2, -1244, .93), Vector3(298.3, -1251, .92),
+		Vector3(285.9, -1255, .77), Vector3(288.4, -1265, .67)
+	]
+	for mark: Vector3 in FALLS:
+		var p := Vector2(mark.x, mark.y)
+		var h := _height_at(horizon, p)
+		var axes := Basis(Vector3.UP, rng.randf_range(-1.3, .74))
+		var basis := axes.scaled_local(Vector3(.69, .65, .89) * mark.z)
+		var key := Vector2i(floori(p.x / 304.), floori(p.y / 304.))
+		if not batches.has(key):
+			batches[key] = []
+		batches[key].append(Transform3D(basis, Vector3(p.x, h, p.y)))
+	for id: Vector2i in batches:
+		var spots: Array = batches[id]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = SHELF
+		mm.instance_count = spots.size()
+		for i in spots.size():
+			mm.set_instance_transform(i, spots[i])
+		var group := MultiMeshInstance3D.new()
+		group.multimesh = mm
+		group.material_override = material
+		group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(group)
 
 
 func _add_ridge(asset: PackedScene, label: String, material: ShaderMaterial) -> void:
@@ -100,7 +177,13 @@ func _add_footprint_box(body: StaticBody3D, left: float, right: float, north: fl
 	body.add_child(collider)
 
 
-func _height_at(patches: Array, point: Vector2) -> float:
+## TownFill and GroundTiles are added after the ridge forest. The flat-land
+## scatterers use the same profile so they cannot poke through a slope.
+static func village_height(point: Vector2) -> float:
+	return _height_at(VILLAGE_PROFILE.data["patches"], point)
+
+
+static func _height_at(patches: Array, point: Vector2) -> float:
 	for patch in patches:
 		var step_size := float(patch["step"])
 		var fi := (point.x - float(patch["x"])) / step_size
@@ -188,6 +271,8 @@ func _forest_massif(natural: Node3D, parent: Node3D, patch: Array) -> void:
 						continue
 					var variant := rng.randi_range(0, 2)
 					var size := (9.5 + float(variant)*3.4)*rng.randf_range(0.86,1.12)
+					if point.y < -1180.0 and absf(point.x - natural.river_x(point.y)) < 13.0:
+						continue
 					planted[variant].append(Transform3D(Basis.from_scale(Vector3.ONE*size),Vector3(point.x,h,point.y)))
 					occupancy[_forest_cell(point)] = true
 	for i in planted.size():

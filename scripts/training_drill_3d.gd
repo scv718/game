@@ -6,7 +6,7 @@ class_name TrainingDrill3D
 ## 일반병이 한 명도 없으면 비워 두고, 밤에는 숨긴다(병사들이 출전).
 ## 자리는 Blender 모델(build_yard_market.training_yard) 좌표. Blender (x, y) = 모델 로컬 (x, 0, -y).
 
-## 2026-11-18 큰 마당(18 x 13): 허수아비 다섯(두 줄), 과녁 넷. Blender YARD_DUMMIES/YARD_TARGETS/YARD_SHOOT_Y와 같은 값.
+## 2026-11-18 큰 마당(18 x 13): 허수아비 셋(두 줄), 과녁 넷. Blender YARD_DUMMIES/YARD_TARGETS/YARD_SHOOT_Y와 같은 값.
 ## 창병은 허수아비 옆에 서서 옆으로 찌른다(앞에 서면 위에서 볼 때 허수아비를 가린다). 궁수는 사선에 선다.
 const SPEAR_SPOTS := [Vector2(-8.1, 1.6), Vector2(-1.9, 1.6), Vector2(-6.1, -1.8)]
 const SPEAR_TARGETS := [Vector2(-7.0, 1.6), Vector2(-3.0, 1.6), Vector2(-5.0, -1.8)]
@@ -23,6 +23,8 @@ const SHOOT_EVERY := 2.2
 const ARROW_COLOR := Color(0.85, 0.75, 0.45)
 
 var drillers: Array = []
+var _yard: Node3D
+var _last_pose := Transform3D.IDENTITY
 var _built := false
 var _night := false
 
@@ -43,6 +45,8 @@ func _build() -> void:
 	var yard := TrainingGround3D.find(get_tree())
 	if yard == null or not yard.is_inside_tree():
 		return
+	_yard = yard
+	_last_pose = yard.global_transform
 	_built = true
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2016
@@ -65,7 +69,8 @@ func _add(yard: Node3D, spot: Vector2, target: Vector2, archer: bool, delay: flo
 	var model := MilitiaDisplay3D.attach(visual, null, look)
 	var sprite := MercSprite3D.attach(visual, null, look) if model == null else null
 	var aim := _local_to_world(yard, target)
-	drillers.append({"node": node, "sprite": sprite, "archer": archer, "aim": aim, "left": delay})
+	drillers.append({"node": node, "sprite": sprite, "archer": archer, "aim": aim, "left": delay,
+			"spot": spot, "target": target})
 	drillers.back().model = model
 	if model != null:
 		drillers.back().turn = DRILL_ANGLE * signf(target.x - spot.x)
@@ -92,8 +97,16 @@ func _process(delta: float) -> void:
 	if not _built:
 		_build()
 		return
-	if _night or not visible:
+	if _night or not visible or not is_instance_valid(_yard):
 		return
+	# The yard can be carried or rotated in build mode. Keep both ends of the
+	# drill on their painted marks, including after a move is cancelled.
+	if _yard.global_transform != _last_pose:
+		_last_pose = _yard.global_transform
+		for d in drillers:
+			d.node.global_position = _local_to_world(_yard, d.spot)
+			d.aim = _local_to_world(_yard, d.target)
+			MercSprite3D.update(d.sprite, d.aim - d.node.global_position, 0.0)
 	for d in drillers:
 		var model: MilitiaDisplay3D = d.model
 		var point: Vector3 = d.aim
