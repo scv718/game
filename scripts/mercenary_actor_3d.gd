@@ -717,6 +717,7 @@ func _attack_step() -> void:
 			attack_performed.emit(null)
 		return
 	var turn_slots: Array
+	var needs_sight := false
 	if _attack_cd <= 0.0 and not on_wall and merc_data != null:
 		if merc_data.merc_class == MercenaryData.MercClass.ARCHER:
 			turn_slots = _ground_skill_slots()
@@ -734,14 +735,7 @@ func _attack_step() -> void:
 				turn_slots = turn_slots.filter(func(s): return s.def.get("kind") != "path_snare")
 			if _fixed_shot_turn(turn_slots):
 				return
-			if has_snare or has_reply:
-				# 조준 취소 뒤 기본 사격은 열린 사선의 표적만 사용한다.
-				var visible_target := SNARE_AIM.fallback_target(self)
-				if visible_target == null:
-					return
-				if visible_target != _target:
-					_target = visible_target
-					_face_towards(_target.global_position, 1.0)
+			needs_sight = has_snare or has_reply
 		elif merc_data.merc_class == MercenaryData.MercClass.ROGUE:
 			turn_slots = _ground_skill_slots()
 			if RETREAT_WEDGE.take_turn(self, turn_slots, false):
@@ -750,6 +744,16 @@ func _attack_step() -> void:
 			turn_slots = IRON_STANDARD.usable_slots(self, _ground_skill_slots())
 			if _pressure_turn(turn_slots):
 				return
+	elif _attack_cd <= 0.0 and on_wall and merc_data != null and merc_data.merc_class == MercenaryData.MercClass.ARCHER:
+		turn_slots = _ground_skill_slots()
+	# 조준 취소 또는 대열 미충족으로 넘어가는 평타에도 같은 사선을 쓴다.
+	if needs_sight or turn_slots.any(func(s): return s.def.get("kind") == "volley_cordon"):
+		var visible_target := SNARE_AIM.fallback_target(self)
+		if visible_target == null:
+			return
+		if visible_target != _target:
+			_target = visible_target
+			_face_towards(_target.global_position, 1.0)
 	if _model3d != null and _model3d.has_strikes():
 		if not _model3d.ready_to_strike(_target, _attack_cd, _get_attack_interval()):
 			_prepare_attack_vfx(turn_slots)

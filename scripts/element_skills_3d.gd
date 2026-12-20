@@ -17,6 +17,7 @@ const FIRE_BARRIER := preload("res://scripts/vfx/skill_fire_barrier.gd")
 const SHADOW_DECOY := preload("res://scripts/shadow_decoy_3d.gd")
 const FRACTURE := preload("res://scripts/weakness_fracture_3d.gd")
 const RETREAT_WEDGE := preload("res://scripts/retreat_wedge_3d.gd")
+const VOLLEY_CORDON := preload("res://scripts/volley_cordon_3d.gd")
 const IRON_STANDARD := preload("res://scripts/iron_standard_3d.gd")
 const BRACE := preload("res://scripts/brace_strike_3d.gd")
 const WEIGHT_BREAK := preload("res://scripts/weight_break_3d.gd")
@@ -364,7 +365,7 @@ static func _try_cast_slots(slots: Array, merc: MercenaryData, cds: Dictionary, 
 	for s in list:
 		# 60Hz에서 5초를 빼면 약 1e-14초가 남아 서리 자국이 한 공격 차례 늦어질 수 있다.
 		var remaining := float(cds.get(s.id, 0.0))
-		if remaining > 0.0 and not (s.id in ["i_frost_trace", "axe_weight_break", "dagger_retreat_wedge"] and is_zero_approx(remaining)):
+		if remaining > 0.0 and not (s.id in ["i_frost_trace", "axe_weight_break", "dagger_retreat_wedge", "bow_legend_cordon"] and is_zero_approx(remaining)):
 			continue
 		var def: Dictionary = s.def.duplicate()
 		def.rune_action = Runes3D.Combat.action(tower if tower != null else caster)
@@ -501,6 +502,9 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 	if def.get("kind") == "fire_barrier":
 		return _cast_fire_barrier(def, origin, base_damage, reach, parent, caster)
 	if def.get("kind") == "volley_cordon":
+		if caster is MercenaryActor3D:
+			return VOLLEY_CORDON.fire(def, origin, base_damage, reach, parent, caster)
+		# 시전자 없는 고정 지점 시연은 기존 표적과 낙하 순서를 유지한다.
 		return _cast_volley_cordon(def, origin, base_damage, reach, parent, caster)
 	var near := RangedSkills3D.enemies_in_range(tree, origin, reach)
 	if weapon_target != null:
