@@ -118,6 +118,12 @@ func _run() -> void:
 	hp = enemies[1].current_hp
 	RC.direct(RC.action(seo, false), enemies[0], 100)
 	_check(hp - enemies[1].current_hp == 35, "basic splash 35 percent")
+	hp = enemies[1].current_hp
+	var empowered := RC.action(seo, false)
+	empowered.base_damage = 100
+	var primary_hp: int = enemies[0].current_hp
+	RC.direct(empowered, enemies[0], 135)
+	_check(primary_hp - enemies[0].current_hp == 135 and hp - enemies[1].current_hp == 35, "basic attack bonus does not multiply rune damage")
 	_reset()
 	var ran := _actor("navy_musketeer", MercenaryData.MercClass.ARCHER, "tempest")
 	_check(RC.dodge(ran, ran.rune_fx, 0.19) and not RC.dodge(ran, ran.rune_fx, 0.2), "20 percent dodge charges tempest")

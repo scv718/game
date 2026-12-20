@@ -77,17 +77,20 @@ static func owner_of(a: Dictionary) -> Node:
 	return source
 
 
-static func direct(a: Dictionary, target: Variant, damage: int) -> void:
+static func direct(a: Dictionary, target: Variant, damage: int, melee_attacker: EnemyActor3D = null) -> void:
 	if not is_instance_valid(target) or not target.is_inside_tree() or target.is_queued_for_deletion() or target.get("alive") == false or damage <= 0:
 		return
 	var source := owner_of(a)
 	if not a.is_empty() and source == null:
 		return
-	target.take_damage(damage)
+	if melee_attacker != null and target.has_method("_receive_damage"):
+		target._receive_damage(damage, melee_attacker)
+	else:
+		target.take_damage(damage)
 	if source == null or a.used or not is_instance_valid(target) or target.get_meta("rune_missed", false):
 		return
 	a.used = true
-	trigger(source, target, damage, a.fx, a.skill, a.moving)
+	trigger(source, target, a.get("base_damage", damage), a.fx, a.skill, a.moving)
 
 
 static func dodge(unit: Variant, fx: Dictionary, roll: float) -> bool:
