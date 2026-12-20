@@ -77,6 +77,7 @@ var _target: Node = null
 var _shadow_decoy: Node3D
 var _shadow_lock: SceneTreeTimer
 var _pressure_shift: Node
+var _weight_shift: Node
 var _return_fire_delay: RETURN_FIRE_DELAY
 var _eclipse_rates: Dictionary
 var _eclipse_rate := 1.0
@@ -577,6 +578,9 @@ func _tick_move(delta: float) -> void:
 
 ## 진격: 공성 대상 확인(자체 0.3초 주기) → 길목 → 거점. 한가한 행군 중에는 지나는 성문도 캐시한 값을 쓴다.
 func _tick_move_route(delta: float) -> void:
+	if is_instance_valid(_weight_shift):
+		velocity = Vector3.ZERO
+		return
 	if _tick_gap_walk(delta):
 		return
 	# 진격로 옆 시설·성벽이 있으면 거점보다 먼저 부순다.
@@ -681,7 +685,7 @@ func set_eclipse_rate(source: int, factor: float) -> void:
 
 
 func _move_towards(dest: Vector3, delta: float) -> bool:
-	if _eclipse_rate <= 0.0:
+	if _eclipse_rate <= 0.0 or is_instance_valid(_weight_shift):
 		velocity = Vector3.ZERO
 		return true
 	# 목적지가 조금씩 움직여도(쫓는 표적·건물 공격 지점) 매 프레임 다시 길찾기하지 않는다(2026-11-08 끊김 수정).
@@ -1771,6 +1775,10 @@ func _tick_role(delta: float) -> void:
 	var dread := MonsterRoles3D.dread_radius(role, sprite_look)
 	if dread > 0.0:
 		_dread_aura(dread)
+	_apply_role_rates(delta)
+
+
+func _apply_role_rates(delta: float) -> void:
 	if _base_speed < 0.0:
 		_base_speed = move_speed
 		_base_damage = attack_damage
@@ -2024,6 +2032,20 @@ func start_panic(seconds: float, flee: bool) -> void:
 		_target = null
 		state = EnemyState.MOVE
 	_show_intent("?", Color(0.75, 0.78, 0.9), seconds)
+
+
+func end_charge() -> void:
+	if not is_charging():
+		return
+	_charge_left = 0.0
+	_charge_speed = 1.0
+	_charge_damage = 1.0
+	if _base_speed >= 0.0:
+		var prior := move_speed
+		_apply_role_rates(0.0)
+		if prior > 0.0:
+			velocity *= move_speed / prior
+	_fast_room = 0.0
 
 
 func is_charging() -> bool:

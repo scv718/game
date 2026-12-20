@@ -93,9 +93,9 @@ func separate() -> int:
 					var share_i := 0.5
 					if side[i] != side[j]:
 						share_i = FOE_ENEMY_SHARE if side[i] == 1 else 1.0 - FOE_ENEMY_SHARE
-					# 월식 봉합으로 멎은 적은 고정한다. 뒤의 유닛이 계속 밀어도 옆으로 새지 않는다.
-					var fixed_i: bool = units[i] is EnemyActor3D and units[i].is_eclipse_bound()
-					var fixed_j: bool = units[j] is EnemyActor3D and units[j].is_eclipse_bound()
+					# 이동 정지나 무게 꺾기가 위치를 정한 동안에는 간격 보정이 같은 몸을 또 밀지 않는다.
+					var fixed_i := _fixed(units[i])
+					var fixed_j := _fixed(units[j])
 					if fixed_i and fixed_j:
 						continue
 					if fixed_i or fixed_j:
@@ -110,3 +110,7 @@ func separate() -> int:
 		var body: CharacterBody3D = units[i]
 		body.move_and_collide(Vector3(v.x, 0.0, v.y))
 	return pairs
+
+
+static func _fixed(unit: CharacterBody3D) -> bool:
+	return unit is EnemyActor3D and (unit.is_eclipse_bound() or is_instance_valid(unit._weight_shift))

@@ -18,6 +18,7 @@ const SHADOW_DECOY := preload("res://scripts/shadow_decoy_3d.gd")
 const FRACTURE := preload("res://scripts/weakness_fracture_3d.gd")
 const IRON_STANDARD := preload("res://scripts/iron_standard_3d.gd")
 const BRACE := preload("res://scripts/brace_strike_3d.gd")
+const WEIGHT_BREAK := preload("res://scripts/weight_break_3d.gd")
 const FIXED_SHOT := preload("res://scripts/fixed_shot_3d.gd")
 const BURN_TICKS := preload("res://scripts/burn_ticks_3d.gd")
 const EMBER_TRANSFER := preload("res://scripts/ember_transfer_3d.gd")
@@ -159,6 +160,9 @@ const SKILLS := {
 	"sword_round_cut": {"name": "회전 베기", "tier": "high", "kind": "self_aoe", "power": 1.25, "radius": 4.5, "cooldown": 12.0, "art": "round_cut", "delay": 0.34, "art_sfx": "skill_blade_wave"},
 	"sword_hold_line": {"name": "전열 끊기", "tier": "high", "kind": "cone", "power": 1.15, "angle": 95.0, "stun": 0.8, "cooldown": 12.0, "hit": "ground_slam", "art": "hold_line", "delay": 0.3, "art_sfx": "skill_knight_smash"},
 	"sword_finisher": {"name": "결정타", "tier": "high", "kind": "single", "power": 2.3, "cooldown": 13.0, "hit": "critical_burst", "art": "finisher", "delay": 0.34, "art_sfx": "skill_execute"},
+	"axe_weight_break": {"name": "무게 꺾기", "tier": "mid", "kind": "weight_break", "candidate": true,
+		"power": 1.20, "push": 1.4, "duration": 0.16, "cooldown": 12.0,
+		"note": "아군 전열을 향해 돌격하는 근접 적 하나를 받아친다. 돌격을 끝내고 옆으로 최대 1.4유닛 비껴낸다."},
 	"axe_brace_strike": {"name": "버팀 일격", "tier": "basic", "kind": "brace_strike", "candidate": true,
 		"power": 0.95, "radius": 3.0, "duration": 0.85, "reduction": 0.25, "cooldown": 6.0,
 		"note": "방어 지점 근처에서 맞붙은 적을 자루로 친다. 0.85초 안에 그 적에게 받는 첫 근접 체력 피해를 25% 줄인다."},
@@ -355,7 +359,7 @@ static func _try_cast_slots(slots: Array, merc: MercenaryData, cds: Dictionary, 
 	for s in list:
 		# 60Hz에서 5초를 빼면 약 1e-14초가 남아 서리 자국이 한 공격 차례 늦어질 수 있다.
 		var remaining := float(cds.get(s.id, 0.0))
-		if remaining > 0.0 and not (s.id == "i_frost_trace" and is_zero_approx(remaining)):
+		if remaining > 0.0 and not (s.id in ["i_frost_trace", "axe_weight_break"] and is_zero_approx(remaining)):
 			continue
 		var def: Dictionary = s.def.duplicate()
 		def.rune_action = Runes3D.Combat.action(tower if tower != null else caster)
@@ -388,6 +392,8 @@ static func _try_cast_slots(slots: Array, merc: MercenaryData, cds: Dictionary, 
 				roles = []
 			hits = cast(def, origin, dmg, reach, parent, caster, weapon_target, roles)
 			cast_plays_sound = true
+		if hits == WEIGHT_BREAK.MISSED and def.get("kind") == WEIGHT_BREAK.KIND:
+			return str(def.name)  # 회피는 한 차례만 사용한다. 대기나 두 번째 평타는 없다.
 		if hits > 0:
 			cds[s.id] = float(def.cooldown) * passive_mod(merc, "cooldown")
 			if def.has("sfx") and not cast_plays_sound:
@@ -437,6 +443,8 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 		return ECLIPSE_SUTURE.cast(def, caster, reach, base_damage)
 	if def.get("kind") == "iron_standard":
 		return IRON_STANDARD.plant(def, caster)
+	if def.get("kind") == "weight_break":
+		return WEIGHT_BREAK.strike(def, caster, weapon_target, base_damage)
 	if def.get("kind") == "brace_strike":
 		return BRACE.strike(def, caster, weapon_target, base_damage)
 	if def.get("kind") == "weakness_fracture":

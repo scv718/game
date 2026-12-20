@@ -10,6 +10,7 @@ const PRESSURE := preload("res://scripts/pressure_reversal_3d.gd")
 const FRACTURE := preload("res://scripts/weakness_fracture_3d.gd")
 const IRON_STANDARD := preload("res://scripts/iron_standard_3d.gd")
 const BRACE := preload("res://scripts/brace_strike_3d.gd")
+const WEIGHT_BREAK := preload("res://scripts/weight_break_3d.gd")
 const VFX_PROFILES = preload("res://scripts/mercenary_vfx_profiles_3d.gd")
 
 ## TASK-3D-CMB-001-1 Mercenary Actor3D.
@@ -114,6 +115,7 @@ var _snare_aim: SNARE_AIM
 var _return_aim: RETURN_FIRE
 var _aim_interrupted := false
 var _pressure: PRESSURE
+var _weight_aim: WEIGHT_BREAK
 var _brace_guard: BRACE
 var _pressure_interrupted := false
 var _post_order: Dictionary
@@ -239,6 +241,9 @@ var _idle_scan_left := 0.0
 
 
 func _physics_process(delta: float) -> void:
+	if _weight_aim != null or (merc_data != null and merc_data.merc_class == MercenaryData.MercClass.WARRIOR \
+			and is_instance_valid(_target) and _target is EnemyActor3D and _target.is_charging()):
+		WEIGHT_BREAK.anticipate(self)
 	if _return_aim != null and (not alive or on_wall or art_lock > 0.0 or (not drafted and state != MercState.ATTACK) \
 			or (drafted and is_instance_valid(_order_target) and _order_target != _target) \
 			or _target_invalid() or not _in_attack_range() or _target.get_instance_id() != _return_aim.target_id):
@@ -516,7 +521,7 @@ func _prepare_attack_vfx(turn_slots: Array) -> void:
 		# 대기가 남은 리그는 공격 차례 전부터 준비한다. 그 틱에는 아직 선별한 칸이 없다.
 		if _attack_cd > 0.0:
 			turn_slots = IRON_STANDARD.usable_slots(self, _ground_skill_slots())
-		if BRACE.prepare(self, turn_slots, lead):
+		if WEIGHT_BREAK.preferred(self, turn_slots, lead) != null or BRACE.prepare(self, turn_slots, lead):
 			return
 	if lead > 0.16:
 		return
@@ -738,7 +743,7 @@ func _attack_step() -> void:
 			_prepare_attack_vfx(turn_slots)
 			return
 		# 표식과 같은 틱에 상대가 돌아서면 원래 공격 동작으로 접촉한다.
-		if _model3d._player.current_animation.begins_with(BRACE.POSE.PREFIX):
+		if _weight_aim == null and _model3d._player.current_animation.begins_with(BRACE.POSE.PREFIX):
 			BRACE.prepare(self, turn_slots, 0.0)
 	if _attack_cd <= 0.0:
 		var fallback := _aim_interrupted
@@ -750,6 +755,12 @@ func _attack_step() -> void:
 			var opening := FRACTURE.preferred(self, turn_slots, _skill_cds)
 			if opening != null:
 				hit_target = opening
+		elif not fallback and not turn_slots.is_empty() and merc_data.merc_class == MercenaryData.MercClass.WARRIOR:
+			var charging := WEIGHT_BREAK.preferred(self, turn_slots, 0.0)
+			if charging != null:
+				hit_target = charging
+			elif WEIGHT_BREAK.blocked_fallback(self, turn_slots):
+				return  # 타격 직전에 막힌 표적에게 대체 평타가 벽을 뚫고 들어가지 않는다.
 		var attack_effect := VFX_PROFILES.attack_for(_vfx_look)
 		var impact_position: Vector3 = hit_target.global_position + Vector3.UP * VFX_PROFILES.impact_height(attack_effect)
 		var attack_direction: Vector3 = hit_target.global_position - global_position
