@@ -56,6 +56,7 @@ func _run() -> void:
 	_check(spy.count("expedition_depart") == 1, "depart sound requested once on departure (%d)" % spy.count("expedition_depart"))
 	ex.step(20.5)
 	_check(ex.state == ex.State.CHOOSING, "reached the first fork")
+	_check(se.current_music_id() == "bgm_dungeon" and se._music.playing, "fork has dungeon music")
 	_check(ex.enter_node(ex.choices()[0]), "entered a node")
 	for i in 240:
 		if ex.state != ex.State.IN_NODE:
@@ -64,6 +65,7 @@ func _run() -> void:
 	_check(ex.state == ex.State.NODE_DONE, "node battle finished")
 	_check(spy.count("expedition_depart") == 1 and spy.count("expedition_return") == 0, "no extra expedition sounds during fork/node/battle")
 	_check(ex.return_home(), "return started")
+	_check(se.current_music_id() == "bgm_day" and se._music.playing, "turning back restores town music")
 	_check(spy.count("expedition_return") == 0, "return sound waits for arrival, not the turn-back")
 	ex.step(25.0)
 	_check(ex.state == ex.State.IDLE, "arrived home")

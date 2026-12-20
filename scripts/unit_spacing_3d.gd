@@ -93,8 +93,17 @@ func separate() -> int:
 					var share_i := 0.5
 					if side[i] != side[j]:
 						share_i = FOE_ENEMY_SHARE if side[i] == 1 else 1.0 - FOE_ENEMY_SHARE
-					push[i] = (push.get(i, Vector2.ZERO) as Vector2) - n * amount * share_i
-					push[j] = (push.get(j, Vector2.ZERO) as Vector2) + n * amount * (1.0 - share_i)
+					# 월식 봉합으로 멎은 적은 고정한다. 뒤의 유닛이 계속 밀어도 옆으로 새지 않는다.
+					var fixed_i: bool = units[i] is EnemyActor3D and units[i].is_eclipse_bound()
+					var fixed_j: bool = units[j] is EnemyActor3D and units[j].is_eclipse_bound()
+					if fixed_i and fixed_j:
+						continue
+					if fixed_i or fixed_j:
+						share_i = 0.0 if fixed_i else 1.0
+					if not fixed_i:
+						push[i] = (push.get(i, Vector2.ZERO) as Vector2) - n * amount * share_i
+					if not fixed_j:
+						push[j] = (push.get(j, Vector2.ZERO) as Vector2) + n * amount * (1.0 - share_i)
 					pairs += 1
 	for i in push:
 		var v: Vector2 = (push[i] as Vector2).limit_length(MAX_STEP)

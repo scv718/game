@@ -40,7 +40,7 @@ func _run() -> void:
 	seo.set_meta("grade", "rare")
 	MercSprite3D.assign_look(seo.id, "crossbow_ranger")
 	_check(MercSprite3D.look_for(seo.id) == "crossbow_ranger", "Seo look assigned")
-	_check(E.slots_for(seo).map(func(s): return s.id) == ["bow_mastery", "bow_aimed", "bow_pierce", "bow_focus", "bow_snipe"], "Seo gets the crossbow kit")
+	_check(E.slots_for(seo).map(func(s): return s.id) == ["bow_mastery", "bow_aimed", "bow_pierce", "bow_watch", "bow_snipe"], "Seo gets the crossbow kit")
 	_check(E.slots_for(seo).map(func(s): return s.unlock) == [1, 3, 5, 7, 10], "archer kit uses standard unlock levels")
 	_check(E.element_of_look("crossbow_ranger") == "" and E.casts_on_ground(seo), "Seo uses bow arts, not ice, on the ground")
 	_check(E.describe("", "rare", "crossbow_ranger").size() == 5 and str(E.describe("", "rare", "crossbow_ranger")[4]).contains("저격"), "tavern description lists the archer kit")

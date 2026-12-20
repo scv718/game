@@ -2,6 +2,10 @@ extends SceneTree
 
 ## PixelLab 몬스터 스프라이트 회귀 테스트: 시트 존재, 방향별 애니메이션, 적 액터 연결, 폴백 순서.
 
+class SpriteEnemy extends EnemyActor3D:
+	func _attach_monster_model() -> MonsterModel3D:
+		return null
+
 var _failed := false
 var _f := 0
 
@@ -32,6 +36,7 @@ func _run() -> void:
 
 	var scene := load("res://scenes/enemy_3d.tscn") as PackedScene
 	var e := scene.instantiate() as EnemyActor3D
+	e.set_script(SpriteEnemy)
 	e.sprite_look = "wolf"
 	e.model_id = "ghoul"
 	root.add_child(e)
@@ -53,6 +58,7 @@ func _run() -> void:
 	e.free()
 
 	var troll := scene.instantiate() as EnemyActor3D
+	troll.set_script(SpriteEnemy)
 	troll.sprite_look = "giant_troll"
 	root.add_child(troll)
 	var troll_cell := (load(MonsterSprite3D.sheet_path("giant_troll")) as Texture2D).get_height() / MonsterSprite3D.ROWS

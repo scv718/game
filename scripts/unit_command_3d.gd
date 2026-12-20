@@ -17,6 +17,8 @@ class_name UnitCommand3D
 ## 낮에는 유닛이 없으므로 아무것도 하지 않는다. 다른 명령 모드(집중·지점 집결)가 켜져 있으면 비켜 준다.
 
 signal selection_changed
+signal units_selected
+signal order_issued
 
 ## 2026-11-15 사용자 결정: 우클릭 이동·공격과 징집 단축키(R/F/H)는 쓰지 않는다(스타식 컨트롤 싸움 금지).
 ## 용병 명령은 HUD의 집결(이동)·퇴각·퇴각 지점·공격(적 또는 지점)만. 선택(좌클릭·드래그·부대 번호)은 유지.
@@ -193,6 +195,7 @@ func clear_selection() -> void:
 
 
 func _set_selection(next: Array) -> void:
+	var changed := next != selected
 	cancel_target_order()
 	for u in selected:
 		if is_instance_valid(u) and not u in next:
@@ -201,6 +204,8 @@ func _set_selection(next: Array) -> void:
 	for u in selected:
 		_ring(u, true)
 	selection_changed.emit()
+	if changed and not selected.is_empty():
+		units_selected.emit()
 
 
 func alive_selected() -> Array:
@@ -248,6 +253,7 @@ func order_move(point: Vector3, facing := Vector3.ZERO, attack := false) -> void
 	facing = facing.normalized() if facing.length_squared() > 0.01 else Vector3.FORWARD
 	var spots := formation(point, facing, list.size())
 	_assign(list, spots, attack)
+	order_issued.emit()
 	_marker(point, Color(1.0, 0.3, 0.25) if attack else RING_GOLD)
 
 
@@ -268,18 +274,25 @@ func order_line(a: Vector3, b: Vector3) -> void:
 		var t := 0.5 if list.size() == 1 else float(i) / float(list.size() - 1)
 		spots.append(center + half_line * (2.0 * t - 1.0))
 	_assign(list, spots)
+	order_issued.emit()
 	_marker(center, RING_GOLD)
 
 
 func order_attack(enemy: Node3D) -> void:
-	for u in alive_selected():
+	var list := alive_selected()
+	for u in list:
 		u.order_attack(enemy)
+	if not list.is_empty():
+		order_issued.emit()
 	_marker(enemy.global_position, Color(1.0, 0.3, 0.25))
 
 
 func order_hold() -> void:
-	for u in alive_selected():
+	var list := alive_selected()
+	for u in list:
 		u.order_hold()
+	if not list.is_empty():
+		order_issued.emit()
 
 
 ## 하나라도 징집 안 됐으면 전부 징집, 전부 징집돼 있으면 전부 해제.
@@ -293,6 +306,8 @@ func toggle_draft() -> void:
 			u.set_drafted(false)
 	_refresh_rings()
 	selection_changed.emit()
+	if not list.is_empty():
+		order_issued.emit()
 
 
 func toggle_fire() -> void:
@@ -301,6 +316,8 @@ func toggle_fire() -> void:
 	for u in list:
 		u.set_fire_at_will(on)
 	selection_changed.emit()
+	if not list.is_empty():
+		order_issued.emit()
 
 
 ## 대형 자리: 바라보는 방향에 가로로 FORMATION_ROW명씩 줄을 세운다(첫 줄이 point).

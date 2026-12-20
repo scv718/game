@@ -15,8 +15,7 @@ extends Node
 ##   (Music/Ambient)만 제공한다. per-frame playback 금지(태스크 TASK-049-2)는
 ##   이 계층이 아니라 호출 측 정책이므로 이 파일에는 per-frame 폴링이 없다.
 ##
-## 이 autoload는 신규 audio 도메인 전용 진입점이다. 기존 게임 로직에는 연결하지
-## 않는다(연결은 TASK-049-2 Gameplay SFX가 수행).
+## 다섯 설정 버스 아래 방향별 효과음 버스를 두고, 모든 출력은 Master에서 제한한다.
 
 ## 버스 순서 단일 소스. Master는 AudioServer가 항상 index 0으로 보장한다.
 const BUS_ORDER := ["Master", "Music", "SFX", "Ambient", "UI"]
@@ -55,6 +54,14 @@ func _ready() -> void:
 ## 버스 레이아웃 보장. default_bus_layout.tres가 정상 반영된 경우 아무것도
 ## 하지 않고, 누락 버스만 Master 다음 순서로 추가한다. 재호출해도 안전하다.
 func _ensure_buses() -> void:
+	# 이 프로젝트의 기존 사용자 정의 키는 Godot 4의 audio/buses/default_bus_layout과 다르다.
+	# 엔진이 Master만 만들었을 때에도 패닝과 리미터가 들어 있는 레이아웃을 먼저 적용한다.
+	if AudioServer.bus_count == 1:
+		var path := str(ProjectSettings.get_setting("audio/default_bus_layout", "res://audio/default_bus_layout.tres"))
+		if ResourceLoader.exists(path):
+			var layout := load(path) as AudioBusLayout
+			if layout != null:
+				AudioServer.set_bus_layout(layout)
 	if AudioServer.get_bus_name(0) != &"Master":
 		AudioServer.set_bus_name(0, &"Master")
 	var existing := {}
@@ -222,6 +229,24 @@ func play_music(stream: AudioStream, volume_db := 0.0) -> AudioStreamPlayer:
 	return play_on_bus("Music", stream, volume_db, 1.0, false)
 
 
+func play_title_music(title: Node) -> void:
+	var stream := SoundBank.load_loop("bgm_title")
+	if stream == null:
+		return
+	var player := play_music(stream, float(SoundBank.LOOPS.bgm_title.db))
+	player.name = "Music_bgm_title"
+	title.tree_exiting.connect(_end_title_music.bind(player), CONNECT_ONE_SHOT)
+
+
+func _end_title_music(player: AudioStreamPlayer) -> void:
+	if not is_instance_valid(player) or not is_inside_tree():
+		return
+	_loops.erase(player)
+	var fade := player.create_tween().set_ignore_time_scale(true)
+	fade.tween_property(player, "volume_linear", 0.0, 0.56)
+	fade.tween_callback(player.queue_free)
+
+
 func play_ambient(stream: AudioStream, volume_db := 0.0) -> AudioStreamPlayer:
 	return play_on_bus("Ambient", stream, volume_db, 1.0, false)
 
@@ -234,12 +259,21 @@ func stop_loops() -> void:
 	_loops.clear()
 
 
+func stop_one_shot(player: AudioStreamPlayer) -> void:
+	if is_instance_valid(player) and player in _one_shots:
+		player.stop()
+		_on_one_shot_finished(player)
+
+
 func stop_one_shots() -> void:
 	for player in _one_shots:
 		if is_instance_valid(player):
 			player.stop()
 			player.queue_free()
 	_one_shots.clear()
+	_id_players.clear()
+	_id_frame.clear()
+	_player_pri.clear()
 
 
 func stop_all() -> void:
@@ -258,7 +292,15 @@ func _on_one_shot_finished(player: AudioStreamPlayer) -> void:
 		return
 	player.finished.disconnect(_on_one_shot_finished.bind(player))
 	_one_shots.erase(player)
-	player.queue_free()   # 2026-11-16: 끝난 one-shot player가 쌓이지 않게 해제
+	_player_pri.erase(player.get_instance_id())
+	if player.has_meta("sound_id"):
+		var id := str(player.get_meta("sound_id"))
+		if _id_players.has(id):
+			_id_players[id].erase(player)
+			if _id_players[id].is_empty():
+				_id_players.erase(id)
+		if _id_frame.has(id) and _id_frame[id].player == player:
+			_id_frame.erase(id)
 	player.queue_free()
 
 ## ---------------------------------------------------------------------------
@@ -287,6 +329,8 @@ var music_duck_db := 0.0
 var low_duck_db := 0.0
 
 var _bank_cache := {}              # id -> Array[AudioStream]
+var _last_variant := {}
+const PAN_BUSES := ["SFX_FarLeft", "SFX_Left", "SFX", "SFX_Right", "SFX_FarRight"]
 var _id_last_ms := {}              # id -> 마지막 재생 시각(ms)
 var _id_frame := {}                # id -> {frame, player, boosted}
 var _id_players := {}              # id -> Array[AudioStreamPlayer]
@@ -306,33 +350,44 @@ func play_id(id: String, world_pos: Variant = null) -> AudioStreamPlayer:
 		push_warning("AudioManager: unknown sound id '%s'" % id)
 		last_skip_reason = "unknown"
 		return null
-	var streams := _streams_for(id)
-	if streams.is_empty():
-		last_skip_reason = "missing"
+	if get_tree().paused and def.bus != "UI" and id != "jingle_defeat":
+		last_skip_reason = "paused"
 		return null
 	var pri := int(def.get("pri", SoundBank.PRI_LOW))
 	var frame := Engine.get_process_frames()
 	var now := Time.get_ticks_msec()
-	var merged: Dictionary = _id_frame.get(id, {})
-	if not merged.is_empty() and int(merged.frame) == frame:
-		var mp = merged.player
-		if not bool(merged.boosted) and is_instance_valid(mp):
-			mp.volume_db = minf(mp.volume_db + MERGE_BOOST_DB, 0.0)
-			merged.boosted = true
-		last_skip_reason = "merged"
-		return null
 	var vol := float(def.get("db", 0.0))
+	var bus := str(def.bus)
+	var distance := 0.0
 	if world_pos is Vector3 and bool(def.get("pos", false)):
-		var off := screen_offset(world_pos)
+		var uv := _screen_position(world_pos)
+		distance = uv.distance_squared_to(Vector2(0.5, 0.5))
+		var off := _outside(uv)
 		if off > OFFSCREEN_SKIP and pri == SoundBank.PRI_LOW:
 			last_skip_reason = "offscreen"
 			return null
+		if bus == "SFX" and pri != SoundBank.PRI_HIGH:
+			var channel: String = PAN_BUSES[clampi(floori(uv.x * 5.0), 0, 4)]
+			if bus_exists(channel):
+				bus = channel
 		var att := lerpf(0.0, OFFSCREEN_MIN_DB, clampf(off / OFFSCREEN_SKIP, 0.0, 1.0)) if off > 0.0 else 0.0
 		if off > OFFSCREEN_SKIP:
 			att = OFFSCREEN_MIN_DB - 6.0
 		if pri == SoundBank.PRI_HIGH:
 			att = maxf(att, HIGH_PRI_MIN_DB)
 		vol += att
+	if pri == SoundBank.PRI_LOW:
+		vol += low_duck_db
+	var merged: Dictionary = _id_frame.get(id, {})
+	if not merged.is_empty() and int(merged.frame) == frame and is_instance_valid(merged.player):
+		var mp: AudioStreamPlayer = merged.player
+		if distance < merged.distance:
+			mp.bus = bus
+			merged.distance = distance
+			merged.db = vol
+		mp.volume_db = minf(float(merged.db) + MERGE_BOOST_DB, 0.0)
+		last_skip_reason = "merged"
+		return null
 	_prune(id)
 	if pri < SoundBank.PRI_HIGH:
 		if now - int(_id_last_ms.get(id, -1000000)) < int(float(def.get("cd", 0.0)) * 1000.0):
@@ -346,20 +401,28 @@ func play_id(id: String, world_pos: Variant = null) -> AudioStreamPlayer:
 			return null
 	elif sfx_voice_count() >= MAX_SFX_VOICES:
 		_steal_low_voice()
-	if pri == SoundBank.PRI_LOW:
-		vol += low_duck_db
+	var streams := _streams_for(id)
+	if streams.is_empty():
+		last_skip_reason = "missing"
+		return null
 	var p := float(def.get("pitch", 0.0))
 	var pitch := 1.0 + (_rng.randf_range(-p, p) if p > 0.0 else 0.0)
-	var player := play_on_bus(str(def.bus), streams[_rng.randi() % streams.size()], vol, pitch, true)
+	var index := _rng.randi_range(0, streams.size() - 1)
+	if streams.size() > 1 and _last_variant.get(id, -1) == index:
+		index = (index + _rng.randi_range(1, streams.size() - 1)) % streams.size()
+	var player := play_on_bus(bus, streams[index], vol, pitch, true)
 	if player == null:
 		return null
+	_last_variant[id] = index
+	if def.bus != "UI" and id != "jingle_defeat":
+		player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	player.set_meta("sound_id", id)
 	if not _id_players.has(id):
 		_id_players[id] = []
 	(_id_players[id] as Array).append(player)
 	_player_pri[player.get_instance_id()] = pri
-	_id_last_ms[id] = now
-	_id_frame[id] = {"frame": frame, "player": player, "boosted": false}
+	_id_last_ms[id] = Time.get_ticks_msec()
+	_id_frame[id] = {"frame": frame, "player": player, "distance": distance, "db": vol}
 	if def.bus == "UI":
 		_last_ui_frame = frame
 	if pri == SoundBank.PRI_HIGH:
@@ -382,41 +445,48 @@ func _deferred_click(frame: int) -> void:
 func duck(also_low := false) -> void:
 	if _duck_tween != null and _duck_tween.is_valid():
 		_duck_tween.kill()
-	_duck_tween = create_tween()
+	_duck_tween = create_tween().set_ignore_time_scale(true)
 	_duck_tween.tween_property(self, "music_duck_db", DUCK_MUSIC_DB, DUCK_ATTACK)
 	_duck_tween.tween_property(self, "music_duck_db", 0.0, DUCK_RELEASE)
 	if also_low:
 		if _low_duck_tween != null and _low_duck_tween.is_valid():
 			_low_duck_tween.kill()
-		_low_duck_tween = create_tween()
+		_low_duck_tween = create_tween().set_ignore_time_scale(true)
 		_low_duck_tween.tween_property(self, "low_duck_db", DUCK_LOW_DB, DUCK_ATTACK)
 		_low_duck_tween.tween_interval(0.8)
 		_low_duck_tween.tween_property(self, "low_duck_db", 0.0, DUCK_RELEASE)
 		for id in _id_players:
 			for pl in _id_players[id]:
 				if is_instance_valid(pl) and int(_player_pri.get(pl.get_instance_id(), 1)) == SoundBank.PRI_LOW:
-					pl.volume_db += DUCK_LOW_DB
+					if not pl.has_meta("ducked"):
+						pl.set_meta("ducked", true)
+						pl.volume_db += DUCK_LOW_DB
 
 
 ## 화면 밖으로 벗어난 정도(화면 크기 비율). 화면 안이면 0. 카메라가 없으면 0.
 func screen_offset(world_pos: Vector3) -> float:
+	return _outside(_screen_position(world_pos))
+
+
+func _screen_position(world_pos: Vector3) -> Vector2:
 	var cam := _game_camera()
 	if cam == null:
-		return 0.0
+		return Vector2(0.5, 0.5)
 	var size := cam.get_viewport().get_visible_rect().size
 	if size.x <= 0.0 or size.y <= 0.0:
-		return 0.0
-	var u := cam.unproject_position(world_pos) / size
+		return Vector2(0.5, 0.5)
+	return cam.unproject_position(world_pos) / size
+
+
+func _outside(u: Vector2) -> float:
 	return maxf(0.0, maxf(maxf(-u.x, u.x - 1.0), maxf(-u.y, u.y - 1.0)))
 
 
 func sfx_voice_count() -> int:
 	var n := 0
-	for id in _id_players.keys():
-		_prune(id)
-		var def := SoundBank.get_def(id)
-		if def.get("bus", "") == "SFX":
-			n += (_id_players[id] as Array).size()
+	for player in _one_shots:
+		if is_instance_valid(player) and player.playing and String(player.bus) in PAN_BUSES:
+			n += 1
 	return n
 
 
@@ -451,14 +521,11 @@ func _prune(id: String) -> void:
 
 
 func _steal_low_voice() -> void:
-	for id in _id_players.keys():
-		for pl in _id_players[id]:
-			if is_instance_valid(pl) and int(_player_pri.get(pl.get_instance_id(), 1)) == SoundBank.PRI_LOW:
-				pl.stop()
-				_one_shots.erase(pl)
-				pl.queue_free()
-				(_id_players[id] as Array).erase(pl)
-				return
+	for player in _one_shots:
+		if is_instance_valid(player) and String(player.bus) in PAN_BUSES \
+				and int(_player_pri.get(player.get_instance_id(), 1)) == SoundBank.PRI_LOW:
+			stop_one_shot(player)
+			return
 
 
 func _game_camera() -> Camera3D:
@@ -466,7 +533,7 @@ func _game_camera() -> Camera3D:
 	if ctrl != null:
 		if ctrl is Camera3D:
 			return ctrl
-		var c := ctrl.find_children("*", "Camera3D", true, false)
-		if not c.is_empty():
-			return c[0] as Camera3D
+		var c := ctrl.get_node_or_null("Camera3D") as Camera3D
+		if c != null:
+			return c
 	return get_viewport().get_camera_3d()

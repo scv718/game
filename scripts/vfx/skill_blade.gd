@@ -11,12 +11,15 @@ static var _thrusts := {}
 static var _crescents := {}
 static var _impacts := {}
 static var _ribbon: StandardMaterial3D
+static var _armor_marker: ArrayMesh
+static var _armor_fragments: ArrayMesh
 
 
 ## 직전 약 0.12초의 실제 무기 끝과 칼등 사이를 잇는다. 손목이 멈추면 자연스럽게 폭이 0이 된다.
 ## 캐릭터 스킨과 스켈레톤 복제 없이 공격 한 번에 작은 메시 하나만 갱신한다.
 class Trail extends MeshInstance3D:
 	var model: Node3D
+	var secondary := false
 	var colors: Array
 	var seconds: float
 	var elapsed := 0.0
@@ -43,9 +46,9 @@ class Trail extends MeshInstance3D:
 			return
 		if not times.is_empty() and elapsed <= times.back():
 			return
-		var grip := model.get("weapon_hand") as Node3D
+		var grip := model.get("offhand_hand" if secondary else "weapon_hand") as Node3D
 		if elapsed <= seconds and is_instance_valid(grip) and grip.is_visible_in_tree():
-			var tip := Contact.tip(model)
+			var tip: Vector3 = model.call("accessory_contact", grip, model.get("_rig").offhand_tip) if secondary else Contact.tip(model)
 			# 순간이동·무기 집어넣기가 긴 선을 긋지 않게 한다.
 			if not history.is_empty() and history.back().distance_squared_to(tip) > 100.0:
 				times.clear()
@@ -86,7 +89,14 @@ static func trace(caster: Node3D, seconds: float) -> void:
 	var model := caster.get("_model3d") as Node3D
 	if model == null or model.get("weapon_hand") == null:
 		return
-	var old := model.get_node_or_null("BladeTrail") as Trail
+	_trace_grip(caster, model, seconds, false)
+	if model.get("offhand_hand") != null and model.get("_rig").has("offhand_tip"):
+		_trace_grip(caster, model, seconds, true)
+
+
+static func _trace_grip(caster: Node3D, model: Node3D, seconds: float, secondary: bool) -> void:
+	var trail_name := "BladeTrailLeft" if secondary else "BladeTrail"
+	var old := model.get_node_or_null(trail_name) as Trail
 	if old and not old.is_queued_for_deletion():
 		old.seconds = maxf(old.seconds, old.elapsed + seconds)
 		return
@@ -99,7 +109,8 @@ static func trace(caster: Node3D, seconds: float) -> void:
 		_ribbon.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_ribbon.render_priority = 12
 	var trail := Trail.new()
-	trail.name = "BladeTrail"
+	trail.name = trail_name
+	trail.secondary = secondary
 	trail.model = model
 	trail.colors = Contact.COLORS[Contact.steel_for(caster)]
 	trail.seconds = seconds
@@ -152,9 +163,18 @@ static func thrust(parent: Node, at: Vector3, kind: String, direction: Vector3, 
 	Geo.play(parent, _thrusts[kind], &"BladeMark", at, axes, 0.29, 0.0, 0.87)
 
 
-static func strike(parent: Node, target: Node3D, art: String, kind: String, direction: Vector3) -> void:
-	var low := art == "hamstring"
-	var point := Contact.body(target, 1.1 if low else 2.85)
+static func strike(parent: Node, target: Node3D, art: String, kind: String, direction: Vector3, contact := Callable()) -> void:
+	var low := art in ["hamstring", "dagger_low"]
+	if art.begins_with("axe_"):
+		kind = "earth"
+	elif art.begins_with("dagger_"):
+		kind = "rose"
+	var clearance := 0.0
+	match art:
+		"lunge", "pierce": clearance = 2.6
+		"shield_bash": clearance = 2.3
+		"shield_push", "hold_line": clearance = 1.8
+	var point := Contact.impact(target, 1.1 if low else 2.85, clearance)
 	var cb := Geo.view(parent)
 	var sign_x := -1.0 if direction.dot(cb.x) < 0 else 1.0
 	var angle := -0.56 * sign_x
@@ -165,18 +185,15 @@ static func strike(parent: Node, target: Node3D, art: String, kind: String, dire
 			cut(parent, point, kind, 0.86, 1.26, 0.048)
 			size = 1.22
 		"lunge", "pierce":
-			# 돌진 종료 때 검사가 표적과 포개진다. 정사영 화면의 명중 위치를 유지하고
-			# 찌르기 섬광만 카메라 쪽으로 당겨 몸 뒤에 통째로 가려지지 않게 한다.
-			point += cb.z * 2.6
 			angle = atan2(direction.dot(cb.y), direction.dot(cb.x))
 			size = 1.05 if art == "lunge" else 0.82
 			thrust(parent, point, kind, direction, 1.18 if art == "lunge" else 1.07)
 		"shield_bash":
-			point += cb.z * 2.3
+			if contact.is_valid():
+				point = contact.call(point, cb)
 			_bash(parent, point, kind, direction)
 			size = 1.07
 		"shield_push", "hold_line":
-			point += cb.z * 1.8
 			size = 0.97
 		"pommel":
 			size = 0.97
@@ -184,11 +201,70 @@ static func strike(parent: Node, target: Node3D, art: String, kind: String, dire
 			angle = -1.12 * sign_x
 			cut(parent, point, kind, angle, 1.22)
 			size = 1.2
+		"axe_hook":
+			angle = 0.64 * sign_x
+			cut(parent, point, kind, angle, 0.92)
+			size = 0.88
+		"axe_sunder", "axe_rend":
+			angle = -1.21 * sign_x if art == "axe_sunder" else -0.22 * sign_x
+			cut(parent, point, kind, angle, 1.23)
+			size = 1.25 if art == "axe_sunder" else 0.82
+		"dagger_twin", "dagger_interrupt":
+			angle = atan2(direction.dot(cb.y), direction.dot(cb.x))
+			size = 0.54 if art == "dagger_twin" else 0.9
+			thrust(parent, point, kind, direction, size)
+		"dagger_low":
+			angle = 0.12 * sign_x
+			cut(parent, point, kind, angle, 0.69)
+			size = 0.62
 		_:
 			if low or art in ["sweep", "round_cut"]:
 				angle = 0.15 * sign_x
 			cut(parent, point, kind, angle, 0.93)
 	Contact.burst(parent, point, kind, size, 0.0, angle)
+
+
+static func armor_break(parent: Node, target: Node3D, duration: float) -> void:
+	if _armor_marker == null:
+		var ring := Geo.new()
+		var rim := Color("965126af")
+		var edge := Color("ffca74eb")
+		for i in 3:
+			var a := TAU * float(i) / 3.0 + 0.12
+			ring.arc(1.42, 0.15, a, 0.75, rim, edge, 0.0, -1.0, 0.0, false)
+			var radial := Vector3(cos(a + 0.72), 0.0, sin(a + 0.72))
+			var side := radial.cross(Y)
+			ring.shard(radial * 1.57, radial * 0.99 + side * 0.20, side * 0.12, rim, edge)
+			ring.shard(radial * 1.29 + side * 0.16, radial * 1.05 - side * 0.15, side * 0.06, rim, edge)
+		_armor_marker = ring.bake()
+		_armor_fragments = _armor_break_fragments()
+
+	var old := target.get_node_or_null("ArmorExposure") as MeshInstance3D
+	if old != null:
+		old.hide()
+		old.name = &"ArmorExposureRetired"
+		old.queue_free()
+	var foot := target.global_position + Y * 0.14
+	Geo.play(target, _armor_marker, &"ArmorExposure", foot, Basis.IDENTITY, duration, 0.0, 0.86)
+	var camera := Geo.view(parent)
+	Geo.play(parent, _armor_fragments, &"ArmorFragments", Contact.impact(target, 2.3), camera, 0.46, 0.0, 0.46)
+
+
+static func _armor_break_fragments() -> ArrayMesh:
+	var fragments := Geo.new()
+	var dark := Color("6c4239")
+	var amber := Color("ffc16d")
+	var copper := Color("c9834a")
+	for i in 9:
+		var a := -0.55 + float(i) * 0.57
+		var outward := X * cos(a) + Y * sin(a)
+		var side := outward.cross(Z)
+		var size := 0.14 + float(i % 3) * 0.048
+		var point := outward * 0.39
+		fragments.motion(float(i % 3) * 0.07, 0.91, outward * (1.45 + size * 3.2) + Y * 0.79, 1.43)
+		fragments.quad(point - side * size, point + outward * size,
+				point + side * size * 0.73, point - outward * size, copper, amber, dark, copper)
+	return fragments.bake()
 
 
 ## 방패의 가장자리를 따라 작은 반원이 앞쪽으로 두 번 퍼진다.

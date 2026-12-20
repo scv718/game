@@ -61,9 +61,8 @@ static func _shape(variant: int) -> ArrayMesh:
 
 static func chain(parent: Node, from: Vector3, targets: Array) -> void:
 	# 인접한 두 적이 겹쳐도 잇는 줄기를 볼 수 있도록 몸통 표면에서 조금 띄운다.
-	var bias := Geo.view(parent).z * 1.38
 	for i in targets.size():
-		var at := Contact.body(targets[i]) + bias
+		var at := Contact.impact(targets[i], 3.0, 1.38)
 		arc(parent, from, at, i, i * 0.035, 1.0 if i == 0 else 1.18)
 		Contact.burst(parent, at, "lightning", 0.75 if i == 0 else 0.55, i * 0.035)
 		from = at

@@ -1,5 +1,9 @@
 extends SceneTree
 
+class SpriteEnemy extends EnemyActor3D:
+	func _attach_monster_model() -> MonsterModel3D:
+		return null
+
 var _checks := 0
 var _failures := 0
 var _world: Node3D
@@ -18,6 +22,7 @@ func _check(condition: bool, label: String) -> void:
 
 func _enemy(look: String) -> EnemyActor3D:
 	var enemy: EnemyActor3D = load("res://scenes/enemy_3d.tscn").instantiate()
+	enemy.set_script(SpriteEnemy)
 	enemy.sprite_look = look
 	_world.add_child(enemy)
 	enemy.set_physics_process(false)

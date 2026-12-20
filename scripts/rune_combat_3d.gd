@@ -77,16 +77,20 @@ static func owner_of(a: Dictionary) -> Node:
 	return source
 
 
-static func direct(a: Dictionary, target: Variant, damage: int, melee_attacker: EnemyActor3D = null) -> void:
+static func direct(a: Dictionary, target: Variant, damage: int, melee_attacker: EnemyActor3D = null, on_hp_loss: Callable = Callable()) -> void:
 	if not is_instance_valid(target) or not target.is_inside_tree() or target.is_queued_for_deletion() or target.get("alive") == false or damage <= 0:
 		return
 	var source := owner_of(a)
 	if not a.is_empty() and source == null:
 		return
+	# 직접 타격과 룬의 별도 피해 사이에서만 실제 체력 감소를 알린다.
+	var previous_hp := int(target.current_hp) if on_hp_loss.is_valid() else 0
 	if melee_attacker != null and target.has_method("_receive_damage"):
 		target._receive_damage(damage, melee_attacker)
 	else:
 		target.take_damage(damage)
+	if previous_hp > 0 and is_instance_valid(target) and target.current_hp < previous_hp:
+		on_hp_loss.call()
 	if source == null or a.used or not is_instance_valid(target) or target.get_meta("rune_missed", false):
 		return
 	a.used = true

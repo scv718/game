@@ -29,7 +29,7 @@ class Focus extends MeshInstance3D:
 			RenderingServer.frame_pre_draw.disconnect(_sample)
 
 	func _process(_delta: float) -> void:
-		if not is_instance_valid(model) or model.time_to_release() <= 0.0:
+		if not is_instance_valid(model) or model.time_to_release() <= 0.0 or (model.has_method("has_focus_target") and not model.has_focus_target()):
 			hide()
 			queue_free()
 
@@ -38,7 +38,8 @@ class Focus extends MeshInstance3D:
 			return
 		var t := clampf(1.0 - model.time_to_release() / 0.16, 0.0, 1.0)
 		var cb := Geo.view(model)
-		global_transform = Transform3D(cb, Contact.tip(model) + cb.z * 0.21)
+		var point: Vector3 = model.focus_position() if model.has_method("focus_position") else Contact.tip(model)
+		global_transform = Transform3D(cb, point + cb.z * 0.21)
 		set_instance_shader_parameter(&"phase", t)
 		set_instance_shader_parameter(&"opacity", smoothstep(0.0, 0.56, t))
 
@@ -100,9 +101,9 @@ static func release(def: Dictionary, parent: Node, origin: Vector3, caster: Node
 		Lightning.chain(parent, source, hits)
 	elif element == "lightning" and kind in ["single", "self_aoe"]:
 		for i in hits.size():
-			Lightning.arc(parent, source, Contact.body(hits[i]), i, 0.0, 1.0 if kind == "single" else 0.62)
+			Lightning.arc(parent, source, Contact.impact(hits[i]), i, 0.0, 1.0 if kind == "single" else 0.62)
 	elif str(def.get("hit", "")) in ["fire_lance_rare", "frost_lance_rare"]:
-		lance(parent, source, Contact.body(first), element, caster)
+		lance(parent, source, Contact.impact(first), element, caster)
 
 
 ## 손이 올라올 때까지 짧게 모이는 빛. 발사 뒤에는 손을 따라 잔광이 끌려가지 않는다.
@@ -133,12 +134,14 @@ static func _arrows(def: Dictionary, parent: Node, source: Vector3, hits: Array,
 
 static func land(def: Dictionary, parent: Node, target: Node3D, dir: Vector3, ink: String) -> void:
 	if def.has("art"):
-		Blade.strike(parent, target, str(def.art), ink, dir)
+		Blade.strike(parent, target, str(def.art), ink, dir, def.get("_bash_contact", Callable()))
+		if def.has("expose_armor") and target.has_method("apply_armor_exposure") and float(target.get("armor")) < 1.0:
+			Blade.armor_break(parent, target, float(def.expose_armor))
 		return
 	var kind := str(def.get("kind", ""))
 	if def.get("arrows", false) or def.get("ground3d") == "volley":
 		var leg := def.has("slow") or def.has("stun")
-		var point := Contact.body(target, 1.15 if leg else 2.85)
+		var point := Contact.impact(target, 1.15 if leg else 2.85)
 		var snipe: bool = def.get("hit") == "critical_burst"
 		Contact.burst(parent, point, "sun", 1.25 if snipe else (0.8 if kind == "single" else 0.55))
 		if snipe:
@@ -152,12 +155,12 @@ static func land(def: Dictionary, parent: Node, target: Node3D, dir: Vector3, in
 	if kind == "single":
 		if def.get("hit") == "water_geyser":
 			Currents.geyser(parent, target.global_position)
-		Contact.burst(parent, Contact.body(target), element, 1.08)
+		Contact.burst(parent, Contact.impact(target), element, 1.08)
 	elif def.get("ground3d") == "slam":
 		# 부채꼴 안에 적이 겹쳐 있어도 각자 맞은 지점의 돌가루가 보이게 한다.
-		Contact.burst(parent, Contact.body(target, 1.7) + Geo.view(parent).z * 1.45, element, 0.88)
+		Contact.burst(parent, Contact.impact(target, 1.7, 1.45), element, 0.88)
 	elif kind in ["cone", "line"] or def.has("hit"):
-		Contact.burst(parent, Contact.body(target, 2.2), element, 0.62)
+		Contact.burst(parent, Contact.impact(target, 2.2), element, 0.62)
 	if def.has("burn"):
 		Fire.flames(target, target.global_position + Geo.view(target).y * 1.05, 1.05, float(def.burn[1]))
 

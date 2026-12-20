@@ -47,27 +47,27 @@ func _run() -> void:
 			"event_night_bell", "event_portal_surge"]:
 		var n := SoundBank.load_variants(id).size()
 		_check(n == int(SoundBank.get_def(id).n), "%s has all %d variants (found %d)" % [id, int(SoundBank.get_def(id).n), n])
-	for id in ["amb_day_village", "amb_portal"]:
-		var s := SoundBank.load_loop(id)
-		_check(s is AudioStreamWAV and (s as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_FORWARD, "%s loads as a forward loop" % id)
-	for id in ["bgm_day", "bgm_night_calm", "bgm_night_wave"]:
+	for id in ["amb_day_village", "amb_portal", "amb_night", "amb_forest", "amb_corruption", "amb_river",
+			"amb_dungeon", "bgm_title", "bgm_day", "bgm_day_road", "bgm_night_calm", "bgm_night_wave",
+			"bgm_boss", "bgm_dungeon"]:
 		var ms := SoundBank.load_loop(id)
-		_check(ms is AudioStreamOggVorbis and (ms as AudioStreamOggVorbis).loop, "%s loads as a looping ogg" % id)
-	_check(SoundBank.load_loop("bgm_boss") == null, "bgm_boss has no file yet")
-	_check(SE.resolve_music_id(M.BOSS) == "bgm_night_wave", "boss fight falls back to the battle track")
-	_check(SE.resolve_music_id(M.DUNGEON) == "bgm_night_calm", "dungeon falls back to the calm night track")
+		_check(ms != null and ms.loop and ms.get_length() > (85.0 if id.begins_with("bgm") else 24.0),
+			"%s loads as a full-length looping ogg" % id)
+	_check(SE.resolve_music_id(M.BOSS) == "bgm_boss", "boss fight plays its own track")
+	_check(SE.resolve_music_id(M.DUNGEON) == "bgm_dungeon", "dungeon plays its own track")
 	_check(SE.resolve_music_id(M.DAY) == "bgm_day", "day resolves to its own track")
 
 	# 3) 재생 규칙 (카메라 없는 상태: 화면 감쇠 없음)
 	audio.reset_sound_state()
 	var p1: AudioStreamPlayer = audio.play_id("hit_flesh")
-	_check(p1 != null and p1.bus == &"SFX", "hit_flesh plays on the SFX bus")
 	var base_db := p1.volume_db if p1 != null else 0.0
 	var p2: AudioStreamPlayer = audio.play_id("hit_flesh")
-	_check(p2 == null and audio.last_skip_reason == "merged", "second hit in the same frame is merged")
-	_check(p1 != null and p1.volume_db > base_db, "merged hit makes the first one louder")
+	var merged: bool = p2 == null and audio.last_skip_reason == "merged"
 	audio._id_frame.erase("hit_flesh")   # 프레임 묶기만 풀고 쿨다운은 그대로
 	_check(audio.play_id("hit_flesh") == null and audio.last_skip_reason == "cooldown", "hit right after is blocked by cooldown")
+	_check(p1 != null and p1.bus == &"SFX", "hit_flesh plays on the SFX bus")
+	_check(merged, "second hit in the same frame is merged")
+	_check(p1 != null and p1.volume_db > base_db, "merged hit makes the first one louder")
 	for i in 3:
 		audio.reset_sound_state()
 		await _frames(1)

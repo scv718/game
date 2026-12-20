@@ -367,6 +367,8 @@ const HAND_DELAY := 3.0 / 14.0
 static func hand_shot(actor: Node3D, target: Node3D, on_hit: Callable) -> void:
 	var actor_ref: WeakRef = weakref(actor)
 	var target_ref: WeakRef = weakref(target)
+	var view := actor.get("_model3d") as MercModel3D
+	var serial := view._art_serial if view else -1
 	actor.get_tree().create_timer(HAND_DELAY, false).timeout.connect(func():
 		var shooter: Node3D = actor_ref.get_ref()
 		var enemy := _live_target(target_ref)
@@ -381,6 +383,9 @@ static func hand_shot(actor: Node3D, target: Node3D, on_hit: Callable) -> void:
 		# 그림 속 총구: 발에서 약 28px 위, 옆을 볼 때 몸에서 약 28px 앞(px 0.125)
 		var muzzle := shooter.global_position + cb.y * 3.4 + cb.x * (f.x * 3.3) + cb.z * 0.3
 		var flight := clampf(muzzle.distance_to(enemy.global_position) / BULLET_SPEED, 0.04, 0.25)
+		# 종전 비행 시간은 보존하고 그림이 출발할 자리만 실제 총구로 옮긴다.
+		if is_instance_valid(view) and view.is_inside_tree():
+			muzzle = view.hand_shot_origin(serial, muzzle)
 		_bang(muzzle, (FX.Contact.body(enemy) - muzzle).normalized(), enemy, parent, on_hit, flight, -1, 0.35))
 
 
@@ -400,7 +405,7 @@ static func _impact(target_ref: WeakRef, parent_ref: WeakRef, on_hit: Callable, 
 	var parent: Node = parent_ref.get_ref()
 	if target == null or parent == null or not parent.is_inside_tree() or not on_hit.is_valid():
 		return
-	var hit_at := FX.Contact.body(target)
+	var hit_at := FX.Contact.impact(target)
 	FX.Contact.burst(parent, hit_at, "sun", 0.4, 0.0, index * 0.67)
 	_smoke(hit_at, parent, 0.51)
 	on_hit.call(target, index)

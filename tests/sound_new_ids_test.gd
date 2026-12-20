@@ -1,6 +1,6 @@
 extends SceneTree
 
-## 2026-11-24 ElevenLabs 테스트음 연결: 전사 망치·창병 창 공격음, 적이 목책·성벽·성문을 칠 때 재질 소리, 새 ID 음원 로드.
+## 직업별 무기, 방어시설 재질, 스킬과 게임 사건별 음원 연결.
 
 var checks := 0
 var failures := 0
@@ -35,6 +35,7 @@ func _run() -> void:
 		MD.MercClass.ARCHER: "merc_bow_shot",
 		MD.MercClass.MAGE: "merc_magic_cast",
 		MD.MercClass.SWORDSMAN: "merc_sword_swing",
+		MD.MercClass.ROGUE: "merc_dagger",
 	}
 	for cls in cases:
 		var m := _merc(cls)
@@ -131,8 +132,10 @@ func _run() -> void:
 	var audio := root.get_node_or_null("AudioManager")
 	if audio != null:
 		for id in new_ids:
-			audio.play_id(id, null)
-			_check(str(audio.last_skip_reason) != "missing", "%s plays through AudioManager (skip=%s)" % [id, audio.last_skip_reason])
+			if audio.sfx_voice_count() >= audio.MAX_SFX_VOICES:
+				audio.stop_one_shots()
+			var player: AudioStreamPlayer = audio.play_id(id, null)
+			_check(player != null and player.playing and player.stream != null, "%s plays through AudioManager (skip=%s)" % [id, audio.last_skip_reason])
 	else:
 		_check(false, "AudioManager autoload present")
 

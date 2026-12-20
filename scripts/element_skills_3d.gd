@@ -12,6 +12,16 @@ class_name ElementSkills3D
 
 const VFX := preload("res://scripts/vfx_player_3d.gd")
 const FX := preload("res://scripts/vfx/skill_playback.gd")
+const METEOR := preload("res://scripts/vfx/skill_meteor.gd")
+const FIRE_BARRIER := preload("res://scripts/vfx/skill_fire_barrier.gd")
+const SHADOW_DECOY := preload("res://scripts/shadow_decoy_3d.gd")
+const FRACTURE := preload("res://scripts/weakness_fracture_3d.gd")
+const IRON_STANDARD := preload("res://scripts/iron_standard_3d.gd")
+const BRACE := preload("res://scripts/brace_strike_3d.gd")
+const FIXED_SHOT := preload("res://scripts/fixed_shot_3d.gd")
+const BURN_TICKS := preload("res://scripts/burn_ticks_3d.gd")
+const EMBER_TRANSFER := preload("res://scripts/ember_transfer_3d.gd")
+const ECLIPSE_SUTURE := preload("res://scripts/eclipse_suture_3d.gd")
 
 const LOOK_ELEMENTS := {
 	"greatstaff_mage": "water", "mothbound_scholar": "water", "w2_spark_girl": "water",
@@ -54,8 +64,15 @@ const SWORDSMAN_SKILLS := {
 ## 궁수 외형별 Lv1·3·5·7·10 궁술(2026-12-16). 세오는 쇠뇌라 한 발이 무거운 쪽, 비앙(예전 저장)은 여러 발 쪽.
 ## 표에 없는 궁수 외형은 예전 등급 스킬(RangedSkills3D)을 쓴다. 남은 기술(다리 쏘기·발묶음·일제 사격)은 새 궁수 몫.
 const ARCHER_SKILLS := {
-	"crossbow_ranger": ["bow_mastery", "bow_aimed", "bow_pierce", "bow_focus", "bow_snipe"],
+	"crossbow_ranger": ["bow_mastery", "bow_aimed", "bow_pierce", "bow_watch", "bow_snipe"],
 	"beastkin_archer": ["bow_mastery", "bow_split", "bow_fan", "bow_focus", "bow_rain"],
+}
+const CLASS_LOADOUTS := {
+	MercenaryData.MercClass.SWORDSMAN: SWORDSMAN_SKILLS,
+	MercenaryData.MercClass.ARCHER: ARCHER_SKILLS,
+	MercenaryData.MercClass.MAGE: {"f1_tsundere": ["p_mastery", "f_lance", "f_blockade", "p_focus", "f_ignite"]},
+	MercenaryData.MercClass.WARRIOR: {"shortwand_elven_mage": ["sword_mastery", "axe_hook", "axe_sunder", "arms_focus", "axe_rend"]},
+	MercenaryData.MercClass.ROGUE: {"dagger_shadow_scout": ["sword_mastery", "dagger_twin", "dagger_slow", "arms_focus", "dagger_interrupt"]},
 }
 const ARROW_COLOR := Color("ffd27a")
 ## 등급별 공용 액티브 단계.
@@ -80,26 +97,30 @@ const SKILLS := {
 	"l_shock": {"name": "전기 충격", "element": "lightning", "tier": "basic", "kind": "single", "power": 1.2, "stun": 0.8, "cooldown": 7.0, "hit": "chain_hit", "light": [0.75, 0.5, 1.0, 6.0, 5.0, 0.0, 0.3]},
 	"l_discharge": {"name": "방전", "element": "lightning", "tier": "basic", "kind": "self_aoe", "power": 1.0, "radius": 4.0, "cooldown": 8.0, "vfx": "fx_discharge", "hit": "chain_hit", "light": [0.75, 0.5, 1.0, 10.0, 9.0, 0.08, 0.5]},
 	"l_chain": {"name": "라이트닝 체인", "element": "lightning", "tier": "mid", "kind": "chain", "power": 1.6, "count": 6, "cooldown": 10.0, "vfx": "chain_strike", "hit": "chain_hit", "light": [0.75, 0.5, 1.0, 8.0, 7.0, 0.06, 0.4]},
-	"l_storm": {"name": "보라 낙뢰", "element": "lightning", "tier": "high", "kind": "area", "power": 2.6, "radius": 5.5, "stun": 0.5, "delay": 0.3, "cooldown": 15.0, "vfx": "aoe_lightning", "ground3d": "storm"},
+	"l_storm": {"name": "보라 낙뢰", "element": "lightning", "tier": "high", "kind": "area", "power": 2.6, "radius": 5.5, "stun": 0.5, "delay": 0.3, "cooldown": 15.0, "vfx": "aoe_lightning", "sfx": "skill_storm", "ground3d": "storm"},
 	# 불 — 폭발·화상·지속 범위
 	"f_lance": {"name": "화염창", "element": "fire", "tier": "basic", "kind": "single", "power": 2.0, "cooldown": 6.0, "hit": "fire_lance_rare", "light": [1.0, 0.55, 0.2, 6.0, 5.0, 0.0, 0.4]},
 	"f_fireball": {"name": "화염구", "element": "fire", "tier": "basic", "kind": "proj_aoe", "power": 1.4, "radius": 2.5, "cooldown": 7.0, "proj": "bolt_fireball", "vfx": "fx_fire_burst", "mark": [0.14, 0.08, 0.05, 1.6, 1.5], "light": [1.0, 0.55, 0.2, 10.0, 7.0, 0.06, 0.6]},
 	"f_ignite": {"name": "발화", "element": "fire", "tier": "basic", "kind": "single", "power": 0.8, "burn": [0.5, 4.0], "cooldown": 7.0, "hit": "fx_burn", "light": [1.0, 0.55, 0.2, 4.0, 4.0, 0.0, 0.6]},
-	"f_wall": {"name": "불장막", "element": "fire", "tier": "mid", "kind": "area", "power": 1.3, "radius": 4.5, "burn": [0.35, 3.0], "cooldown": 11.0, "vfx": "aoe_fire_wall", "mark": [0.14, 0.08, 0.05, 4.0, 2.5], "light": [1.0, 0.55, 0.2, 10.0, 11.0, 0.06, 1.6]},
+	"f_ember_transfer": {"name": "불씨 전이", "element": "fire", "tier": "mid", "kind": "ember_transfer", "candidate": true,
+		"power": 1.25, "tick_power": 0.22, "ticks": 2, "radius": 3.6, "hop_time": 0.16, "cooldown": 8.0, "sfx": "skill_fireball",
+		"note": "화상이 남은 적을 공격하고 가장 가까운 불타지 않는 적 하나에게 불씨를 옮긴다. 옮겨 붙은 불은 다시 번지지 않는다."},
+	"f_wall": {"name": "불장막", "element": "fire", "tier": "mid", "kind": "area", "power": 1.3, "radius": 4.5, "burn": [0.35, 3.0], "cooldown": 11.0, "vfx": "aoe_fire_wall", "sfx": "skill_fire_wall", "mark": [0.14, 0.08, 0.05, 4.0, 2.5], "light": [1.0, 0.55, 0.2, 10.0, 11.0, 0.06, 1.6]},
+	"f_blockade": {"name": "화염 봉쇄", "element": "fire", "tier": "unique", "kind": "fire_barrier", "sfx": "skill_fire_wall", "power": 0.82, "burn": [0.31, 3.0], "width": 10.0, "depth": 3.2, "duration": 3.0, "cooldown": 11.0, "note": "3초 동안 가로로 이어진 불길. 불길에 닿은 적은 한 번 화상을 입는다."},
 	"f_meteor": {"name": "메테오", "element": "fire", "tier": "high", "kind": "area", "power": 3.0, "radius": 6.0, "delay": 0.75, "cooldown": 16.0, "vfx": "aoe_meteor", "ground3d": "meteor"},
 	# 물 — 밀치기·끌어모으기·관통(진형 붕괴)
 	"w_bolt": {"name": "물탄", "element": "water", "tier": "basic", "kind": "single", "power": 1.6, "cooldown": 5.0, "proj": "bolt_water", "hit": "fx_water_splash"},
 	"w_spray": {"name": "물보라", "element": "water", "tier": "basic", "kind": "cone", "power": 1.0, "reach": 9.0, "angle": 70.0, "cooldown": 7.0, "vfx": "water_spray", "hit": "fx_water_splash_small"},
 	"w_jet": {"name": "물줄기", "element": "water", "tier": "basic", "kind": "line", "power": 1.2, "count": 6, "width": 1.4, "cooldown": 7.0, "proj": "bolt_water_jet", "hit": "fx_water_splash_small"},
 	"w_geyser": {"name": "물기둥", "element": "water", "tier": "mid", "kind": "single", "power": 1.8, "stun": 1.5, "cooldown": 9.0, "hit": "water_geyser", "mark": [0.1, 0.2, 0.35, 1.4, 2.0]},
-	"w_wave": {"name": "해일", "element": "water", "tier": "mid", "kind": "cone", "power": 1.4, "reach": 11.0, "angle": 60.0, "push": 5.0, "delay": 0.4, "cooldown": 11.0, "vfx": "water_wave"},
-	"w_vortex": {"name": "소용돌이", "element": "water", "tier": "high", "kind": "area", "power": 2.2, "radius": 5.5, "pull": true, "cooldown": 15.0, "vfx": "water_vortex", "mark": [0.1, 0.2, 0.35, 4.5, 2.5]},
+	"w_wave": {"name": "해일", "element": "water", "tier": "mid", "kind": "wave_zone", "sfx": "skill_tide", "power": 1.4, "reach": 11.0, "width": 10.8, "depth": 7.5, "push": 5.0, "delay": 0.24, "travel": 0.50, "cooldown": 11.0},
+	"w_vortex": {"name": "소용돌이", "element": "water", "tier": "high", "kind": "area", "power": 2.2, "radius": 5.5, "pull": true, "cooldown": 15.0, "vfx": "water_vortex", "sfx": "skill_tide", "mark": [0.1, 0.2, 0.35, 4.5, 2.5]},
 	# 얼음 — 감속·빙결(진격 저지)
 	"i_lance": {"name": "서리창", "element": "ice", "tier": "basic", "kind": "single", "power": 1.8, "slow": [0.6, 2.0], "cooldown": 6.0, "hit": "frost_lance_rare", "light": [0.55, 0.8, 1.0, 5.0, 5.0, 0.0, 0.35]},
 	"i_bolt": {"name": "냉기탄", "element": "ice", "tier": "basic", "kind": "single", "power": 1.2, "slow": [0.45, 3.0], "cooldown": 6.0, "proj": "frost_bolt_small", "hit": "fx_frost_burst", "light": [0.55, 0.8, 1.0, 6.0, 5.0, 0.0, 0.4]},
-	"i_burst": {"name": "서리 분출", "element": "ice", "tier": "basic", "kind": "self_aoe", "power": 0.8, "radius": 4.5, "slow": [0.5, 3.0], "cooldown": 9.0, "vfx": "fx_frost_burst", "ground3d": "frost_burst", "light": [0.55, 0.8, 1.0, 9.0, 10.0, 0.05, 0.7]},
-	"i_spikes": {"name": "얼음 송곳", "element": "ice", "tier": "mid", "kind": "area", "power": 1.6, "radius": 4.5, "slow": [0.5, 3.0], "delay": 0.5, "cooldown": 11.0, "vfx": "aoe_ice_spikes", "ground3d": "spikes", "light": [0.55, 0.8, 1.0, 9.0, 10.0, 0.05, 0.7]},
-	"i_prison": {"name": "서리 감옥", "element": "ice", "tier": "high", "kind": "area", "power": 2.0, "radius": 5.0, "stun": 1.2, "slow": [0.4, 4.0], "cooldown": 15.0, "vfx": "frost_prison_unique", "ground3d": "prison", "light": [0.55, 0.8, 1.0, 10.0, 11.0, 0.06, 1.2]},
+	"i_burst": {"name": "서리 분출", "element": "ice", "tier": "basic", "kind": "self_aoe", "power": 0.8, "radius": 4.5, "slow": [0.5, 3.0], "cooldown": 9.0, "vfx": "fx_frost_burst", "sfx": "skill_frost_field", "ground3d": "frost_burst", "light": [0.55, 0.8, 1.0, 9.0, 10.0, 0.05, 0.7]},
+	"i_spikes": {"name": "얼음 송곳", "element": "ice", "tier": "mid", "kind": "area", "power": 1.6, "radius": 4.5, "slow": [0.5, 3.0], "delay": 0.5, "cooldown": 11.0, "vfx": "aoe_ice_spikes", "sfx": "skill_frost_field", "ground3d": "spikes", "light": [0.55, 0.8, 1.0, 9.0, 10.0, 0.05, 0.7]},
+	"i_prison": {"name": "서리 감옥", "element": "ice", "tier": "high", "kind": "area", "power": 2.0, "radius": 5.0, "stun": 1.2, "slow": [0.4, 4.0], "cooldown": 15.0, "vfx": "frost_prison_unique", "sfx": "skill_frost_field", "ground3d": "prison", "light": [0.55, 0.8, 1.0, 10.0, 11.0, 0.06, 1.2]},
 	# 공용 패시브(속성마다 칸 1·칸 4). 새 그림 없이 스킬 수치만 바꾼다. mod: power(위력 배수) · cooldown(쿨타임 배수)
 	# 대지 — 전선 통제(2026-11-30 단계표: 기본 돌 탄환·낙석·지면 충격 / 중급 대지 가시 / 상급 어스퀘이크). 수치는 프로토타입.
 	"e_bolt": {"name": "돌 탄환", "element": "earth", "tier": "basic", "kind": "single", "power": 1.7, "cooldown": 6.0, "proj": "bolt_earth", "hit": "fx_rock_hit"},
@@ -121,30 +142,60 @@ const SKILLS := {
 	# 검사 — 근접 무기 타격, 전방 베기, 직선 찌르기, 방패 제압.
 	"sword_mastery": {"name": "무기 숙련", "tier": "passive", "kind": "passive", "mod": {"power": 1.1}, "cooldown": 0.0},
 	"sword_focus": {"name": "검술 집중", "tier": "passive", "kind": "passive", "mod": {"cooldown": 0.85}, "cooldown": 0.0},
+	"arms_focus": {"name": "무기 집중", "tier": "passive", "kind": "passive", "mod": {"cooldown": 0.85}, "cooldown": 0.0},
 	"sword_quick_cut": {"name": "빠른 베기", "tier": "basic", "kind": "single", "power": 1.35, "cooldown": 4.0, "art": "quick_cut", "delay": 0.1, "art_sfx": "skill_blade_wave"},
 	"sword_lunge": {"name": "정면 찌르기", "tier": "basic", "kind": "single", "power": 1.6, "cooldown": 5.0, "art": "lunge", "delay": 0.14, "art_sfx": "skill_blade_wave"},
-	"sword_pommel": {"name": "자루 치기", "tier": "basic", "kind": "single", "power": 1.1, "stun": 0.6, "cooldown": 6.0, "hit": "hit_spark", "art": "pommel", "delay": 0.08, "art_sfx": "skill_knight_smash"},
-	"sword_shield_bash": {"name": "방패 강타", "tier": "basic", "kind": "single", "power": 1.05, "stun": 0.7, "push": 1.2, "cooldown": 7.0, "hit": "hit_spark", "art": "shield_bash", "delay": 0.16, "art_sfx": "skill_knight_smash"},
+	"sword_pommel": {"name": "자루 치기", "tier": "basic", "kind": "single", "power": 1.1, "stun": 0.6, "cooldown": 6.0, "hit": "hit_spark", "art": "pommel", "delay": 0.08, "art_sfx": "skill_shield"},
+	"sword_shield_bash": {"name": "방패 강타", "tier": "basic", "kind": "single", "power": 1.05, "stun": 0.7, "push": 1.2, "cooldown": 7.0, "hit": "hit_spark", "art": "shield_bash", "delay": 0.16, "art_sfx": "skill_shield"},
 	"sword_hamstring": {"name": "다리 베기", "tier": "mid", "kind": "single", "power": 1.25, "slow": [0.65, 2.0], "cooldown": 7.0, "hit": "shadow_strike_rare", "art": "hamstring", "delay": 0.15, "art_sfx": "skill_blade_wave"},
 	"sword_sweep": {"name": "가로 베기", "tier": "mid", "kind": "cone", "power": 1.15, "angle": 110.0, "cooldown": 8.0, "art": "sweep", "delay": 0.18, "art_sfx": "skill_blade_wave"},
 	"sword_pierce": {"name": "관통 찌르기", "tier": "mid", "kind": "line", "power": 1.45, "width": 0.75, "count": 3, "cooldown": 8.0, "art": "pierce", "delay": 0.16, "art_sfx": "skill_blade_wave"},
-	"sword_shield_push": {"name": "방패 밀어내기", "tier": "mid", "kind": "cone", "power": 0.9, "angle": 85.0, "push": 1.6, "cooldown": 9.0, "hit": "hit_spark", "art": "shield_push", "delay": 0.14, "art_sfx": "skill_knight_smash"},
+	"sword_shield_push": {"name": "방패 밀어내기", "tier": "mid", "kind": "cone", "power": 0.9, "angle": 85.0, "push": 1.6, "cooldown": 9.0, "hit": "hit_spark", "art": "shield_push", "delay": 0.14, "art_sfx": "skill_shield"},
 	"sword_heavy_cut": {"name": "내려 베기", "tier": "mid", "kind": "cone", "power": 1.7, "angle": 55.0, "cooldown": 10.0, "hit": "crimson_cleave_unique", "art": "heavy_cut", "delay": 0.32, "art_sfx": "skill_knight_smash"},
 	"sword_round_cut": {"name": "회전 베기", "tier": "high", "kind": "self_aoe", "power": 1.25, "radius": 4.5, "cooldown": 12.0, "art": "round_cut", "delay": 0.34, "art_sfx": "skill_blade_wave"},
 	"sword_hold_line": {"name": "전열 끊기", "tier": "high", "kind": "cone", "power": 1.15, "angle": 95.0, "stun": 0.8, "cooldown": 12.0, "hit": "ground_slam", "art": "hold_line", "delay": 0.3, "art_sfx": "skill_knight_smash"},
 	"sword_finisher": {"name": "결정타", "tier": "high", "kind": "single", "power": 2.3, "cooldown": 13.0, "hit": "critical_burst", "art": "finisher", "delay": 0.34, "art_sfx": "skill_execute"},
+	"axe_brace_strike": {"name": "버팀 일격", "tier": "basic", "kind": "brace_strike", "candidate": true,
+		"power": 0.95, "radius": 3.0, "duration": 0.85, "reduction": 0.25, "cooldown": 6.0,
+		"note": "방어 지점 근처에서 맞붙은 적을 자루로 친다. 0.85초 안에 그 적에게 받는 첫 근접 체력 피해를 25% 줄인다."},
+	"axe_iron_standard": {"name": "철기 군령", "tier": "unique", "kind": "iron_standard", "candidate": true,
+		"radius": 10.0, "limit": 3, "duration": 2.0, "bonus": 0.30, "cooldown": 22.0,
+		"note": "가까이서 싸우는 근접 동료가 둘 이상이면 군기를 꽂는다. 최대 세 명의 첫 근접 평타가 2초 안에 적중하면 30% 강해진다."},
+	"axe_pressure_reversal": {"name": "압박 반전", "tier": "high", "kind": "pressure_reversal", "candidate": true,
+		"power": 0.85, "windup": 0.25, "push": 1.8, "duration": 0.18, "cooldown": 13.0, "sfx": "skill_shield",
+		"note": "같은 아군을 에워싼 근접 적 둘을 동시에 타격하고 아군의 좌우로 벌린다."},
+	"axe_hook": {"name": "도끼 걸기", "tier": "basic", "kind": "single", "power": 1.10, "pull_distance": 1.45, "cooldown": 5.0, "art": "axe_hook", "delay": 0.19, "art_sfx": "skill_axe", "note": "도끼 날로 앞의 적 하나를 잡아당긴다."},
+	"axe_sunder": {"name": "갑주 깨기", "tier": "mid", "kind": "single", "power": 1.42, "expose_armor": 3.0, "cooldown": 9.0, "art": "axe_sunder", "delay": 0.26, "art_sfx": "skill_axe", "note": "갑주가 있는 적을 내려쳐 잠시 방어력을 낮춘다."},
+	"axe_rend": {"name": "전열 파쇄", "tier": "high", "kind": "cone", "power": 1.65, "angle": 84.0, "stun": 0.65, "push": 1.3, "min_targets": 2, "cooldown": 12.0, "art": "axe_rend", "delay": 0.37, "art_sfx": "skill_axe", "note": "두 명 이상 모인 앞줄을 도끼로 내려쳐 밀어낸다."},
+	"dagger_twin": {"name": "쌍날 찌르기", "tier": "basic", "kind": "single", "power": 0.75, "echo": 0.14, "cooldown": 4.5, "art": "dagger_twin", "delay": 0.10, "art_sfx": "skill_dagger", "note": "대상을 두 번 찌른다. 두 번째 타격 전 적이 근접 범위를 벗어나면 빗나간다."},
+	"dagger_slow": {"name": "힘줄 끊기", "tier": "mid", "kind": "single", "power": 1.03, "slow": [0.52, 2.25], "cooldown": 7.5, "art": "dagger_low", "delay": 0.15, "art_sfx": "skill_dagger", "note": "다리를 낮게 베어 진격을 늦춘다."},
+	"dagger_interrupt": {"name": "틈새 급습", "tier": "high", "kind": "single", "power": 1.7, "stun": 1.1, "target_roles": [MonsterRoles3D.Role.ASSASSIN, MonsterRoles3D.Role.DISRUPTOR, MonsterRoles3D.Role.SUPPORT], "only_roles": true, "cooldown": 11.0, "art": "dagger_interrupt", "delay": 0.17, "art_sfx": "skill_dagger", "note": "가까운 암살자·교란병·지원병을 찔러 행동을 끊고 한 걸음 물러선다."},
+	"dagger_weakness_fracture": {"name": "약점 실금", "tier": "mid", "kind": "weakness_fracture", "candidate": true,
+		"power": 1.10, "duration": 2.4, "bonus": 1.35, "half_angle": 55.0, "cooldown": 10.0, "sfx": "skill_dagger",
+		"note": "함께 싸우는 아군 쪽에 실금을 새긴다. 그 방향에서 다른 아군이 맞힌 근접 평타 한 번을 강화한다."},
+	# 미배정 레전더리 도적 시안. 발동에 성공한 경우에만 기존 쿨타임 경로를 탄다.
+	"dagger_legend_decoy": {"name": "그림자 미끼", "tier": "unique", "kind": "shadow_decoy", "sfx": "skill_shadow_decoy", "radius": 16.0, "duration": 1.2, "lockout": 5.0, "cooldown": 18.0, "note": "후열을 추격 중인 일반 근접 적 둘을 1.2초간 빈 측면으로 유인한다. 같은 적은 5초간 다시 유인할 수 없다."},
 	# 궁수 — 2026-12-16 궁술(무속성). 화살이 실제로 날아가 꽂힐 때 피해("arrows"). multi = 가까운 N명에게 한 발씩.
 	"bow_mastery": {"name": "궁술 숙련", "tier": "passive", "kind": "passive", "mod": {"power": 1.1}, "cooldown": 0.0},
 	"bow_focus": {"name": "사격 집중", "tier": "passive", "kind": "passive", "mod": {"cooldown": 0.85}, "cooldown": 0.0},
+	"bow_watch": {"name": "공성 사냥꾼", "tier": "passive", "kind": "passive", "mod": {"cooldown": 0.85}, "cooldown": 0.0, "note": "스킬 재사용 -15%. 저격은 사거리 안 공성병, 지원병, 지휘관을 우선한다."},
 	"bow_aimed": {"name": "조준 사격", "tier": "basic", "kind": "single", "power": 1.7, "cooldown": 5.0, "arrows": true, "hit": "hit_spark", "sfx": "merc_bow_shot"},
+	"bow_fixed_shot": {"name": "사선 고정", "tier": "basic", "kind": "fixed_shot", "power": 1.35, "width": 0.45, "cooldown": 5.0, "windup": 0.18, "arrows": true, "sfx": "merc_bow_shot", "note": "짧게 조준한 뒤 한 발을 직선으로 쏜다. 먼저 만난 적 한 명에게만 피해를 준다."},
 	"bow_split": {"name": "갈래 화살", "tier": "basic", "kind": "multi", "power": 1.0, "count": 3, "cooldown": 6.0, "arrows": true, "sfx": "skill_arrow_volley"},
 	"bow_leg": {"name": "다리 쏘기", "tier": "basic", "kind": "single", "power": 1.2, "slow": [0.55, 2.5], "cooldown": 6.0, "arrows": true, "hit": "hit_spark", "sfx": "merc_bow_shot"},
 	"bow_pierce": {"name": "관통 화살", "tier": "mid", "kind": "line", "power": 1.5, "width": 1.0, "count": 4, "cooldown": 8.0, "arrows": true, "hit": "piercing_thrust", "sfx": "merc_bow_shot"},
 	"bow_fan": {"name": "부채 사격", "tier": "mid", "kind": "cone", "power": 1.1, "reach": 16.0, "angle": 60.0, "cooldown": 9.0, "arrows": true, "sfx": "skill_arrow_volley"},
 	"bow_pin": {"name": "발묶음 화살", "tier": "mid", "kind": "single", "power": 1.4, "stun": 1.2, "cooldown": 9.0, "arrows": true, "hit": "hit_spark", "sfx": "merc_bow_shot"},
+	"bow_path_snare": {"name": "길목 멈춤살", "tier": "mid", "kind": "path_snare", "candidate": true, "arrows": true,
+		"power": 0.75, "radius": 1.1, "lead": 0.45, "windup": 0.18, "duration": 3.0, "bind": 0.6, "cooldown": 8.0,
+		"sfx": "merc_bow_shot", "note": "후열이나 방어 지점으로 오는 적 앞에 화살을 꽂는다. 3초 안에 처음 밟은 일반 근접 적 하나에게 피해를 주고 0.6초 동안 이동을 막는다."},
+	"bow_return_fire": {"name": "맞불 사격", "tier": "mid", "kind": "return_fire", "candidate": true, "arrows": true,
+		"power": 1.20, "window": 1.4, "hold": 0.45, "duration": 3.0, "cooldown": 11.0,
+		"sfx": "merc_bow_shot", "note": "같은 방어 구역 아군을 막 맞힌 사수에게 반격한다. 3초 안에 준비된 다음 일반 사격 한 번을 0.45초 늦춘다."},
 	"bow_rain": {"name": "화살비", "tier": "high", "kind": "area", "power": 1.9, "radius": 5.0, "delay": 0.45, "cooldown": 14.0, "vfx": "arrow_rain", "ground3d": "volley", "sfx": "skill_arrow_volley"},
-	"bow_snipe": {"name": "저격", "tier": "high", "kind": "single", "power": 3.0, "cooldown": 13.0, "arrows": true, "hit": "critical_burst", "sfx": "skill_execute"},
+	"bow_snipe": {"name": "저격", "tier": "high", "kind": "single", "power": 3.0, "cooldown": 13.0, "arrows": true, "hit": "critical_burst", "sfx": "skill_execute", "target_roles": [MonsterRoles3D.Role.SIEGE, MonsterRoles3D.Role.SUPPORT, MonsterRoles3D.Role.COMMANDER], "role_passive": "bow_watch"},
 	"bow_barrage": {"name": "일제 사격", "tier": "high", "kind": "multi", "power": 1.3, "count": 6, "cooldown": 13.0, "arrows": true, "sfx": "skill_arrow_volley"},
+	"bow_legend_cordon": {"name": "삼중 화살막", "tier": "unique", "kind": "volley_cordon", "power": 2.15, "radius": 3.6, "spacing": 4.3, "delay": 0.58, "gap": 0.24, "slow": [0.45, 2.2], "cooldown": 20.0, "ground3d": "volley", "sfx": "skill_arrow_volley", "note": "길목을 따라 세 차례 황금 화살이 이동하며 진입을 막는다. 겹친 범위에 있는 적도 한 번만 맞는다."},
 	# 란(navy_musketeer) 고유 — 마총술사: 등 뒤 황금 무기고(총 2~6정)를 스킬마다 다른 형태로 운용한다.
 	"r_arsenal": {"name": "황금 무기고", "element": "arcane", "tier": "unique", "kind": "passive", "cooldown": 0.0,
 		"note": "등 뒤 마법진과 머스킷 상시 소환. 평타 대신 총들이 각자 적을 쏜다. 칸이 열릴수록 총 +1(2~6정)", "power": 0.55},
@@ -163,6 +214,10 @@ const SKILLS := {
 		"note": "가장 위협적인(체력 많은) 적을 4초 동안 다른 공간에 가둔다 · 대지 룬: 시간 +50%"},
 	"s_compress": {"name": "공간 압축", "element": "void", "tier": "unique", "kind": "compress", "sfx": "skill_void", "power": 0.5, "radius": 10.0, "pull": 0.9, "stun": 1.0,
 		"cooldown": 12.0, "vfx": "void_compress", "note": "넓게 퍼진 적을 한 점으로 끌어모은다(1초 경직) · 물 룬: 모인 적 둔화 · 바람 룬: 범위 +30%"},
+	"s_eclipse_suture": {"name": "월식 봉합", "element": "void", "tier": "unique", "kind": "eclipse_suture", "candidate": true,
+		"warning": 0.35, "duration": 1.5, "min_angle": 45.0, "entry_radius": 2.2, "slow_factor": 0.7, "slow_time": 0.35,
+		"radius": 3.0, "tighten": 0.16, "power": 1.65, "root": 0.8, "cooldown": 24.0,
+		"note": "두 갈래로 접근하는 무리 앞에 초승달을 새긴다. 양쪽을 지난 적이 만나면 그 자리에 남은 적을 타격하고 0.8초간 이동을 멈춘다."},
 	"s_veil": {"name": "허수의 장막", "element": "void", "tier": "unique", "kind": "passive", "block_every": 1.2, "cooldown": 0.0,
 		"note": "주변 아군에게 오는 적 원거리 공격을 1.2초마다 하나 공간 너머로 지운다"},
 	"s_collapse": {"name": "차원 붕괴", "element": "void", "tier": "unique", "kind": "collapse", "sfx": "skill_void_collapse", "power": 3.2, "radius": 8.0, "delay": 1.0,
@@ -199,7 +254,8 @@ static func element_of_look(look: String) -> String:
 
 ## 이 속성·단계의 공용 액티브 id(표 순서).
 static func pool(element: String, tier: String) -> Array:
-	return SKILLS.keys().filter(func(id): return SKILLS[id].get("element", "") == element and SKILLS[id].tier == tier and SKILLS[id].kind != "passive")
+	return SKILLS.keys().filter(func(id): return SKILLS[id].get("element", "") == element and SKILLS[id].tier == tier \
+		and SKILLS[id].kind != "passive" and not SKILLS[id].get("candidate", false))
 
 
 ## 등급·속성·캐릭터로 정해지는 5칸(열림 여부와 관계없이). 공용 액티브 칸은 같은 단계끼리 표 순서대로 서로 다른 스킬.
@@ -231,9 +287,7 @@ static func slots_for(merc: MercenaryData) -> Array:
 	if merc == null:
 		return []
 	var look := MercSprite3D.look_for(merc.id)
-	var ids: Array = SWORDSMAN_SKILLS.get(look, []) if merc.merc_class == MercenaryData.MercClass.SWORDSMAN else []
-	if merc.merc_class == MercenaryData.MercClass.ARCHER:
-		ids = ARCHER_SKILLS.get(look, [])
+	var ids := _fixed_slots(look, merc.merc_class)
 	if ids.is_empty():
 		var element := element_of_look(look)
 		if element == "":
@@ -249,6 +303,11 @@ static func slots_for(merc: MercenaryData) -> Array:
 		if str(ids[i]) != "":
 			out.append({"id": ids[i], "def": SKILLS[ids[i]], "unlock": UNLOCK_LEVELS[i]})
 	return out
+
+
+static func _fixed_slots(look: String, merc_class: int) -> Array:
+	var by_look: Dictionary = CLASS_LOADOUTS.get(merc_class, {})
+	return by_look.get(look, [])
 
 
 ## 지금 쓸 수 있는(열린) 스킬.
@@ -275,13 +334,16 @@ static func casts_on_ground(merc: MercenaryData) -> bool:
 		return false
 	var look := MercSprite3D.look_for(merc.id)
 	return merc.merc_class == MercenaryData.MercClass.MAGE or LOOK_SKILLS.has(look) \
-		or (merc.merc_class == MercenaryData.MercClass.SWORDSMAN and SWORDSMAN_SKILLS.has(look)) \
-		or (merc.merc_class == MercenaryData.MercClass.ARCHER and ARCHER_SKILLS.has(look))
+		or not _fixed_slots(look, merc.merc_class).is_empty()
 
 
 ## 쿨타임이 끝난 열린 액티브 중 높은 칸부터 하나 쓴다. cds = {스킬 id: 남은 초}. 쓰면 그 스킬 이름, 못 쓰면 "".
 static func try_cast(merc: MercenaryData, cds: Dictionary, origin: Vector3, base_damage: int, reach: float, parent: Node, caster: Node3D = null, weapon_target: Node3D = null, tower: Node3D = null) -> String:
-	var list := unlocked(merc).filter(func(s): return not s.def.get("kind", "") in ["passive", "trigger"])
+	return _try_cast_slots(unlocked(merc), merc, cds, origin, base_damage, reach, parent, caster, weapon_target, tower)
+
+
+static func _try_cast_slots(slots: Array, merc: MercenaryData, cds: Dictionary, origin: Vector3, base_damage: int, reach: float, parent: Node, caster: Node3D = null, weapon_target: Node3D = null, tower: Node3D = null) -> String:
+	var list := slots.filter(func(s): return not s.def.get("kind", "") in ["passive", "trigger"])
 	if list.is_empty():
 		return ""
 	list.reverse()
@@ -291,9 +353,15 @@ static func try_cast(merc: MercenaryData, cds: Dictionary, origin: Vector3, base
 			continue
 		var def: Dictionary = s.def.duplicate()
 		def.rune_action = Runes3D.Combat.action(tower if tower != null else caster)
+		if def.get("kind") in ["fixed_shot", "path_snare", "return_fire"] and weapon_target == null:
+			continue  # 조준을 마친 공격 차례에서만 발사한다.
 		var hits := 0
+		var cast_plays_sound := false
 		if s.id == "legacy":
 			hits = RangedSkills3D.cast(def, origin, base_damage, reach, parent, caster)
+		elif def.get("kind") == "ember_transfer":
+			# 첫 타격에는 위력 패시브를, 전이 화상에는 원래 공격력의 22%를 적용한다.
+			hits = EMBER_TRANSFER.cast(def, origin, base_damage, reach, parent, caster, dmg)
 		elif str(def.get("kind", "")) == "smash":
 			hits = ImmortalKnight3D.smash(def, merc, origin, dmg, reach, parent, caster)
 		elif str(def.get("kind", "")) == "wave":
@@ -305,18 +373,28 @@ static func try_cast(merc: MercenaryData, cds: Dictionary, origin: Vector3, base
 		elif str(def.get("element", "")) == "arcane":
 			hits = Arsenal3D.cast(def, merc, origin, dmg, reach, parent, caster)
 		else:
-			hits = cast(def, origin, dmg, reach, parent, caster, weapon_target)
+			var roles: Array = def.get("target_roles", [])
+			if def.has("role_passive") and not has_unlocked(merc, str(def.role_passive)):
+				roles = []
+			hits = cast(def, origin, dmg, reach, parent, caster, weapon_target, roles)
+			cast_plays_sound = true
 		if hits > 0:
 			cds[s.id] = float(def.cooldown) * passive_mod(merc, "cooldown")
-			if def.has("sfx"):
+			if def.has("sfx") and not cast_plays_sound:
 				_play_sound(def, origin, parent.get_tree())   # 고유 스킬(cast()를 거치지 않음)
 			return str(def.name)
 	return ""
 
 
 ## 칸 설명 한 줄씩: "Lv5 화염구 (기본·7초)" · 패시브는 "Lv1 속성 숙련 (패시브)".
-static func describe(element: String, grade: String, look: String = "") -> Array:
-	var ids: Array = ARCHER_SKILLS.get(look, slot_ids(element, grade, look))
+static func describe(element: String, grade: String, look: String = "", merc_class := -1) -> Array:
+	if merc_class == -1:
+		merc_class = MercenaryData.MercClass.ARCHER if ARCHER_SKILLS.has(look) else MercCandidates.class_of_look(look)
+	var ids := _fixed_slots(look, merc_class)
+	if ids.is_empty():
+		if element.is_empty():
+			return []
+		ids = slot_ids(element, grade, look)
 	var out: Array = []
 	for i in ids.size():
 		var d: Dictionary = SKILLS.get(ids[i], {})
@@ -335,13 +413,67 @@ static func tick(cds: Dictionary, delta: float) -> void:
 
 
 ## 액티브 스킬 한 번. 무기 기술은 현재 공격 표적을 기준으로 조준한다.
-static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: float, parent: Node, caster: Node3D = null, weapon_target: Node3D = null) -> int:
+static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: float, parent: Node, caster: Node3D = null, weapon_target: Node3D = null, target_roles: Array = []) -> int:
 	if def.is_empty() or not is_instance_valid(parent) or not parent.is_inside_tree():
 		return 0
 	if not def.has("rune_action"):
 		def = def.duplicate()
 		def.rune_action = Runes3D.Combat.action(caster)
 	var tree := parent.get_tree()
+	if def.get("kind") == "eclipse_suture":
+		return ECLIPSE_SUTURE.cast(def, caster, reach, base_damage)
+	if def.get("kind") == "iron_standard":
+		return IRON_STANDARD.plant(def, caster)
+	if def.get("kind") == "brace_strike":
+		return BRACE.strike(def, caster, weapon_target, base_damage)
+	if def.get("kind") == "weakness_fracture":
+		if not FRACTURE.strike(def, caster, weapon_target, base_damage):
+			return 0
+		_play_sound(def, origin, tree)
+		return 1
+	# Prepared actions compare their original definitions, then bind runes at release.
+	if def.get("kind") in ["pressure_reversal", "path_snare"]:
+		def = def.duplicate()
+		def.erase("rune_action")
+	if def.get("kind") == "pressure_reversal":
+		if not is_instance_valid(caster) or not caster.has_method("_land_pressure_reversal"):
+			return 0
+		var count: int = caster._land_pressure_reversal(def, base_damage)
+		if count > 0:
+			_play_sound(def, origin, tree)
+		return count
+	if def.get("kind") == "shadow_decoy":
+		var distracted := SHADOW_DECOY.cast(def, parent, caster)
+		if distracted > 0:
+			_play_sound(def, origin, tree)
+		return distracted
+	if def.get("kind") == "ember_transfer":
+		var sent := EMBER_TRANSFER.cast(def, origin, base_damage, reach, parent, caster, base_damage)
+		if sent > 0:
+			_play_sound(def, origin, tree)
+		return sent
+	if def.get("kind") == "return_fire":
+		if not caster is MercenaryActor3D or caster._return_aim == null \
+				or not caster._return_aim.release(caster, weapon_target, def, base_damage):
+			return 0
+		_play_sound(def, origin, tree)
+		return 1
+	if def.get("kind") == "path_snare":
+		if not caster is MercenaryActor3D or not caster._release_path_snare(def, base_damage):
+			return 0
+		_play_sound(def, origin, tree)
+		return 1
+	if def.get("kind") == "fixed_shot":
+		if not FIXED_SHOT.release(def, origin, base_damage, reach, parent, caster, weapon_target):
+			return 0
+		_play_sound(def, origin, tree)
+		return 1  # 발사 후 빗나가거나 문이 닫혀도 사용한 한 발이다.
+	if def.get("kind") == "wave_zone":
+		return _cast_wave_zone(def, origin, base_damage, reach, parent, caster)
+	if def.get("kind") == "fire_barrier":
+		return _cast_fire_barrier(def, origin, base_damage, reach, parent, caster)
+	if def.get("kind") == "volley_cordon":
+		return _cast_volley_cordon(def, origin, base_damage, reach, parent, caster)
 	var near := RangedSkills3D.enemies_in_range(tree, origin, reach)
 	if weapon_target != null:
 		if is_instance_valid(caster) and caster.has_method("_can_reach"):
@@ -355,6 +487,19 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 	var dmg := maxi(1, roundi(base_damage * float(def.get("power", 1.0))))
 	var ink := FX.Contact.steel_for(caster) if def.has("art") else ""
 	var first: Node3D = near[0]
+	if def.get("only_roles", false) and target_roles.is_empty():
+		target_roles = def.target_roles
+	for role in target_roles:
+		var index := near.find_custom(func(enemy):
+			return enemy.get("role") == role and (not is_instance_valid(caster)
+				or not caster.has_method("_can_reach") or caster._can_reach(enemy)))
+		if index >= 0:
+			first = near[index]
+			break
+	if def.get("only_roles", false) and not target_roles.has(first.get("role")):
+		return 0
+	if def.has("expose_armor") and (not first.has_method("apply_armor_exposure") or float(first.get("armor")) >= 1.0):
+		return 0
 	var dir := Vector3(first.global_position.x - origin.x, 0.0, first.global_position.z - origin.z).normalized()
 	var hits: Array = []
 	var center := origin
@@ -392,9 +537,14 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 					hits.append(e)
 				if hits.size() >= int(def.get("count", 6)):
 					break
-	if hits.is_empty():
+	if hits.size() < int(def.get("min_targets", 1)):
 		return 0
+	if def.get("arrows", false) and def.get("kind") == "line":
+		_cast_piercing_bolt(def, origin, dir, dmg, reach, parent, caster)
+		return hits.size()
 	if def.has("art"):  # 검사 기술: 시전자가 직접 움직이며 벤다(피해는 아래 delay에)
+		if caster is MercenaryActor3D and caster._model3d != null:
+			caster._model3d.resolve_selected(str(def.art), float(def.get("delay", 0.0)))
 		SwordArts3D.perform(def, caster, origin, dir, first, reach, parent)
 	# 큰 그림(범위 이펙트)
 	var vfx := str(def.get("vfx", ""))
@@ -430,8 +580,7 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 						if SmoothVfx3D.enabled:  # 2026-12-14 시험: 도트 없는 화면용 매끈한 3D 메테오
 							SmoothVfx3D.meteor(center, r, delay0, parent)
 						else:
-							_meteor_descent(vfx, center, r, delay0, parent)
-							parent.create_tween().tween_interval(delay0).finished.connect(_meteor_ground.bind(center, r, parent))
+							METEOR.play(parent, center, r, delay0)
 					_:
 						match vfx:
 							"aoe_fire_wall":
@@ -453,8 +602,6 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 				FX.Currents.sector(parent, origin, dir, float(def.get("reach", reach)), float(def.get("angle", 60.0)), float(def.get("delay", 0.15)), str(def.get("element", "")))
 				if str(def.get("ground3d", "")) == "slam":  # 지면 충격: 맞은 자리 바닥이 갈라지고 돌이 튄다
 					_earth_slam(first.global_position, parent)
-				elif vfx == "water_wave":
-					_wave_front(origin, dir, float(def.get("reach", reach)), float(def.get("angle", 60.0)), float(def.get("delay", 0.0)), parent)
 				elif vfx in ["water_spray", "wind_gust"]:
 					FX.Currents.fan(parent, origin, dir, float(def.reach), float(def.angle), vfx == "water_spray", 0.18)
 				else:
@@ -474,11 +621,55 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 		FX.Currents.channel(parent, origin, dir, reach, float(def.get("width", 1.4)) * 2.0, str(def.get("element", "")))
 	if delay > 0.0:
 		# 전술 일시정지 중에는 날아가는 메시와 피해 예약이 함께 멈춰야 한다.
-		tree.create_timer(delay, false).timeout.connect(_land.bind(def, hits, center, dmg, dir, parent, ink))
+		if str(def.get("kind", "")) in ["area", "proj_aoe"]:
+			tree.create_timer(delay, false, true).timeout.connect(_land_in_area.bind(def, center, dmg, dir, parent, ink))
+		else:
+			var impact_timer := tree.create_timer(delay, false)
+			var presentation := def
+			if def.has("art") and caster is MercenaryActor3D and caster._model3d != null:
+				var model := caster._model3d as MercModel3D
+				model.follow_art(impact_timer, str(def.art), first)
+				if def.art == "shield_bash" and model._brace_step > 0.0:
+					presentation = def.duplicate()
+					presentation["_bash_contact"] = model.bash_contact.bind(model._art_serial)
+			impact_timer.timeout.connect(_land.bind(presentation, hits, center, dmg, dir, parent, ink))
 	else:
 		_land(def, hits, center, dmg, dir, parent, ink)
-	_play_sound(def, origin, tree)
+	if def.has("echo"):
+		var caster_ref: WeakRef = weakref(caster) if is_instance_valid(caster) else null
+		var echo_timer := tree.create_timer(delay + float(def.echo), false, true)
+		if caster is MercenaryActor3D and caster._model3d != null:
+			caster._model3d.follow_echo(echo_timer)
+		echo_timer.timeout.connect(_land_echo.bind(def, first, origin, reach, dmg, dir, parent, caster_ref, ink))
+	if not def.has("art"):
+		_play_sound(def, origin, tree)
 	return hits.size()
+
+
+static func _land_in_area(def: Dictionary, center: Vector3, dmg: int, dir: Vector3, parent: Variant, ink: String) -> void:
+	if not is_instance_valid(parent) or not parent.is_inside_tree() or parent.is_queued_for_deletion():
+		return
+	if def.get("ground3d") == "meteor":
+		_play_sound({"sfx": "skill_earth"}, center, parent.get_tree())
+	var hits := EnemyGrid3D.near(parent.get_tree(), center, float(def.get("radius", 4.0)))
+	_land(def, hits, center, dmg, dir, parent, ink)
+
+
+static func _land_echo(def: Dictionary, enemy: Variant, origin: Vector3, reach: float, damage: int, dir: Vector3,
+		parent: Variant, caster_ref: WeakRef, ink: String) -> void:
+	if not is_instance_valid(enemy) or not enemy.is_inside_tree() or not enemy.get("alive"):
+		return
+	var caster := caster_ref.get_ref() as Node3D if caster_ref != null else null
+	if caster_ref != null and (not is_instance_valid(caster) or not caster.is_inside_tree() or caster.get("alive") == false):
+		return
+	var source: Vector3 = caster.global_position if is_instance_valid(caster) and caster.is_inside_tree() else origin
+	if WorldCoords3D.distance_xz(source, enemy.global_position) > reach:
+		return
+	if is_instance_valid(caster) and caster.has_method("_can_reach") and not caster._can_reach(enemy):
+		return
+	if is_instance_valid(parent) and parent.is_inside_tree():
+		FX.Blade.cut(parent, FX.Contact.impact(enemy), "rose", -0.42, 0.57)
+	_land(def, [enemy], origin, damage, dir, parent, ink)
 
 
 ## 장면이 먼저 끝나면 타이머에 바인딩된 부모가 무효가 된다. Node로 변환하기 전에 확인한다.
@@ -503,6 +694,8 @@ static func _land(def: Dictionary, hits: Array, center: Vector3, dmg: int, dir: 
 		if not is_instance_valid(e) or not e.get("alive"):
 			continue
 		FX.land(def, parent, e, dir, ink)
+		if def.has("expose_armor") and e.has_method("apply_armor_exposure"):
+			e.apply_armor_exposure(float(def.expose_armor))
 		if e.has_method("take_damage"):
 			Runes3D.Combat.direct(def.get("rune_action", {}), e, dmg)
 		if def.has("slow"):
@@ -512,7 +705,13 @@ static func _land(def: Dictionary, hits: Array, center: Vector3, dmg: int, dir: 
 		if def.has("burn"):
 			_burn(e, maxi(1, roundi(dmg * float(def.burn[0]))), float(def.burn[1]))
 		if def.has("push"):
-			_shove(e, e.global_position + dir * float(def.push), 0.3)
+			var respect_solids: bool = def.get("kind") == "wave_zone" or str(def.get("art", "")).begins_with("axe_")
+			_shove(e, e.global_position + dir * float(def.push), 0.3, respect_solids)
+		if def.has("pull_distance"):
+			var stop_distance := maxf(0.0, WorldCoords3D.distance_xz(center, e.global_position) - 1.2)
+			var pull_distance := minf(float(def.pull_distance), stop_distance)
+			if pull_distance > 0.0:
+				_shove(e, e.global_position - dir * pull_distance, 0.19, true)
 		if def.get("pull", false):   # true = 0.6, 숫자면 그만큼(공간 압축 0.9)
 			var pull = def.pull
 			_shove(e, e.global_position.lerp(Vector3(center.x, e.global_position.y, center.z), 0.6 if pull is bool else float(pull)), 0.6)
@@ -532,16 +731,14 @@ static func is_stunned(e: Node) -> bool:
 
 ## 화상: 1초마다 per_tick 피해, seconds초 동안.
 static func _burn(e: Node, per_tick: int, seconds: float) -> void:
-	var tree := e.get_tree()
-	var id := e.get_instance_id()  # 노드를 람다에 잡으면 화상 중 죽은 적마다 "Lambda capture was freed" 에러가 난다
-	for i in int(seconds):
-		tree.create_timer(1.0 + i, false).timeout.connect(func():
-			var en := instance_from_id(id)
-			if is_instance_valid(en) and en.get("alive") and en.has_method("take_damage"):
-				Runes3D.Combat.derived(en, per_tick))
+	BURN_TICKS.add(e, per_tick, seconds)
 
 
-static func _shove(e: Node3D, to: Vector3, seconds: float) -> void:
+static func _shove(e: Node3D, to: Vector3, seconds: float, respect_solids := false) -> void:
+	if respect_solids and e is PhysicsBody3D:
+		var collision := KinematicCollision3D.new()
+		if (e as PhysicsBody3D).test_move(e.global_transform, to - e.global_position, collision):
+			to = e.global_position + collision.get_travel()
 	var tw := e.create_tween()
 	tw.tween_property(e, "global_position", Vector3(to.x, e.global_position.y, to.z), seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
@@ -564,38 +761,199 @@ static func _chain(near: Array, count: int) -> Array:
 	return hits
 
 
-static func _wave_front(origin: Vector3, dir: Vector3, reach: float, angle: float, delay: float, parent: Node) -> void:
+static func _direction_out(caster: Node3D, origin: Vector3, center: Vector3) -> Vector3:
+	var forward := (center - WorldCoords3D.flatten(origin)).normalized()
+	if is_instance_valid(caster) and caster.has_method("get_defense_zone"):
+		var zone := int(caster.call("get_defense_zone"))
+		var zone_name := str(MercenaryData.DEFENSE_NAMES.get(zone, "")).to_lower()
+		forward = WorldCoords3D.DIRECTION_XZ.get(zone_name, forward)
+	return Vector3.FORWARD if forward.is_zero_approx() else forward
+
+
+static func _cast_fire_barrier(def: Dictionary, origin: Vector3, base_damage: int, reach: float, parent: Node, caster: Node3D) -> int:
+	var tree := parent.get_tree()
+	var near := RangedSkills3D.enemies_in_range(tree, origin, reach)
+	if near.is_empty():
+		return 0
+	var width := float(def.width)
+	var depth := float(def.depth)
+	var duration := float(def.duration)
+	var center := WorldCoords3D.flatten(RangedSkills3D._densest(near, width * 0.5))
+	var normal := _direction_out(caster, origin, center)
+	var edge := center - normal * depth * 0.5
+	var size := Vector2(depth, width * 0.5)
+	var targets := _strip_targets(tree, edge, normal, size)
+	var hit := {}
+	var damage := maxi(1, roundi(base_damage * float(def.power)))
+	FIRE_BARRIER.play(parent, center, normal, width, depth, duration)
+	var barrier := parent.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	barrier.tween_method(func(_time: float):
+		for enemy in _strip_targets(tree, edge, normal, size):
+			var id: int = enemy.get_instance_id()
+			if not hit.has(id):
+				hit[id] = true
+				FX.Contact.burst(parent, FX.Contact.impact(enemy, 1.3), "fire", 0.62)
+				_land(def, [enemy], center, damage, normal, parent), 0.0, duration, duration)
+	_play_sound(def, origin, tree)
+	return maxi(1, targets.size())
+
+
+static func _cast_volley_cordon(def: Dictionary, origin: Vector3, base_damage: int, reach: float, parent: Node, caster: Node3D) -> int:
+	var tree := parent.get_tree()
+	var near := RangedSkills3D.enemies_in_range(tree, origin, reach)
+	if near.is_empty():
+		return 0
+	var radius := float(def.radius)
+	var center := WorldCoords3D.flatten(RangedSkills3D._densest(near, radius))
+	var forward := _direction_out(caster, origin, center)
+	var spacing := float(def.spacing)
+	var damage := maxi(1, roundi(base_damage * float(def.power)))
+	var struck := {}
+	for i in 3:
+		var landing := center + forward * spacing * (i - 1)
+		var delay := float(def.delay) + i * float(def.gap)
+		FX.Projectile.volley_warning(parent, landing, radius, delay)
+		FX.Projectile.rain(parent, landing, radius, delay, "snipe")
+		tree.create_timer(delay, false, true).timeout.connect(_land_volley_cordon.bind(def, parent, landing, forward, damage, struck))
+	return near.size()
+
+
+static func _land_volley_cordon(def: Dictionary, parent: Variant, center: Vector3, dir: Vector3, damage: int, struck: Dictionary) -> void:
+	if not is_instance_valid(parent) or not parent.is_inside_tree() or parent.is_queued_for_deletion():
+		return
+	var hits := EnemyGrid3D.near(parent.get_tree(), center, float(def.radius))
+	var fresh := []
+	for enemy in hits:
+		var id: int = enemy.get_instance_id()
+		if not struck.has(id):
+			struck[id] = true
+			fresh.append(enemy)
+	FX.Contact.burst(parent, center + Vector3.UP * 0.38, "sun", float(def.radius) * 0.55)
+	_play_sound(def, center, parent.get_tree())
+	_land(def, fresh, center, damage, dir, parent)
+
+
+static func _cast_wave_zone(def: Dictionary, origin: Vector3, base_damage: int, reach: float, parent: Node, caster: Node3D) -> int:
+	var tree := parent.get_tree()
+	var near := RangedSkills3D.enemies_in_range(tree, origin, maxf(reach, float(def.reach)))
+	if near.is_empty():
+		return 0
+	var half_width := float(def.width) * 0.5
+	var depth := float(def.depth)
+	var center := WorldCoords3D.flatten(RangedSkills3D._densest(near, half_width))
+	var forward := _direction_out(caster, origin, center)
+	var start := center - forward * depth * 0.5
+	var wait := float(def.delay)
+	var travel := float(def.travel)
+	var damage := maxi(1, roundi(base_damage * float(def.power)))
+	var state := {"front": -0.001, "hit": {}}
+	var size := Vector2(depth, half_width)
+	FX.Currents.wave_zone(parent, start, forward, depth, half_width * 2.0, wait + travel)
+	_wave_front(parent, start, forward, size, wait, travel,
+		_hit_swept_strip.bind(def, parent, start, forward, size, damage, state))
+	_play_sound(def, origin, tree)
+	return maxi(1, _strip_targets(tree, start, forward, size).size())
+
+
+static func _cast_piercing_bolt(def: Dictionary, origin: Vector3, dir: Vector3, damage: int, reach: float, parent: Node, caster: Node3D) -> void:
+	if dir.is_zero_approx():
+		return
+	var muzzle := FX.Contact.source(caster, origin + Vector3.UP * 1.2, dir)
+	var start := muzzle
+	var model := caster.get("_model3d") as MercModel3D if is_instance_valid(caster) else null
+	if model and model._pierce and model.released_now():
+		start = model._pierce.source(dir)
+	var length := maxf(0.01, reach - Vector3(start.x - origin.x, 0.0, start.z - origin.z).dot(dir))
+	var end := start + dir * length
+	var travel := length / RangedSkills3D.SHOT_SPEED
+	FX.Contact.burst(parent, muzzle, "sun", 0.52)
+	var size := Vector2(length, float(def.width))
+	var state := {"front": -0.001, "hit": {}}
+	# 화살 홈에서 출발한 화면의 볼트가 원래 관통선을 넘어서 먼저 맞아 보이지 않게 한다.
+	var offset := muzzle - start
+	var join_at := minf(length, maxf(3.0, 1.7 * maxf(0.0, offset.dot(dir)) + 1.0))
+	state.flight = FX.Projectile.fly(parent, muzzle, end, travel, "pierce", 1.0, null, 0.0, 3.0, null, func(t: float):
+		if not offset.is_zero_approx() and is_instance_valid(state.flight):
+			var remaining := 1.0 - smoothstep(0.0, join_at, t * length)
+			var bolt := state.flight as MeshInstance3D
+			bolt.global_position = start.lerp(end, t) + offset * remaining
+		_hit_swept_strip(t * length, def, parent, start, dir, size, damage, state))
+	_play_sound(def, origin, parent.get_tree())
+
+
+static func _strip_targets(tree: SceneTree, start: Vector3, forward: Vector3, size: Vector2) -> Array:
+	var side := forward.cross(Vector3.UP)
+	var center := start + forward * size.x * 0.5
+	var radius := Vector2(size.x * 0.5, size.y).length()
+	return EnemyGrid3D.near(tree, center, radius).filter(func(e):
+		var offset: Vector3 = e.global_position - start
+		var along := offset.dot(forward)
+		return along >= 0.0 and along <= size.x and absf(offset.dot(side)) <= size.y)
+
+
+static func _hit_swept_strip(front: float, def: Dictionary, parent: Node, start: Vector3, forward: Vector3,
+		size: Vector2, damage: int, state: Dictionary) -> void:
+	var back := float(state.front)
+	if is_equal_approx(back, front):
+		return
+	state.front = front
+	var hit: Dictionary = state.hit
+	var limit := int(def.get("count", 0))
+	if limit > 0 and hit.size() >= limit:
+		return
+	var band_start := start + forward * back
+	var targets := _strip_targets(parent.get_tree(), band_start, forward, Vector2(front - back, size.y))
+	if limit > 0:
+		targets.sort_custom(func(a, b):
+			return (a.global_position - start).dot(forward) < (b.global_position - start).dot(forward))
+	for e in targets:
+		var id: int = e.get_instance_id()
+		if hit.has(id):
+			continue
+		hit[id] = true
+		if def.get("kind") == "wave_zone":
+			FX.Contact.burst(parent, FX.Contact.impact(e, 1.2), "water", 0.71)
+		_land(def, [e], start, damage, forward, parent)
+		if limit > 0 and hit.size() >= limit:
+			break
+
+
+static func _wave_front(parent: Node, start: Vector3, forward: Vector3, size: Vector2, wait: float,
+		travel: float, on_step: Callable = Callable()) -> void:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var segments := 24
-	var half_angle := deg_to_rad(angle * 0.5)
-	var half_width := reach * sin(half_angle) * 1.24
-	var sweep := reach * 0.24
-	var setbacks := [0.17, 0.21, 0.10, 0.0, 0.24, 0.68, 1.35, 2.35]
-	var heights := [0.08, 0.75, 1.54, 1.94, 1.89, 1.32, 0.47, 0.08]
-	var crest := [Color("28bed9a8"), Color("17578ab5"), Color("38b7dacc"), Color("f2fffdf9"),
-		Color("c3fff5f3"), Color("5dd5e7c5"), Color("197fa891"), Color("34bfd600")]
+	var half_width := size.y
+	var sweep := 0.28
+	var setbacks := [0.22, 0.36, 0.17, 0.0, 0.28, 0.75, 1.44, 2.70]
+	var heights := [0.06, 0.72, 1.75, 2.67, 2.51, 1.48, 0.46, 0.06]
+	var crest := [Color("2cb9c78c"), Color("124f7db8"), Color("2497baca"), Color("81d8e7d6"),
+		Color("b9eee1c5"), Color("55c2ccc5"), Color("23768b8c"), Color("2bc0cc00")]
 	for slice in segments + 1:
 		var across := lerpf(-1.0, 1.0, float(slice) / segments)
 		var taper := 1.0 - pow(absf(across), 3.0)
-		var profile := taper * (0.91 + 0.09 * cos(across * TAU * 1.8))
-		var forward_offset := -sweep * across * across
+		var profile := FX.Currents.wave_profile(across, sweep)
 		for row in setbacks.size():
-			var height := lerpf(0.08, float(heights[row]), profile)
+			var height := lerpf(0.08, float(heights[row]), profile.y)
 			var tint: Color = crest[row]
 			tint.a *= smoothstep(0.0, 0.40, taper)
 			surface.set_color(tint)
-			surface.add_vertex(Vector3(across * half_width, height, forward_offset - float(setbacks[row])))
+			surface.add_vertex(Vector3(across * half_width, height, profile.x - float(setbacks[row])))
 	var wave := _make_vfx_mesh(parent, surface, setbacks.size(), segments + 1)
-	var forward := dir if not dir.is_zero_approx() else Vector3.FORWARD
 	wave.global_basis = Basis(Vector3.UP.cross(forward), Vector3.UP, forward)
-	wave.global_position = origin + forward * reach * 0.30
-	wave.scale = Vector3(0.78, 0.77, 1.0)
-	var travel := maxf(delay, 0.01)
-	FX.Currents.foam(wave, half_width, sweep, travel)
-	var tween := wave.create_tween()
-	tween.tween_property(wave, "global_position", origin + forward * reach, travel)
-	tween.parallel().tween_property(wave, "scale", Vector3.ONE, travel).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	wave.global_position = start
+	wave.visible = false
+	wave.add_to_group(&"skill_vfx_3d")
+	var tween := wave.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	tween.tween_interval(wait)
+	tween.tween_callback(func():
+		wave.show()
+		FX.Currents.foam(wave, half_width, sweep, travel))
+	tween.tween_method(func(front: float):
+		wave.global_position = start + forward * front
+		wave.scale.y = lerpf(0.40, 1.0, smoothstep(0.0, 0.35, front / size.x))
+		if on_step.is_valid():
+			on_step.call(front), 0.0, size.x, travel)
 	tween.tween_property(wave, "scale:y", 0.25, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.parallel().tween_property(wave, "transparency", 1.0, 0.30)
 	tween.tween_callback(wave.queue_free)
@@ -1639,96 +1997,9 @@ static func _screen_wash(parent: Node, color: Color, alpha: float, dur: float) -
 	tw.tween_callback(layer.queue_free)
 
 
-## 2026-12-14 메테오 애니풍 마법진(보라 낙뢰와 같은 기법): 떨어지는 동안(delay) 실제 반경만큼
-## 불 마법진이 그려지며 돌고 불씨가 떠오르고, 닿는 순간 화염 기둥·충격파가 터진다.
 const _METEOR_MAIN := Color(1.0, 0.32, 0.06)
 const _METEOR_SUB := Color(1.0, 0.62, 0.2)
 const _METEOR_WHITE := Color(1.0, 0.92, 0.75)
-
-
-static func _meteor_descent(_vfx: String, center: Vector3, radius: float, delay: float, parent: Node) -> void:
-	FX.Fire.fall(parent, center, radius, delay, true)
-	_effect_light(center, Color(1.0, 0.35, 0.1), 2.2, radius * 1.15, delay, 0.05, parent)
-	var root := Node3D.new()
-	parent.add_child(root)
-	root.global_transform = Transform3D(Basis.IDENTITY, center)
-	var mats: Array = []
-	var circle := _storm_circle(radius, mats, _METEOR_MAIN, _METEOR_SUB)
-	root.add_child(circle)
-	var glow := _storm_ground_glow(radius * 1.18, _METEOR_MAIN)
-	root.add_child(glow)
-	var mote_mats: Array = []
-	var motes := _storm_motes(radius, mote_mats, _METEOR_SUB)
-	root.add_child(motes)
-	var form := maxf(delay, 0.18)
-	circle.scale = Vector3(0.55, 1.0, 0.55)
-	var tw := root.create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(circle, "scale", Vector3.ONE, form).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_method(_storm_set_alpha.bind(mats), 0.0, 1.0, minf(form, 0.25))
-	tw.tween_method(_storm_set_shader_alpha.bind(glow), 0.0, 0.5, form)
-	tw.tween_property(circle.get_node("Inner"), "rotation:y", 1.8, delay + 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(circle.get_node("Outer"), "rotation:y", -0.7, delay + 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(motes, "position:y", 3.0, delay + 1.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	var fade := root.create_tween()
-	fade.tween_interval(delay + 0.3)
-	fade.tween_method(_storm_set_alpha.bind(mats), 1.0, 0.35, 0.5)
-	fade.tween_method(_storm_set_alpha.bind(mats), 0.35, 0.0, 0.9)
-	var glow_fade := root.create_tween()
-	glow_fade.tween_interval(delay + 0.08)
-	glow_fade.tween_method(_storm_set_shader_alpha.bind(glow), 0.5, 0.9, 0.08)
-	glow_fade.tween_method(_storm_set_shader_alpha.bind(glow), 0.9, 0.1, 0.55)
-	glow_fade.tween_method(_storm_set_shader_alpha.bind(glow), 0.1, 0.0, 1.1)
-	var mote_fade := root.create_tween()
-	mote_fade.tween_interval(delay + 0.5)
-	mote_fade.tween_method(_storm_set_alpha.bind(mote_mats), 1.0, 0.0, 0.9)
-	root.create_tween().tween_interval(delay + 3.0).finished.connect(root.queue_free)
-
-
-static func _meteor_ground(center: Vector3, radius: float, parent: Node) -> void:
-	_ensure_crystal()
-	_effect_light(center, Color(1.0, 0.55, 0.2), 5.0, radius * 1.3, 0.04, 0.48, parent)
-	_ground_patch(center, radius * 0.52, parent, _patch_tex(), Color(0.13, 0.07, 0.03), 0.68, 0.1, 1.4, 0.9)
-	_ground_patch(center + Vector3.UP * 0.015, radius * 0.34, parent, _patch_tex(), Color(1.0, 0.45, 0.1), 0.63, 0.08, 0.2, 0.45)
-	var rng := RandomNumberGenerator.new()
-	# 화염 기둥 세 겹 + 충격파 고리 + 불꽃(보라 낙뢰와 같은 기법, 불 팔레트)
-	var root := Node3D.new()
-	parent.add_child(root)
-	root.global_transform = Transform3D(Basis.IDENTITY, center)
-	for spec in [[0.62, 2.2, _METEOR_MAIN, 0.5], [0.38, 1.9, _METEOR_SUB, 0.7], [0.2, 1.6, _METEOR_WHITE, 1.0]]:
-		var pillar := _storm_pillar(radius * spec[0], radius * spec[1], spec[2])
-		pillar.scale = Vector3(0.75, 1.0, 0.75)
-		root.add_child(pillar)
-		var ptw := root.create_tween()
-		ptw.set_parallel(true)
-		ptw.tween_property(pillar, "scale", Vector3(1.1, 1.0, 1.1), 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		ptw.tween_method(_storm_set_shader_alpha.bind(pillar), spec[3], 0.0, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	var wave_mats: Array = []
-	var wave := _storm_ring(radius * 0.86, radius * 0.98, 0.16, _METEOR_SUB, 0.85, wave_mats, 1.0)
-	root.add_child(wave)
-	var wtw := root.create_tween()
-	wtw.set_parallel(true)
-	wtw.tween_property(wave, "scale", Vector3(1.75, 1.0, 1.75), 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	wtw.tween_method(_storm_set_alpha.bind(wave_mats), 1.0, 0.0, 0.55)
-	for spec in [[56, 0.85, 1.1, _METEOR_SUB, 0.9], [28, 0.5, 1.4, _METEOR_WHITE, 0.95]]:
-		var spark_mats: Array = []
-		var sparks := _storm_sparks(int(spec[0]), radius * spec[1], radius * spec[2], spec[3], spec[4], spark_mats, rng)
-		root.add_child(sparks)
-		var stw := root.create_tween()
-		stw.set_parallel(true)
-		stw.tween_property(sparks, "scale", Vector3(1.4, 0.7, 1.4), 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		stw.tween_method(_storm_set_alpha.bind(spark_mats), 1.0, 0.0, 0.55)
-	root.create_tween().tween_interval(1.2).finished.connect(root.queue_free)
-	var pieces := 7
-	for i in pieces:
-		var a := TAU * (i + rng.randf_range(-0.3, 0.3)) / pieces
-		var out := Vector3(cos(a), 0, sin(a))
-		var land := center + out * radius * rng.randf_range(0.40, 0.75)
-		var rock := _crystal(parent, center + out * 0.6, Basis(Vector3(rng.randf(), rng.randf(), rng.randf()).normalized(), rng.randf() * TAU), rng.randf_range(0.32, 0.58), rng.randf_range(0.38, 0.65), 0.0, 0.82, "rock")
-		var up := center.lerp(land, 0.5) + Vector3.UP * rng.randf_range(0.85, 1.55)
-		var tw := rock.create_tween()  # 위로 튀었다가 떨어진다
-		tw.tween_property(rock, "global_position", up, 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
-		tw.tween_property(rock, "global_position", land, 0.26).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 
 
 static func _frost_ground(center: Vector3, radius: float, parent: Node) -> void:
@@ -1824,8 +2095,6 @@ static func warm_up(tree: SceneTree) -> void:
 	for def in SKILLS.values():
 		if audio != null and audio.has_method("_streams_for") and sound_id(def) != "":
 			audio._streams_for(sound_id(def))
-		if audio != null and audio.has_method("_streams_for") and def.has("art_sfx"):
-			audio._streams_for(str(def.art_sfx))
 	for id in VFX.EFFECTS.keys() + VFX.ADVANCED_EFFECTS.keys():
 		ids[id] = true
 	var steps: Array[Callable] = [
@@ -1837,8 +2106,9 @@ static func warm_up(tree: SceneTree) -> void:
 		func(): _earthquake(c, 6.0, 0.4, vp),
 		func(): _earth_slam(c, vp),
 		func(): _wind_gale(c, 6.0, vp),
-		func(): _meteor_descent("aoe_meteor", c, 6.0, 0.75, vp); _meteor_ground(c, 6.0, vp),
-		func(): _wave_front(c, Vector3.RIGHT, 11.0, 60.0, 0.4, vp),
+		func(): METEOR.play(vp, c, 6.0, 0.0),
+		func(): METEOR.play(vp, c, 6.0, 0.75),
+		func(): _wave_front(vp, c, Vector3.RIGHT, Vector2(7.5, 5.4), 0.24, 0.50),
 		func(): FX.Lightning.chain(vp, c, [dummy]),
 		func(): FX.Projectile.rain(vp, c, 5.0, 0.45),
 		func(): FX.Projectile.pin(dummy),
@@ -1883,6 +2153,8 @@ const SKILL_SFX := {"fire": "skill_fireball", "lightning": "skill_lightning", "i
 
 
 static func sound_id(def: Dictionary) -> String:
+	if def.has("art_sfx"):
+		return str(def.art_sfx)
 	return str(def.get("sfx", SKILL_SFX.get(str(def.get("element", "")), "")))
 
 

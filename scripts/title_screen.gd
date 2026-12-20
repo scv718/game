@@ -14,6 +14,11 @@ var _message := ""
 func _ready() -> void:
 	get_tree().paused = true
 	_apply_design()
+	var audio := get_node_or_null("/root/AudioManager")
+	if audio != null and not SaveGame3D.has_pending_load():
+		audio.play_title_music(self)
+		for button: BaseButton in find_children("*", "BaseButton", true, false):
+			button.pressed.connect(audio.play_ui_click)
 	%NewGame.pressed.connect(_enter_game)
 	%LoadGame.pressed.connect(_show_slots)
 	%Options.pressed.connect(_show_options)
@@ -36,6 +41,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _show_slots() -> void:
+	SoundBank.play(self, "ui_open")
 	_message = ""
 	_refresh_text()
 	menu.hide()
@@ -49,6 +55,7 @@ func _show_slots() -> void:
 
 
 func _show_menu() -> void:
+	SoundBank.play(self, "ui_close")
 	_message = ""
 	_refresh_text()
 	slots.hide()
@@ -57,11 +64,13 @@ func _show_menu() -> void:
 
 
 func _show_options() -> void:
+	SoundBank.play(self, "ui_open")
 	menu.hide()
 	options.open()
 
 
 func _close_options() -> void:
+	SoundBank.play(self, "ui_close")
 	menu.show()
 	%Options.grab_focus()
 
@@ -70,6 +79,7 @@ func _load_slot(slot: String) -> void:
 	if SaveGame3D.queue_load(slot):
 		_enter_game()
 	else:
+		SoundBank.play(self, "ui_error")
 		_message = "save"
 		_refresh_text()
 

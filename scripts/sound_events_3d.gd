@@ -4,7 +4,7 @@ class_name SoundEvents3D
 ## 게임 사건 → 사운드(2026-11-16, 노트 11 사운드 목록). main_3d에 하나 둔다.
 ## - 음악: 시간이 아니라 게임 상태로 고른다(pick_music). 보스 > 웨이브 전투 > 던전 > 밤 > 낮.
 ## - 해질녘 연출: 종 → 음악이 잦아듦(DUSK_FADE) → 정적(DUSK_SILENCE) → (웨이브 밤이면) 포탈 울림 → 나팔 → 상태 음악.
-## - 환경음: 낮 마을(낮에만), 포탈(카메라 화면에서 가까울수록 크게).
+## - 환경음: 시간대와 카메라 위치, 던전 화면에 맞춰 전환한다.
 ## - 효과음: 용병 공격·사망, 적 피격·사망, 건설·오류, 명령, 버튼 클릭을 노드 신호에서 받아 AudioManager.play_id로 낸다.
 ##   일꾼 도끼질·곡괭이질은 WorkerSprite3D가 작업 모션의 타격 프레임에서 직접 부른다.
 
@@ -45,7 +45,17 @@ var boss_alive := 0
 var _music: AudioStreamPlayer = null
 var _music_old: AudioStreamPlayer = null
 var _music_base_db := 0.0
-var _music_fade_db := 0.0
+var _music_gain := 1.0
+var _music_fade: Tween
+var _current_id := ""
+var _day_id := "bgm_day"
+var _resume_at := {}
+var _cue: AudioStreamPlayer
+var _defeated := false
+var _encounter_open := false
+var _expedition: Node
+var _expedition_boss := false
+var _ambience: Node
 var _amb_village: AudioStreamPlayer = null
 var _amb_portal: AudioStreamPlayer = null
 var _amb_night: AudioStreamPlayer = null
@@ -60,19 +70,21 @@ var _audio: Node = null
 
 func _ready() -> void:
 	add_to_group("sound_events_3d")
-	process_mode = Node.PROCESS_MODE_ALWAYS
+	process_mode = Node.PROCESS_MODE_PAUSABLE
 	_audio = get_node_or_null("/root/AudioManager")
 	var time := get_node_or_null("/root/GameTime")
 	if time != null:
+		_day_id = "bgm_day" if int(time.get_day_number()) % 2 == 1 else "bgm_day_road"
 		time.phase_changed.connect(_on_phase_changed)
 	var waves := get_node_or_null("/root/WaveManager")
 	if waves != null:
 		waves.wave_triggered.connect(_on_wave_triggered)
 	var expedition := get_node_or_null("/root/DungeonExpedition")
 	if expedition != null and expedition.has_signal("expedition_ended"):
+		_expedition = expedition
 		_expedition_state = int(expedition.get("state"))
 		expedition.changed.connect(_on_expedition_changed.bind(expedition))
-		expedition.expedition_ended.connect(func(_s): _play("expedition_return"))
+		expedition.expedition_ended.connect(_on_expedition_end)
 	if time != null and time.has_signal("time_scale_changed"):
 		time.time_scale_changed.connect(func(_s): _play("ui_time_speed"))
 	var threat := get_node_or_null("/root/ThreatSystem")
@@ -100,11 +112,15 @@ func _late_wire() -> void:
 	if runtime != null and runtime.has_signal("encounter_started"):
 		runtime.encounter_started.connect(_on_encounter.bind(true).unbind(1))
 		runtime.encounter_ended.connect(_on_encounter.bind(false).unbind(1))
+		runtime.run_outcome.connect(_on_dungeon_outcome)
 	_amb_village = _start_loop("amb_day_village")
 	if _amb_village != null and not is_night():
 		_amb_village.volume_db = float(SoundBank.LOOPS.amb_day_village.db)
 	_amb_portal = _start_loop("amb_portal")
 	_amb_night = _start_loop("amb_night")
+	_ambience = preload("res://scripts/world_ambience_3d.gd").new()
+	add_child(_ambience)
+	_ambience.setup(_start_loop)
 	_scan()
 	refresh_music(true)
 
@@ -129,25 +145,24 @@ func is_night() -> bool:
 
 ## 상태를 다시 보고 곡이 바뀌어야 하면 바꾼다. 같은 곡이면 그대로 둔다. 해질녘 연출 중에는 비워 둔다.
 func refresh_music(instant := false) -> void:
-	if dusk_active:
+	if dusk_active or _defeated:
 		return
-	var want := pick_music(boss_alive > 0, wave_alive > 0, in_dungeon, is_night())
-	if want == music_state:
+	var want := pick_music(boss_alive > 0 or _expedition_boss, wave_alive > 0, in_dungeon, is_night())
+	if want == music_state and is_instance_valid(_music):
 		return
 	var battle := want == Music.NIGHT_WAVE or want == Music.BOSS
 	_switch_music(want, 0.0 if instant else (BATTLE_FADE if battle else MUSIC_FADE))
 
 
 func current_music_id() -> String:
-	return MUSIC_IDS.get(music_state, "")
+	return _current_id
 
 
-## 상태에 실제로 틀 곡 ID(파일이 없으면 대체 곡, 그것도 없으면 "").
 static func resolve_music_id(state: int) -> String:
 	var s := state
 	for i in 2:
 		var id: String = MUSIC_IDS.get(s, "")
-		if id != "" and SoundBank.load_loop(id) != null:
+		if id != "" and ResourceLoader.exists(SoundBank.loop_path(id)):
 			return id
 		if not MUSIC_FALLBACK.has(s):
 			break
@@ -156,43 +171,59 @@ static func resolve_music_id(state: int) -> String:
 
 
 func _switch_music(state: int, fade: float) -> void:
-	music_state = state
 	var id := resolve_music_id(state)
-	if _music != null and id != "" and _music.name == "Music_" + id:
-		return   # 대체 곡이 지금 곡과 같으면 끊지 않고 이어 간다
-	if _music_old != null and is_instance_valid(_music_old):
-		_music_old.queue_free()
-	_music_old = _music
-	_music = null
-	if _music_old != null:
-		var t := _music_old.create_tween()
-		t.tween_property(_music_old, "volume_db", SILENT_DB, maxf(fade, 0.05))
-		t.tween_callback(_music_old.queue_free)
-	var stream := SoundBank.load_loop(id) if id != "" else null
+	if state == Music.DAY and ResourceLoader.exists(SoundBank.loop_path(_day_id)):
+		id = _day_id
+	if is_instance_valid(_music) and id == _current_id:
+		music_state = state
+		return
+	var stream := SoundBank.load_loop(id)
 	if stream == null:
-		return   # 아직 음원이 없음: 상태만 기록(정식 음악이 오면 그대로 울린다)
+		return
+	if _music != null and (music_state == Music.DUNGEON or state == Music.DUNGEON):
+		_resume_at[_current_id] = _music.get_playback_position()
+	_fade_out_music(fade)
+	music_state = state
+	_current_id = id
 	_music = AudioStreamPlayer.new()
 	_music.name = "Music_" + id
 	_music.stream = stream
-	_music.bus = "Music"
+	_music.bus = &"Music"
 	_music_base_db = float(SoundBank.LOOPS[id].db)
-	_music_fade_db = SILENT_DB if fade > 0.0 else 0.0
-	_music.volume_db = _music_base_db + _music_fade_db
+	_music_gain = 0.0 if fade > 0.0 else 1.0
+	_music.volume_linear = db_to_linear(_music_base_db) * _music_gain
 	add_child(_music)
-	_music.play()
+	_music.play(float(_resume_at.get(id, 0.0)))
+	_resume_at.erase(id)
 	if fade > 0.0:
-		var t2 := create_tween()
-		t2.tween_property(self, "_music_fade_db", 0.0, fade)
+		_music_fade = create_tween().set_ignore_time_scale(true)
+		_music_fade.tween_property(self, "_music_gain", 1.0, fade).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
 func _fade_out_music(sec: float) -> void:
+	if _music_fade != null and _music_fade.is_valid():
+		_music_fade.kill()
 	music_state = Music.NONE
-	if _music != null:
-		var p := _music
-		_music = null
-		var t := p.create_tween()
-		t.tween_property(p, "volume_db", SILENT_DB, sec)
-		t.tween_callback(p.queue_free)
+	_current_id = ""
+	if _music == null:
+		return
+	if is_instance_valid(_music_old):
+		_music_old.queue_free()
+	_music_old = _music
+	_music = null
+	_music_old.name = "Fading_" + str(_music_old.get_instance_id())
+	var fade := _music_old.create_tween().set_ignore_time_scale(true)
+	fade.tween_property(_music_old, "volume_linear", 0.0, maxf(sec, 0.05)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	fade.tween_callback(_music_old.queue_free)
+
+
+func _advance_day_track() -> void:
+	if music_state != Music.DAY or not is_instance_valid(_music):
+		return
+	if _music.get_playback_position() < _music.stream.get_length() - MUSIC_FADE:
+		return
+	_day_id = "bgm_day_road" if _current_id == "bgm_day" else "bgm_day"
+	_switch_music(Music.DAY, MUSIC_FADE)
 
 
 func _start_loop(id: String) -> AudioStreamPlayer:
@@ -209,19 +240,31 @@ func _start_loop(id: String) -> AudioStreamPlayer:
 	return p
 
 
+var _cue_db := 0.0
+
+
 func _process(delta: float) -> void:
-	var duck := float(_audio.music_duck_db) if _audio != null else 0.0
+	var elapsed := delta / maxf(Engine.time_scale, 0.001)
+	var cue_active := is_instance_valid(_cue) and _cue.playing
+	_cue_db = move_toward(_cue_db, -8.0 if cue_active else 0.0, (45.0 if cue_active else 6.0) * elapsed)
 	if _music != null:
-		_music.volume_db = _music_base_db + _music_fade_db + duck
+		var duck := float(_audio.music_duck_db) if _audio != null else 0.0
+		_music.volume_linear = db_to_linear(_music_base_db + minf(_cue_db, duck)) * _music_gain
+		_advance_day_track()
+	var outside := 0.0
+	if is_instance_valid(_ambience):
+		_ambience.update_mix(elapsed, in_dungeon)
+		outside = _ambience.outside_db
+	var night := is_night()
 	if _amb_village != null:
-		var target := float(SoundBank.LOOPS.amb_day_village.db) if not is_night() and not dusk_active and not in_dungeon else SILENT_DB
-		_amb_village.volume_db = move_toward(_amb_village.volume_db, target, 12.0 * delta)
+		var target := float(SoundBank.LOOPS.amb_day_village.db) + outside if not night and not in_dungeon else SILENT_DB
+		_amb_village.volume_db = move_toward(_amb_village.volume_db, target, 15.0 * elapsed)
 	if _amb_night != null:
-		var night_target := float(SoundBank.LOOPS.amb_night.db) if is_night() and not dusk_active and not in_dungeon else SILENT_DB
-		_amb_night.volume_db = move_toward(_amb_night.volume_db, night_target, 12.0 * delta)
+		var target := float(SoundBank.LOOPS.amb_night.db) + outside if night and not in_dungeon else SILENT_DB
+		_amb_night.volume_db = move_toward(_amb_night.volume_db, target, 12.0 * elapsed)
 	if _amb_portal != null:
 		_amb_portal.volume_db = portal_volume_db() if not in_dungeon else SILENT_DB
-	_scan_left -= delta
+	_scan_left -= elapsed
 	if _scan_left <= 0.0:
 		_scan_left = SCAN_INTERVAL
 		_scan()
@@ -258,7 +301,7 @@ func _portals() -> Array:
 	if not _portal_cache.is_empty() and _portal_cache.size() == before:
 		return _portal_cache
 	var now := Time.get_ticks_msec()
-	if now - _portal_refind_ms < int(PORTAL_REFIND * 1000.0) and not _portal_cache.is_empty():
+	if now - _portal_refind_ms < int(PORTAL_REFIND * 1000.0):
 		return _portal_cache
 	_portal_refind_ms = now
 	_portal_cache = _find_portals()
@@ -291,29 +334,45 @@ func _camera() -> Camera3D:
 
 
 func _scan() -> void:
+	_update_dungeon()
 	var waves := 0
 	var bosses := 0
 	for e in get_tree().get_nodes_in_group("enemies_3d"):
-		if not is_instance_valid(e) or e.get("alive") == false or not e.has_meta("tier"):
+		if not is_instance_valid(e) or e.is_queued_for_deletion() or e.get("alive") == false or not e.has_meta("tier"):
 			continue
+		if e is EnemyActor3D and not e.has_meta("_sfx_arrived"):
+			_roar_if_boss(e)
 		waves += 1
 		if str(e.get_meta("tier")) == "boss":
 			bosses += 1
-	if wave_alive > 0 and waves == 0 and not dusk_active:
-		_play("jingle_victory")
+	var spawner := get_tree().get_first_node_in_group("first_encounter_spawner_3d")
+	if spawner != null and is_night():
+		waves += int(spawner.surge_status().waiting)
+	if wave_alive > 0 and waves == 0 and not dusk_active and not _defeated:
+		_jingle("jingle_victory")
 	wave_alive = waves
 	boss_alive = bosses
 
 
 ## ---------------- 낮밤·웨이브 ----------------
 
-func _on_phase_changed(phase: int, _day: int) -> void:
+func _on_phase_changed(phase: int, day: int) -> void:
+	if _defeated:
+		return
 	if phase == 1:
+		if wave_alive > 0:
+			_play("event_night_bell")
+			return
 		start_dusk()
 	else:
+		_day_id = "bgm_day" if day % 2 == 1 else "bgm_day_road"
+		_resume_at.clear()
 		dusk_active = false
 		_dusk_serial += 1
+		_scan()
 		_play("event_dawn_bell")
+		if wave_alive == 0 and not in_dungeon and not is_instance_valid(_cue):
+			_jingle("jingle_dawn")
 		refresh_music()
 
 
@@ -344,7 +403,7 @@ func start_dusk() -> void:
 		return
 	if _wave_night_pending:
 		_play("event_portal_surge")
-		var t := create_tween()
+		var t := create_tween().set_ignore_time_scale(true)
 		t.tween_property(self, "_portal_boost_db", PORTAL_SURGE_BOOST_DB, 0.8)
 		t.tween_interval(2.0)
 		t.tween_property(self, "_portal_boost_db", 0.0, 2.0)
@@ -359,7 +418,7 @@ func start_dusk() -> void:
 
 
 func _wait(sec: float) -> void:
-	await get_tree().create_timer(sec, true, false, true).timeout
+	await get_tree().create_timer(sec, false, false, true).timeout
 
 
 ## ---------------- 노드 신호 연결 ----------------
@@ -385,6 +444,9 @@ func _wire(node: Node) -> void:
 			var sid := enemy_attack_id(node, t)
 			if sid != "":
 				_play(sid, _pos(t) if structure_hit_id(t) != "" else _pos(node)))
+	elif node is CoreBuilding3D:
+		node.set_meta("_sfx_wired", true)
+		node.defense_failed.connect(_on_defense_failed)
 	elif node is Gate3D:
 		node.set_meta("_sfx_wired", true)
 		node.breached.connect(func(g): _play("gate_breach", _pos(g)))
@@ -404,13 +466,17 @@ func _wire(node: Node) -> void:
 	elif node is WorldSelection3D:
 		node.set_meta("_sfx_wired", true)
 		node.selection_changed.connect(func(it): if it is MercenaryActor3D: _play("ui_select_unit"))
+	elif node is UnitCommand3D:
+		node.set_meta("_sfx_wired", true)
+		node.units_selected.connect(func(): _play("ui_select_unit"))
+		node.order_issued.connect(func(): _play("ui_command"))
 	elif node is SaveGame3D:
 		node.set_meta("_sfx_wired", true)
 		node.saved.connect(func(_slot): _play("ui_save"))
 	elif node is TacticalCommandUI3D:
 		node.set_meta("_sfx_wired", true)
 		node.command_issued.connect(func(_c, _a): _play("ui_command"))
-	elif node is Control and node.get_script() != null:
+	elif (node is Control or node is CanvasLayer) and node.get_script() != null:
 		if node.is_node_ready():
 			_wire_window(node)
 		elif not node.has_meta("_sfx_win_wait"):
@@ -421,8 +487,24 @@ func _wire(node: Node) -> void:
 		node.feedback.connect(_on_feedback)
 
 
-func _wire_window(node: Control) -> void:
+func _wire_window(node: Node) -> void:
 	if not is_instance_valid(node) or node.has_meta("_sfx_wired"):
+		return
+	# 원정·치료는 레이어 전체를 숨기지 않고 내부 창만 접는다.
+	if node is ExpeditionUI3D or node is CareUI3D:
+		var panel := node.get("_window") as Control
+		if panel != null:
+			node.set_meta("_sfx_wired", true)
+			panel.visibility_changed.connect(func():
+				_play("ui_open" if panel.visible else "ui_close")
+				if node is ExpeditionUI3D:
+					_update_dungeon()
+					refresh_music())
+		return
+	if node is CanvasLayer:
+		if node.is_in_group("options_menu"):
+			node.set_meta("_sfx_wired", true)
+			node.visibility_changed.connect(func(): _play("ui_open" if node.visible else "ui_close"))
 		return
 	for g in WINDOW_GROUPS:
 		if node.is_in_group(g):
@@ -432,8 +514,11 @@ func _wire_window(node: Control) -> void:
 
 
 func _roar_if_boss(enemy: Node) -> void:
-	if not is_instance_valid(enemy):
+	if not is_instance_valid(enemy) or enemy.has_meta("_sfx_arrived"):
 		return
+	if enemy is EnemyActor3D and (not enemy.is_in_group("enemies_3d") or not enemy.alive):
+		return
+	enemy.set_meta("_sfx_arrived", true)
 	if enemy.has_meta("tier") and str(enemy.get_meta("tier")) == "boss":
 		_play("troll_roar", _pos(enemy))
 	var sid: String = ARRIVAL_SFX.get(str(enemy.get("sprite_look")), "")
@@ -496,10 +581,63 @@ func _on_expedition_changed(ex: Node) -> void:
 	if _expedition_state == 0 and st == 1:
 		_play("expedition_depart")
 	_expedition_state = st
+	_update_dungeon()
+	refresh_music()
+
+
+func _update_dungeon() -> void:
+	in_dungeon = _encounter_open
+	_expedition_boss = false
+	if _expedition == null or not _expedition.state in [
+			_expedition.State.CHOOSING, _expedition.State.IN_NODE, _expedition.State.NODE_DONE]:
+		return
+	var ui := get_tree().get_first_node_in_group("expedition_ui")
+	if ui != null and not ui.is_open():
+		return
+	in_dungeon = true
+	_expedition_boss = _expedition.state == _expedition.State.IN_NODE and _expedition.map != null \
+		and _expedition.map.node_type(_expedition.current_node) == DungeonNodeMap.BOSS
+
+
+func _on_expedition_end(summary: Dictionary) -> void:
+	if summary.get("wiped", false):
+		_jingle("jingle_defeat")
+	elif summary.get("boss", false):
+		_jingle("jingle_victory")
+	else:
+		_play("expedition_return")
+
+
+func _on_dungeon_outcome(outcome: int, _id: String) -> void:
+	if outcome == DungeonRuntime.Outcome.VICTORY:
+		_jingle("jingle_victory")
+	elif outcome == DungeonRuntime.Outcome.DEFEAT:
+		_jingle("jingle_defeat")
+
+
+func _on_defense_failed(_core: Node) -> void:
+	_defeated = true
+	_dusk_serial += 1
+	dusk_active = false
+	_fade_out_music(0.4)
+	_jingle("jingle_defeat")
+
+
+func _jingle(id: String) -> void:
+	if _audio == null:
+		return
+	if is_instance_valid(_cue) and _cue.playing:
+		if id != "jingle_defeat":
+			return
+		if _cue.get_meta("sound_id", "") == id:
+			return
+		_audio.stop_one_shot(_cue)
+	_cue = _audio.play_id(id)
 
 
 func _on_encounter(active: bool) -> void:
-	in_dungeon = active
+	_encounter_open = active
+	_update_dungeon()
 	refresh_music()
 
 
@@ -527,6 +665,8 @@ static func merc_attack_id(merc: Node) -> String:
 			return "merc_hammer_swing"
 		MercenaryData.MercClass.LANCER:
 			return "merc_spear_thrust"
+		MercenaryData.MercClass.ROGUE:
+			return "merc_dagger"
 	return "merc_sword_swing"
 
 
@@ -573,4 +713,4 @@ func _play(id: String, pos: Variant = null) -> void:
 		return
 	_audio.play_id(id, pos)
 	if id == "enemy_death_big" and _audio.last_skip_reason == "missing":
-		_audio.play_id("enemy_death_small", pos)   # 큰 사망음(P2)이 아직 없으면 작은 것으로
+		_audio.play_id("enemy_death_small", pos)

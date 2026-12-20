@@ -2,6 +2,8 @@ extends CharacterBody3D
 class_name EnemyActor3D
 
 const VFX = preload("res://scripts/vfx_player_3d.gd")
+const RETURN_FIRE := preload("res://scripts/return_fire_3d.gd")
+const RETURN_FIRE_DELAY := preload("res://scripts/return_fire_delay_3d.gd")
 
 ## TASK-3D-CMB-001-1 첫 일반 근접 Enemy Actor3D.
 ## 기존 enemy_actor.gd(CharacterBody2D)의 이동/교전/Gate Breach FSM을 3D Runtime으로
@@ -71,6 +73,12 @@ var _has_final := false
 var _stuck_timer := 0.0
 var _last_move_pos := Vector3.ZERO
 var _target: Node = null
+var _shadow_decoy: Node3D
+var _shadow_lock: SceneTreeTimer
+var _pressure_shift: Node
+var _return_fire_delay: RETURN_FIRE_DELAY
+var _eclipse_rates: Dictionary
+var _eclipse_rate := 1.0
 var _gate_target: Node = null
 var _structure_target: Node3D = null
 ## 처음 값을 적마다 흩어 둔다(한 웨이브가 같은 프레임에 일제히 훑지 않게, 2026-11-16 성능).
@@ -88,9 +96,10 @@ var _hit_flash_left := 0.0
 var _hit_flash_base_tint := Color.WHITE
 ## 외형 전용(전투 stat 무관): AI 몬스터 id. add_child 전에 Spawner가 설정한다.
 var model_id: String = ""
-## 외형 전용: PixelLab 도트 몬스터 id(MonsterSprite3D.LOOKS). 비우거나 시트가 없으면 model_id의 AI 3D 몬스터를 쓴다.
+## 외형과 저장 데이터가 공유하는 MonsterSprite3D.LOOKS ID. 모델이 없으면 기존 시트를 쓴다.
 var sprite_look: String = ""
 var _sprite: AnimatedSprite3D = null
+var _monster_model: MonsterModel3D
 var _walk_player: AnimationPlayer = null
 var _model_height := 1.8
 
@@ -99,6 +108,7 @@ var _model_height := 1.8
 var role := -1
 ## 받는 피해 배율(호위병 0.7).
 var armor := 1.0
+var _armor_exposure: SceneTreeTimer
 ## 성벽·건물·성문에 주는 피해 배율(공성병 2.5).
 var siege_multiplier := 1.0
 ## 용병·거점 공격 거리(원거리는 멀리서 쏜다).
@@ -157,10 +167,12 @@ func _ready() -> void:
 		0, _body_mesh.mesh.surface_get_material(0).duplicate())
 	# 밤 전투 가독성: 어둠에서도 보이는 발밑 팀 색 원판(NIGHT에만 표시).
 	_marker = TeamMarker3D.attach(self, TeamMarker3D.ENEMY_COLOR)
-	# 캡슐 placeholder 대신 캐릭터 모델(캡슐은 숨김, 계약 유지). Spawner가 sprite_look을 주면 도트 몬스터,
-	# model_id를 주면 AI 3D 몬스터 외형 + 걷기 동작, 아니면(또는 로드 실패 시) 기존 low-poly raider.
-	_sprite = _attach_sprite()
-	if _sprite != null:
+	_monster_model = _attach_monster_model()
+	if _monster_model == null:
+		_sprite = _attach_sprite()
+	else:
+		_model_height = _monster_model.display_height
+	if _monster_model != null or _sprite != null:
 		attack_performed.connect(_on_attack_visual)
 	elif model_id != "" and ResourceLoader.exists(ActorModel3D.ai_monster_path(model_id)):
 		_walk_player = ActorModel3D.attach_ai_monster(_visual, _body_mesh, model_id)
@@ -173,6 +185,12 @@ func _ready() -> void:
 		add_child(_climber)
 
 
+func _attach_monster_model() -> MonsterModel3D:
+	if is_in_group("ghosts_3d"):
+		return null
+	return MonsterModel3D.attach(_visual, _body_mesh, sprite_look)
+
+
 ## 도트 외형 붙이기. 망령(GhostActor3D)은 죽은 아군의 망령 시트로 바꾼다.
 func _attach_sprite() -> AnimatedSprite3D:
 	if sprite_look == "":
@@ -182,7 +200,11 @@ func _attach_sprite() -> AnimatedSprite3D:
 
 func _on_attack_visual(target: Node) -> void:
 	if is_instance_valid(target) and target is Node3D:
-		MonsterSprite3D.play_attack(_sprite, target.global_position - global_position, attack_interval)
+		if _monster_model != null:
+			var siege := state in [EnemyState.GATE_ATTACK, EnemyState.CORE_ATTACK, EnemyState.STRUCTURE_ATTACK]
+			_monster_model.play_attack(attack_interval, siege)
+		else:
+			MonsterSprite3D.play_attack(_sprite, target.global_position - global_position, attack_interval)
 
 
 ## Spawner가 식별 정보/방향을 설정한다.
@@ -214,6 +236,15 @@ func set_core_target(core: Node3D) -> void:
 		state = EnemyState.MOVE
 
 
+func apply_armor_exposure(seconds: float) -> void:
+	if not alive or armor >= 1.0 or seconds <= 0.0:
+		return
+	if _armor_exposure != null and _armor_exposure.time_left > 0.0:
+		_armor_exposure.time_left = maxf(_armor_exposure.time_left, seconds)
+	else:
+		_armor_exposure = get_tree().create_timer(seconds, false)
+
+
 ## HP 감소 처리. 0 이하가 되면 사망한다.
 func take_rune_damage(amount: int) -> void:
 	_receive_hp(amount)
@@ -235,7 +266,8 @@ func _receive_hp(amount: int) -> void:
 	if not alive or amount <= 0:
 		return
 	if armor != 1.0:
-		amount = maxi(1, int(round(amount * armor)))
+		var armor_factor := lerpf(armor, 1.0, 0.65) if _armor_exposure != null and _armor_exposure.time_left > 0.0 else armor
+		amount = maxi(1, int(round(amount * armor_factor)))
 	amount = Runes3D.Combat.absorb(self, amount)
 	if amount <= 0:
 		return
@@ -326,8 +358,7 @@ func is_emerging() -> bool:
 
 func _apply_emerge() -> void:
 	var k := 1.0 - clampf(_emerge_left / EMERGE_SECONDS, 0.0, 1.0)   # 0 = 막 나옴, 1 = 다 나옴
-	if _sprite != null:
-		_sprite.modulate = EMERGE_COLOR.lerp(Color.WHITE, k)
+	_set_visual_tint(EMERGE_COLOR.lerp(Color.WHITE, k))
 
 
 const CALM_SLICE := 3
@@ -355,6 +386,8 @@ func _physics_process(delta: float) -> void:
 	# 2026-12-01 속성 스킬 경직(ElementSkills3D.stun): 그동안 제자리.
 	if has_meta("stun_until") and Time.get_ticks_msec() < int(get_meta("stun_until")):
 		velocity = Vector3.ZERO
+		if _monster_model != null:
+			_update_visual_motion(delta)
 		return
 	# 2026-11-24 성능(동시 300마리 이상): 판단(표적 고르기·길찾기·공격)은 CALM_SLICE 틱에 한 번만(적마다 엇갈려, 초당 20번),
 	# 사이 틱에는 직전 속도로 움직이기만 한다(공격 중이면 그대로 서 있음). 건너뛴 시간은 다음 판단 틱에 더해
@@ -362,7 +395,10 @@ func _physics_process(delta: float) -> void:
 	# - 이동은 다음 길목 점·경유지까지 남은 거리(_fast_room) 안에서만: 지나쳐 버리면 그 점 둘레를 맴돌며 멈췄다.
 	# - 부딪히는 중이면(_bumping) 사이 틱에도 충돌 이동, 아니면 자리만 옮긴다(충돌 계산 생략).
 	# - 벽타기·무리·막 나온 적·맞아 번쩍이는 적은 매 틱 판단.
-	if _emerge_left <= 0.0 and _hit_flash_left <= 0.0 and _climber == null and pack == null 			and (Engine.get_physics_frames() + _slice) % (CALM_SLICE_FAR if _far_march and state == EnemyState.MOVE else CALM_SLICE) != 0 			and (state != EnemyState.MOVE or _fast_room > 0.0):
+	var release := _return_fire_delay != null and state == EnemyState.ATTACK and _return_fire_delay.release_tick == Engine.get_physics_frames()
+	if not release and _emerge_left <= 0.0 and _hit_flash_left <= 0.0 and _climber == null and pack == null \
+			and (Engine.get_physics_frames() + _slice) % (CALM_SLICE_FAR if _far_march and state == EnemyState.MOVE else CALM_SLICE) != 0 \
+			and (state != EnemyState.MOVE or _fast_room > 0.0):
 		_slice_debt += delta
 		if state == EnemyState.MOVE:
 			if _bumping:
@@ -386,11 +422,11 @@ func _physics_process(delta: float) -> void:
 	_attack_cd = maxf(0.0, _attack_cd - delta * (1.0 - float(get_meta("rune_state", {}).get("chill", 0))))
 	_tick_role(delta)
 	_tick_light(delta)
-	if _climber != null and (_climber.phase in [WallClimber3D.Phase.CLIMB, WallClimber3D.Phase.TOP] or state != EnemyState.ATTACK) and _climber.tick(delta):
-		_update_visual_motion()
+	if _climber != null and _eclipse_rate > 0.0 and (_climber.phase in [WallClimber3D.Phase.CLIMB, WallClimber3D.Phase.TOP] or state != EnemyState.ATTACK) and _climber.tick(delta):
+		_update_visual_motion(delta)
 		return
 	if _tick_pack(delta):
-		_update_visual_motion()
+		_update_visual_motion(delta)
 		return
 	# 2026-11-24 성능: 길 그물이 다시 구워지면(건물 파괴 등) 모든 길찾기 에이전트가 다음 호출 때 한꺼번에 길을 새로 찾아
 	# 300마리면 0.5초가량 멈췄다. 행군 중인 적은 길찾기 몫(REPATH_BUDGET)을 받을 때까지 에이전트를 건드리지 않고
@@ -399,7 +435,7 @@ func _physics_process(delta: float) -> void:
 		if not _take_repath_budget():
 			move_and_slide()
 			_fast_room = 0.0
-			_update_visual_motion()
+			_update_visual_motion(delta)
 			return
 		_nav_stale = false
 	match state:
@@ -428,15 +464,22 @@ func _physics_process(delta: float) -> void:
 			if _gap_left > 0.0:
 				room = minf(room, WorldCoords3D.distance_xz(global_position, _gap_exit) - REACH_DISTANCE)
 			_fast_room = room - 0.1
-	_update_visual_motion()
+	_update_visual_motion(delta)
 
 
 ## 2026-11-24 성능: 스프라이트 방향(8방향)·걷기 여부가 그대로면 애니메이션 갱신을 건너뛴다.
 var _vis_key := -1
 
 
-func _update_visual_motion() -> void:
+func _update_visual_motion(delta: float) -> void:
 	var spd := Vector2(velocity.x, velocity.z).length()
+	if _monster_model != null:
+		var climb := 0.0
+		if _climber != null and _climber.is_climbing():
+			climb = minf(_climber.progress / 0.12, (1.0 - _climber.progress) / 0.30)
+			climb = clampf(climb, 0.0, 1.0)
+		_monster_model.queue_motion(delta, spd, climb)
+		return
 	if _walk_player != null:
 		ActorModel3D.update_walk(_walk_player, spd, _model_height)
 	if _sprite == null:
@@ -587,7 +630,31 @@ func _is_calm() -> bool:
 	return true
 
 
+func is_eclipse_bound() -> bool:
+	return _eclipse_rate <= 0.0
+
+
+## 이속값을 덮어쓰지 않는다. 여러 봉합과 기존 감속이 끝나는 순서가 달라도 각자 해제된다.
+func set_eclipse_rate(source: int, factor: float) -> void:
+	if factor >= 1.0:
+		_eclipse_rates.erase(source)
+	else:
+		_eclipse_rates[source] = maxf(0.0, factor)
+	var next := 1.0
+	for rate: float in _eclipse_rates.values():
+		next = minf(next, rate)
+	if next == _eclipse_rate:
+		return
+	if _eclipse_rate > 0.0:
+		velocity *= next / _eclipse_rate
+	_eclipse_rate = next
+	_fast_room = 0.0
+
+
 func _move_towards(dest: Vector3, delta: float) -> bool:
+	if _eclipse_rate <= 0.0:
+		velocity = Vector3.ZERO
+		return true
 	# 목적지가 조금씩 움직여도(쫓는 표적·건물 공격 지점) 매 프레임 다시 길찾기하지 않는다(2026-11-08 끊김 수정).
 	# 2026-11-24 성능: 거점 공격 지점처럼 내 위치에 따라 조금씩 바뀌는 목적지 때문에 거의 매 판단마다 길을 새로 찾았다
 	# (240마리 교전에서 판단 틱 시간의 절반). 멀리 있을 땐 남은 거리의 REPATH_FAR_SHARE보다 크게 바뀔 때만,
@@ -626,7 +693,7 @@ func _move_towards(dest: Vector3, delta: float) -> bool:
 	# 2026-11-23: 전에는 무리를 빼서, 마지막 고비의 트롤 무리가 새벽까지 전장에 닿지 못했다.
 	var calm_lead: Node = pack.leader if pack != null and is_instance_valid(pack.leader) else self
 	var speed := move_speed * (MARCH_BOOST if calm_lead.get("_calm_left") > 0.0 and calm_lead.get("_hit_recent") <= 0.0 else 1.0)
-	velocity = NavigationPolicy3D.path_follow_velocity_xz(global_position, _nav_agent, speed)
+	velocity = NavigationPolicy3D.path_follow_velocity_xz(global_position, _nav_agent, speed * _eclipse_rate)
 	_face_velocity(delta)
 	move_and_slide()
 	return true
@@ -727,6 +794,77 @@ func _has_line_of_fire(target: Node3D) -> bool:
 	return space.intersect_ray(query).is_empty()
 
 
+func pressure_target() -> Node3D:
+	if not alive or is_queued_for_deletion() or not is_inside_tree() or state != EnemyState.ATTACK:
+		return null
+	if str(get_meta("tier", "common")) != "common" or is_in_group("ghosts_3d") or attack_range > ATTACK_RANGE or attack_range <= 0.0:
+		return null
+	if role not in [-1, MonsterRoles3D.Role.CHARGER, MonsterRoles3D.Role.ASSASSIN,
+			MonsterRoles3D.Role.BERSERKER, MonsterRoles3D.Role.GUARD, MonsterRoles3D.Role.DISRUPTOR]:
+		return null
+	if on_wall or global_position.y > 2.0 or is_emerging() or is_instance_valid(_shadow_decoy):
+		return null
+	if _climber != null and _climber.phase in [WallClimber3D.Phase.CLIMB, WallClimber3D.Phase.TOP]:
+		return null
+	if _panic_left > 0.0 or (pack != null and pack.is_marching()) or ElementSkills3D.is_stunned(self):
+		return null
+	if _target_invalid() or not _target.is_inside_tree() or _target.is_queued_for_deletion() or not _target.is_in_group("mercenaries_3d"):
+		return null
+	if _target.get("alive") != true or _target.global_position.y > 2.0 or WorldCoords3D.distance_xz(global_position, _target.global_position) > attack_range:
+		return null
+	return _target as Node3D
+
+
+## ATTACK에는 근접 추격과 실제 타격이 함께 들어 있다. 이동 중인 후열 추격만 허용한다.
+func decoy_pursuit_target() -> Node3D:
+	if not alive or is_queued_for_deletion() or state != EnemyState.ATTACK or _attack_cd > 0.0:
+		return null
+	if is_instance_valid(_shadow_decoy) or (_shadow_lock != null and _shadow_lock.time_left > 0.0):
+		return null
+	if str(get_meta("tier", "common")) != "common" or attack_range > ATTACK_RANGE:
+		return null
+	if role not in [MonsterRoles3D.Role.CHARGER, MonsterRoles3D.Role.ASSASSIN, MonsterRoles3D.Role.GUARD,
+			MonsterRoles3D.Role.BERSERKER, MonsterRoles3D.Role.DISRUPTOR]:
+		return null
+	if _target_invalid() or not _target.is_in_group("mercenaries_3d") or _target.is_queued_for_deletion():
+		return null
+	if on_wall or global_position.y > 2.0 or _target.global_position.y > 2.0 or is_emerging():
+		return null
+	if _panic_left > 0.0 or _charge_left > 0.0 or (pack != null and pack.is_marching()):
+		return null
+	if _climber != null and _climber.phase in [WallClimber3D.Phase.CLIMB, WallClimber3D.Phase.TOP]:
+		return null
+	if has_meta("stun_until") and Time.get_ticks_msec() < int(get_meta("stun_until")):
+		return null
+	var data := _target.get("merc_data") as MercenaryData
+	if data == null or not data.is_ranged():
+		return null
+	var to_prey: Vector3 = (_target.global_position - global_position).slide(Vector3.UP)
+	var dist := to_prey.length()
+	if dist <= attack_range or dist > decoy_chase_limit() or velocity.dot(to_prey) <= 0.0:
+		return null
+	return _target as Node3D
+
+
+func decoy_chase_limit() -> float:
+	return MonsterRoles3D.HUNT_GIVE_UP if _chases() else (AGGRO_GIVE_UP if _aggro else 0.0)
+
+
+## 원래 표적과 거점·경유지를 그대로 두고, 길찾기 목적지만 한 번씩 갱신한다.
+func follow_shadow(decoy: Node3D, lockout: float) -> void:
+	_shadow_decoy = decoy
+	_shadow_lock = get_tree().create_timer(lockout, false, true)
+	_has_nav_dest = false
+	velocity = Vector3.ZERO
+
+
+func release_shadow(decoy: Node3D) -> void:
+	if _shadow_decoy == decoy:
+		_shadow_decoy = null
+		_has_nav_dest = false
+		velocity = Vector3.ZERO
+
+
 ## 정지 상태에서 interval 단위로 target(Mercenary)을 공격한다. target이 죽거나
 ## attack range 밖으로 멀어지면 기존 접근(route)으로 복귀한다.
 func _tick_attack(delta: float) -> void:
@@ -737,10 +875,23 @@ func _tick_attack(delta: float) -> void:
 		_aggro = false
 		state = EnemyState.MOVE
 		return
+	if is_instance_valid(_shadow_decoy):
+		# 허상에 겹치거나 공격하지 않고 근접 사거리에서 멈춘다.
+		if WorldCoords3D.distance_xz(global_position, _shadow_decoy.global_position) <= attack_range:
+			velocity = Vector3.ZERO
+			return
+		if _move_towards(_shadow_decoy.global_position, delta):
+			return
+		release_shadow(_shadow_decoy)
 	var dist := WorldCoords3D.distance_xz(global_position, _target.global_position)
 	if dist > attack_range:
 		# 암살자·호위병은 표적을 쫓아간다(너무 멀어지면 포기). 나머지는 기존처럼 조금만 버틴다.
 		if (_chases() and dist <= MonsterRoles3D.HUNT_GIVE_UP) or (_aggro and dist <= AGGRO_GIVE_UP):
+			if is_instance_valid(_pressure_shift):
+				# 밀리는 동안 역방향 추격 이동만 보류한다. 사거리 안의 공격과 공격 주기는 그대로 둔다.
+				velocity = Vector3.ZERO
+				_face_towards(_target.global_position, delta)
+				return
 			if not _move_towards(_target.global_position, delta):
 				_target = null
 				state = EnemyState.MOVE
@@ -755,6 +906,8 @@ func _tick_attack(delta: float) -> void:
 	_face_towards(_target.global_position, delta)
 	if _attack_cd <= 0.0:
 		if _is_ranged():
+			if role == MonsterRoles3D.Role.RANGED and _return_fire_delay != null and _return_fire_delay.defer_shot():
+				return
 			RangedSkills3D.shot(global_position + Vector3.UP * 1.2, _target.global_position + Vector3.UP, get_parent(), shot_color)
 			if VoidSpace3D.veil_blocks(_target, global_position):   # 2026-12-06 셀레나 허수의 장막: 이 한 발은 지워진다
 				attack_performed.emit(_target)
@@ -762,7 +915,11 @@ func _tick_attack(delta: float) -> void:
 				return
 		var hit_target: Node = _target
 		if hit_target.has_method("take_damage"):
-			Runes3D.Combat.direct(Runes3D.Combat.action(self, false), hit_target, attack_damage)
+			var melee := hit_target is MercenaryActor3D and not _is_ranged()
+			var receipt := Callable()
+			if role == MonsterRoles3D.Role.RANGED and hit_target is MercenaryActor3D:
+				receipt = RETURN_FIRE.record.bind(self, hit_target)
+			Runes3D.Combat.direct(Runes3D.Combat.action(self, false), hit_target, attack_damage, self if melee else null, receipt)
 		if role == MonsterRoles3D.Role.SUPPORT:   # 2026-12-09 응시자: 맞은 용병은 잠시 받는 피해가 늘어난다
 			hit_target.set_meta("exposed_until", Time.get_ticks_msec() + int(MonsterRoles3D.EXPOSE_SECONDS * 1000.0))
 		attack_performed.emit(_target)
@@ -965,6 +1122,9 @@ func _start_gap_walk(wall: Node3D) -> void:
 func _tick_gap_walk(delta: float) -> bool:
 	if _gap_left <= 0.0:
 		return false
+	if _eclipse_rate <= 0.0:
+		velocity = Vector3.ZERO
+		return true
 	_gap_left -= delta
 	if _gap_last != Vector3.INF and global_position.distance_to(_gap_last) < 0.05:
 		_gap_still += delta
@@ -981,7 +1141,7 @@ func _tick_gap_walk(delta: float) -> bool:
 		_gap_left = 0.0
 		_has_nav_dest = false
 		return false
-	velocity = NavigationPolicy3D.velocity_towards_xz(global_position, _gap_exit, move_speed)
+	velocity = NavigationPolicy3D.velocity_towards_xz(global_position, _gap_exit, move_speed * _eclipse_rate)
 	_face_velocity(delta)
 	move_and_slide()
 	return true
@@ -1249,6 +1409,8 @@ func _apply_hit_visual() -> void:
 		(mat as StandardMaterial3D).emission = Color(0.9, 0.15, 0.1)
 	ActorModel3D.set_flash(_visual, true)
 	MonsterSprite3D.set_flash(_sprite, true)
+	if _monster_model != null:
+		_monster_model.set_flash(true)
 	_hit_flash_left = 0.15
 
 
@@ -1263,6 +1425,8 @@ func _tick_hit_flash(delta: float) -> void:
 		ActorModel3D.set_flash(_visual, false)
 		if _sprite != null:
 			_sprite.modulate = _hit_flash_base_tint
+		if _monster_model != null:
+			_monster_model.set_flash(false)
 
 
 ## death visual placeholder(월드 제거 직전 1회). VIS 교체 지점.
@@ -1515,6 +1679,8 @@ func _tick_role(delta: float) -> void:
 		if r > 0.0 and not _enraged:
 			_enraged = true
 			_show_intent("!!", Color(1.0, 0.25, 0.1), 2.0)
+			if _monster_model != null:
+				_monster_model.play_enrage(attack_interval)
 	if _charge_left > 0.0:
 		_charge_left -= delta
 		ms *= _charge_speed
@@ -1534,13 +1700,13 @@ func _tick_role(delta: float) -> void:
 	move_speed = _base_speed * ms
 	attack_damage = maxi(1, int(round(_base_damage * md * (1.0 - float(get_meta("rune_state", {}).get("weaken", 0))))))
 	attack_interval = _base_interval * mi
-	if _sprite != null and _hit_flash_left <= 0.0 and _emerge_left <= 0.0:
+	if (_sprite != null or _monster_model != null) and _hit_flash_left <= 0.0 and _emerge_left <= 0.0:
 		if _panic_left > 0.0:
-			_sprite.modulate = Color(0.7, 0.7, 0.85) * _dark_tint()
+			_set_visual_tint(Color(0.7, 0.7, 0.85) * _dark_tint())
 		elif _charge_left > 0.0:
-			_sprite.modulate = Color(1.0, 0.92, 0.7) * _dark_tint()
+			_set_visual_tint(Color(1.0, 0.92, 0.7) * _dark_tint())
 		else:
-			_sprite.modulate = Color(1.0, 1.0 - r * 0.55, 1.0 - r * 0.55) * _dark_tint()
+			_set_visual_tint(Color(1.0, 1.0 - r * 0.55, 1.0 - r * 0.55) * _dark_tint())
 
 
 ## ── 밤 어둠 (2026-11-23, NightLight3D) ──
@@ -1563,8 +1729,15 @@ func _tick_light(delta: float) -> void:
 		if _marker != null and is_instance_valid(_marker):
 			_marker.visible = _night and lit
 	_shade = move_toward(_shade, 1.0 if lit else 0.0, delta * 4.0)
-	if _sprite != null and _hit_flash_left <= 0.0 and _emerge_left <= 0.0 and role < 0 and pack == null:
-		_sprite.modulate = _dark_tint()
+	if _hit_flash_left <= 0.0 and _emerge_left <= 0.0 and role < 0 and pack == null:
+		_set_visual_tint(_dark_tint())
+
+
+func _set_visual_tint(tint: Color) -> void:
+	if _monster_model != null:
+		_monster_model.set_tint(tint)
+	elif _sprite != null:
+		_sprite.modulate = tint
 
 
 func _dark_tint() -> Color:
@@ -1643,6 +1816,10 @@ func _tick_pack_member(delta: float) -> bool:
 		_target = merc
 		state = EnemyState.ATTACK
 		return false
+	# 봉합 중에도 사거리 안의 공격은 허용하되, 정지한 시간을 대형 이탈 판정에 더하지 않는다.
+	if is_eclipse_bound():
+		velocity = Vector3.ZERO
+		return true
 	var spot := pack.formation_point(pack_slot)
 	if spot == Vector3.INF:
 		return false
@@ -1664,7 +1841,7 @@ func _tick_pack_member(delta: float) -> bool:
 		_has_nav_dest = false
 		var to := spot - global_position
 		to.y = 0.0
-		velocity = to.normalized() * move_speed
+		velocity = to.normalized() * move_speed * _eclipse_rate
 		_face_velocity(delta)
 		move_and_slide()
 	# 대형 자리로 못 가고 끼어 있으면(좁은 틈·목책) 무리에서 빠져 혼자 움직인다.

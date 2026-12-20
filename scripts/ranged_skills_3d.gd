@@ -7,6 +7,7 @@ class_name RangedSkills3D
 ##   일반 등급은 스킬이 없다. 수치는 프로토타입 값이다.
 
 const FX := preload("res://scripts/vfx/skill_playback.gd")
+const METEOR := preload("res://scripts/vfx/skill_meteor.gd")
 
 ## 땅에서의 사거리(유닛). 근접 사거리는 3.25, 캐릭터 폭은 약 3.
 ## 2026-11-19 사용자: "마법사랑 궁수 사거리가 너무 짧다, 창이랑 똑같아 보인다" → 9/8에서 20/17로.
@@ -178,8 +179,7 @@ static func cast(skill: Dictionary, origin: Vector3, base_damage: int, reach: fl
 				"nova":
 					ElementSkills3D._frost_prison(center, radius, float(skill.get("slow_time", 3.0)), parent)
 				"meteor":
-					FX.Fire.fall(parent, center, radius, 0.15, true)
-					ElementSkills3D._meteor_ground(center, radius, parent)
+					METEOR.play(parent, center, radius, 0.0)
 	# 등급별 예전 스킬은 원래의 즉시 피해를 유지한다. 공용 이펙트가 정한 시간은 그림에만 쓴다.
 	var source := FX.Contact.source(caster, origin + Vector3.UP * 1.2, origin.direction_to(near[0].global_position))
 	if not hits.is_empty():

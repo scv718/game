@@ -38,7 +38,7 @@ func _check_mage_roster() -> void:
 		"temple_healer": ["common", "ice", ["i_lance", "i_bolt", "i_burst"]],
 		"battle_medic": ["common", "earth", ["e_bolt", "e_rockfall", "e_slam"]],
 		"s2_tempest_witch": ["unique", "lightning", ["l_bolt", "l_chain", "l_shock"]],
-		"f1_tsundere": ["unique", "fire", ["f_lance", "f_wall", "f_ignite"]],
+		"f1_tsundere": ["unique", "fire", ["f_lance", "f_blockade", "f_ignite"]],
 		"moon_selene": ["unique", "lightning", ["l_bolt", "l_chain", "l_shock"]],
 	}
 	var mage_class := MercenaryData.MercClass.MAGE

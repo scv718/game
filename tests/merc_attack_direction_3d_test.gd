@@ -22,10 +22,15 @@ func _run() -> void:
 	root.add_child(world)
 	var merc: MercenaryActor3D = load("res://scenes/mercenary_3d.tscn").instantiate()
 	merc.merc_data = MercenaryData.new("direction_merc", "Direction Merc", MercenaryData.MercClass.SWORDSMAN)
-	merc.model_look = "night_courier"
+	merc.model_look = "field_alchemist"
 	MercSprite3D.assign_look(merc.merc_data.id, merc.model_look)
 	world.add_child(merc)
 	merc.set_physics_process(false)
+	if merc._sprite == null:
+		_check(false, "sprite fixture uses the sprite attack path")
+		world.free()
+		quit(1)
+		return
 	var enemy: EnemyActor3D = load("res://scenes/enemy_3d.tscn").instantiate()
 	world.add_child(enemy)
 	enemy.set_physics_process(false)

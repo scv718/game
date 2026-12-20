@@ -97,6 +97,35 @@ static func channel(parent: Node, origin: Vector3, dir: Vector3, length: float, 
 	Geo.play(parent, _shapes[key], &"WaterChannel", origin + Y * 0.15, axes, 0.72, 0.0, 0.31)
 
 
+## 예고의 윤곽과 방향 화살표를 파도가 지나가는 지면에 고정한다.
+static func wave_zone(parent: Node, start: Vector3, forward: Vector3, length: float, width: float, duration: float) -> void:
+	if not _shapes.has("wave_zone"):
+		var g := Geo.new()
+		var corners := [-Z * 0.5, Z * 0.5, X + Z * 0.5, X - Z * 0.5]
+		var pale := Color("8ceff3ad")
+		var rim := Color("409ba9aa")
+		var pool := Color("227b9a19")
+		g.quad(corners[0], corners[1], corners[2], corners[3], pool, pool, pool, pool)
+		for i in corners.size():
+			var a: Vector3 = corners[i]
+			var b: Vector3 = corners[(i + 1) % corners.size()]
+			g.shard(a, b, (b - a).cross(Y) * 0.014, rim, pale, 0.55)
+		for lane in [-0.25, 0.0, 0.25]:
+			var tip: Vector3 = X * 0.72 + Z * lane
+			for flank in [-1.0, 1.0]:
+				g.shard(tip - X * 0.13 + Z * (flank * 0.065), tip, Z * 0.011, rim, pale)
+		_shapes["wave_zone"] = g.bake()
+	var axes := Geo.flat(forward).scaled_local(Vector3(length, 1.0, width))
+	Geo.play(parent, _shapes["wave_zone"], &"TidalWaveBoundary", start + Y * 0.11, axes, duration + 0.12, 0.0, 0.78)
+
+
+static func wave_profile(across: float, sweep: float) -> Vector2:
+	var edge := 1.0 - pow(absf(across), 3.0)
+	var pulse := 0.86 + 0.19 * sin(across * 8.6) + 0.09 * cos(across * 18.9)
+	var setback := -sweep * across * across + edge * (0.18 * sin(across * 8.6) + 0.12 * cos(across * 15.7))
+	return Vector2(setback, edge * pulse)
+
+
 ## 파도 앞부분에 포말을 붙여 진행 방향을 읽을 수 있게 한다.
 static func foam(wave: MeshInstance3D, half_width: float, sweep: float, travel: float) -> void:
 	var key := "foam_" + str(half_width) + "_" + str(sweep)
@@ -107,16 +136,18 @@ static func foam(wave: MeshInstance3D, half_width: float, sweep: float, travel: 
 			var t := i / 56.0
 			var s := 2.0 * t - 1.0
 			var k := 1.0 - pow(absf(s), 3.0)
-			var height := k * (1.95 + 0.19 * sin(t * 26.0))
-			var crest := X * (s * half_width) + Y * height - Z * (sweep * s * s + 0.27)
-			g.rail(crest - Y * 0.61, crest + Y * 0.16, Color(p[1], 0), Color(p[2], k), Color(p[3], k), i == 0, 0.76)
+			var profile := wave_profile(s, sweep)
+			var crest := X * (s * half_width) + Y * (profile.y * 2.64) + Z * (profile.x - 0.15)
+			var cap := k * (0.32 + 0.68 * smoothstep(-0.22, 0.65, sin(25.0 * t + cos(t * 21.13))))
+			g.rail(crest - Y * 0.49, crest + Y * 0.18, Color(p[1], 0), Color(p[2], cap), Color(p[3], cap), i == 0, 0.76)
 		for i in 48:
 			var s := (i + 0.5) / 24.0 - 1.0
-			var h := (1.0 - pow(absf(s), 3.0)) * 1.86
-			var pos := X * (s * half_width) + Y * h - Z * (sweep * s * s + 0.25)
-			var r := 0.1 + 0.076 * sin(i * 10.7)
-			g.motion(0.08 + 0.06 * (i % 6), 0.66, Y * (1.8 + 1.1 * sin(2.35 * i)) + X * s + Z * 0.62, 2.39)
-			g.glow(pos, X * r * 1.44, Y * r * 2.2, p[3])
+			var profile := wave_profile(s, sweep)
+			var pos := X * (s * half_width) + Y * (profile.y * 2.38) + Z * (profile.x - 0.25)
+			var r := 0.18 + 0.10 * sin(i * 10.7)
+			var lift := Y * (1.6 + 0.82 * sin(2.35 * i)) + X * s * 0.63 + Z * 0.91
+			g.motion(0.04 + 0.065 * (i % 6), 0.63, lift, 2.04)
+			g.shard(pos - Z * 0.27, pos + Y * (r * 1.35) + Z * 0.18, X * r, p[2], p[3])
 		_shapes[key] = g.bake()
 	Geo.play(wave, _shapes[key], &"SeaFoam", wave.global_position, wave.global_basis, travel + 0.24, 0.0, 0.64)
 

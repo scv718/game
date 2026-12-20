@@ -11,19 +11,22 @@ static var _meshes := {}
 
 
 static func fly(parent: Node, start: Vector3, end: Vector3, flight: float, kind: String,
-		size := 1.0, target: Node3D = null, arc := 0.0, height := 3.0, caster: Node3D = null) -> MeshInstance3D:
+		size := 1.0, target: Node3D = null, arc := 0.0, height := 3.0, caster: Node3D = null,
+		on_advance: Callable = Callable()) -> MeshInstance3D:
 	var cb := Geo.view(parent)
 	var axes := Geo.along(end - start, cb)
 	var mi := Geo.make(parent, _mesh(kind), &"SkillFlight", start, axes.scaled_local(Vector3(0.06, size, size)))
 	var follow: WeakRef = weakref(target) if target != null else null
 	var tw := mi.create_tween()
+	if on_advance.is_valid():
+		tw.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	# 기존 클립의 자세 전환 중에만 발사점을 갱신한다. release가 있는 동작은 확정된 좌표를 그대로 사용한다.
 	var model := caster.get("_model3d") as Node3D if is_instance_valid(caster) else null
 	var hold := 0.0
 	if model and not (model.has_method("released_now") and model.call("released_now")):
 		hold = minf(0.065, flight * 0.28)
 		tw.tween_method(_aim.bind(mi, weakref(caster), end, cb, size), 0.0, 1.0, hold)
-	tw.tween_method(_move.bind(mi, end, cb, size, follow, arc, height), 0.0, 1.0, maxf(flight - hold, 0.001))
+	tw.tween_method(_move.bind(mi, end, cb, size, follow, arc, height, on_advance), 0.0, 1.0, maxf(flight - hold, 0.001))
 	tw.tween_callback(mi.queue_free)
 	return mi
 
@@ -38,7 +41,7 @@ static func _aim(t: float, mi: MeshInstance3D, owner_ref: WeakRef, end: Vector3,
 
 
 static func _move(t: float, mi: MeshInstance3D, end: Vector3, cb: Basis,
-		size: float, follow: WeakRef, arc: float, height: float) -> void:
+		size: float, follow: WeakRef, arc: float, height: float, on_advance: Callable) -> void:
 	if not mi.has_meta(&"launch"):
 		mi.set_meta(&"launch", mi.global_position)
 	var start: Vector3 = mi.get_meta(&"launch")
@@ -56,6 +59,8 @@ static func _move(t: float, mi: MeshInstance3D, end: Vector3, cb: Basis,
 	var stretch := clampf(start.distance_to(pos) / (4.5 * size), 0.06, 1.0)
 	mi.global_transform = Transform3D(axes.scaled_local(Vector3(stretch, 1, 1) * size), pos)
 	mi.set_instance_shader_parameter(&"phase", t)
+	if on_advance.is_valid():
+		on_advance.call(t)
 
 
 static func _mesh(kind: String) -> ArrayMesh:
@@ -63,8 +68,15 @@ static func _mesh(kind: String) -> ArrayMesh:
 		return _meshes[kind]
 	var g := Geo.new()
 	match kind:
-		"arrow", "pierce", "snipe":
+		"arrow", "pierce", "snipe", "fixed_shot":
 			_arrow(g, O, X, Y, kind)
+		"ember":
+			# 화염구보다 가는 한 줄. 넓은 폭발은 없다.
+			g.glow(-X * 0.32, X * 1.35, Y * 0.72, Color("ff5328b8"))
+			g.shard(-X * 3.6, X * 0.16, Y * 0.24, Color("df3119ac"), Color("ff973c"), 0.81)
+			g.shard(-X * 2.4, X * 0.10, Y * 0.12, Color("ffae53"), Color("fff9c5"), 0.85)
+			g.shard(-X * 2.1 + Y * 0.40, -X * 0.24, Y * 0.08, Color("f94b19c2"), Color("ffcd75"))
+			g.shard(-X * 2.8 - Y * 0.26, -X * 1.65 - Y * 0.17, Y * 0.065, Color("ff633a"), Color("ffcd75"))
 		"bullet":
 			var p: Array = Contact.COLORS.sun
 			g.glow(-X * 0.49, X * 1.65, Y * 0.53, Color(p[1], 0.62))
@@ -97,6 +109,19 @@ static func _mesh(kind: String) -> ArrayMesh:
 ## 화살은 쐐기촉, 자루, 두 갈래 깃과 가늘어지는 빛줄기를 각각 그린다.
 static func _arrow(g: RefCounted, tip: Vector3, forward: Vector3, side: Vector3, kind: String) -> void:
 	var p: Array = Contact.COLORS.sun
+	if kind == "fixed_shot":
+		# 일반 궁수의 한 발은 긴 빛줄기 없이 촉과 깃만 남긴다.
+		g.quad(tip - forward * 2.48 - side * 0.094, tip - forward * 2.48 + side * 0.094,
+				tip - forward * 0.3 + side * 0.094, tip - forward * 0.3 - side * 0.094,
+				Color("967045"), Color("967045"), Color("e4bd74"), Color("e4bd74"))
+		for sign_y in [-1.0, 1.0]:
+			var wing: Vector3 = side * sign_y
+			g.quad(tip, tip - forward * 0.63 + wing * 0.21, tip - forward * 0.49, tip - forward * 0.28,
+					Color("fff6ce"), Color("ffda86"), Color("e2aa58"), Color("fff6ce"))
+			var base := tip - forward * 1.8
+			g.quad(base, base - forward * 0.26 + wing * 0.18, base - forward * 0.78 + wing * 0.18,
+					base - forward * 0.53, Color("fde1ab"), Color("f8e4b4"), Color("be8451"), Color("f3c685"))
+		return
 	var heavy := kind == "snipe"
 	var trail := 6.6 if heavy else (5.3 if kind == "pierce" else 3.8)
 	var w := 0.3 if heavy else 0.19
@@ -223,7 +248,7 @@ static func pin(target: Node3D) -> void:
 
 
 ## 화살비는 마법진 없이 세 묶음이 판정 시점 전후로 떨어진다.
-static func rain(parent: Node, center: Vector3, radius: float, delay: float) -> void:
+static func rain(parent: Node, center: Vector3, radius: float, delay: float, arrows := "arrow") -> void:
 	var cb := Geo.view(parent)
 	var right := cb.x.slide(Y).normalized()
 	if right.is_zero_approx():
@@ -234,7 +259,7 @@ static func rain(parent: Node, center: Vector3, radius: float, delay: float) -> 
 	var fall := -offset.normalized()
 	var axes := Basis(fall, forward.cross(fall), forward)
 	for group in 3:
-		var key := "volley_%d" % group
+		var key := "volley_%s_%d" % [arrows, group]
 		if not _meshes.has(key):
 			var g := Geo.new()
 			for i in 6:
@@ -242,7 +267,7 @@ static func rain(parent: Node, center: Vector3, radius: float, delay: float) -> 
 				var a := 2.39996 * n
 				var r := sqrt((n + 0.7) / 18.0)
 				var pos := axes.inverse() * (right * cos(a) + forward * sin(a)) * r
-				_arrow(g, pos * 5.0, X, Y, "arrow")
+				_arrow(g, pos * 5.0, X, Y, arrows)
 			_meshes[key] = g.bake()
 		var landing := center + Y * 0.17
 		var duration := maxf(delay * 0.76, 0.08)
@@ -255,3 +280,34 @@ static func rain(parent: Node, center: Vector3, radius: float, delay: float) -> 
 		tw.tween_property(mi, "global_position", landing, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tw.tween_property(mi, "transparency", 1.0, 0.19)
 		tw.tween_callback(mi.queue_free)
+
+
+static func volley_warning(parent: Node, center: Vector3, radius: float, delay: float) -> void:
+	if not _meshes.has("volley_warning"):
+		var g := Geo.new()
+		for arm in 4:
+			var start := TAU * arm * 0.25 + 0.10
+			var inward := Vector3(cos(start), 0.0, sin(start))
+			var side := inward.cross(Y)
+			g.motion()
+			g.arc(0.98, 0.044, start, 1.21, Color("886034a1"), Color("f6c87fe0"), 0.0, -1.0, 0.0, false)
+			for i in 2:
+				g.motion(0.31 + float(i) * 0.13, 0.68 - float(i) * 0.13, -inward * 0.30)
+				var base := inward * (0.95 - float(i) * 0.12)
+				g.shard(base + side * 0.086, base - inward * 0.15, inward * 0.025, Color("e9a85a"),
+						Color("fff2c0"))
+				g.shard(base - side * 0.086, base - inward * 0.15, inward * 0.025, Color("e9a85a"),
+						Color("fff2c0"))
+		_meshes["volley_warning"] = g.bake()
+	var axes := Basis.IDENTITY.scaled(Vector3(radius, 1.0, radius))
+	var warning := Geo.make(parent, _meshes["volley_warning"], &"VolleyLandingZone", center + Y * 0.13, axes)
+	var duration := delay + 0.18
+	var hit_phase := delay / duration
+	warning.set_instance_shader_parameter(&"opacity", 0.39)
+	var tween := warning.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	tween.tween_method(func(t: float):
+		var lead := smoothstep(0.12, hit_phase, t)
+		var fade := 1.0 - smoothstep(hit_phase, 1.0, t)
+		warning.set_instance_shader_parameter(&"phase", t)
+		warning.set_instance_shader_parameter(&"opacity", lerpf(0.39, 1.0, lead) * fade), 0.0, 1.0, duration)
+	tween.tween_callback(warning.queue_free)

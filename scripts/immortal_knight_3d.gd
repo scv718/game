@@ -217,7 +217,7 @@ static func _sweep(actor: Node3D, radius: float, dmg: int, undying: bool) -> int
 	var n := 0
 	for e in EnemyGrid3D.near(actor.get_tree(), actor.global_position, radius):
 		if is_instance_valid(e) and e.get("alive") and e.has_method("take_damage"):
-			FX.Blade.cut(actor.get_parent(), FX.Contact.body(e), "sun" if undying else "silver", 0.19, 0.75 if undying else 1.0)
+			FX.Blade.cut(actor.get_parent(), FX.Contact.impact(e), "sun" if undying else "silver", 0.19, 0.75 if undying else 1.0)
 			Runes3D.Combat.direct(action, e, dmg)
 			n += 1
 	return n
@@ -291,5 +291,5 @@ static func smash(def: Dictionary, merc: MercenaryData, origin: Vector3, dmg: in
 		FX.Blade.trace(caster, 0.52)
 		Guard.shock(parent, origin, dir, float(def.reach), float(def.angle))
 		if is_instance_valid(first) and first.is_inside_tree():
-			FX.Contact.burst(parent, FX.Contact.body(first, 2.2), "silver", 1.35)
+			FX.Contact.burst(parent, FX.Contact.impact(first, 2.2), "silver", 1.35)
 	return hits

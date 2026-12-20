@@ -3,6 +3,13 @@ class_name MercenaryActor3D
 
 const VFX = preload("res://scripts/vfx_player_3d.gd")
 const SKILL_FX := preload("res://scripts/vfx/skill_playback.gd")
+const FIXED_SHOT := preload("res://scripts/fixed_shot_3d.gd")
+const SNARE_AIM := preload("res://scripts/path_snare_aim_3d.gd")
+const RETURN_FIRE := preload("res://scripts/return_fire_3d.gd")
+const PRESSURE := preload("res://scripts/pressure_reversal_3d.gd")
+const FRACTURE := preload("res://scripts/weakness_fracture_3d.gd")
+const IRON_STANDARD := preload("res://scripts/iron_standard_3d.gd")
+const BRACE := preload("res://scripts/brace_strike_3d.gd")
 const VFX_PROFILES = preload("res://scripts/mercenary_vfx_profiles_3d.gd")
 
 ## TASK-3D-CMB-001-1 Mercenary Actor3D.
@@ -102,6 +109,14 @@ var _target: Node = null
 var _attack_cd := 0.0
 ## 2026-12-01 속성 스킬: 스킬별 남은 쿨타임, 마지막으로 쓴 스킬 이름.
 var _skill_cds := {}
+var _fixed_aim: FIXED_SHOT.Aim
+var _snare_aim: SNARE_AIM
+var _return_aim: RETURN_FIRE
+var _aim_interrupted := false
+var _pressure: PRESSURE
+var _brace_guard: BRACE
+var _pressure_interrupted := false
+var _post_order: Dictionary
 var last_skill := ""
 ## 2026-12-16 검사 기술 동작 중 남은 초(SwordArts3D가 정한다). 그동안 AI가 위치·방향을 건드리지 않는다.
 var art_lock := 0.0
@@ -224,6 +239,25 @@ var _idle_scan_left := 0.0
 
 
 func _physics_process(delta: float) -> void:
+	if _return_aim != null and (not alive or on_wall or art_lock > 0.0 or (not drafted and state != MercState.ATTACK) \
+			or (drafted and is_instance_valid(_order_target) and _order_target != _target) \
+			or _target_invalid() or not _in_attack_range() or _target.get_instance_id() != _return_aim.target_id):
+		_return_aim = null
+	if _snare_aim != null and (not alive or on_wall or art_lock > 0.0 or (not drafted and state != MercState.ATTACK) \
+			or (drafted and is_instance_valid(_order_target) and _order_target != _target) \
+			or _target_invalid() or not _in_attack_range() or (drafted and not _draft_arrived and _order_target == null)):
+		_cancel_snare_aim()
+	if _pressure != null and (art_lock > 0.0 or (not drafted and state != MercState.ATTACK) \
+			or (drafted and is_instance_valid(_order_target) and _order_target != _target) \
+			or _target_invalid() or not _pressure.valid(self)):
+		_cancel_pressure()
+	if _pressure_interrupted and (not alive or on_wall or (not drafted and state == MercState.IDLE)):
+		_pressure_interrupted = false
+	if _fixed_aim != null and (not _fixed_aim.tracks(_target) or not alive or on_wall or art_lock > 0.0 \
+			or (not drafted and state != MercState.ATTACK)):
+		_cancel_fixed_aim()
+	if _aim_interrupted and (on_wall or not alive or (not drafted and state == MercState.IDLE)):
+		_aim_interrupted = false  # 한 차례의 대체 공격을 다음 교전까지 미루지 않는다.
 	# 스프라이트는 직전 프레임 이동 속도와 바라보는 방향으로 맞춘다.
 	var moving := alive and state != MercState.DEAD
 	var speed := Vector2(velocity.x, velocity.z).length() if moving else 0.0
@@ -260,6 +294,8 @@ func _physics_process(delta: float) -> void:
 		_tick_wall(delta)
 		return
 	if drafted:
+		if _draft_arrived and _try_order_at_post():
+			return
 		_tick_drafted(delta)
 		return
 	match state:
@@ -268,6 +304,8 @@ func _physics_process(delta: float) -> void:
 			# 2026-11-24 성능: 싸울 적이 없을 때 매 물리 틱마다 모든 적(240마리)을 훑던 것을 IDLE_SCAN초마다로.
 			_idle_scan_left -= delta
 			if _idle_scan_left <= 0.0:
+				if _try_order_at_post():
+					return
 				_idle_scan_left = IDLE_SCAN * randf_range(0.8, 1.2)
 				_acquire_target()
 			# 2026-11-23: 싸울 적이 없는데 자리에서 멀리 나와 있으면 자리로 돌아간다(전에는 그 자리에 멈춰 섰다).
@@ -461,31 +499,260 @@ func _tick_attack(delta: float) -> void:
 
 
 ## 준비 동작의 마지막에만 무기에 빛을 모은다. 공격 시점은 모델의 release 표식이 정한다.
-func _prepare_attack_vfx() -> void:
+func _prepare_attack_vfx(turn_slots: Array) -> void:
 	var lead := _model3d.time_to_release()
 	if lead <= 0.0:
 		return
 	if is_instance_valid(_target):
 		_face_towards(_target.global_position, 1.0)
+	if not on_wall and merc_data != null and merc_data.merc_class == MercenaryData.MercClass.ARCHER \
+			and _snare_aim == null and _fixed_aim == null and get_tree().has_group(RETURN_FIRE.REPORTS):
+		if _return_aim == null:
+			_return_aim = RETURN_FIRE.begin(self, _ground_skill_slots() if _attack_cd > 0.0 else turn_slots)
+		if _return_aim != null and _return_aim.valid(self):
+			_face_towards(_return_aim.report.shooter.global_position, 1.0)
+			return
+	if lead <= 0.24 and not on_wall and merc_data != null and merc_data.merc_class == MercenaryData.MercClass.WARRIOR:
+		# 대기가 남은 리그는 공격 차례 전부터 준비한다. 그 틱에는 아직 선별한 칸이 없다.
+		if _attack_cd > 0.0:
+			turn_slots = IRON_STANDARD.usable_slots(self, _ground_skill_slots())
+		if BRACE.prepare(self, turn_slots, lead):
+			return
 	if lead > 0.16:
 		return
 	if merc_data and merc_data.is_ranged():
-		SKILL_FX.focus(_model3d, ElementSkills3D.element_of_look(_vfx_look))
+		SKILL_FX.focus(_model3d, "heal" if _vfx_look == "grove_herbalist" else ElementSkills3D.element_of_look(_vfx_look))
 	else:
 		SKILL_FX.Blade.trace(self, lead)
 
 
-## 대상이 사거리 내에 있을 때 준비 자세를 시작하고 release에서 공격한다.
-func _attack_step() -> void:
+## 시험 인스턴스는 이 조회만 바꾼다. 본편은 실제로 열린 칸을 사용한다.
+func _ground_skill_slots() -> Array:
+	return ElementSkills3D.unlocked(merc_data) if ElementSkills3D.casts_on_ground(merc_data) else []
+
+
+## 원래 추적·방어 명령은 그대로 두고 이번 발의 무기만 사수에게 돌린다.
+func _return_fire_turn(slots: Array) -> bool:
+	if _return_aim == null:
+		_return_aim = RETURN_FIRE.begin(self, slots)
+	if _return_aim == null or not slots.has(_return_aim.slot) or not _return_aim.valid(self):
+		return false
+	var foe := _return_aim.report.shooter
+	_face_towards(foe.global_position, 1.0)
 	if _model3d != null and _model3d.has_strikes():
 		if not _model3d.ready_to_strike(_target, _attack_cd, _get_attack_interval()):
-			_prepare_attack_vfx()
+			return true
+		_model3d._upright()
+	var power := maxi(1, roundi(_get_attack_damage() * (1.0 - float(get_meta("rune_state", {}).get("weaken", 0)))))
+	var cast := ElementSkills3D._try_cast_slots([_return_aim.slot], merc_data, _skill_cds, global_position,
+			power, _attack_range(foe), get_parent(), self, foe)
+	if cast.is_empty():
+		return false
+	_return_aim = null
+	last_skill = cast
+	_attack_cd = Runes3D.Combat.next_wait(self, _get_attack_interval())
+	attack_performed.emit(foe)
+	return true
+
+
+func _cancel_snare_aim() -> void:
+	_snare_aim.clear()
+	_snare_aim = null
+	if _model3d != null:
+		_model3d.cancel_aim_shot()
+
+
+func _release_path_snare(def: Dictionary, damage: int) -> bool:
+	return _snare_aim != null and _snare_aim.release(self, def, damage)
+
+
+func _snare_turn(slots: Array) -> bool:
+	if _snare_aim == null:
+		_snare_aim = SNARE_AIM.begin(self, slots)
+		if _snare_aim == null:
+			return false
+	if not slots.has(_snare_aim.slot) or not _snare_aim.advance(self):
+		_cancel_snare_aim()
+		return false
+	if _snare_aim.left > 0.0:
+		return true
+	var cast := ElementSkills3D._try_cast_slots([_snare_aim.slot], merc_data, _skill_cds, global_position,
+		_get_attack_damage(), _attack_range(), get_parent(), self, _snare_aim.foe)
+	if cast.is_empty():
+		_cancel_snare_aim()
+		return false
+	_snare_aim.clear()
+	last_skill = cast
+	_attack_cd = _get_attack_interval()
+	attack_performed.emit(_snare_aim.foe)
+	_snare_aim = null
+	return true
+
+
+func _cancel_fixed_aim() -> void:
+	if _fixed_aim != null:
+		_fixed_aim.clear()
+		_fixed_aim = null
+		_aim_interrupted = true
+		if _model3d != null:
+			_model3d.cancel_aim_shot()
+
+
+## 조준하는 동안 공격 차례를 보류한다. 도중에 표적을 잃으면 사선이 열린 적에게 평타 한 발만 허용한다.
+func _fixed_shot_turn(slots: Array) -> bool:
+	var slot := FIXED_SHOT.next_slot(slots, _skill_cds)
+	if slot.is_empty():
+		_cancel_fixed_aim()
+		_aim_interrupted = false
+		return false
+	var reach := _attack_range(_target)
+	var clear := FIXED_SHOT.clear_target(global_position, _target, reach)
+	if not clear or (_fixed_aim != null and not _fixed_aim.tracks(_target)):
+		_cancel_fixed_aim()
+	if not clear:
+		var other := FIXED_SHOT.visible_enemy(self, _attack_range())
+		if other == null:
+			_aim_interrupted = false
+			return true  # 같은 장애물을 향해 평타를 쏘지 않는다.
+		_target = other
+		reach = _attack_range(other)
+	if _aim_interrupted:
+		_face_towards(_target.global_position, 1.0)
+		return false
+	if _fixed_aim == null:
+		_fixed_aim = FIXED_SHOT.Aim.new(self, _target, float(slot.def.windup))
+	if _fixed_aim.preparing(self, _target):
+		return true
+	_fixed_aim.clear()
+	_fixed_aim = null
+	var cast := ElementSkills3D._try_cast_slots([slot], merc_data, _skill_cds, global_position,
+		_get_attack_damage(), reach, get_parent(), self, _target)
+	if cast.is_empty():
+		return false
+	last_skill = cast
+	_attack_cd = _get_attack_interval()
+	attack_performed.emit(_target)
+	return true
+
+
+func _cancel_pressure() -> void:
+	_pressure.clear()
+	_pressure = null
+	_pressure_interrupted = true
+	if _model3d != null:
+		_model3d.cancel_aim_shot()
+
+
+func _land_pressure_reversal(def: Dictionary, damage: int) -> int:
+	if _pressure == null or _pressure.slot.def != def:
+		return 0
+	return _pressure.land(self, damage)
+
+
+func _pressure_turn(slots: Array) -> bool:
+	if _pressure_interrupted:
+		return false
+	if _pressure == null:
+		_pressure = PRESSURE.begin(self, slots, _skill_cds)
+		if _pressure == null:
+			return false
+	if _pressure.preparing(self):
+		return true
+	var aim := _pressure.ally.global_position
+	var hit_target := _pressure.first
+	var cast := ElementSkills3D._try_cast_slots([_pressure.slot], merc_data, _skill_cds, global_position,
+		_get_attack_damage(), _attack_range(), get_parent(), self, hit_target)
+	if cast.is_empty():
+		_cancel_pressure()
+		return false
+	_pressure.clear()
+	_pressure = null
+	last_skill = cast
+	_attack_cd = _get_attack_interval()
+	attack_performed.emit(hit_target)
+	_face_towards(aim, 1.0)
+	return true
+
+
+## 후방에서 대기 중인 전사는 동료만 싸우고 있어도 군령을 내릴 수 있다.
+## 직접 붙은 적이나 이동 명령이 있으면 기존 공격과 명령 처리를 따른다.
+func _try_order_at_post() -> bool:
+	if _attack_cd > 0.0 or merc_data == null or merc_data.merc_class != MercenaryData.MercClass.WARRIOR:
+		return false
+	if is_instance_valid(_target) or is_instance_valid(_order_target) or is_instance_valid(_focus_target):
+		return false
+	if not velocity.is_zero_approx():
+		return false
+	_post_order = IRON_STANDARD.at_post(self, _ground_skill_slots())
+	if _post_order.is_empty():
+		return false
+	_attack_step()
+	_post_order = {}
+	return _attack_cd > 0.0 or (_model3d != null and _model3d.time_to_release() > 0.0)
+
+
+## 대상이 사거리 내에 있을 때 준비 자세를 시작하고 release에서 공격한다.
+func _attack_step() -> void:
+	if not _post_order.is_empty():
+		if _model3d != null and _model3d.has_strikes() and not _model3d.ready_to_strike(self, _attack_cd, _get_attack_interval()):
 			return
+		var command := ElementSkills3D._try_cast_slots([_post_order], merc_data, _skill_cds, global_position,
+				_get_attack_damage(), _attack_range(), get_parent(), self)
+		if not command.is_empty():
+			last_skill = command
+			_attack_cd = _get_attack_interval()
+			attack_performed.emit(null)
+		return
+	var turn_slots: Array
+	if _attack_cd <= 0.0 and not on_wall and merc_data != null:
+		if merc_data.merc_class == MercenaryData.MercClass.ARCHER:
+			turn_slots = _ground_skill_slots()
+			var has_reply := _return_aim != null or turn_slots.any(func(s): return s.def.get("kind") == "return_fire")
+			if has_reply:
+				if _fixed_aim == null and _snare_aim == null and _return_fire_turn(turn_slots):
+					return
+				_return_aim = null
+				turn_slots = turn_slots.filter(func(s): return s.def.get("kind") != "return_fire")
+			var has_snare := _snare_aim != null or turn_slots.any(func(s): return s.def.get("kind") == "path_snare")
+			if has_snare:
+				if _fixed_aim == null and _snare_turn(turn_slots):
+					return
+				# 조준이 무효면 같은 공격 차례의 다음 조준 기술도 허용한다.
+				turn_slots = turn_slots.filter(func(s): return s.def.get("kind") != "path_snare")
+			if _fixed_shot_turn(turn_slots):
+				return
+			if has_snare or has_reply:
+				# 조준 취소 뒤 기본 사격은 열린 사선의 표적만 사용한다.
+				var visible_target := SNARE_AIM.fallback_target(self)
+				if visible_target == null:
+					return
+				if visible_target != _target:
+					_target = visible_target
+					_face_towards(_target.global_position, 1.0)
+		elif merc_data.merc_class == MercenaryData.MercClass.WARRIOR:
+			turn_slots = IRON_STANDARD.usable_slots(self, _ground_skill_slots())
+			if _pressure_turn(turn_slots):
+				return
+	if _model3d != null and _model3d.has_strikes():
+		if not _model3d.ready_to_strike(_target, _attack_cd, _get_attack_interval()):
+			_prepare_attack_vfx(turn_slots)
+			return
+		# 표식과 같은 틱에 상대가 돌아서면 원래 공격 동작으로 접촉한다.
+		if _model3d._player.current_animation.begins_with(BRACE.POSE.PREFIX):
+			BRACE.prepare(self, turn_slots, 0.0)
 	if _attack_cd <= 0.0:
-		var attack_effect := VFX_PROFILES.attack_for(_vfx_look)
-		var impact_position: Vector3 = _target.global_position + Vector3.UP * VFX_PROFILES.impact_height(attack_effect)
-		var attack_direction: Vector3 = _target.global_position - global_position
+		var fallback := _aim_interrupted
+		_aim_interrupted = false
+		_pressure_interrupted = false
 		var hit_target: Node = _target
+		if merc_data != null and merc_data.merc_class == MercenaryData.MercClass.ROGUE and not on_wall:
+			turn_slots = _ground_skill_slots()
+			var opening := FRACTURE.preferred(self, turn_slots, _skill_cds)
+			if opening != null:
+				hit_target = opening
+		var attack_effect := VFX_PROFILES.attack_for(_vfx_look)
+		var impact_position: Vector3 = hit_target.global_position + Vector3.UP * VFX_PROFILES.impact_height(attack_effect)
+		var attack_direction: Vector3 = hit_target.global_position - global_position
 		var dmg := _get_attack_damage()
 		_attack_cd = Runes3D.Combat.next_wait(self, _get_attack_interval())
 		# 2026-12-04 란(마총술사, 고유 스킬 캐릭터): 스킬 먼저, 없으면 본인이 총을 쏘고 무기고 총들이 뒤따라 쏜다.
@@ -495,25 +762,33 @@ func _attack_step() -> void:
 			var skill_name := ElementSkills3D.try_cast(merc_data, _skill_cds, global_position, dmg, _attack_range(), get_parent(), self)
 			if skill_name != "":
 				last_skill = skill_name
+				if _model3d != null:
+					_model3d.resolve_arsenal(skill_name)
 				attack_performed.emit(_target)   # 스킬 쓸 때만 지휘(사격) 동작
 				return
 			var salvo := Runes3D.Combat.action(self, false)
 			if Arsenal3D.fire(merc_data, global_position, dmg, _attack_range(), get_parent(), self, salvo):
 				_attack_cd = _get_attack_interval() * Arsenal3D.rate(merc_data)
+				if _model3d != null:
+					_model3d.resolve_arsenal("")
 				attack_performed.emit(_target)
 				ArcaneVolley3D.hand_shot(self, hit_target, func(t: Node3D, _i: int): _land_hit(t, dmg, "", attack_direction, salvo))
 				return
-		attack_performed.emit(_target)
+		attack_performed.emit(hit_target)
 		if merc_data != null and merc_data.merc_class == MercenaryData.MercClass.HEALER and _try_heal(dmg):
 			return
-		if not has_unique_kit and ElementSkills3D.casts_on_ground(merc_data):
+		if not fallback and not has_unique_kit and (not turn_slots.is_empty() or ElementSkills3D.casts_on_ground(merc_data)):
 			# 쿨타임이 끝난 높은 칸부터 평타 대신 사용. 검사 기술은 현재 근접 표적을 향한다.
-			var weapon_target: Node3D = hit_target as Node3D if merc_data.merc_class == MercenaryData.MercClass.SWORDSMAN else null
+			var melee_kit := merc_data.merc_class in [MercenaryData.MercClass.SWORDSMAN, MercenaryData.MercClass.WARRIOR, MercenaryData.MercClass.ROGUE]
+			var weapon_target: Node3D = hit_target as Node3D if melee_kit else null
 			var skill_reach := _attack_range() + (ATTACK_HOLD_MARGIN if weapon_target != null else 0.0)
-			var cast := ElementSkills3D.try_cast(merc_data, _skill_cds, global_position, dmg, skill_reach, get_parent(), self, weapon_target)
+			var slots := turn_slots if not turn_slots.is_empty() else _ground_skill_slots()
+			var cast := ElementSkills3D._try_cast_slots(slots, merc_data, _skill_cds, global_position, dmg, skill_reach, get_parent(), self, weapon_target)
 			if cast != "":
 				last_skill = cast
 				return
+			if melee_kit and _model3d != null:
+				_model3d.resolve_selected("", 0.0)
 		if merc_data != null and ElementSkills3D.has_unlocked(merc_data, "s_cut"):   # 2026-12-06 셀레나 공간 절단(평타 강화)
 			dmg = VoidSpace3D.cut_damage(hit_target, dmg)
 			attack_effect = "void_cut"
@@ -549,13 +824,13 @@ func _attack_step() -> void:
 		dmg = KardinBlade3D.basic_damage(self, dmg)   # 2026-12-06 카르딘 살육 본능: 처치 뒤 다음 평타 강화
 		var was_alive: bool = hit_target.get("alive") == true
 		if hit_target.has_method("take_damage"):
-			Runes3D.Combat.direct(Runes3D.Combat.action(self, false), hit_target, dmg)
+			_land_melee_basic(hit_target, dmg)
 		if _model3d != null:
 			SKILL_FX.Blade.trace(self, minf(_attack_cd, 0.53))
 			if is_instance_valid(hit_target) and hit_target.is_inside_tree():
-				var point := SKILL_FX.Contact.body(hit_target)
+				var point := SKILL_FX.Contact.impact(hit_target)
 				var ink := SKILL_FX.Contact.steel_for(self)
-				if _vfx_look in ["polearm_lancer", "rose_sash_duelist"]:
+				if _vfx_look in ["polearm_lancer", "rose_sash_duelist", "night_courier"]:
 					SKILL_FX.Blade.thrust(get_parent(), point, ink, attack_direction, 0.76)
 				else:
 					var angle := -0.36 if attack_direction.dot(SKILL_FX.Geo.view(self).x) >= 0.0 else 0.36
@@ -565,6 +840,31 @@ func _attack_step() -> void:
 		else:
 			VFX.play(attack_effect, impact_position, get_parent(), 1, attack_direction)
 		KardinBlade3D.after_basic(self, hit_target, dmg, was_alive)   # 처치 확인 + 검귀의 잔상
+
+
+## 한 평타의 보너스만 합산해 반올림과 적의 방어·회피를 한 번 거친다.
+## 룬과 검귀의 후속타는 호출부의 원래 피해를 그대로 받는다.
+func _land_melee_basic(enemy: Node, amount: int) -> void:
+	var mark := enemy.get_node_or_null(FRACTURE.MARK) as FRACTURE
+	var order := get_node_or_null(IRON_STANDARD.ORDER) as IRON_STANDARD
+	var marked := mark != null and amount > 0 and mark.reserve_basic(self)
+	var ordered := order != null and amount > 0 and order.reserve_basic(enemy)
+	if not marked and not ordered:
+		Runes3D.Combat.direct(Runes3D.Combat.action(self, false), enemy, amount)
+		return
+	var multiplier := mark.multiplier if marked else 1.0
+	if ordered:
+		multiplier += order.bonus
+	var hp: int = enemy.current_hp
+	var action := Runes3D.Combat.action(self, false)
+	if not action.is_empty():
+		action.base_damage = amount  # 실금과 군령은 평타만 강화한다.
+	Runes3D.Combat.direct(action, enemy, roundi(amount * multiplier))
+	var damaged: bool = is_instance_valid(enemy) and enemy.current_hp < hp
+	if marked and is_instance_valid(mark) and mark.is_inside_tree():
+		mark.finish_basic(damaged)
+	if ordered and is_instance_valid(order) and order.is_inside_tree():
+		order.finish_basic(enemy if is_instance_valid(enemy) else null, damaged)
 
 
 ## 힐러(2026-11-21): 사거리 안에서 체력 비율이 가장 낮은 다친 아군을 공격력 x HEAL_POWER만큼 치료한다.
@@ -585,6 +885,9 @@ func _try_heal(power: int) -> bool:
 		return false
 	var amount := maxi(1, roundi(power * MercenaryData.HEAL_POWER))
 	var color: Color = RangedSkills3D.SHOT_COLORS.get(MercenaryData.MercClass.HEALER, Color.GREEN)
+	# 에린의 꽃술은 시전 신호다. 치유 구슬은 몸에서 출발한다.
+	if _vfx_look == "grove_herbalist" and _model3d != null and _model3d.has_strikes():
+		SKILL_FX.Contact.burst(get_parent(), _model3d.focus_position(), "heal", 0.39)
 	var flight := RangedSkills3D.orb(global_position + Vector3.UP * 1.2, best.global_position + Vector3.UP * 1.0, get_parent(), color)
 	get_tree().create_timer(flight).timeout.connect(_land_heal.bind(best, amount))
 	return true
@@ -619,7 +922,7 @@ func _land_hit(hit_target: Variant, dmg: int, attack_effect: String, attack_dire
 		SKILL_FX.Contact.burst(parent, SKILL_FX.Contact.body(hit_target), "steel", 0.48)
 	elif _model3d != null or _mora_animation != null:
 		var style := ElementSkills3D.element_of_look(_vfx_look)
-		SKILL_FX.Contact.burst(parent, SKILL_FX.Contact.body(hit_target), style if not style.is_empty() else "sun", 0.53)
+		SKILL_FX.Contact.burst(parent, SKILL_FX.Contact.impact(hit_target), style if not style.is_empty() else "sun", 0.53)
 	else:
 		VFX.play(attack_effect, (hit_target as Node3D).global_position + Vector3.UP * VFX_PROFILES.impact_height(attack_effect), parent, 1, attack_direction)
 
@@ -736,14 +1039,14 @@ func _nav_dest_is(dest: Vector3) -> bool:
 ## Enemy 공격 등으로부터 HP를 감소시킨다. 0 이하가 되면 사망 처리한다.
 ## Player는 공격 대상이 아니므로 이 경로로 피격되지 않는다.
 func take_rune_damage(amount: int) -> void:
-	_receive(amount, false)
+	_receive_damage(amount, null, false)
 
 
 func take_damage(amount: int) -> void:
-	_receive(amount, true)
+	_receive_damage(amount, null)
 
 
-func _receive(amount: int, direct: bool) -> void:
+func _receive_damage(amount: int, melee_attacker: EnemyActor3D, direct := true) -> void:
 	if not alive or amount <= 0:
 		return
 	if direct:
@@ -752,12 +1055,12 @@ func _receive(amount: int, direct: bool) -> void:
 			set_meta("rune_missed", true)
 			return
 		amount = Runes3D.Combat.marked(self, amount)
-	_receive_hp(amount)
+	_receive_hp(amount, melee_attacker)
 	if direct and alive and rune_fx.has("obsidian"):
 		Runes3D.Combat.shield(self, "obsidian", 0.08 * rune_fx.obsidian)
 
 
-func _receive_hp(amount: int) -> void:
+func _receive_hp(amount: int, melee_attacker: EnemyActor3D) -> void:
 	if not alive or amount <= 0:
 		return
 	if potion_damage_taken_multiplier < 1.0:
@@ -777,6 +1080,8 @@ func _receive_hp(amount: int) -> void:
 	amount = ImmortalKnight3D.on_damage(self, amount)   # 2026-12-06 발테르 갑주·불멸 / 다른 용병은 기사의 맹세
 	if amount <= 0:
 		return
+	if melee_attacker != null and _brace_guard != null:
+		amount = _brace_guard.reduce(melee_attacker, amount)
 	current_hp = maxi(0, current_hp - amount)
 	_apply_hit_visual()
 	hit_taken.emit(amount)
@@ -1152,6 +1457,9 @@ func _on_attack_visual(attack_target: Node) -> void:
 	if _militia != null and is_instance_valid(attack_target) and attack_target is Node3D:
 		_militia.strike(attack_target as Node3D, _get_attack_interval())
 		return
+	if _snare_aim != null and _snare_aim.left <= 0.0:
+		# 신호에는 선두를 유지하고 모델의 사격 방향은 발사 때 고정한 지점에 맞춘다.
+		attack_target = get_node_or_null(^"PathSnare")
 	# 직전 이동 방향으로 사격·검광이 나가지 않게 첫 프레임에 모델의 회전을 끝낸다.
 	if (_model3d != null or _mora_animation != null) and is_instance_valid(attack_target) and attack_target is Node3D:
 		_face_towards(attack_target.global_position, 1.0)
@@ -1162,7 +1470,7 @@ func _on_attack_visual(attack_target: Node) -> void:
 		return
 	if _model3d != null:
 		if not _model3d.released_now():
-			_model3d.play_attack(_get_attack_interval())
+			_model3d.play_immediate_hit(_get_attack_interval())
 		return
 	var facing := MercSprite3D.facing_from_yaw(_visual.rotation.y)
 	if is_instance_valid(attack_target) and attack_target is Node3D:
@@ -1387,6 +1695,8 @@ func move_to_point(point: Vector3) -> void:
 func retreat(safe_point: Vector3) -> void:
 	if not alive or state == MercState.DEAD:
 		return
+	if _brace_guard != null:
+		_brace_guard.clear()
 	leave_wall()
 	set_drafted(false)
 	attack_moving = false

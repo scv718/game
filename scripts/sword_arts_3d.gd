@@ -135,6 +135,55 @@ static func perform(def: Dictionary, caster: Node3D, origin: Vector3, dir: Vecto
 			_swoosh(tp, dir, 2.8, -45.0, 135.0, 0.08, parent, true, 0.27, 3.1, 1.0, ink)
 			_flash(tp, 6.0, parent, hit)
 			ElementSkills3D._shake(parent, 0.25, 0.3, hit)
+		"axe_hook":
+			if movable:
+				_swing(caster, dir, hit, 1.7)
+			_swoosh(origin, dir, minf(reach + 0.3, 4.4), 104.0, 5.0, 0.17, parent, false, hit - 0.12, 1.9, 1.15, "iron")
+			_flash(tp, 2.4, parent, hit)
+		"axe_sunder":
+			if movable:
+				_pose(caster, dir, WINDUP_FRAME, 0.0)
+				_swing(caster, dir, hit, 1.9)
+			_swoosh(tp, dir, 2.6, -145.0, 40.0, 0.14, parent, true, hit - 0.12, 2.9, 1.5, "silver")
+			_ring(tp, 0.35, 1.75, parent, hit, 0.22)
+			_flash(tp, 3.8, parent, hit)
+		"axe_rend":
+			if movable:
+				_pose(caster, dir, WINDUP_FRAME, 0.0)
+				_swing(caster, dir, hit, 1.6)
+			var half := float(def.angle) * 0.5
+			_swoosh(origin, dir, reach, -half, half, 0.16, parent, false, hit - 0.09, 2.36, 1.66, "iron")
+			Blade.wave(parent, origin, dir, reach, float(def.angle), hit, "iron", false)
+			_land_crack(origin + dir * 1.9, 2.4, parent, hit)
+		"dagger_twin":
+			if movable:
+				caster.set("art_lock", hit + float(def.echo) + 0.13)
+				_pose(caster, dir, THRUST_FRAME, 1.8, hit)
+				_pose(caster, dir, THRUST_FRAME, 1.9, hit + float(def.echo))
+			_streak(origin, dir, maxf(1.8, origin.distance_to(tp)), 0.49, parent, hit - 0.04)
+		"dagger_low":
+			if movable:
+				_swing(caster, dir, hit, 2.45)
+			_swoosh(tp, dir, 1.75, -90.0, 65.0, 0.12, parent, false, hit - 0.08, 0.96, 0.66, "silver")
+		"dagger_interrupt":
+			if movable:
+				_pose(caster, dir, THRUST_FRAME, 1.8, hit)
+				if caster is PhysicsBody3D:
+					var retreat := caster.create_tween()
+					retreat.tween_interval(hit + 0.025)
+					retreat.tween_callback(_dagger_retreat.bind(caster, -dir))
+			_streak(origin + side * 0.36, dir, maxf(2.0, origin.distance_to(tp) + 0.6), 0.55, parent, hit - 0.05)
+			_flash(tp, 3.2, parent, hit)
+
+
+static func _dagger_retreat(caster: PhysicsBody3D, dir: Vector3) -> void:
+	if caster.get("alive") == false:
+		return
+	var motion := dir * 0.95 * _stride(caster)
+	var contact := KinematicCollision3D.new()
+	if caster.test_move(caster.global_transform, motion, contact):
+		motion = contact.get_travel()
+	caster.create_tween().tween_property(caster, "global_position", caster.global_position + motion, 0.125)
 
 
 ## ── 시전자 움직임 ─────────────────────────────────────────

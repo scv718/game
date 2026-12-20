@@ -35,6 +35,32 @@ static func body(actor: Node3D, height := 3.0) -> Vector3:
 	return actor.global_position + cb.y * height + cb.z * 0.22
 
 
+## 서문처럼 앞줄이 겹칠 때 갑옷 뒤에 묻히는 순간 섬광만 꺼낸다.
+## 정사영의 시선축만 따라 움직여 화면 좌표는 고정한다. 투사체와 바닥 판정은 body를 그대로 쓴다.
+static func impact(target: Node3D, height := 3.0, clearance := 0.0) -> Vector3:
+	var point := body(target, height)
+	var viewport := target.get_viewport()
+	var camera := viewport.get_camera_3d()
+	if not camera or camera.projection != Camera3D.PROJECTION_ORTHOGONAL:
+		return point
+	var cb := camera.global_basis.orthonormalized()
+	var lift := clearance
+	for unit in target.get_tree().get_nodes_in_group(&"mercenaries_3d"):
+		if not unit is Node3D or unit.get_viewport() != viewport:
+			continue
+		var delta := point - (unit as Node3D).global_position
+		if delta.length_squared() > 100.0:
+			continue
+		# 현재 용병의 키 8.6, 반폭 2.2, 기울어진 머리와 상체까지의 깊이.
+		var local := cb.transposed() * delta
+		if absf(local.x) > 2.2 or local.y < 0.4 or local.y > 8.5 or local.z < -4.5:
+			continue
+		var model := unit.get("_model3d") as Node3D
+		if model and model.is_visible_in_tree():
+			lift = maxf(lift, 2.05 + 0.11 * local.y - local.z)
+	return point + cb.z * minf(lift, 4.65)
+
+
 static func tip(model: Node3D) -> Vector3:
 	if model.has_method("tip_position"):
 		return model.call("tip_position")

@@ -65,10 +65,13 @@ func _run() -> void:
 	var camera := Camera3D.new()
 	_world.add_child(camera)
 	camera.look_at_from_position(Vector3(16, 19, 0), Vector3.ZERO)
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 48.0
 	camera.current = true
 	await _geometry()
 	await _melee_contacts()
 	await _rig_releases()
+	await _reaction_timing()
 	await _timed_hit()
 	await _skill_table()
 	await _unique()
@@ -128,6 +131,23 @@ func _melee_contacts() -> void:
 	var target := _target(arena, Vector3(5.0, 1.0, 2.0))
 	var cb := FX.Geo.view(arena)
 	var body := FX.Contact.body(target, 2.85)
+	_check(FX.Contact.impact(target, 2.85).is_equal_approx(body), "unobstructed hit stays on the body")
+	var knight := _unit(arena, "immortal_knight", body - cb.y * 6.4 + cb.z * 1.85)
+	var heavy := _unit(arena, "kardin_blade", body - cb.y * 5.0 + cb.z * 0.8)
+	var visible := FX.Contact.impact(target, 2.85)
+	var camera := root.get_camera_3d()
+	_check((visible - body).dot(cb.z) > 4.0 and (visible - body).length() < 4.66, "contact clears nearby armour with a limited depth shift")
+	_check(camera.unproject_position(visible).distance_to(camera.unproject_position(body)) < 0.001, "packed formation keeps the same hit pixel")
+	_check(FX.Contact.body(target, 2.85).is_equal_approx(body), "a flash does not move the actual target or the flight destination")
+	knight.hide()
+	heavy.global_position += cb.x * 5.0
+	_check(FX.Contact.impact(target, 2.85).is_equal_approx(body), "hidden or off-axis models do not lift a hit")
+	knight.show()
+	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+	_check(FX.Contact.impact(target, 2.85).is_equal_approx(body), "perspective cameras do not shift contact points")
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	knight.free()
+	heavy.free()
 	for i in 8:
 		var d := Vector3.RIGHT.rotated(Vector3.UP, i * PI / 4.0)
 		var strike := Node3D.new()
@@ -167,6 +187,8 @@ func _rig_releases() -> void:
 		unit._target = target
 		for id in E.SKILLS:
 			unit._skill_cds[id] = 99.0
+		if rig._rig.get("hand_shot", false):
+			Arsenal3D.hold(unit, 30.0)
 		var ranged := unit.merc_data.is_ranged()
 		var previous := &""
 		var cycles := 2 if rig.has_strikes() else 1
@@ -188,17 +210,47 @@ func _rig_releases() -> void:
 			var label := "%s / %d" % [look, turn + 1]
 			_check(unit._attack_cd > 0.0 and not premature, "one release, with no premature shot or damage " + label)
 			if rig.has_strikes():
-				_check(rig.released_now() and prepared and absf(gates * dt - rig.release_time) <= dt + 0.0001,
-						"windup lines up with the motion marker " + label)
-				_check(rig.current_motion != previous, "alternate attack motion " + label)
+				if rig._rig.get("instant_on_ready", false):
+					var clip := rig._player.get_animation(rig.current_motion)
+					var start := rig._art_start if rig._art_delay > 0.0 else clip.get_marker_time(&"release")
+					_check(rig.released_now() and gates == 0 and is_equal_approx(rig._player.current_animation_position, start),
+							"ready attack starts at its authored cue " + label)
+				else:
+					_check(rig.released_now() and prepared and absf(gates * dt - rig.release_time) <= dt + 0.0001,
+							"windup lines up with the motion marker " + label)
+				if rig._motions.size() > 1:
+					_check(rig.current_motion != previous, "alternate attack motion " + label)
+				else:
+					_check(rig.current_motion == rig._motions[0], "use the authored attack motion " + label)
 			previous = rig.current_motion
 			if ranged:
+				var hand_shot := rig.has_strikes() and rig._art_id == "hand_shot"
+				var muzzle: Array[Vector3] = []
+				var bullets: Array[MeshInstance3D] = []
+				if hand_shot:
+					_check(not arena.has_node("SkillFlight"), "musket waits for its firing cue " + label)
+					var capture_muzzle := func(node: Node) -> void:
+						var marker := rig._player.get_animation(rig.current_motion).get_marker_time(&"release")
+						if node is MeshInstance3D and node.mesh == FX.Projectile._meshes.get("bullet") \
+								and is_equal_approx(rig._player.current_animation_position, marker):
+							bullets.append(node as MeshInstance3D)
+							muzzle.append(rig.tip_position())
+					arena.child_entered_tree.connect(capture_muzzle)
+					await create_timer(ArcaneVolley3D.HAND_DELAY + dt).timeout
+					arena.child_entered_tree.disconnect(capture_muzzle)
 				var shot := arena.get_node_or_null("SkillFlight") as MeshInstance3D
+				if hand_shot:
+					shot = bullets[0] if bullets.size() == 1 else null
 				_check(shot and target.current_hp == hp, "ranged release before impact " + label)
-				if rig.has_strikes():
+				if hand_shot:
+					_check(shot and muzzle.size() == 1 and (shot.get_meta(&"launch", shot.global_position) as Vector3).distance_to(muzzle[0]) < 0.001,
+							"shot starts at the muzzle on its firing cue " + label)
+				elif rig.has_strikes():
 					_check(shot and shot.global_position.distance_to(rig.tip_position()) < 0.001, "shot starts at the weapon tip " + label)
 				if shot:
 					shot.free()
+				if hand_shot:
+					await create_timer(0.25 + dt).timeout
 			else:
 				_check(target.current_hp < hp and rig.has_node("BladeTrail") and arena.has_node("BladeMark"), "blade contact " + label)
 			count += 1
@@ -244,23 +296,40 @@ func _skill_table() -> void:
 			continue
 		var from := Vector3(60 * cases.size(), 0, 0)
 		var target := _target(arena, from + Vector3.RIGHT * 2.5)
+		if def.kind == "ember_transfer":
+			_target(arena, target.global_position + Vector3.FORWARD * 3.0)
 		cases[id] = [from, target]
-	_check(cases.size() == 52, "31 elemental spells, 12 sword arts and 9 archer skills")
+	_check(cases.size() == 58, "33 elemental spells, 12 sword arts and 13 archer skills")
 	await physics_frame
 	await physics_frame
 	for id in cases:
 		var def: Dictionary = E.SKILLS[id]
 		var from: Vector3 = cases[id][0]
 		var target: Target = cases[id][1]
+		if def.kind == "ember_transfer":
+			E._burn(target, 1, 2.0)
 		var hits := E.cast(def, from, 20, 20.0, arena)
-		_check(hits == 1, "one target in range, " + id)
-		var delayed: bool = def.has("proj") or def.get("arrows", false) or float(def.get("delay", 0.0)) > 0.0
+		if def.kind == "path_snare":
+			# 시전자와 실제 접근이 있어야 조준한다. 설치 후 진입은 path_snare_3d_test에서 검사한다.
+			_check(hits == 0, "no ground shot at a stationary dummy without an archer")
+		elif def.kind == "return_fire":
+			# 실제 피격 후 발사·지연은 return_fire_3d_test에서 확인한다.
+			_check(hits == 0, "no return fire without a recent direct ranged hit")
+		else:
+			_check(hits == 1, "one target in range, " + id)
+		var delayed: bool = def.has("proj") or def.get("arrows", false) or def.kind in ["fire_barrier", "ember_transfer"] or float(def.get("delay", 0.0)) > 0.0
 		_check(target.hits.is_empty() == delayed, "first damage respects the skill's timing, " + id)
 	_check(not get_nodes_in_group(GROUP).is_empty(), "casts produced geometry")
 	_check(get_nodes_in_group("vfx_players_3d").is_empty(), "common casts omit the obsolete sprite sheets")
 	await create_timer(1.26).timeout
 	for id in cases:
 		var target: Target = cases[id][1]
+		if E.SKILLS[id].kind == "path_snare":
+			_check(target.hits.is_empty(), "no delayed damage without a planted arrow")
+			continue
+		if E.SKILLS[id].kind == "return_fire":
+			_check(target.hits.is_empty(), "no delayed countershot damage without a shooter")
+			continue
 		var expected := maxi(1, roundi(20.0 * float(E.SKILLS[id].get("power", 1.0))))
 		_check(not target.hits.is_empty() and target.hits.front() == expected, "unchanged first hit damage, " + id)
 	_check(get_nodes_in_group("vfx_players_3d").is_empty(), "common impacts omit the obsolete sprite sheets")
@@ -276,6 +345,55 @@ func _skill_table() -> void:
 	_check(legacy == 6, "all older grade skills still cast")
 	await create_timer(3.7).timeout
 	_check(get_nodes_in_group(GROUP).is_empty(), "projectiles, sword marks, binding and burning expire")
+	arena.free()
+	await process_frame
+
+
+## 재생 시각은 맞아도 직전 동작이 섞이면 검끝이 뒤늦게 도착한다. 실제 관절도 대조한다.
+func _at_contact(rig: MercModel3D) -> bool:
+	var clip := rig._player.get_animation(rig.current_motion)
+	var marker := clip.get_marker_time(&"release")
+	if absf(rig._player.current_animation_position - marker) >= 0.0001:
+		return false
+	var checked := 0
+	for i in clip.get_track_count():
+		if clip.track_get_type(i) != Animation.TYPE_ROTATION_3D:
+			continue
+		var path := clip.track_get_path(i)
+		if path.get_subname_count() != 1:
+			continue
+		var bone := rig._skel.find_bone(path.get_subname(0))
+		if bone < 0:
+			continue
+		checked += 1
+		if rig._skel.get_bone_pose_rotation(bone).angle_to(clip.rotation_track_interpolate(i, marker)) > 0.003:
+			return false
+	return checked > 0
+
+
+## 보호막이 평타 준비 중에 깨져도 반격 피해만 먼저 적용하고 예정된 평타는 유지한다.
+func _reaction_timing() -> void:
+	var arena := Node3D.new()
+	_world.add_child(arena)
+	var knight := _unit(arena, "immortal_knight", Vector3.ZERO)
+	var target := _target(arena, Vector3.RIGHT * 2.8)
+	await physics_frame
+	await physics_frame
+	var rig := knight._model3d
+	ImmortalKnight3D.tick(knight, 0.016)
+	_check(not rig.ready_to_strike(target, 0.0, 1.0), "start a primary swing")
+	rig.update(0.0, 0.05)
+	var lead := rig.time_to_release()
+	var motion := rig.current_motion
+	var cd := knight._attack_cd
+	knight.take_damage(roundi(ImmortalKnight3D.shield(knight)) + 1)
+	_check(target.hits.size() == 1 and knight._skill_cds.has("k_counter"), "a mid-windup counter still hits immediately")
+	_check(lead > 0.0 and rig.time_to_release() == lead and rig.current_motion == motion and knight._attack_cd == cd,
+			"counter keeps the pending clip, marker and cooldown")
+	_check(not rig.ready_to_strike(target, 0.0, 1.0), "no premature primary strike after a counter")
+	rig.update(0.0, lead)
+	rig._player.advance(lead)
+	_check(rig.ready_to_strike(target, 0.0, 1.0) and _at_contact(rig), "primary strike keeps its original release")
 	arena.free()
 	await process_frame
 
@@ -299,6 +417,7 @@ func _unique() -> void:
 	_check(knight._model3d.has_node("BladeTrail"), "smash uses the knight's sword")
 	knight.take_damage(roundi(ImmortalKnight3D.shield(knight)) + 1)
 	_check(knight._skill_cds.has("k_counter") and front.hits.size() >= 2, "shield counter also deals damage")
+	_check(_at_contact(knight._model3d) and not knight._model3d.released_now(), "counter starts in its contact pose without firing a primary")
 	knight.take_damage(100000)
 	ImmortalKnight3D.tick(knight, 0.016)
 	_check(knight.get_node_or_null(ImmortalKnight3D.UNDYING_AURA_NAME) is MeshInstance3D and knight.current_hp == 1, "undying wings with one HP")
@@ -308,6 +427,8 @@ func _unique() -> void:
 	_check(ally._model3d._aegis == 0.0, "the rim clears even if the knight has left")
 	_check(KardinBlade3D.wave(E.SKILLS.c_wave, heavy.global_position, 5, 6, arena, heavy) == 1, "wave released")
 	_check(KardinBlade3D.execute(E.SKILLS.c_execute, heavy.global_position, 5, 6, arena, heavy) == 1, "execution hit")
+	var cuts: Array[bool] = []
+	heavy.attack_performed.connect(func(_foe): cuts.append(_at_contact(heavy._model3d)))
 	_check(KardinBlade3D.behead(E.SKILLS.c_behead, heavy.global_position, 5, 6, arena, heavy) == 1, "repeating cuts began")
 	var hp := mark.current_hp
 	for id in ["r_sentence", "r_barrage", "r_judgment"]:
@@ -316,6 +437,7 @@ func _unique() -> void:
 		_check(mark.current_hp < hp, "volley connected " + id)
 		hp = mark.current_hp
 	_check(victim.hits.size() == 2 + int(E.SKILLS.c_behead.strikes), "one wave, one execution and all authored cuts")
+	_check(cuts.size() == int(E.SKILLS.c_behead.strikes) and not cuts.has(false), "each follow-up cut starts at the contact marker")
 	arena.free()
 	await process_frame
 

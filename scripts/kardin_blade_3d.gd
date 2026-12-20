@@ -11,6 +11,31 @@ const BONUS_META := "kd_next_bonus"     # 살육 본능: 다음 평타 강화
 const BOSS_TIERS := ["boss", "elite"]   # 처형은 이 적을 즉사시키지 않고 추가 피해
 
 
+## 준비 자세에서 바라볼 적만 고른다. 타격 대상은 각 기술이 판정 순간 다시 찾는다.
+static func visual_target(actor: MercenaryActor3D, lead: float) -> Node3D:
+	var m := actor.merc_data
+	if m == null:
+		return null
+	var slots := ElementSkills3D.unlocked(m)
+	slots.reverse()
+	for s in slots:
+		if float(actor._skill_cds.get(s.id, 0.0)) > lead or s.id not in ["c_behead", "c_execute", "c_wave"]:
+			continue
+		var distance := float(s.def.get("radius", s.def.get("length", s.def.get("reach", 0.0))))
+		if s.id == "c_execute":
+			distance = maxf(distance, actor._attack_range())
+		var near := RangedSkills3D.enemies_in_range(actor.get_tree(), actor.global_position, distance)
+		if near.is_empty():
+			continue
+		var pick: Node3D = near[0]
+		if s.id == "c_execute":
+			for e in near:
+				if float(e.current_hp) / maxi(e.max_hp, 1) < float(pick.get("current_hp")) / maxi(pick.get("max_hp"), 1):
+					pick = e
+		return pick
+	return null
+
+
 static func is_kardin(actor: Node) -> bool:
 	if not is_instance_valid(actor):
 		return false
@@ -69,7 +94,7 @@ static func _afterimage(caster_ref: WeakRef, target_ref: WeakRef, damage: int) -
 	var target: Node3D = target_ref.get_ref()
 	if not caster or not target or not target.get("alive") or not target.is_inside_tree():
 		return
-	FX.Blade.cut(target.get_parent(), FX.Contact.body(target), "iron", 0.54, 0.86)
+	FX.Blade.cut(target.get_parent(), FX.Contact.impact(target), "iron", 0.54, 0.86)
 	strike(caster, target, damage)
 
 
@@ -80,6 +105,8 @@ static func wave(def: Dictionary, origin: Vector3, dmg: int, reach: float, paren
 	if near.is_empty():
 		return 0
 	var first: Node3D = near[0]
+	if caster is MercenaryActor3D and caster._model3d != null:
+		caster._model3d.face_contact(first.global_position)
 	var dir := Vector3(first.global_position.x - origin.x, 0.0, first.global_position.z - origin.z).normalized()
 	var d2 := Vector2(dir.x, dir.z)
 	var hits: Array = []
@@ -108,7 +135,7 @@ static func _wave_hit(caster_ref: WeakRef, enemy_ref: WeakRef, damage: int, acti
 	var enemy: Node3D = enemy_ref.get_ref()
 	if not enemy or not enemy.is_inside_tree() or not enemy.get("alive"):
 		return
-	FX.Contact.burst(enemy.get_parent(), FX.Contact.body(enemy), "iron", 0.73)
+	FX.Contact.burst(enemy.get_parent(), FX.Contact.impact(enemy), "iron", 0.73)
 	if caster_ref == null or caster_ref.get_ref() != null:
 		strike(caster_ref.get_ref() if caster_ref else null, enemy, damage, action)
 
@@ -127,7 +154,9 @@ static func execute(def: Dictionary, origin: Vector3, dmg: int, reach: float, pa
 		return 0
 	var big := str(best.get_meta("tier", "")) in BOSS_TIERS
 	FX.Blade.trace(caster, 0.5)
-	var point := FX.Contact.body(best)
+	if caster is MercenaryActor3D and caster._model3d != null:
+		caster._model3d.face_contact(best.global_position)
+	var point := FX.Contact.impact(best)
 	FX.Blade.cut(parent, point, "iron", -1.12, 1.56)
 	FX.Blade.cut(parent, point, "iron", 0.11, 1.08, 0.05)
 	FX.Contact.burst(parent, point, "iron", 1.18, 0.0, -1.13)
@@ -161,12 +190,19 @@ static func _behead_step(caster_ref: WeakRef, parent_ref: WeakRef, state: Dictio
 	var e: Node3D = near[state.done % near.size()]
 	state.left -= 1
 	state.done += 1
-	var point := FX.Contact.body(e, 3.3)
+	var point := FX.Contact.impact(e, 3.3)
 	FX.Blade.trace(caster, 0.23)
 	FX.Blade.cut(parent, point, "iron", 0.32 if state.done % 2 else -0.63, 1.22)
 	FX.Contact.burst(parent, point, "iron", 0.79)
 	caster.attack_performed.emit(e)
+	var model := (caster as MercenaryActor3D)._model3d if caster is MercenaryActor3D else null
+	if model != null:
+		model.show_chain_hit(e.global_position, int(state.done))
 	if strike(caster, e, dmg, state.action):
 		state.left += 1   # 처치하면 한 번 더
 	if state.left > 0 and state.done < int(def.max_strikes):
+		if model != null:
+			var alive := near.filter(func(n): return is_instance_valid(n) and n.get("alive") == true)
+			if not alive.is_empty():
+				model.link_next_strike(float(def.gap), alive[int(state.done) % alive.size()].global_position)
 		tree.create_timer(float(def.gap), false).timeout.connect(_behead_step.bind(caster_ref, parent_ref, state, def, dmg))

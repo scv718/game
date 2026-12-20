@@ -77,12 +77,12 @@ func _run() -> void:
 	_check(ui._panel.visible and ui._title.text == str(c.name), "clicking a character opens its info")
 	var text := ui.info_text(c)
 	_check(text.contains("체력  %d" % int(c.max_hp)) and text.contains("공격력  %d" % int(c.attack_damage)) and text.contains("골드 %d" % int(c.cost)), "info shows hp, attack and cost")
-	var mage := {"id": "t_m", "name": "테스트", "grade": "legendary", "merc_class": MercenaryData.MercClass.MAGE, "look": "rune_artificer", "max_hp": 200, "attack_damage": 26, "cost": 160}
-	_check(ui.info_text(mage).contains("유성우") and ui.info_text(mage).contains("감시탑"), "a legendary mage shows its skill (유성우)")
-	var fire := {"id": "t_f", "name": "테스트2", "grade": "epic", "merc_class": MercenaryData.MercClass.MAGE, "look": "f1_tsundere", "max_hp": 200, "attack_damage": 26, "cost": 160}
-	_check(ui.info_text(fire).contains("불 속성") and ui.info_text(fire).contains("Lv10 메테오"), "an element mage lists its three skill slots")
+	var mage := {"id": "t_m", "name": "테스트", "grade": "legendary", "merc_class": MercenaryData.MercClass.MAGE, "look": "", "max_hp": 200, "attack_damage": 26, "cost": 160}
+	_check(ui.info_text(mage).contains("유성우") and ui.info_text(mage).contains("감시탑"), "an unassigned legacy mage shows Meteor Shower")
+	var fire := {"id": "t_f", "name": "레나", "grade": "unique", "merc_class": MercenaryData.MercClass.MAGE, "look": "f1_tsundere", "max_hp": 200, "attack_damage": 26, "cost": 160}
+	_check(ui.info_text(fire).contains("불 속성") and ui.info_text(fire).contains("Lv5 화염 봉쇄"), "Lena's hiring preview shows her actual fire kit")
 	var sword := {"id": "t_s", "name": "테스트", "grade": "rare", "merc_class": MercenaryData.MercClass.SWORDSMAN, "look": "rustcloak_swordsman", "max_hp": 130, "attack_damage": 13, "cost": 40}
-	_check(ui.info_text(sword).contains("근접"), "a swordsman is melee with no skill")
+	_check(ui.info_text(sword).contains("근접") and ui.info_text(sword).contains("Lv3 빠른 베기"), "a melee swordsman's skills appear before hire")
 	# 고용
 	var res := root.get_node("VillageResources")
 	res.spend("gold", res.get_amount("gold"))
