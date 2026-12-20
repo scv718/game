@@ -99,13 +99,27 @@ func tick_leader(delta: float, near_rally: bool, engaged: bool) -> void:
 func charge() -> void:
 	if stage == Stage.CHARGE or stage == Stage.BROKEN:
 		return
-	stage = Stage.CHARGE
+	if is_instance_valid(leader) and leader.has_method("arm_pack_special") and leader.arm_pack_special(self):
+		return
+	commit_charge()
+
+
+func commit_charge(show_intent := true) -> void:
+	if stage == Stage.CHARGE or stage == Stage.BROKEN:
+		return
+	finish_rally()
 	if is_instance_valid(leader):
-		leader.show_pack_intent("!!!", Color(1.0, 0.8, 0.2), 2.0)
+		if show_intent:
+			leader.show_pack_intent("!!!", Color(1.0, 0.8, 0.2), 2.0)
 		leader.play_war_cry()
 	for m in alive_members():
 		m.start_charge(CHARGE_SECONDS, CHARGE_SPEED, CHARGE_DAMAGE)
 	_hud_event("적 지휘관의 돌격 명령!", true)
+
+
+func finish_rally() -> void:
+	if is_marching():
+		stage = Stage.CHARGE
 
 
 func _on_leader_died() -> void:

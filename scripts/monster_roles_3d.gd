@@ -112,7 +112,9 @@ const RAGE_MAX := {"damage": 1.8, "speed": 1.45, "interval": 0.6}
 
 ## 용병에 걸린 공포·약점 노출 배율(시간이 지나면 1.0). 메타 값은 Time.get_ticks_msec() 기준 끝나는 시각.
 static func dread_multiplier(merc: Node) -> float:
-	return DREAD_ATTACK if merc.has_meta("dread_until") and Time.get_ticks_msec() < int(merc.get_meta("dread_until")) else 1.0
+	var toll := bool(merc.get_meta("rune_state", {}).get("monster_toll", false))
+	var passive := Time.get_ticks_msec() < int(merc.get_meta("dread_until", 0))
+	return DREAD_ATTACK if toll or passive else 1.0
 
 
 static func expose_multiplier(merc: Node) -> float:

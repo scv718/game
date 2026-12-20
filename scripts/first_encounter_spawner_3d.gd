@@ -128,7 +128,7 @@ func to_snapshot() -> Dictionary:
 
 func _enemy_entry(e: EnemyActor3D) -> Dictionary:
 	var p := e.global_position
-	return {
+	var entry := {
 		"id": e.enemy_id, "name": e.display_name, "dir": e.direction,
 		"tier": str(e.get_meta("tier", "common")), "surge": int(e.get_meta("surge", 0)), "climber": e.can_climb,
 		"look": e.sprite_look, "model": e.model_id, "role": e.role,
@@ -136,6 +136,9 @@ func _enemy_entry(e: EnemyActor3D) -> Dictionary:
 		"interval": e.attack_interval, "armor": e.armor, "siege": e.siege_multiplier, "range": e.attack_range,
 		"pos": [p.x, p.y, p.z], "route": e._waypoints.map(func(w: Vector3): return [w.x, w.z]),
 	}
+	if e._specials != null:
+		entry["specials"] = e._specials.snapshot()
+	return entry
 
 
 ## 불러오기: 지금 추적 중인 적을 지우고 저장한 적을 다시 세운다. 맵 위 적이 있으면 성문을 닫는다
@@ -160,6 +163,8 @@ func from_snapshot(data: Dictionary) -> int:
 			e.position = Vector3(float(entry.pos[0]), float(entry.pos[1]), float(entry.pos[2]))
 			world.add_child(e)
 			e.current_hp = clampi(int(entry.hp), 1, e.max_hp)   # _ready가 max_hp로 채우므로 넣은 뒤에
+			if e._specials != null and entry.get("specials") is Dictionary:
+				e._specials.restore(entry.specials)
 			var route: Array[Vector3] = []
 			for w in entry.get("route", []):
 				route.append(Vector3(float(w[0]), 0.0, float(w[1])))

@@ -850,7 +850,7 @@ func _land_melee_basic(enemy: Node, amount: int) -> void:
 	var marked := mark != null and amount > 0 and mark.reserve_basic(self)
 	var ordered := order != null and amount > 0 and order.reserve_basic(enemy)
 	if not marked and not ordered:
-		Runes3D.Combat.direct(Runes3D.Combat.action(self, false), enemy, amount)
+		Runes3D.Combat.direct(Runes3D.Combat.action(self, false), enemy, amount, null, Callable(), self)
 		return
 	var multiplier := mark.multiplier if marked else 1.0
 	if ordered:
@@ -859,7 +859,7 @@ func _land_melee_basic(enemy: Node, amount: int) -> void:
 	var action := Runes3D.Combat.action(self, false)
 	if not action.is_empty():
 		action.base_damage = amount  # 실금과 군령은 평타만 강화한다.
-	Runes3D.Combat.direct(action, enemy, roundi(amount * multiplier))
+	Runes3D.Combat.direct(action, enemy, roundi(amount * multiplier), null, Callable(), self)
 	var damaged: bool = is_instance_valid(enemy) and enemy.current_hp < hp
 	if marked and is_instance_valid(mark) and mark.is_inside_tree():
 		mark.finish_basic(damaged)
@@ -909,7 +909,7 @@ func _land_hit(hit_target: Variant, dmg: int, attack_effect: String, attack_dire
 	if not is_instance_valid(hit_target) or hit_target.get("alive") == false or not (hit_target is Node3D):
 		return
 	if hit_target.has_method("take_damage"):
-		Runes3D.Combat.direct(Runes3D.Combat.action(self, false) if salvo.is_empty() else salvo, hit_target, dmg)
+		Runes3D.Combat.direct(Runes3D.Combat.action(self, false) if salvo.is_empty() else salvo, hit_target, dmg, null, Callable(), self)
 	if not is_instance_valid(hit_target) or not hit_target.is_inside_tree():
 		return
 	if attack_effect.is_empty():
@@ -1647,7 +1647,8 @@ func _fatigue() -> float:
 func _get_move_speed() -> float:
 	# MercenaryData.move_speed는 logical px/s(2D 데이터 계약). 3D world에서는
 	# PX_TO_UNIT 환산값만 사용한다(비율 불변 = 밸런스 불변).
-	return (merc_data.move_speed if merc_data != null else 0.0) * WorldCoords3D.PX_TO_UNIT * tactic_speed_multiplier * Runes3D.move_multiplier(rune_fx) * _fatigue()
+	var residue_speed := 0.75 if has_meta("monster_residue_slow") else 1.0
+	return (merc_data.move_speed if merc_data != null else 0.0) * WorldCoords3D.PX_TO_UNIT * tactic_speed_multiplier * Runes3D.move_multiplier(rune_fx) * _fatigue() * residue_speed
 
 
 func get_mercenary_id() -> String:

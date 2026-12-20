@@ -2,6 +2,7 @@ extends CharacterBody3D
 class_name EnemyActor3D
 
 const VFX = preload("res://scripts/vfx_player_3d.gd")
+const SPECIALS := preload("res://scripts/monster_skills_3d.gd")
 const RETURN_FIRE := preload("res://scripts/return_fire_3d.gd")
 const RETURN_FIRE_DELAY := preload("res://scripts/return_fire_delay_3d.gd")
 
@@ -94,12 +95,14 @@ var _nav_dest := Vector3.ZERO
 var _has_nav_dest := false
 var _hit_flash_left := 0.0
 var _hit_flash_base_tint := Color.WHITE
+var _damage_source: Node3D
 ## 외형 전용(전투 stat 무관): AI 몬스터 id. add_child 전에 Spawner가 설정한다.
 var model_id: String = ""
 ## 외형과 저장 데이터가 공유하는 MonsterSprite3D.LOOKS ID. 모델이 없으면 기존 시트를 쓴다.
 var sprite_look: String = ""
 var _sprite: AnimatedSprite3D = null
 var _monster_model: MonsterModel3D
+var _specials: SPECIALS
 var _walk_player: AnimationPlayer = null
 var _model_height := 1.8
 
@@ -168,6 +171,9 @@ func _ready() -> void:
 	# 밤 전투 가독성: 어둠에서도 보이는 발밑 팀 색 원판(NIGHT에만 표시).
 	_marker = TeamMarker3D.attach(self, TeamMarker3D.ENEMY_COLOR)
 	_monster_model = _attach_monster_model()
+	_specials = SPECIALS.attach(self)
+	if _specials != null:
+		attack_performed.connect(func(_target_node): _specials.did_basic_attack = true)
 	if _monster_model == null:
 		_sprite = _attach_sprite()
 	else:
@@ -251,15 +257,26 @@ func take_rune_damage(amount: int) -> void:
 
 
 func take_damage(amount: int) -> void:
+	var source := _damage_source
+	_damage_source = null
 	if not alive or amount <= 0:
 		return
 	set_meta("rune_missed", false)
 	if not rune_fx.is_empty() and Runes3D.Combat.dodge(self, rune_fx, randf()):
 		set_meta("rune_missed", true)
 		return
+	if _specials != null:
+		amount = _specials.filter_hit(amount, source)
 	_receive_hp(Runes3D.Combat.marked(self, amount))
 	if alive and rune_fx.has("obsidian"):
 		Runes3D.Combat.shield(self, "obsidian", 0.08 * rune_fx.obsidian)
+
+
+func take_damage_from(amount: int, source: Node3D) -> void:
+	var previous := _damage_source
+	_damage_source = source
+	take_damage(amount)
+	_damage_source = previous
 
 
 func _receive_hp(amount: int) -> void:
@@ -286,6 +303,8 @@ func die() -> void:
 	if not alive:
 		return
 	alive = false
+	if _specials != null:
+		_specials.dispose()
 	remove_from_group("enemies_3d")
 	death_started.emit(self)
 	_apply_death_visual()
@@ -293,6 +312,11 @@ func die() -> void:
 	VFX.play("critical_burst", global_position + Vector3.UP * 1.5, get_parent())
 	died.emit(self)
 	queue_free()
+
+
+func _exit_tree() -> void:
+	if _specials != null:
+		_specials.dispose()
 
 
 ## 2026-11-17 (사용자 결정): 포탈에서 나오는 웨이브 몬스터는 망령 기록 대상이 아니다. 망령으로 돌아오는 몬스터는
@@ -386,6 +410,9 @@ func _physics_process(delta: float) -> void:
 	# 2026-12-01 속성 스킬 경직(ElementSkills3D.stun): 그동안 제자리.
 	if has_meta("stun_until") and Time.get_ticks_msec() < int(get_meta("stun_until")):
 		velocity = Vector3.ZERO
+		if _specials != null:
+			_specials.interrupt()
+			_specials.tick(delta, false)
 		if _monster_model != null:
 			_update_visual_motion(delta)
 		return
@@ -396,7 +423,7 @@ func _physics_process(delta: float) -> void:
 	# - 부딪히는 중이면(_bumping) 사이 틱에도 충돌 이동, 아니면 자리만 옮긴다(충돌 계산 생략).
 	# - 벽타기·무리·막 나온 적·맞아 번쩍이는 적은 매 틱 판단.
 	var release := _return_fire_delay != null and state == EnemyState.ATTACK and _return_fire_delay.release_tick == Engine.get_physics_frames()
-	if not release and _emerge_left <= 0.0 and _hit_flash_left <= 0.0 and _climber == null and pack == null \
+	if not release and (_specials == null or _specials.active == "") and _emerge_left <= 0.0 and _hit_flash_left <= 0.0 and _climber == null and pack == null \
 			and (Engine.get_physics_frames() + _slice) % (CALM_SLICE_FAR if _far_march and state == EnemyState.MOVE else CALM_SLICE) != 0 \
 			and (state != EnemyState.MOVE or _fast_room > 0.0):
 		_slice_debt += delta
@@ -422,6 +449,8 @@ func _physics_process(delta: float) -> void:
 	_attack_cd = maxf(0.0, _attack_cd - delta * (1.0 - float(get_meta("rune_state", {}).get("chill", 0))))
 	_tick_role(delta)
 	_tick_light(delta)
+	if _specials != null and _specials.tick(delta, not release and not is_emerging()):
+		return
 	if _climber != null and _eclipse_rate > 0.0 and (_climber.phase in [WallClimber3D.Phase.CLIMB, WallClimber3D.Phase.TOP] or state != EnemyState.ATTACK) and _climber.tick(delta):
 		_update_visual_motion(delta)
 		return
@@ -1333,6 +1362,85 @@ func get_structure_target() -> Node3D:
 	return _structure_target
 
 
+func special_structure_target() -> Node3D:
+	var target: Node3D
+	match state:
+		EnemyState.GATE_ATTACK:
+			target = _gate_target as Node3D
+		EnemyState.CORE_ATTACK:
+			target = _core_target
+		EnemyState.STRUCTURE_ATTACK:
+			target = _structure_target
+	return target if special_structure_distance(target) < INF else null
+
+
+func special_structure_distance(target: Node3D) -> float:
+	if not siege_enabled or not is_instance_valid(target) or target.is_queued_for_deletion():
+		return INF
+	if target == _gate_target and not _gate_invalid():
+		var distance := WorldCoords3D.distance_xz(global_position, target.global_position)
+		return distance if distance <= GATE_ATTACK_RANGE else INF
+	if target == _core_target and target.is_defense_target():
+		var distance: float = target.get_defense_distance(global_position)
+		return distance if distance <= attack_range * 1.5 else INF
+	if SiegeTarget3D.is_target(target):
+		var distance := SiegeTarget3D.distance(target, global_position)
+		return distance if distance <= ATTACK_RANGE else INF
+	return INF
+
+
+func hit_special_structure(target: Node3D, multiplier: float, hp_cap: float) -> void:
+	if special_structure_distance(target) == INF:
+		return
+	var direct := target == _gate_target or target == _core_target
+	var hp: int = target.max_hp if direct else SiegeTarget3D.max_hp(target)
+	var base_damage := attack_damage * (1.0 if target == _core_target else siege_multiplier)
+	var damage := mini(roundi(base_damage * multiplier), floori(hp * hp_cap))
+	var contact := target.global_position if direct else SiegeTarget3D.attack_point(target, global_position)
+	play_special_feedback("skill_earth", "ground_slam", Vector3(contact.x, global_position.y, contact.z))
+	if direct:
+		target.take_damage(damage)
+	elif SiegeTarget3D.damage(target, damage):
+		if target.is_in_group(SiegeTarget3D.WALL_SEGMENT_GROUP):
+			_start_gap_walk(target)
+		_structure_target = null
+		_has_nav_dest = false
+		state = EnemyState.MOVE
+
+
+func begin_special_motion(id: String) -> void:
+	if _monster_model != null:
+		_monster_model.begin_special(id)
+
+
+func update_special_motion(id: String, elapsed: float) -> void:
+	if _monster_model != null:
+		_monster_model.update_special(id, elapsed)
+
+
+func end_special_motion() -> void:
+	if is_instance_valid(_monster_model):
+		_monster_model.end_special()
+	_intent_left = 0.0
+	if is_instance_valid(_intent):
+		_intent.hide()
+
+
+func play_special_feedback(sound: String, effect: String, at: Vector3) -> void:
+	var audio := get_node_or_null("/root/AudioManager")
+	if audio != null and not sound.is_empty():
+		audio.play_id(sound, at)
+	if not effect.is_empty():
+		VFX.play(effect, at, get_parent())
+
+
+func mark_special_phase_two(show_intent: bool) -> void:
+	if _monster_model != null:
+		_monster_model.phase_two = true
+	if show_intent:
+		show_special_intent("2단계", Color(1.0, 0.58, 0.47), 0.85)
+
+
 ## GATE_ATTACK_RANGE 안에 있는 살아 있는 CLOSED 성문 중 가장 가까운 것을 반환한다.
 ## OPEN/BREACHED 성문은 통과하므로 제외하고, Wall은 직접 공격하지 않는다.
 func _find_closed_gate() -> Node:
@@ -1631,7 +1739,7 @@ func _dread_aura(radius: float) -> void:
 	var until := Time.get_ticks_msec() + int(MonsterRoles3D.DREAD_HOLD * 1000.0)
 	for m in get_tree().get_nodes_in_group("mercenaries_3d"):
 		if is_instance_valid(m) and m.get("alive") != false 				and WorldCoords3D.distance_xz(global_position, m.global_position) <= radius:
-			m.set_meta("dread_until", until)
+			m.set_meta("dread_until", maxi(until, int(m.get_meta("dread_until", 0))))
 
 
 func _chases() -> bool:
@@ -1749,7 +1857,7 @@ func is_enraged() -> bool:
 
 
 ## 머리 위에 잠깐 뜨는 의도 표시(암살자 표적 포착·공성 개시·광전사 분노).
-func _show_intent(text: String, color: Color, seconds := 1.2) -> void:
+func _show_intent(text: String, color: Color, seconds := 1.2, compact := false) -> void:
 	if _intent == null:
 		_intent = Label3D.new()
 		_intent.name = "Intent"
@@ -1758,17 +1866,20 @@ func _show_intent(text: String, color: Color, seconds := 1.2) -> void:
 		_intent.alpha_cut = Label3D.ALPHA_CUT_DISCARD
 
 		_intent.fixed_size = false
-		_intent.pixel_size = 0.06
 		_intent.font_size = 48
 		_intent.outline_size = 10
 		_intent.outline_modulate = Color(0.05, 0.03, 0.02)
-		# 카메라가 거의 내려다보므로 높이보다 화면 위쪽(북쪽, -Z)으로 띄워야 머리 위에 보인다.
-		_intent.position = Vector3(0, 3.0, -_sprite_height() - 0.6)
 		add_child(_intent)
+	_intent.pixel_size = 0.026 if compact else 0.06
+	_intent.position = Vector3.UP * (_sprite_height() + 1.0) if compact else Vector3(0, 3.0, -_sprite_height() - 0.6)
 	_intent.text = text
 	_intent.modulate = color
 	_intent.visible = true
 	_intent_left = seconds
+
+
+func show_special_intent(text: String, color: Color, seconds: float) -> void:
+	_show_intent(text, color, seconds, true)
 
 
 func get_intent_text() -> String:
@@ -1936,6 +2047,13 @@ func play_war_cry() -> void:
 	if not is_inside_tree():
 		return
 	VFX.play("ground_slam", global_position + Vector3.UP * 0.3, get_parent())
+
+
+func arm_pack_special(source_pack: MonsterPack3D) -> bool:
+	if _specials == null or sprite_look != "giant_troll":
+		return false
+	_specials.arm_pack(source_pack)
+	return true
 
 
 ## 화면에 보이는 몸 높이(유닛). 카메라가 거의 내려다봐서 스프라이트 키가 화면 위쪽(-Z)으로 뻗는다.

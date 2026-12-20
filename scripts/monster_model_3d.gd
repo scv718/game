@@ -3,16 +3,29 @@ class_name MonsterModel3D
 
 const DIR := "res://assets/production/ai_monsters/models/"
 const RIGS := preload("res://assets/production/ai_monsters/models/rigs.gd")
+const SPECIALS := preload("res://scripts/monster_skills_3d.gd")
+const SPECIAL_TIMING := preload("res://assets/production/ai_monsters/models/special_timing.gd")
 const ATTACK_CLIPS := {
-	"corrupted_slime": &"Compress", "dead_kobold": &"ChipWall", "wallbreaker": &"Ram",
-	"the_watcher": &"Fixate", "ragged_flesh_golem": &"Heave",
+	"corrupted_slime": &"Compress", "dead_kobold": &"ChipWall", "the_watcher": &"Fixate",
 }
 const MOVE_CLIPS := {"wandering_wraith": &"Drift", "crawling_flesh_mass": &"Haul"}
 const GAIT_STEP := 1.0 / 24.0
+const BASE_MOTIONS := {
+	"giant_troll": {"stride": Vector2(0.72, 0.88), "idle": Vector2(0.025, 2.7), "body": Vector3(0.22, -0.17, 0.08), "swing": {"UpperArm.L": -0.59, "Forearm.L": 0.21}},
+	"rotten_minotaur": {"stride": Vector2(0.88, 1.14), "idle": Vector2(0.043, 3.6), "body": Vector3(0.28, -0.04, 0.10), "swing": {"Chest": -0.52}},
+	"wallbreaker": {"stride": Vector2(0.67, 0.73), "idle": Vector2(0.018, 2.2), "body": Vector3(0.11, 0.14, 0.08), "swing": {"UpperArm.L": -0.66, "Forearm.L": 0.16}},
+	"headless_knight": {"stride": Vector2(0.77, 0.76), "idle": Vector2(0.015, 1.9), "body": Vector3(0.09, 0.16, 0.06), "swing": {"UpperArm.R": -0.52, "Forearm.R": -0.14}},
+	"lizardman_warlord": {"stride": Vector2(0.93, 0.91), "idle": Vector2(0.029, 2.8), "body": Vector3(0.13, -0.18, 0.09), "swing": {"UpperArm.L": -0.44, "Forearm.L": -0.18}},
+	"rift_gargoyle": {"stride": Vector2(0.82, 0.81), "idle": Vector2(0.022, 2.3), "body": Vector3(0.24, 0.05, 0.06), "swing": {"UpperArm.R": -0.37, "UpperArm.L": -0.33}},
+	"funeral_bellkeeper": {"stride": Vector2(0.69, 0.69), "idle": Vector2(0.018, 1.8), "body": Vector3(0.12, 0.18, 0.05), "swing": {"Chest": -0.34}},
+	"ragged_flesh_golem": {"stride": Vector2(0.62, 0.94), "idle": Vector2(0.031, 2.1), "body": Vector3(0.25, 0.21, 0.08), "swing": {"UpperArm.R": -0.62, "Forearm.R": 0.25}},
+	"crawling_flesh_mass": {"stride": Vector2(0.69, 1.0), "idle": Vector2(0.048, 2.6), "body": Vector3(0.00, 0.04, 0.03), "swing": {"Brachium_Outer.R": -0.31, "Breast": 0.12}},
+}
 
 static var _scenes: Dictionary[String, PackedScene] = {}
 
 var display_height: float
+var phase_two := false
 var _look: String
 var _body: Node3D
 var _skeleton: Skeleton3D
@@ -40,6 +53,17 @@ var _moving := false
 var _action: StringName
 var _action_left := 0.0
 var _action_duration := 0.0
+var _special: StringName
+var _special_time := 0.0
+var _special_frames: Array = []
+var _special_curve: Array = []
+var _special_length := 0.0
+var _special_pose_pending := false
+var _base_motion: Dictionary
+var _swing_bones: Dictionary[int, float] = {}
+var _idle_bone := -1
+var _idle_phase := 0.0
+var _idling := false
 
 
 func _ready() -> void:
@@ -96,7 +120,7 @@ func _build(body: Node3D, folder: String, pose: StringName, props: Dictionary) -
 	_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	_set_pose(_pose)
 	_skeleton.force_update_all_bone_transforms()
-	if _strike_clip != &"" or _motion_clip != &"" or _player.has_animation(&"Enrage"):
+	if _strike_clip != &"" or _motion_clip != &"" or _player.has_animation(&"Enrage") or SPECIALS.LOOKS.has(_look):
 		for bone in _skeleton.get_bone_count():
 			_ready_bones.append(_skeleton.get_bone_pose(bone))
 	for socket in props:
@@ -122,6 +146,13 @@ func _build(body: Node3D, folder: String, pose: StringName, props: Dictionary) -
 	# Two-handed weapons keep both hand positions relative to each other.
 	if _look in ["lizardman_spearman", "funeral_bellkeeper", "goblin_archer"]:
 		_strike_bone = _remember_bone("Chest", Vector3.RIGHT)
+	_base_motion = BASE_MOTIONS.get(_look, {})
+	if not _base_motion.is_empty():
+		_idle_bone = _remember_bone("Breast" if _look == "crawling_flesh_mass" else "Chest", Vector3.RIGHT)
+		for name in _base_motion.swing:
+			var bone := _remember_bone(name, Vector3.RIGHT)
+			if bone >= 0:
+				_swing_bones[bone] = _base_motion.swing[name]
 	_setup_gait()
 	_prepare_materials()
 	return true
@@ -205,7 +236,7 @@ func _update_tint() -> void:
 
 func play_attack(interval: float, siege_target: bool) -> void:
 	var clip := _strike_clip
-	if clip in [&"ChipWall", &"Ram"] and not siege_target:
+	if clip == &"ChipWall" and not siege_target:
 		clip = &""
 	_play_action(clip, interval)
 	if _flame != null:
@@ -219,6 +250,7 @@ func play_enrage(interval: float) -> void:
 
 func _play_action(clip: StringName, interval: float) -> void:
 	_clear_motion()
+	_clear_idle()
 	if _action_left > 0.0:
 		_restore_after_action()
 	_action = clip if clip != &"" and _player.has_animation(clip) else &""
@@ -231,7 +263,7 @@ func _play_action(clip: StringName, interval: float) -> void:
 
 ## Several physics ticks can occur before one frame is drawn. Apply one pose for that frame.
 func queue_motion(delta: float, speed: float, climb: float) -> void:
-	if not _moving and _action_left <= 0.0 and not is_processing() and speed <= 0.1 and climb == 0.0:
+	if _base_motion.is_empty() and not _moving and _action_left <= 0.0 and not is_processing() and speed <= 0.1 and climb == 0.0:
 		return
 	_queued_motion_time += delta
 	_queued_speed = speed
@@ -240,11 +272,72 @@ func queue_motion(delta: float, speed: float, climb: float) -> void:
 
 
 func _process(_delta: float) -> void:
+	if _special != &"":
+		if _special_pose_pending:
+			_sample_special()
+			_special_pose_pending = false
+		return
 	if _queued_motion_time > 0.0:
 		update_motion(_queued_motion_time, _queued_speed, _queued_climb)
 		_queued_motion_time = 0.0
-	if not _moving and _action_left <= 0.0:
+	if _base_motion.is_empty() and not _moving and _action_left <= 0.0:
 		set_process(false)
+
+
+func begin_special(id: String) -> void:
+	_clear_motion()
+	_clear_idle()
+	if _action_left > 0.0:
+		_restore_after_action()
+	_action_left = 0.0
+	_queued_motion_time = 0.0
+	_body.rotation.x = 0.0
+	_special = StringName(id)
+	_special_frames = SPECIALS.PATTERNS[id][1]
+	_special_length = _player.get_animation(_special).length if _player.has_animation(_special) else 0.0
+	_special_curve = SPECIAL_TIMING.CLIPS.get(id, [])
+	if _special_length > 0.0:
+		_set_pose(_special)
+	update_special(id, 0.0)
+
+
+func update_special(id: String, elapsed: float) -> void:
+	if _special != StringName(id):
+		return
+	_special_time = elapsed
+	_special_pose_pending = true
+	set_process(true)
+
+
+func _sample_special() -> void:
+	if _special_length > 0.0:
+		var seconds := minf(_special_time, _special_length)
+		for i in range(1, _special_curve.size()):
+			var before: Array = _special_curve[i - 1]
+			var after: Array = _special_curve[i]
+			seconds = lerpf(before[1], after[1], clampf(inverse_lerp(before[0], after[0], _special_time), 0.0, 1.0))
+			if _special_time <= float(after[0]):
+				break
+		_player.seek(clampf(seconds, 0.0, _special_length), true)
+	else:
+		var contact := float(_special_frames[0])
+		var anticipation := smoothstep(0.0, contact, _special_time) * (1.0 - smoothstep(contact, contact + 0.15, _special_time))
+		var follow_through := 1.0 - smoothstep(0.0, 0.55, _special_time - contact) if _special_time >= contact else 0.0
+		_body.rotation.x = -0.28 * anticipation + 0.42 * follow_through
+		_rotate_bone(_strike_bone, -0.72 * anticipation + 0.53 * follow_through)
+	if _special == &"Pounce" and _special_length == 0.0:
+		var flight := clampf((_special_time - float(_special_frames[0])) / float(SPECIALS.TRAVEL.Pounce), 0.0, 1.0)
+		_body.position.y = sin(flight * PI) * 2.2 / scale.y
+
+
+func end_special() -> void:
+	if _special == &"":
+		return
+	_special = &""
+	_special_pose_pending = false
+	_body.position = Vector3.ZERO
+	_body.rotation.x = 0.0
+	_restore_authored_pose()
 
 
 func update_motion(delta: float, speed: float, climb: float) -> void:
@@ -257,9 +350,10 @@ func update_motion(delta: float, speed: float, climb: float) -> void:
 				_player.seek(progress * _player.get_animation(_action).length, true)
 			else:
 				var pulse := sin(progress * PI)
-				_body.rotation.x = base_pitch + 0.16 * pulse
-				_body.position.z = 0.11 * pulse
-				_rotate_bone(_strike_bone, -0.5 * pulse)
+				var body: Vector3 = _base_motion.get("body", Vector3(0.16, 0, 0.11))
+				_body.rotation = Vector3(base_pitch + body.x * pulse, body.y * pulse, 0)
+				_body.position.z = body.z * pulse
+				_apply_swing(pulse)
 			return
 		_restore_after_action()
 		if _flame != null:
@@ -268,11 +362,18 @@ func update_motion(delta: float, speed: float, climb: float) -> void:
 	var pace := maxf(speed, 3.0 if climb > 0.0 else 0.0)
 	if pace <= 0.1:
 		_clear_motion()
+		if _idle_bone >= 0:
+			var idle: Vector2 = _base_motion.idle
+			_idle_phase = fposmod(_idle_phase + delta * idle.y * (1.3 if phase_two else 1.0), TAU)
+			_rotate_bone(_idle_bone, sin(_idle_phase) * idle.x + (0.055 if phase_two else 0.0))
+			_idling = true
 		return
+	_clear_idle()
 	_gait_elapsed += delta
 	if _moving and _gait_elapsed < GAIT_STEP:
 		return
-	_phase = fposmod(_phase + _gait_elapsed * clampf(pace / display_height * 4.2, 2.0, 13.0), TAU)
+	var stride: Vector2 = _base_motion.get("stride", Vector2.ONE)
+	_phase = fposmod(_phase + _gait_elapsed * stride.x * clampf(pace / display_height * 4.2, 2.0, 13.0), TAU)
 	_gait_elapsed = 0.0
 	if _motion_clip != &"" and _player.has_animation(_motion_clip):
 		if not _moving:
@@ -281,7 +382,7 @@ func update_motion(delta: float, speed: float, climb: float) -> void:
 	else:
 		for bone in _gait:
 			var gait := _gait[bone]
-			_rotate_bone(bone, sin(_phase + gait.x) * gait.y)
+			_rotate_bone(bone, sin(_phase + gait.x) * gait.y * stride.y)
 		_body.position.y = absf(sin(_phase)) * (0.035 if _gait.is_empty() else 0.026)
 	_moving = true
 
@@ -302,9 +403,24 @@ func _restore_after_action() -> void:
 	if _action != &"":
 		_restore_authored_pose()
 	else:
-		_rotate_bone(_strike_bone, 0.0)
+		_apply_swing(0.0)
 	_body.position = Vector3.ZERO
+	_body.rotation = Vector3.ZERO
 	_action = &""
+
+
+func _apply_swing(pulse: float) -> void:
+	if _swing_bones.is_empty():
+		_rotate_bone(_strike_bone, -0.5 * pulse)
+	else:
+		for bone in _swing_bones:
+			_rotate_bone(bone, _swing_bones[bone] * pulse)
+
+
+func _clear_idle() -> void:
+	if _idling:
+		_rotate_bone(_idle_bone, 0.0)
+		_idling = false
 
 
 func _restore_authored_pose() -> void:
