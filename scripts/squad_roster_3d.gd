@@ -136,13 +136,7 @@ func set_post(squad_id: String, post: String, zone := -1) -> void:
 	else:
 		squad.erase("post")
 	squad.zone = zone
-	var rally: Vector3 = DefensePosts3D.rally(get_tree(), zone, post)
-	# 2026-11-21: 부대원마다 집결 지점 둘레의 제 자리(한 점에 몰리면 도착 못 한 병사가 싸우지 않았다)
-	var members := get_actors(squad_id)
-	for i in members.size():
-		var actor = members[i]
-		if actor.has_method("set_defense_zone"):
-			actor.set_defense_zone(zone, rally + _spot_offset(i, members.size()))
+	_arrange(squad, false)
 	var elite := _elite_data(squad.elite_id)
 	if elite != null:
 		elite.set_defense_zone(zone)
@@ -462,6 +456,7 @@ func spawn_night() -> int:
 		return 0
 	var scene: PackedScene = load(MERCENARY_SCENE)
 	var spawned := 0
+	var fresh: Array = []
 	for s in squads:
 		if _actors.has(s.id):
 			continue
@@ -479,18 +474,20 @@ func spawn_night() -> int:
 			soldier.max_hp = int(round(stats.max_hp * (ARCHER_HP_MULT if archer else 1.0)))
 			soldier.attack_damage = stats.attack_damage
 			soldier.set_defense_zone(s.zone)
-			var a := TAU * i / maxf(1.0, float(s.soldiers))
-			list.append(_spawn(scene, world, soldier, soldier_look(archer), rally + Vector3(cos(a), 0, sin(a)) * 2.4, s.id))
+			list.append(_spawn(scene, world, soldier, soldier_look(archer), rally, s.id))
 		_actors[s.id] = list
+		_arrange(s, true)
+		fresh.append(s.id)
 		spawned += list.size()
-	_link_elites.call_deferred()
+	_link_elites.call_deferred(fresh)
 	if garrison != null:
 		garrison.spawn()
 	return spawned
 
 
 ## 정예 부대장 Actor(MercenaryRoster3D가 만든 것)를 부대에 묶는다: 부대 선택·명령이 정예까지 함께 간다.
-func _link_elites() -> void:
+## fresh = 이번에 막 출전한 부대: 부대장을 넣어 대열을 다시 짠다(아침까지 싸우던 부대는 옮기지 않는다).
+func _link_elites(fresh: Array = []) -> void:
 	var roster := get_tree().get_first_node_in_group("mercenary_roster_3d")
 	if roster == null:
 		return
@@ -508,6 +505,8 @@ func _link_elites() -> void:
 		_actors[s.id] = list
 		if not actor.died.is_connected(_on_elite_died):
 			actor.died.connect(_on_elite_died.bind(s.id))
+		if s.id in fresh:
+			_arrange(s, true)
 	refresh_squad_runes()
 
 
@@ -523,15 +522,91 @@ func refresh_squad_runes() -> void:
 				a.apply_squad_runes(leader_runes)
 
 
-## 부대원 i의 집결 자리 오프셋: 0번(부대장)은 가운데, 나머지는 2.6 간격 원형(사람이 많으면 두 겹).
-static func _spot_offset(i: int, count: int) -> Vector3:
-	if i == 0:
-		return Vector3.ZERO
-	var ring := 1 if i <= 6 else 2
-	var in_ring := mini(6, count - 1) if ring == 1 else maxi(1, count - 7)
-	var k := (i - 1) if ring == 1 else (i - 7)
-	var a := TAU * float(k) / float(in_ring)
-	return Vector3(cos(a), 0, sin(a)) * (2.8 * ring)
+# ── 대열 ─────────────────────────────────────────────────────
+## 2026-12-20: 같은 진지의 부대와 정예가 모두 같은 점으로 모여 한 덩어리로 보였다.
+## 진지마다 정예 줄을 맨 앞에, 부대 블록을 둘씩 나란히 세운다(블록 안은 창병 앞, 궁병 뒤).
+const FILE_GAP := 3.2    # 옆 사람 간격
+const RANK_GAP := 4.6    # 앞뒤 줄 간격(위에서 비스듬히 봐서 옆보다 넓어야 겹쳐 보이지 않는다)
+const RANK_GAP_FULL := 3.2  # 세 줄이 넘는 큰 부대는 진지를 벗어나지 않게 좁힌다
+const FILES := 3         # 부대 블록의 가로 인원
+const BLOCK_SIDE := 5.2  # 나란한 두 부대의 중심이 가운데에서 떨어진 거리
+const BLOCK_GAP := 3.0   # 앞뒤 부대 사이 빈 간격(사람 간격에 더한다)
+
+## 진지에서 맡은 자리 번호 {부대·용병 id: [진지, 번호]}. 부대와 정예는 진지 이름을 나눠 따로 센다.
+var _spots := {}
+
+
+## id가 place에서 쓸 가장 앞의 빈 번호. 이미 그곳에 자리가 있으면 그대로 쓴다.
+func claim_spot(id: String, place: String) -> int:
+	if _spots.has(id) and _spots[id][0] == place:
+		return _spots[id][1]
+	_spots.erase(id)
+	var used := _spots.values().filter(func(v): return v[0] == place).map(func(v): return v[1])
+	var k := 0
+	while k in used:
+		k += 1
+	_spots[id] = [place, k]
+	return k
+
+
+static func _rank_gap(people: int) -> float:
+	return RANK_GAP if people <= FILES * 2 else RANK_GAP_FULL
+
+
+## 부대 블록의 깊이(앞뒤 줄 간격 포함). 부대장까지 센다.
+func _block_depth() -> float:
+	var people := squad_size() + 1
+	return ceilf(float(people) / FILES) * _rank_gap(people) + BLOCK_GAP
+
+
+## k번째 부대 블록의 중심(x = 옆, y = 적 쪽).
+func _block_center(k: int) -> Vector2:
+	var alone := k == TrainingGround3D.MAX_SQUADS - 1 and k % 2 == 0
+	return Vector2(0.0 if alone else (BLOCK_SIDE if k % 2 else -BLOCK_SIDE), (0.5 - float(k / 2)) * _block_depth())
+
+
+## 블록 안 자리(x = 옆, y = 적 쪽). ranks[i]가 작을수록 앞줄(0 창병, 1 부대장, 2 궁병).
+static func formation(ranks: Array) -> Array[Vector2]:
+	var order := range(ranks.size())
+	order.sort_custom(func(a, b): return ranks[a] < ranks[b] if ranks[a] != ranks[b] else a < b)
+	var rows := ceili(float(ranks.size()) / FILES)
+	var gap := _rank_gap(ranks.size())
+	var out: Array[Vector2] = []
+	out.resize(ranks.size())
+	for n in order.size():
+		var row := n / FILES
+		var in_row := mini(FILES, ranks.size() - row * FILES)
+		out[order[n]] = Vector2((float(n % FILES) - float(in_row - 1) / 2.0) * FILE_GAP, (float(rows - 1) / 2.0 - row) * gap)
+	return out
+
+
+## 부대원을 진지 안 제 자리로 보낸다. place_now면 걸어가지 않고 바로 세운다(출전할 때).
+func _arrange(squad: Dictionary, place_now: bool) -> void:
+	var zone := int(squad.zone)
+	var post := str(squad.get("post", ""))
+	var rally := DefensePosts3D.rally(get_tree(), zone, post)
+	var center := _block_center(claim_spot(squad.id, "squad " + DefensePosts3D.post_of_squad(squad)))
+	var members := get_actors(squad.id)
+	var slots := formation(members.map(func(a): return 1 if a.get_meta("squad_leader", false) else (2 if a.merc_data.is_ranged() else 0)))
+	for i in members.size():
+		var spot := DefensePosts3D.spot(get_tree(), rally, zone, center + slots[i])
+		if place_now:
+			members[i].global_position = spot
+			members[i].defense_point = spot
+		else:
+			members[i].set_defense_zone(zone, spot)
+
+
+## 따로 지휘하는 정예의 자리: 첫 부대 줄 앞. 근접은 앞줄, 원거리는 뒷줄.
+func elite_spot(m: MercenaryData) -> Vector3:
+	var zone := int(m.defense_zone)
+	var rally := DefensePosts3D.rally(get_tree(), zone, str(m.get_meta("post", "")))
+	if role_of(m.id) == "leader":
+		return rally
+	var k := claim_spot(m.id, ("elite back " if m.is_ranged() else "elite front ") + DefensePosts3D.post_of_merc(m))
+	var side := ceilf(k / 2.0) * (1.0 if k % 2 else -1.0) * FILE_GAP
+	var ahead := _block_depth() + (0.0 if m.is_ranged() else RANK_GAP)
+	return DefensePosts3D.spot(get_tree(), rally, zone, Vector2(side, ahead))
 
 
 func _spawn(scene: PackedScene, world: Node, data: MercenaryData, look: String, pos: Vector3, squad_id: String) -> Node:
@@ -582,6 +657,7 @@ func _despawn() -> void:
 				actor.remove_meta("squad_id")
 				actor.remove_meta("squad_leader")
 	_actors.clear()
+	_spots.clear()
 
 
 func get_actors(squad_id: String) -> Array:

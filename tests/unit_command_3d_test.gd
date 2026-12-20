@@ -109,8 +109,14 @@ func _run() -> void:
 	var a_archer: MercenaryActor3D = roster.get_actor("uc_archer")
 	var squad_actors: Array = squads.get_actors(squads.squads[0].id)
 	_check(squad_actors.size() >= 2, "a squad is out (%d)" % squad_actors.size())
-	# 한 화면에 모은다.
-	var base := Vector3(-60, 0, 20)
+	var out := get_nodes_in_group("mercenaries_3d").filter(func(u): return not u.is_in_group(WallGarrison3D.GROUP))
+	var closest := INF
+	for i in out.size():
+		for j in i:
+			closest = minf(closest, WorldCoords3D.distance_xz(out[i].defense_point, out[j].defense_point))
+	_check(out.size() > squad_actors.size() and closest >= UnitSpacing3D.SAME_GAP, "squads and elites at one post each get their own place (%d units, closest %.2f)" % [out.size(), closest])
+	# 한 화면에 모은다. 남문 안쪽 빈 땅(왕도 개편 뒤 예전 자리에는 취사장이 섰다).
+	var base := Vector3(0, 0, 86)
 	a_sword.global_position = base
 	a_archer.global_position = base + Vector3(5, 0, 0)
 	for i in squad_actors.size():

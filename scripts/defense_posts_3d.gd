@@ -56,6 +56,32 @@ static func rally(tree: SceneTree, zone: int, post: String) -> Vector3:
 	return roster.get_rally_point_for_zone(zone) if roster != null else Vector3.ZERO
 
 
+## 성문마다 적이 오는 쪽.
+const FACING := {MercenaryData.DefenseZone.WEST: Vector3.LEFT, MercenaryData.DefenseZone.EAST: Vector3.RIGHT,
+	MercenaryData.DefenseZone.NORTH: Vector3.FORWARD, MercenaryData.DefenseZone.SOUTH: Vector3.BACK}
+
+
+## 건물을 피해 자리를 옮기는 한계. 길찾기 지도가 아직 비어 있으면 가장 가까운 곳이 원점(0,0)으로 나온다.
+const SPOT_SHIFT := 6.0
+
+
+## 진지 지점에서 offset(x = 옆, y = 적 쪽)만큼 떨어진 자리. 건물에 걸리면 걸을 수 있는 가장 가까운 곳.
+static func spot(tree: SceneTree, rally_point: Vector3, zone: int, offset: Vector2) -> Vector3:
+	var front: Vector3 = FACING.get(zone, Vector3.LEFT)
+	var at := rally_point + front * offset.y + front.cross(Vector3.UP) * offset.x
+	var map := tree.root.get_world_3d().navigation_map
+	if NavigationServer3D.map_get_iteration_id(map) == 0:
+		return at
+	var near := NavigationServer3D.map_get_closest_point(map, at)
+	return Vector3(near.x, at.y, near.z) if WorldCoords3D.distance_xz(near, at) <= SPOT_SHIFT else at
+
+
+## 정예가 설 자리(부대 편성이 없는 장면은 진지 지점).
+static func merc_spot(tree: SceneTree, m: MercenaryData) -> Vector3:
+	var squads := tree.get_first_node_in_group("squad_roster_3d")
+	return squads.elite_spot(m) if squads != null else rally(tree, m.defense_zone, str(m.get_meta("post", "")))
+
+
 ## 지금 맡은 진지 id(진지가 없으면 방향의 기본 진지, 방향도 없으면 "").
 static func post_of_squad(squad: Dictionary) -> String:
 	var p := str(squad.get("post", ""))
@@ -81,5 +107,5 @@ static func assign_merc(tree: SceneTree, merc_id: String, post: String) -> bool:
 	m.set_meta("post", post)
 	var actor: Node = roster.get_actor(merc_id)
 	if actor != null and is_instance_valid(actor) and actor.has_method("set_defense_zone"):
-		actor.set_defense_zone(zone_of(post), point_of(tree, post))
+		actor.set_defense_zone(zone_of(post), merc_spot(tree, m))
 	return true

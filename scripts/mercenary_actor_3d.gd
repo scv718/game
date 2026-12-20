@@ -492,9 +492,52 @@ func _tick_chase(delta: float) -> void:
 	elif WorldCoords3D.distance_xz(global_position, defense_point) > maxf(SIGHT_LEASH, CHASE_RETURN_DISTANCE 			+ (RETALIATE_EXTRA if _target.get("_target") == self else 0.0)):
 		_state_to(MercState.RETURN_TO_DEFENSE_ZONE)
 		return
-	if not _move_towards(_target.global_position, delta):
+	if not _move_towards(_approach_point(), delta):
 		_mark_target_unreachable()
 		_acquire_target()
+
+
+## ── 2026-12-20 둘러싸기: 근접 여럿이 적의 한가운데로 달려가 한쪽에 겹쳐 붙던 문제 ──
+## 적 둘레에서 내가 온 쪽부터 좌우로 SLOT_STEP씩 벌려 빈 자리를 맡는다. 적 뒤(무리 속)로는 돌아가지 않는다.
+const SLOT_RADIUS := ATTACK_RANGE - REACH_DISTANCE - 0.1  # 이동은 REACH_DISTANCE 앞에서 멈추므로 거기서도 사거리 안이어야 한다
+const SLOT_OUTER := ATTACK_RANGE + 1.0  # 먼저 사거리 바로 밖의 제 방향으로 간다(곧장 가면 자리에 닿기 전에 사거리에 걸려 멈춘다)
+const SLOT_STEP := PI / 4.0
+const SLOT_ORDER := [0, 1, -1, 2, -2]
+var _slot_target: Node = null
+var _slot_angle := 0.0
+
+
+func _approach_point() -> Vector3:
+	var center: Vector3 = _target.global_position
+	if merc_data != null and merc_data.is_ranged():
+		return center
+	if _slot_target != _target:
+		_slot_target = _target
+		_slot_angle = _free_slot_angle(center)
+	var side := Vector3(cos(_slot_angle), 0.0, sin(_slot_angle))
+	var point := center + side * SLOT_OUTER
+	if WorldCoords3D.distance_xz(global_position, point) <= REACH_DISTANCE + 0.5 \
+			or WorldCoords3D.distance_xz(global_position, center) < SLOT_OUTER:
+		point = center + side * SLOT_RADIUS
+	# 자리가 벽·건물에 걸리면 예전처럼 적에게 곧장 간다.
+	if not _nav_dest_is(point):
+		var near := NavigationServer3D.map_get_closest_point(_nav_agent.get_navigation_map(), point)
+		if WorldCoords3D.distance_xz(near, point) > 0.75:
+			return center
+	return point
+
+
+func _free_slot_angle(center: Vector3) -> float:
+	var mine := atan2(global_position.z - center.z, global_position.x - center.x)
+	var taken: Array[float] = []
+	for m in get_tree().get_nodes_in_group("mercenaries_3d"):
+		if m != self and m is MercenaryActor3D and m.alive and m._target == _target and m._slot_target == _target:
+			taken.append(m._slot_angle)
+	for step in SLOT_ORDER:
+		var angle: float = mine + step * SLOT_STEP
+		if taken.all(func(other): return absf(angle_difference(angle, other)) > SLOT_STEP * 0.9):
+			return angle
+	return mine
 
 
 func _tick_attack(delta: float) -> void:
@@ -1931,7 +1974,7 @@ func _tick_drafted(delta: float) -> void:
 				velocity = Vector3.ZERO
 				_face_towards(_target.global_position, delta)
 				_attack_step()
-			elif not _move_towards(_target.global_position, delta):
+			elif not _move_towards(_approach_point(), delta):
 				# 닿을 수 없으면 명령을 버리고 그 자리를 지킨다.
 				_order_target = null
 				defense_point = global_position
@@ -1955,7 +1998,7 @@ func _tick_drafted(delta: float) -> void:
 			_face_towards(_target.global_position, delta)
 			_attack_step()
 			return
-		if _move_towards(_target.global_position, delta):
+		if _move_towards(_approach_point(), delta):
 			return
 		_mark_target_unreachable()
 		_target = null

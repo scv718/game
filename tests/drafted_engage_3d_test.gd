@@ -127,11 +127,34 @@ func _run() -> void:
 		u.queue_free()
 	await _frames(2)
 
+	# 2026-12-20: 같은 쪽에서 달려간 근접 넷은 한 점에 겹치지 않고 적을 에워싸며, 모두 때릴 수 있는 자리에 선다
+	var ring_foe := _foe("ring_foe", Vector3(-40, 0, 152))
+	var ring: Array = []
+	for k in 4:
+		ring.append(_merc("ring_%d" % k, MercenaryData.MercClass.SWORDSMAN, Vector3(-52, 0, 148 + k * 2.6)))
+	for i in 150:
+		await physics_frame
+	var widest := 0.0
+	for u in ring:
+		for v in ring:
+			var du: Vector3 = u.global_position - ring_foe.global_position
+			var dv: Vector3 = v.global_position - ring_foe.global_position
+			widest = maxf(widest, rad_to_deg(Vector2(du.x, du.z).angle_to(Vector2(dv.x, dv.z))))
+	_check(ring.all(func(u): return WorldCoords3D.distance_xz(u.global_position, ring_foe.global_position) <= u._attack_range() + MercenaryActor3D.ATTACK_HOLD_MARGIN), "all four stand where they can strike")
+	_check(widest >= 100.0, "they spread around the foe (%.0f degrees)" % widest)
+	ring_foe.queue_free()
+	for u in ring:
+		u.queue_free()
+	await _frames(2)
+
 	# 같은 지점으로 보낸 부대원은 이제 둘레에 제 자리를 받는다
-	var spots := {}
-	for i in 6:
-		spots[str(SquadRoster3D._spot_offset(i, 6).snapped(Vector3.ONE * 0.1))] = true
-	_check(spots.size() == 6, "squad members get distinct spots around a post")
+	var spots := SquadRoster3D.formation([1, 0, 0, 2, 0, 0, 2])
+	var apart := true
+	for i in spots.size():
+		for j in i:
+			apart = apart and spots[i].distance_to(spots[j]) >= UnitSpacing3D.SAME_GAP
+	_check(apart, "squad members get distinct spots around a post")
+	_check([1, 2, 4, 5].all(func(i): return spots[i].y >= spots[3].y and spots[i].y >= spots[6].y), "spears stand in front of archers")
 	print("DRAFTED_ENGAGE_ASSERTIONS=%d/%d" % [checks - failures, checks])
 	print("DRAFTED_ENGAGE_RESULT=" + ("PASS" if failures == 0 else "FAIL"))
 	quit(0 if failures == 0 else 1)
