@@ -514,9 +514,12 @@ func _link_elites() -> void:
 ## 2026-11-18 룬: 부대장의 룬이 부대원에게 절반 세기로 퍼진다(옅은 오오라). 부대장이 죽거나 룬을 바꾸면 다시 맞춘다.
 func refresh_squad_runes() -> void:
 	for s in squads:
-		var leader_runes := Runes3D.equipped(_elite_data(s.elite_id))
+		var leader_runes := Runes3D.active(get_tree(), _elite_data(s.elite_id))
 		for a in get_actors(s.id):
-			if a.is_in_group("squad_actors_3d") and a.has_method("apply_squad_runes"):
+			if a.get_meta("squad_leader", false):
+				if a.has_method("refresh_runes"):
+					a.refresh_runes()
+			elif a.is_in_group("squad_actors_3d") and a.has_method("apply_squad_runes"):
 				a.apply_squad_runes(leader_runes)
 
 

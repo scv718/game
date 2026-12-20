@@ -241,6 +241,7 @@ func unstation_elite() -> bool:
 
 
 func _changed() -> void:
+	remove_meta("rune_state")
 	_rebuild_figures()
 	garrison_changed.emit()
 
@@ -263,6 +264,7 @@ func _place_figures() -> void:
 
 func _physics_process(delta: float) -> void:
 	_place_figures()
+	Runes3D.Combat.tick(self, delta)
 	if _is_day() or not is_active():
 		_soldier_cd = 0.0
 		_elite_cd = 0.0
@@ -276,12 +278,12 @@ func _physics_process(delta: float) -> void:
 	var elite := get_elite()
 	if elite == null or not elite.alive:
 		return
-	var cast := ElementSkills3D.try_cast(elite, _skill_cds, top_position(), elite.attack_damage, RangedSkills3D.TOWER_RANGE, _world_parent())
+	var cast := ElementSkills3D.try_cast(elite, _skill_cds, top_position(), elite.attack_damage, RangedSkills3D.TOWER_RANGE, _world_parent(), null, null, self)
 	if cast != "":
 		last_skill = cast
 		_play_attack(_elite_sprite)
 	if _elite_cd <= 0.0 and fire_elite() > 0:
-		_elite_cd = maxf(0.3, elite.attack_interval)
+		_elite_cd = Runes3D.Combat.next_wait(self, maxf(0.3, elite.attack_interval * Runes3D.interval_multiplier(Runes3D.effects_for(Runes3D.active(get_tree(), elite)))))
 
 
 func _world_parent() -> Node:
@@ -317,7 +319,7 @@ func fire_elite() -> int:
 	var e: Node3D = targets[0]
 	RangedSkills3D.shot(top_position(), e.global_position + Vector3.UP, _world_parent(), RangedSkills3D.SHOT_COLORS.get(elite.merc_class, Color.WHITE))
 	if e.has_method("take_damage"):
-		e.take_damage(elite.attack_damage)
+		Runes3D.Combat.direct(Runes3D.Combat.action(self, false), e, elite.attack_damage)
 	_play_attack(_elite_sprite, e)
 	return 1
 

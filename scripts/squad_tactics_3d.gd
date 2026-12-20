@@ -76,15 +76,20 @@ static func tick(leader: Node3D, members: Array) -> String:
 			var target := _nearest_enemy(tree, leader.global_position, float(t.reach))
 			if target == null:
 				return ""
+			var action := Runes3D.Combat.action(leader)
 			for s in shooters:
 				if not is_instance_valid(target) or target.get("alive") == false:
 					break
 				RangedSkills3D.shot(s.global_position + Vector3.UP * 1.2, target.global_position + Vector3.UP, s.get_parent(), VOLLEY_COLOR)
-				target.take_damage(maxi(1, roundi(float(s.merc_data.attack_damage) * float(t.power))))
+				Runes3D.Combat.direct(action, target, maxi(1, roundi(float(s.merc_data.attack_damage) * float(t.power))))
 		"shield":
+			var fx: Dictionary = leader.rune_fx if leader.get("rune_fx") is Dictionary else {}
+			var boost := 1.0 + 0.15 * float(fx.get("earth", 0))
 			for m in alive + [leader]:
 				if WorldCoords3D.distance_xz(m.global_position, leader.global_position) <= float(t.radius):
-					m.apply_tactic_shield(roundi(float(m.merc_data.max_hp) * float(t.ratio)), float(t.seconds))
+					m.apply_tactic_shield(roundi(float(m.merc_data.max_hp) * float(t.ratio) * boost + 0.000001), float(t.seconds))
+					if m == leader and fx.has("obsidian"):
+						Runes3D.Combat.shield(leader, "obsidian", 0.08 * fx.obsidian)
 	return str(t.id)
 
 

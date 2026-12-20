@@ -60,7 +60,9 @@ static func hold(caster: Node, seconds: float) -> void:
 
 
 ## 평타 대신 무기고 사격. 쏘면 true(스킬이 총을 쓰는 중이면 쉬면서 true, 쏠 적이 없거나 무기고가 없으면 false).
-static func fire(merc: MercenaryData, origin: Vector3, base_damage: int, reach: float, parent: Node, caster: Node3D) -> bool:
+static func fire(merc: MercenaryData, origin: Vector3, base_damage: int, reach: float, parent: Node, caster: Node3D, action := {}) -> bool:
+	if action.is_empty():
+		action = Runes3D.Combat.action(caster, false)
 	var n := guns(merc)
 	if n <= 0:
 		return false
@@ -80,9 +82,9 @@ static func fire(merc: MercenaryData, origin: Vector3, base_damage: int, reach: 
 	var slow: Array = ElementSkills3D.SKILLS.r_zone.slow if zone else []
 	var idle_node := idle_of(caster)
 	if idle_node != null and idle_node.get_children().any(func(c): return c.visible and c.name != "Circle"):   # 평소 총(투명)이 나타나 쏜다
-		ArcaneVolley3D.shoot_idle(idle_node, targets, parent, func(e, _i): _hit(e, dmg, slow))
+		ArcaneVolley3D.shoot_idle(idle_node, targets, parent, func(e, _i): _hit(e, dmg, slow, action))
 	else:
-		ArcaneVolley3D.play(origin, targets, parent, func(e, _i): _hit(e, dmg, slow), null, {"circle": 0.0, "gap": 0.05, "flash": 0.25})
+		ArcaneVolley3D.play(origin, targets, parent, func(e, _i): _hit(e, dmg, slow, action), null, {"circle": 0.0, "gap": 0.05, "flash": 0.25})
 	return true
 
 
@@ -99,6 +101,7 @@ static func cast(def: Dictionary, merc: MercenaryData, origin: Vector3, dmg: int
 	var near := RangedSkills3D.enemies_in_range(tree, origin, reach)
 	if near.is_empty():
 		return 0
+	var action: Dictionary = def.get("rune_action", Runes3D.Combat.action(caster))
 	var n := maxi(2, guns(merc))   # 무기고가 아직 없어도(탑 위 등) 최소 2정
 	var per := maxi(1, roundi(dmg * float(def.get("power", 1.0))))
 	match str(def.get("kind", "")):
@@ -114,7 +117,7 @@ static func cast(def: Dictionary, merc: MercenaryData, origin: Vector3, dmg: int
 			var t: Array = []
 			for i in n:
 				t.append(mark)
-			ArcaneVolley3D.play(origin, t, parent, func(e, _i): _hit(e, per, []), caster, {"gap": 0.06})
+			ArcaneVolley3D.play(origin, t, parent, func(e, _i): _hit(e, per, [], action), caster, {"gap": 0.06})
 			return 1
 		"barrage":
 			# 머리 위 일렬, 차례로 관통탄: 총마다 첫 적 방향 직선 위 적 모두를 맞힌다
@@ -135,7 +138,7 @@ static func cast(def: Dictionary, merc: MercenaryData, origin: Vector3, dmg: int
 			ArcaneVolley3D.play(origin, t, parent, func(_e, _i):
 				for e in line:
 					if is_instance_valid(e) and e.get("alive"):
-						_hit(e, per, []), caster, {"layout": "line", "gap": 0.12})
+						_hit(e, per, [], action), caster, {"layout": "line", "gap": 0.12})
 			return line.size()
 		"judgment":
 			# 큰 마법진, 총마다 폭발탄(차례로), 끝나면 모든 총이 동시에 일제 사격
@@ -143,16 +146,16 @@ static func cast(def: Dictionary, merc: MercenaryData, origin: Vector3, dmg: int
 			for i in n:
 				t.append(near[i % near.size()])
 			var radius := float(def.get("radius", 2.5))
-			var first_end := ArcaneVolley3D.play(origin, t, parent, func(e, _i): _explode(e.global_position, per, radius, parent), caster, {"circle": 1.8, "gap": 0.18, "flash": 0.6})
+			var first_end := ArcaneVolley3D.play(origin, t, parent, func(e, _i): _explode(e.global_position, per, radius, e.get_parent(), action), caster, {"circle": 1.8, "gap": 0.18, "flash": 0.6})
 			if is_instance_valid(caster):
 				hold(caster, first_end + 2.5)   # 두 번째(일제 사격)까지 다른 스킬이 끼지 않게
 			var caster_ref: WeakRef = weakref(caster) if caster != null else null
-			tree.create_timer(first_end + 0.1, false).timeout.connect(_judgment_followup.bind(weakref(parent), caster_ref, origin, reach, n, per))
+			tree.create_timer(first_end + 0.1, false).timeout.connect(_judgment_followup.bind(weakref(parent), caster_ref, origin, reach, n, per, action))
 			return t.size()
 	return 0
 
 
-static func _judgment_followup(parent_ref: WeakRef, caster_ref: WeakRef, origin: Vector3, reach: float, n: int, per: int) -> void:
+static func _judgment_followup(parent_ref: WeakRef, caster_ref: WeakRef, origin: Vector3, reach: float, n: int, per: int, action: Dictionary) -> void:
 	var parent: Node = parent_ref.get_ref()
 	if parent == null or not parent.is_inside_tree() or parent.is_queued_for_deletion():
 		return
@@ -168,27 +171,27 @@ static func _judgment_followup(parent_ref: WeakRef, caster_ref: WeakRef, origin:
 	var targets: Array = []
 	for i in n:
 		targets.append(now[i % now.size()])
-	ArcaneVolley3D.play(origin, targets, parent, func(e, _i): _hit(e, per, []), caster, {"circle": 1.8, "gap": 0.0, "flash": 0.5})
+	ArcaneVolley3D.play(origin, targets, parent, func(e, _i): _hit(e, per, [], action), caster, {"circle": 1.8, "gap": 0.0, "flash": 0.5})
 
 
 ## 무기고 탄 한 발: 표식 받은 적은 더 아프다. slow = [배율, 초].
-static func _hit(e: Node, dmg: int, slow: Array) -> void:
+static func _hit(e: Node, dmg: int, slow: Array, action := {}) -> void:
 	if not is_instance_valid(e) or not e.get("alive") or not e.has_method("take_damage"):
 		return
 	var bonus := 1.0
 	if e.has_meta(MARK_META) and Time.get_ticks_msec() < int(e.get_meta(MARK_META)):
 		bonus = float(e.get_meta(MARK_BONUS_META, 1.0))
-	e.take_damage(maxi(1, roundi(dmg * bonus)))
+	Runes3D.Combat.direct(action, e, maxi(1, roundi(dmg * bonus)))
 	if not slow.is_empty():
 		RangedSkills3D._slow(e, float(slow[0]), float(slow[1]))
 
 
-static func _explode(at: Vector3, dmg: int, radius: float, parent: Node) -> void:
+static func _explode(at: Vector3, dmg: int, radius: float, parent: Node, action: Dictionary) -> void:
 	if not is_instance_valid(parent):
 		return
 	FX.Contact.burst(parent, at + FX.Geo.view(parent).y * 1.2, "sun", clampf(radius * 0.54, 0.75, 1.6))
 	for e in EnemyGrid3D.near(parent.get_tree(), at, radius):
-		_hit(e, dmg, [])
+		_hit(e, dmg, [], action)
 
 
 ## 절대 사수구역: 가장 가까운 아군(정예)과의 거리가 짧은 적부터.

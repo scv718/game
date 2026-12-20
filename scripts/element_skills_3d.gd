@@ -280,7 +280,7 @@ static func casts_on_ground(merc: MercenaryData) -> bool:
 
 
 ## 쿨타임이 끝난 열린 액티브 중 높은 칸부터 하나 쓴다. cds = {스킬 id: 남은 초}. 쓰면 그 스킬 이름, 못 쓰면 "".
-static func try_cast(merc: MercenaryData, cds: Dictionary, origin: Vector3, base_damage: int, reach: float, parent: Node, caster: Node3D = null, weapon_target: Node3D = null) -> String:
+static func try_cast(merc: MercenaryData, cds: Dictionary, origin: Vector3, base_damage: int, reach: float, parent: Node, caster: Node3D = null, weapon_target: Node3D = null, tower: Node3D = null) -> String:
 	var list := unlocked(merc).filter(func(s): return not s.def.get("kind", "") in ["passive", "trigger"])
 	if list.is_empty():
 		return ""
@@ -289,7 +289,8 @@ static func try_cast(merc: MercenaryData, cds: Dictionary, origin: Vector3, base
 	for s in list:
 		if float(cds.get(s.id, 0.0)) > 0.0:
 			continue
-		var def: Dictionary = s.def
+		var def: Dictionary = s.def.duplicate()
+		def.rune_action = Runes3D.Combat.action(tower if tower != null else caster)
 		var hits := 0
 		if s.id == "legacy":
 			hits = RangedSkills3D.cast(def, origin, base_damage, reach, parent, caster)
@@ -337,6 +338,9 @@ static func tick(cds: Dictionary, delta: float) -> void:
 static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: float, parent: Node, caster: Node3D = null, weapon_target: Node3D = null) -> int:
 	if def.is_empty() or not is_instance_valid(parent) or not parent.is_inside_tree():
 		return 0
+	if not def.has("rune_action"):
+		def = def.duplicate()
+		def.rune_action = Runes3D.Combat.action(caster)
 	var tree := parent.get_tree()
 	var near := RangedSkills3D.enemies_in_range(tree, origin, reach)
 	if weapon_target != null:
@@ -481,6 +485,8 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 static func _land(def: Dictionary, hits: Array, center: Vector3, dmg: int, dir: Vector3, parent: Variant, ink := "steel") -> void:
 	if not is_instance_valid(parent) or not parent.is_inside_tree() or parent.is_queued_for_deletion():
 		return
+	if not def.get("rune_action", {}).is_empty() and Runes3D.Combat.owner_of(def.rune_action) == null:
+		return
 	if def.has("light") and not hits.is_empty():  # 2026-12-07 맞는 순간 주변을 밝힌다(사용자: 메테오 전후 비교에서 "아래가 훨 좋다")
 		var lt: Array = def.light
 		var area := str(def.get("kind", "")) in ["area", "proj_aoe", "self_aoe"]
@@ -498,7 +504,7 @@ static func _land(def: Dictionary, hits: Array, center: Vector3, dmg: int, dir: 
 			continue
 		FX.land(def, parent, e, dir, ink)
 		if e.has_method("take_damage"):
-			e.take_damage(dmg)
+			Runes3D.Combat.direct(def.get("rune_action", {}), e, dmg)
 		if def.has("slow"):
 			RangedSkills3D._slow(e, float(def.slow[0]), float(def.slow[1]))
 		if def.has("stun"):
@@ -532,7 +538,7 @@ static func _burn(e: Node, per_tick: int, seconds: float) -> void:
 		tree.create_timer(1.0 + i, false).timeout.connect(func():
 			var en := instance_from_id(id)
 			if is_instance_valid(en) and en.get("alive") and en.has_method("take_damage"):
-				en.take_damage(per_tick))
+				Runes3D.Combat.derived(en, per_tick))
 
 
 static func _shove(e: Node3D, to: Vector3, seconds: float) -> void:

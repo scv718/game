@@ -155,7 +155,7 @@ func _try_spawn(record: DeathRecord, world: Node, spawn_point: Vector3, waypoint
 	ghost.attack_damage = record.attack_damage
 	ghost.attack_interval = record.attack_interval
 	ghost.move_speed = _resolve_move_speed(record.move_speed)
-	ghost.apply_runes(String(record.get_metadata().get("runes", "")))
+	ghost.apply_runes(String(record.get_metadata().get("runes", "")), String(record.get_metadata().get("active_runes", "")))
 	ghost.position = spawn_point + _spawn_offset(index)
 	world.add_child(ghost)
 	ghost.set_route(waypoints, core)

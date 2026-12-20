@@ -23,10 +23,10 @@ static func _has(actor: Node, id: String) -> bool:
 
 
 ## 때리고 처치면 true(살육 본능 발동).
-static func strike(caster: Node3D, e: Node, dmg: int) -> bool:
+static func strike(caster: Node3D, e: Node, dmg: int, action := {}) -> bool:
 	if not is_instance_valid(e) or not e.get("alive") or not e.has_method("take_damage"):
 		return false
-	e.take_damage(dmg)
+	Runes3D.Combat.direct(action, e, dmg)
 	if is_instance_valid(e) and e.get("alive"):
 		return false
 	on_kill(caster)
@@ -97,18 +97,20 @@ static func wave(def: Dictionary, origin: Vector3, dmg: int, reach: float, paren
 	FX.Blade.trace(caster, 0.48)
 	FX.Projectile.fly(parent, from, from + dir * length, flight, "iron", float(def.width) / 1.8)
 	var d := maxi(1, roundi(dmg * float(def.power)))
+	var action: Dictionary = def.get("rune_action", Runes3D.Combat.action(caster))
 	for e in hits:   # 검기가 지나가는 때에 맞춰 벤다
 		var t := clampf(Vector2(e.global_position.x - origin.x, e.global_position.z - origin.z).length() / float(def.speed), 0.02, flight)
-		tree.create_timer(t, false).timeout.connect(_wave_hit.bind(weakref(caster) if caster else null, weakref(e), d))
+		tree.create_timer(t, false).timeout.connect(_wave_hit.bind(weakref(caster) if caster else null, weakref(e), d, action))
 	return hits.size()
 
 
-static func _wave_hit(caster_ref: WeakRef, enemy_ref: WeakRef, damage: int) -> void:
+static func _wave_hit(caster_ref: WeakRef, enemy_ref: WeakRef, damage: int, action: Dictionary) -> void:
 	var enemy: Node3D = enemy_ref.get_ref()
 	if not enemy or not enemy.is_inside_tree() or not enemy.get("alive"):
 		return
 	FX.Contact.burst(enemy.get_parent(), FX.Contact.body(enemy), "iron", 0.73)
-	strike(caster_ref.get_ref() if caster_ref else null, enemy, damage)
+	if caster_ref == null or caster_ref.get_ref() != null:
+		strike(caster_ref.get_ref() if caster_ref else null, enemy, damage, action)
 
 
 ## 처형: 사거리 안 체력 비율이 가장 낮은 적. 일반 적이 문턱 아래면 즉사, 보스·정예는 추가 피해.
@@ -130,9 +132,9 @@ static func execute(def: Dictionary, origin: Vector3, dmg: int, reach: float, pa
 	FX.Blade.cut(parent, point, "iron", 0.11, 1.08, 0.05)
 	FX.Contact.burst(parent, point, "iron", 1.18, 0.0, -1.13)
 	if not big and best_ratio <= float(def.threshold):
-		strike(caster, best, int(best.current_hp) + 1)   # 즉사
+		strike(caster, best, int(best.current_hp) + 1, Runes3D.Combat.action(caster))   # 즉사
 	else:
-		strike(caster, best, maxi(1, roundi(dmg * float(def.power) * (float(def.boss_bonus) if big else 1.0))))
+		strike(caster, best, maxi(1, roundi(dmg * float(def.power) * (float(def.boss_bonus) if big else 1.0))), Runes3D.Combat.action(caster))
 	return 1
 
 
@@ -141,7 +143,7 @@ static func behead(def: Dictionary, origin: Vector3, dmg: int, reach: float, par
 	var tree := parent.get_tree()
 	if RangedSkills3D.enemies_in_range(tree, origin, float(def.radius)).is_empty():
 		return 0
-	var state := {"left": int(def.strikes), "done": 0}
+	var state := {"action": Runes3D.Combat.action(caster), "left": int(def.strikes), "done": 0}
 	var d := maxi(1, roundi(dmg * float(def.power)))
 	_behead_step(weakref(caster), weakref(parent), state, def, d)
 	return 1
@@ -164,7 +166,7 @@ static func _behead_step(caster_ref: WeakRef, parent_ref: WeakRef, state: Dictio
 	FX.Blade.cut(parent, point, "iron", 0.32 if state.done % 2 else -0.63, 1.22)
 	FX.Contact.burst(parent, point, "iron", 0.79)
 	caster.attack_performed.emit(e)
-	if strike(caster, e, dmg):
+	if strike(caster, e, dmg, state.action):
 		state.left += 1   # 처치하면 한 번 더
 	if state.left > 0 and state.done < int(def.max_strikes):
 		tree.create_timer(float(def.gap), false).timeout.connect(_behead_step.bind(caster_ref, parent_ref, state, def, dmg))

@@ -239,8 +239,9 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3.ZERO
 		return
 	_tick_auto_potion()
+	Runes3D.Combat.tick(self, delta)
 	_tick_tactics(delta)
-	_attack_cd = maxf(0.0, _attack_cd - delta)
+	_attack_cd = maxf(0.0, _attack_cd - delta * (1.0 - float(get_meta("rune_state", {}).get("chill", 0))))
 	ElementSkills3D.tick(_skill_cds, delta)
 	Arsenal3D.keep_idle(self, merc_data)   # 란: 등 뒤 무기고(다른 용병은 바로 돌아간다)
 	ImmortalKnight3D.tick(self, delta)   # 발테르: 갑주 재생·그림(다른 용병은 바로 돌아간다)
@@ -481,8 +482,9 @@ func _attack_step() -> void:
 		var attack_direction: Vector3 = _target.global_position - global_position
 		var hit_target: Node = _target
 		var dmg := _get_attack_damage()
-		_attack_cd = _get_attack_interval()
+		_attack_cd = Runes3D.Combat.next_wait(self, _get_attack_interval())
 		# 2026-12-04 란(마총술사, 고유 스킬 캐릭터): 스킬 먼저, 없으면 본인이 총을 쏘고 무기고 총들이 뒤따라 쏜다.
+		dmg = maxi(1, roundi(dmg * (1.0 - float(get_meta("rune_state", {}).get("weaken", 0)))))
 		var has_unique_kit := merc_data != null and ElementSkills3D.LOOK_SKILLS.has(MercSprite3D.look_for(merc_data.id))
 		if has_unique_kit:
 			var skill_name := ElementSkills3D.try_cast(merc_data, _skill_cds, global_position, dmg, _attack_range(), get_parent(), self)
@@ -490,10 +492,11 @@ func _attack_step() -> void:
 				last_skill = skill_name
 				attack_performed.emit(_target)   # 스킬 쓸 때만 지휘(사격) 동작
 				return
-			if Arsenal3D.fire(merc_data, global_position, dmg, _attack_range(), get_parent(), self):
+			var salvo := Runes3D.Combat.action(self, false)
+			if Arsenal3D.fire(merc_data, global_position, dmg, _attack_range(), get_parent(), self, salvo):
 				_attack_cd = _get_attack_interval() * Arsenal3D.rate(merc_data)
 				attack_performed.emit(_target)
-				ArcaneVolley3D.hand_shot(self, hit_target, func(t: Node3D, _i: int): _land_hit(t, dmg, "", attack_direction))
+				ArcaneVolley3D.hand_shot(self, hit_target, func(t: Node3D, _i: int): _land_hit(t, dmg, "", attack_direction, salvo))
 				return
 		attack_performed.emit(_target)
 		if merc_data != null and merc_data.merc_class == MercenaryData.MercClass.HEALER and _try_heal(dmg):
@@ -538,8 +541,7 @@ func _attack_step() -> void:
 		dmg = KardinBlade3D.basic_damage(self, dmg)   # 2026-12-06 카르딘 살육 본능: 처치 뒤 다음 평타 강화
 		var was_alive: bool = hit_target.get("alive") == true
 		if hit_target.has_method("take_damage"):
-			hit_target.take_damage(dmg)
-		Runes3D.on_hit(rune_fx, self, hit_target, dmg)
+			Runes3D.Combat.direct(Runes3D.Combat.action(self, false), hit_target, dmg)
 		if _model3d != null:
 			SKILL_FX.Blade.trace(self, minf(_attack_cd, 0.53))
 			if is_instance_valid(hit_target) and hit_target.is_inside_tree():
@@ -590,13 +592,11 @@ func _land_heal(ally: Variant, amount: int) -> void:
 
 ## 원거리 투사체가 닿았을 때: 대상이 아직 살아 있으면 피해·룬 효과·타격 이펙트.
 ## 2026-11-24: 날아가는 사이 표적이 사라지면 타입 붙은 인자(Node)로 넘길 때 오류가 났다 → Variant로 받고 먼저 확인.
-func _land_hit(hit_target: Variant, dmg: int, attack_effect: String, attack_direction: Vector3) -> void:
+func _land_hit(hit_target: Variant, dmg: int, attack_effect: String, attack_direction: Vector3, salvo := {}) -> void:
 	if not is_instance_valid(hit_target) or hit_target.get("alive") == false or not (hit_target is Node3D):
 		return
 	if hit_target.has_method("take_damage"):
-		hit_target.take_damage(dmg)
-	if is_instance_valid(self) and is_inside_tree():
-		Runes3D.on_hit(rune_fx, self, hit_target, dmg)
+		Runes3D.Combat.direct(Runes3D.Combat.action(self, false) if salvo.is_empty() else salvo, hit_target, dmg)
 	if not is_instance_valid(hit_target) or not hit_target.is_inside_tree():
 		return
 	if attack_effect.is_empty():
@@ -723,16 +723,39 @@ func _nav_dest_is(dest: Vector3) -> bool:
 
 ## Enemy 공격 등으로부터 HP를 감소시킨다. 0 이하가 되면 사망 처리한다.
 ## Player는 공격 대상이 아니므로 이 경로로 피격되지 않는다.
+func take_rune_damage(amount: int) -> void:
+	_receive(amount, false)
+
+
 func take_damage(amount: int) -> void:
+	_receive(amount, true)
+
+
+func _receive(amount: int, direct: bool) -> void:
+	if not alive or amount <= 0:
+		return
+	if direct:
+		set_meta("rune_missed", false)
+		if not rune_fx.is_empty() and Runes3D.Combat.dodge(self, rune_fx, randf()):
+			set_meta("rune_missed", true)
+			return
+		amount = Runes3D.Combat.marked(self, amount)
+	_receive_hp(amount)
+	if direct and alive and rune_fx.has("obsidian"):
+		Runes3D.Combat.shield(self, "obsidian", 0.08 * rune_fx.obsidian)
+
+
+func _receive_hp(amount: int) -> void:
 	if not alive or amount <= 0:
 		return
 	if potion_damage_taken_multiplier < 1.0:
 		amount = maxi(1, roundi(amount * potion_damage_taken_multiplier))
 	amount = roundi(amount * MonsterRoles3D.expose_multiplier(self))   # 2026-12-09 응시자 약점 노출
 	if not rune_fx.is_empty():
-		if randf() < Runes3D.evade_chance(rune_fx):
-			return
 		amount = maxi(1, roundi(amount * Runes3D.guard_multiplier(rune_fx)))
+	amount = Runes3D.Combat.absorb(self, amount)
+	if amount <= 0:
+		return
 	if tactic_shield > 0:
 		var absorbed := mini(tactic_shield, amount)
 		tactic_shield -= absorbed
@@ -755,6 +778,7 @@ func take_damage(amount: int) -> void:
 func die() -> void:
 	if not alive or state == MercState.DEAD:
 		return
+	set_meta("death_runes", ",".join(PackedStringArray(Runes3D.active(get_tree(), merc_data))))
 	alive = false
 	state = MercState.DEAD
 	if merc_data != null:
@@ -797,6 +821,7 @@ func _record_death() -> void:
 		"attack_range": _attack_range(),
 		"shot_color": (RangedSkills3D.SHOT_COLORS.get(merc_data.merc_class, Color.WHITE) as Color).to_html(),
 		# 2026-11-18 룬: 망령이 룬을 가지고 돌아온다(잡으면 떨군다). 죽은 용병에게서는 떼어 낸다.
+		"active_runes": get_meta("death_runes", ""),
 		"runes": ",".join(PackedStringArray(Runes3D.strip(merc_data))),
 	})
 	var ledger: Node = get_node_or_null("/root/DeathLedger")
@@ -1222,7 +1247,7 @@ func _get_attack_damage() -> int:
 
 ## 본인이 낀 룬으로 효과·오오라를 다시 맞춘다(장착이 바뀌면 Runes3D가 부른다).
 func refresh_runes() -> void:
-	var list := Runes3D.equipped(merc_data)
+	var list := Runes3D.active(get_tree(), merc_data)
 	if list.is_empty() and has_meta("squad_rune_source"):
 		return
 	rune_fx = Runes3D.effects_for(list)

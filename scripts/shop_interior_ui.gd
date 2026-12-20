@@ -581,8 +581,9 @@ func _show_rune_altar() -> void:
 	_line("룬 새기기", 15, GOLD)
 	_materials(Runes3D.CARVE_COST)
 	for id in Runes3D.BASE:
-		var b := _button(Runes3D.name_of(id), Runes3D.carve_block(tree, id), func(): if Runes3D.carve(tree, id): _after_action("%s을(를) 새겼다" % Runes3D.name_of(id)), "Carve_" + id)
-		b.tooltip_text = str(Runes3D.DEFS[id].desc)
+		var request := Runes3D.craft_id()
+		var b := _button(Runes3D.name_of(id), Runes3D.carve_block(tree, id), func(): if Runes3D.carve(tree, id, request): _after_action("%s을(를) 새겼다" % Runes3D.name_of(id)), "Carve_" + id)
+		b.tooltip_text = Runes3D.describe([id])
 		b.add_theme_color_override("font_color", Runes3D.color_of(id))
 		b.icon = ItemIcons.texture_for(Runes3D.res_key(id))
 		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -590,16 +591,25 @@ func _show_rune_altar() -> void:
 	for rx in Runes3D.REACTIONS + Runes3D.UPPER:
 		var short := func(id: String) -> String: return Runes3D.name_of(id).trim_suffix("의 룬")
 		var text := "%s + %s → %s" % [short.call(rx[0]), short.call(rx[1]), short.call(rx[2])]
-		if not Runes3D.UPPER.has(rx) and not Runes3D.is_known(tree, rx[2]):
+		if rx == Runes3D.UPPER.front():
+			_line("상위 합성 (Lv.3) · 사용할 재료를 선택하세요", 15, GOLD)
+		var recipe := [rx[0], rx[1]]
+		var suffix: String = rx[2] if recipe == Runes3D.recipe_of(rx[2]) else "_".join([rx[2], rx[0], rx[1]])
+		if Runes3D.UPPER.has(rx):
+			if not Runes3D.is_known(tree, rx[0]) or not Runes3D.is_known(tree, rx[1]):
+				text = "??? · 중급 두 종류 발견 필요"
+		elif not Runes3D.is_known(tree, rx[2]):
 			text = "??? (반응을 발견하세요)"
-		var b := _button(text, Runes3D.fuse_block(tree, rx[2]), func(): if Runes3D.fuse(tree, rx[2]): _after_action("%s 합성 완료" % Runes3D.name_of(rx[2])), "Fuse_" + rx[2])
-		b.tooltip_text = str(Runes3D.DEFS[rx[2]].desc)
+		var block := Runes3D.fuse_block(tree, rx[2], recipe)
+		var request := Runes3D.craft_id()
+		var b := _button(text, block, func(): if Runes3D.fuse(tree, rx[2], recipe, request): _after_action("%s 합성 완료" % Runes3D.name_of(rx[2])), "Fuse_" + suffix)
+		b.tooltip_text = block if text.begins_with("???") else Runes3D.describe([rx[2]]) + "\n" + block
 		if not text.begins_with("???"):
 			b.icon = ItemIcons.texture_for(Runes3D.res_key(rx[2]))
 			b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		# 재료 줄: 재료 룬(미발견 반응은 숨김) + 비용. 모자란 재료는 붉게.
 		var need := {} if text.begins_with("???") else {Runes3D.res_key(rx[0]): 1, Runes3D.res_key(rx[1]): 1}
-		_materials(need.merged(Runes3D.UPPER_COST if Runes3D.UPPER.has(rx) else Runes3D.FUSE_COST), "Mats_" + rx[2])
+		_materials(need.merged(Runes3D.price(rx[2])), "Mats_" + suffix)
 
 
 func _show_rune_counter() -> void:
@@ -613,8 +623,15 @@ func _show_rune_counter() -> void:
 		parts.append("%s ×%d" % [Runes3D.name_of(id), stock[id]])
 	_line("보관 룬: " + (", ".join(parts) if not parts.is_empty() else "없음"))
 	_materials({"runebloom": 0, "mana_crystal": 0}, "RuneMaterialStock")
-	var known := Runes3D.known_reactions(tree)
-	_line("룬 도감: " + (", ".join(PackedStringArray(known.map(func(r): return Runes3D.name_of(r)))) if not known.is_empty() else "아직 발견한 반응 없음 (상반되는 룬을 함께 껴 보세요)"), 13, Color("#9aa39a"))
+	_line("룬 도감", 15, GOLD)
+	var tiers := [Runes3D.BASE, Runes3D.FUSED.slice(0, 6), Runes3D.FUSED.slice(6)]
+	for tier in tiers.size():
+		_line(["기본", "중급", "상위"][tier], 14, GOLD)
+		for id in tiers[tier]:
+			if tier == 0 or Runes3D.is_known(tree, id):
+				_line(Runes3D.describe([id]), 13, Runes3D.color_of(id))
+			else:
+				_line("미발견 · " + ("기본 룬 두 개 장착" if tier == 1 else "제단에서 중급 두 종류 합성"), 13)
 	var cost := Runes3D.next_cost(tree)
 	if cost.is_empty():
 		_line("최고 레벨입니다.")

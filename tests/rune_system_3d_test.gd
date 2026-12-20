@@ -51,7 +51,7 @@ func _run() -> void:
 	# ── 순수 규칙 ──
 	_check(Runes3D.resolve(["fire", "water"]).active == ["steam"], "fire + water react into steam (not both effects)")
 	_check(Runes3D.resolve(["wind", "earth"]).active == ["sandstorm"], "wind + earth react into a sandstorm")
-	_check(Runes3D.resolve(["fire", "wind"]).active == ["fire", "wind"] and Runes3D.resolve(["fire", "wind"]).reactions.is_empty(), "non-opposing runes both work")
+	_check(Runes3D.resolve(["fire", "wind"]).active == ["firestorm"], "fire and wind react into firestorm")
 	_check(Runes3D.resolve(["fire", "water", "fire"]).active.has("fire") and Runes3D.resolve(["fire", "water", "fire"]).active.has("steam"), "a leftover rune stays after a reaction")
 	_check(Runes3D.slot_count(_merc("a", 0, "common"), false) == 2 and Runes3D.slot_count(_merc("b", 0, "legendary"), false) == 3 and Runes3D.slot_count(_merc("c", 0, "legendary"), true) == 1, "slots: elite 2, epic/legendary 3, leader 1")
 	_check(Runes3D.effects_for(["fire"], Runes3D.SQUAD_SHARE).fire == 0.5, "a leader's rune reaches the squad at half strength")
@@ -147,7 +147,7 @@ func _run() -> void:
 	a.set_physics_process(false)
 	await _frames(2)
 	var aura: RuneAura3D = a.get_node_or_null("RuneAura")
-	_check(aura != null and aura._flames.size() == 2, "mana motes per active rune (%d)" % (aura._flames.size() if aura else 0))
+	_check(aura != null and aura._flames.size() == 1, "mana motes per active rune (%d)" % (aura._flames.size() if aura else 0))
 	var foe := _foe(world, a.global_position + Vector3(1.5, 0, 0))
 	var speed_before := foe.move_speed
 	a._target = foe
@@ -157,6 +157,8 @@ func _run() -> void:
 	var hp_after_hit := foe.current_hp
 	await create_timer(1.4).timeout
 	_check(foe.current_hp < hp_after_hit, "the burn keeps hurting (%d → %d)" % [hp_after_hit, foe.current_hp])
+	fighter.set_meta("runes", "wind")
+	a.refresh_runes()
 	_check(is_equal_approx(a._get_attack_interval(), fighter.attack_interval * 0.8), "a wind rune attacks faster")
 	fighter.set_meta("runes", "water")
 	a.refresh_runes()
@@ -207,7 +209,7 @@ func _run() -> void:
 	world.add_child(ghost)
 	ghost.global_position = Vector3(-70, 0, 120)
 	await _frames(2)
-	_check(ghost.get_node_or_null("RuneAura") != null and ghost.rune_fx.has("fire") and ghost.armor < 1.0, "the ghost returns with the same runes and aura")
+	_check(ghost.get_node_or_null("RuneAura") != null and ghost.rune_fx.has("lava") and ghost.armor == 1.0, "the ghost returns with the same runes and aura")
 	var fire_before: int = res.get_amount("rune_fire")
 	ghost.take_damage(999999)
 	await _frames(2)

@@ -136,6 +136,7 @@ static func cast(skill: Dictionary, origin: Vector3, base_damage: int, reach: fl
 	var near := enemies_in_range(tree, origin, reach)
 	if near.is_empty():
 		return 0
+	var action: Dictionary = skill.get("rune_action", Runes3D.Combat.action(caster))
 	var dmg := maxi(1, roundi(base_damage * float(skill.get("power", 1.0))))
 	var vfx := str(skill.get("vfx", "hit_spark"))
 	var hits: Array = []
@@ -207,7 +208,7 @@ static func cast(skill: Dictionary, origin: Vector3, base_damage: int, reach: fl
 		if skill.has("slow"):
 			_slow(e, float(skill["slow"]), float(skill.get("slow_time", 3.0)))
 		if e.has_method("take_damage"):
-			e.take_damage(dmg)
+			Runes3D.Combat.direct(action, e, dmg)
 	return hits.size()
 
 
@@ -230,7 +231,12 @@ static func _densest(enemies: Array, radius: float) -> Vector3:
 static func _slow(enemy: Node, factor: float, seconds: float) -> void:
 	if not "move_speed" in enemy:
 		return
-	if not enemy.has_meta("base_move_speed"):
+	if enemy.has_meta("base_move_speed"):
+		if float(enemy.get_meta("slow_factor")) < factor:
+			return
+		enemy.set_meta("slow_factor", factor)
+		enemy.move_speed = float(enemy.get_meta("base_move_speed")) * factor
+	else:
 		enemy.set_meta("base_move_speed", enemy.move_speed)
 		enemy.set_meta("slow_factor", factor)
 		enemy.move_speed = float(enemy.move_speed) * factor

@@ -215,12 +215,29 @@ func set_core_target(core: Node3D) -> void:
 
 
 ## HP 감소 처리. 0 이하가 되면 사망한다.
+func take_rune_damage(amount: int) -> void:
+	_receive_hp(amount)
+
+
 func take_damage(amount: int) -> void:
+	if not alive or amount <= 0:
+		return
+	set_meta("rune_missed", false)
+	if not rune_fx.is_empty() and Runes3D.Combat.dodge(self, rune_fx, randf()):
+		set_meta("rune_missed", true)
+		return
+	_receive_hp(Runes3D.Combat.marked(self, amount))
+	if alive and rune_fx.has("obsidian"):
+		Runes3D.Combat.shield(self, "obsidian", 0.08 * rune_fx.obsidian)
+
+
+func _receive_hp(amount: int) -> void:
 	if not alive or amount <= 0:
 		return
 	if armor != 1.0:
 		amount = maxi(1, int(round(amount * armor)))
-	if not rune_fx.is_empty() and randf() < Runes3D.evade_chance(rune_fx):
+	amount = Runes3D.Combat.absorb(self, amount)
+	if amount <= 0:
 		return
 	current_hp = maxi(0, current_hp - amount)
 	_hit_recent = 1.5
@@ -365,7 +382,8 @@ func _physics_process(delta: float) -> void:
 	if _emerge_left > 0.0:
 		_emerge_left = maxf(0.0, _emerge_left - delta)
 		_apply_emerge()
-	_attack_cd = maxf(0.0, _attack_cd - delta)
+	Runes3D.Combat.tick(self, delta)
+	_attack_cd = maxf(0.0, _attack_cd - delta * (1.0 - float(get_meta("rune_state", {}).get("chill", 0))))
 	_tick_role(delta)
 	_tick_light(delta)
 	if _climber != null and (_climber.phase in [WallClimber3D.Phase.CLIMB, WallClimber3D.Phase.TOP] or state != EnemyState.ATTACK) and _climber.tick(delta):
@@ -744,10 +762,9 @@ func _tick_attack(delta: float) -> void:
 				return
 		var hit_target: Node = _target
 		if hit_target.has_method("take_damage"):
-			hit_target.take_damage(attack_damage)
+			Runes3D.Combat.direct(Runes3D.Combat.action(self, false), hit_target, attack_damage)
 		if role == MonsterRoles3D.Role.SUPPORT:   # 2026-12-09 응시자: 맞은 용병은 잠시 받는 피해가 늘어난다
 			hit_target.set_meta("exposed_until", Time.get_ticks_msec() + int(MonsterRoles3D.EXPOSE_SECONDS * 1000.0))
-		Runes3D.on_hit(rune_fx, self, hit_target, attack_damage)
 		attack_performed.emit(_target)
 		_attack_cd = attack_interval
 
@@ -1470,6 +1487,14 @@ func _tick_role(delta: float) -> void:
 	_hit_recent = maxf(0.0, _hit_recent - delta)
 	# 역할·무리가 없는 적(기존 fixture·던전)은 능력치를 건드리지 않는다.
 	if role < 0 and pack == null:
+		if get_meta("rune_state", {}).has("weaken") or has_meta("rune_base_damage"):
+			var original := int(get_meta("rune_base_damage", attack_damage))
+			if get_meta("rune_state", {}).has("weaken"):
+				set_meta("rune_base_damage", original)
+				attack_damage = maxi(1, roundi(original * (1.0 - float(get_meta("rune_state").weaken))))
+			else:
+				attack_damage = original
+				remove_meta("rune_base_damage")
 		return
 	var dread := MonsterRoles3D.dread_radius(role, sprite_look)
 	if dread > 0.0:
@@ -1507,7 +1532,7 @@ func _tick_role(delta: float) -> void:
 	if has_meta("base_move_speed"):
 		ms *= float(get_meta("slow_factor", 0.5))
 	move_speed = _base_speed * ms
-	attack_damage = maxi(1, int(round(_base_damage * md)))
+	attack_damage = maxi(1, int(round(_base_damage * md * (1.0 - float(get_meta("rune_state", {}).get("weaken", 0))))))
 	attack_interval = _base_interval * mi
 	if _sprite != null and _hit_flash_left <= 0.0 and _emerge_left <= 0.0:
 		if _panic_left > 0.0:

@@ -50,8 +50,10 @@ func _enter_boss(ex: Node) -> bool:
 func _run() -> void:
 	# ── 패널 전투 효과 ──
 	var b := DungeonPanelBattle.new()
-	b.setup([_unit(["wind", "fire"])], [_foe()], 1)
+	b.setup([_unit(["wind"])], [_foe()], 1)
 	_check(is_equal_approx(float(b.party[0].interval), 0.8), "wind rune shortens the attack interval in dungeon battles")
+	b = DungeonPanelBattle.new()
+	b.setup([_unit(["fire"])], [_foe()], 1)
 	_check(b.log_lines.any(func(l): return l.kind == "rune" and str(l.text).contains("불의 룬")), "battle log announces the active runes")
 	b._hit(b.party[0], b.enemies[0])
 	_check(int(b.enemies[0].hp) == 990 and int(b.enemies[0].burn_dps) == 3, "fire rune hit sets a 25%% burn (%d)" % int(b.enemies[0].get("burn_dps", 0)))
@@ -141,6 +143,24 @@ func _run() -> void:
 	ex.draft_add("rune_hero")
 	ex.set_retreat_ratio(0.0)
 	_check(ex.depart() == "", "expedition departs")
+	var random_state: int = ex._rng.state
+	var seen := {}
+	for sample in 64:
+		ex._rng.seed = sample + 1
+		for kind in [DungeonNodeMap.ELITE, DungeonNodeMap.TREASURE, DungeonNodeMap.BATTLE]:
+			ex.node_loot.clear()
+			ex._roll_loot(kind)
+			if kind == DungeonNodeMap.ELITE:
+				var rune: bool = ex.node_loot.keys().any(func(id): return str(id).begins_with("rune_"))
+				seen[[rune, ex.node_loot.has("mana_crystal")]] = true
+			elif kind == DungeonNodeMap.TREASURE:
+				seen[int(ex.node_loot.get("runebloom", 0))] = true
+			elif ex.node_loot.has("arcane_dust"):
+				seen["dust"] = true
+	_check(seen.size() == 8, "elite rune/crystal independent rolls, treasure 0/1/2 blooms and battle dust")
+	ex.node_loot.clear()
+	ex.node_log.clear()
+	ex._rng.state = random_state
 	_check(save != null and save.save_block_reason().contains("귀환"), "the expedition blocks saving while the party is away")
 	ex.step(20.5)
 	_check(_enter_boss(ex), "the first expedition reaches the real boss node")
@@ -154,8 +174,16 @@ func _run() -> void:
 	var initial_amount := int(before.get(carried_id.trim_prefix("rune_"), 0))
 	var carried_amount := int(ex.loot.get(carried_id, 0))
 	_check(res.get_amount(carried_id) == initial_amount, "the carried boss rune is unavailable in village stock until return")
+	var stocks: Dictionary = res._amounts.duplicate()
+	var cap: int = res.get_capacity(carried_id)
+	res.set_capacity(carried_id, initial_amount)
 	ex.step(21.0)
+	_check(res._amounts == stocks and ex.loot.get(carried_id) == carried_amount and ex.state == ex.State.RETURNING, "no partial credit on full stock, rewards retained for retry")
+	res.set_capacity(carried_id, cap)
 	ex.step(21.0)
+	var settled: Dictionary = res._amounts.duplicate()
+	ex._arrive(false)
+	_check(res._amounts == settled, "duplicate arrival cannot grant rewards twice")
 	_check(carried_amount > 0 and res.get_amount(carried_id) == initial_amount + carried_amount, "return credits each carried rune only once")
 	var got := ""
 	for id in Runes3D.BASE:

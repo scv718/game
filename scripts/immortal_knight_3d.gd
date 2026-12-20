@@ -41,7 +41,10 @@ static func is_knight(actor: Node) -> bool:
 
 static func shield_max(actor: Node) -> int:
 	var m: MercenaryData = actor.get("merc_data")
-	return roundi(m.max_hp * SHIELD_RATIO) if ElementSkills3D.has_unlocked(m, "k_aegis") else 0
+	if not ElementSkills3D.has_unlocked(m, "k_aegis"):
+		return 0
+	var fx: Dictionary = actor.rune_fx if actor.get("rune_fx") is Dictionary else {}
+	return roundi(m.max_hp * SHIELD_RATIO * (1.0 + 0.15 * float(fx.get("earth", 0))) + 0.000001)
 
 
 static func shield(actor: Node) -> float:
@@ -59,11 +62,15 @@ static func tick(actor: Node3D, delta: float) -> void:
 	var mx := shield_max(actor)
 	if mx <= 0:
 		return
+	var created := not actor.has_meta(SHIELD_META)
 	var s := shield(actor)
+	var before := s
 	var since := (Time.get_ticks_msec() - int(actor.get_meta(LAST_HIT_META, 0))) / 1000.0
 	if since >= SHIELD_REGEN_DELAY and s < mx:
 		s = minf(float(mx), s + mx * SHIELD_REGEN * delta)
 	actor.set_meta(SHIELD_META, s)
+	if (created or before < 1.0) and s >= 1.0 and actor.get("rune_fx") is Dictionary and actor.rune_fx.has("obsidian"):
+		Runes3D.Combat.shield(actor, "obsidian", 0.08 * actor.rune_fx.obsidian)
 	_keep_aura(actor, AURA_NAME, "knight_aegis", s >= 1.0, clampf(s / mx, 0.35, 1.0))
 	_tick_allies(actor, delta)
 	_keep_aura(actor, UNDYING_AURA_NAME, "knight_undying", undying_active(actor), 0.75)   # 안의 발테르가 비치게
@@ -204,13 +211,14 @@ static func _counter(actor: Node3D) -> void:
 
 ## 주변 적 모두 피해 + 그림. 맞힌 수.
 static func _sweep(actor: Node3D, radius: float, dmg: int, undying: bool) -> int:
+	var action := Runes3D.Combat.action(actor, not undying)
 	FX.Blade.trace(actor, 0.41)
 	Guard.shock(actor.get_parent(), actor.global_position, Vector3.RIGHT, radius, 360.0, undying)
 	var n := 0
 	for e in EnemyGrid3D.near(actor.get_tree(), actor.global_position, radius):
 		if is_instance_valid(e) and e.get("alive") and e.has_method("take_damage"):
 			FX.Blade.cut(actor.get_parent(), FX.Contact.body(e), "sun" if undying else "silver", 0.19, 0.75 if undying else 1.0)
-			e.take_damage(dmg)
+			Runes3D.Combat.direct(action, e, dmg)
 			n += 1
 	return n
 
@@ -259,7 +267,7 @@ static func _redirect(target: Node, amount: int) -> int:
 		var part := roundi(amount * OATH_SHARE)
 		if part <= 0:
 			return amount
-		k.take_damage(part)
+		Runes3D.Combat.derived(k, part)
 		FX.lance(target.get_parent(), body_center(target as Node3D), body_center(k), "silver")
 		return amount - part
 	return amount
@@ -275,6 +283,7 @@ static func smash(def: Dictionary, merc: MercenaryData, origin: Vector3, dmg: in
 	var first: Node3D = near[0]
 	var dir := Vector3(first.global_position.x - origin.x, 0.0, first.global_position.z - origin.z).normalized()
 	var plain := def.duplicate()
+	plain.rune_action = def.get("rune_action", Runes3D.Combat.action(caster))
 	plain.kind = "cone"
 	plain.erase("vfx")
 	var hits := ElementSkills3D.cast(plain, origin, dmg, maxf(reach, 3.0), parent)

@@ -36,6 +36,7 @@ func _run() -> void:
 	current_scene = main
 	await _frames(40)
 	var squads: SquadRoster3D = get_first_node_in_group("squad_roster_3d")
+	TrainingGround3D.find(self).set_meta(TrainingGround3D.META_LEVEL, 2)
 	squads.muster()
 	var before: int = ledger.get_all_records().size()
 

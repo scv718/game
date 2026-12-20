@@ -123,7 +123,7 @@ static func _fire_burst(center: Vector3, radius: float, d: int, fire: float, par
 		ElementSkills3D._fx("fx_fire_burst", center + off + Vector3.UP * 0.5, parent)
 	for e in EnemyGrid3D.near(parent.get_tree(), center, radius):
 		if is_instance_valid(e) and e.get("alive") and e.has_method("take_damage"):
-			e.take_damage(maxi(1, roundi(d * FIRE_BURST * fire)))
+			Runes3D.Combat.derived(e, maxi(1, roundi(d * FIRE_BURST * fire)))
 			Runes3D.burn(e, maxi(1, roundi(d * FIRE_BURN * fire)), 3.0)
 
 

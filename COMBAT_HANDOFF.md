@@ -1,3 +1,12 @@
+## 2026-12-20 룬 조합과 전투 연계
+
+룬 17종과 조합식 21개를 통합했다. 공방·부대장·망령 회수는 tests/rune_workshop_3d_test.gd, 실시간 전투는 tests/rune_actions_3d_test.gd, 던전은 tests/dungeon_rune_test.gd와 tests/rune_panel_effects_test.gd에서 검증한다.
+
+- Runes3D.combination, resolve의 pairs, active, select_leader, preview, price로 조합·활성 슬롯·미리보기를 공유한다. fuse는 선택 재료 배열과 거래 ID, carve는 거래 ID를 선택 인자로 받는다. 같은 거래 재시도에는 같은 ID를 전달한다.
+- Runes3D.Combat.action으로 시전마다 딕셔너리 하나를 만들고 유효 타격마다 direct에 같은 객체를 전달한다. 파생 피해는 derived를 사용한다. ElementSkills3D.try_cast의 마지막 인자는 지상 개체가 없는 탑이다. 시전별 def는 복사본이다.
+- 기존 runes 문자열은 유지한다. 용병 메타 leader_rune은 0부터 시작하며 없으면 첫 칸이다. 사망 기록의 active_runes는 전투 효과만 결정하고 회수는 runes 전량이다. 옛 기록은 runes로 복원한다.
+- 룬 탭과 공방 제단·점원·기존 건물 정보 창은 같은 조합 데이터를 사용한다. 새 자동 로드나 저장 기반 변경은 없다. 새 효과 수치는 플레이 검사용이며 밸런스 확정값이 아니다.
+
 # COMBAT_HANDOFF — Claude 전투·용병팀 인계
 
 브랜치 `ai/combat` (D:\game-combat). 작업 시작 기준 커밋: `2d80cad22f2baed1431ead00518590ddd5d49569`

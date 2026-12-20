@@ -33,7 +33,7 @@ func _ready() -> void:
 	_apply_ghost_visual()
 	_apply_identity_feedback()
 	if not rune_ids.is_empty():
-		RuneAura3D.apply(self, Runes3D.resolve(rune_ids).active)
+		RuneAura3D.apply(self, Runes3D.resolve(used).active)
 
 
 ## 사망 시 ghosts_3d 그룹에서도 제거한다(부모 die()는 enemies_3d만 제거).
@@ -48,18 +48,20 @@ func die() -> void:
 ## 2026-11-18 룬: 살아 있을 때 낀 룬을 가지고 돌아온다(같은 효과·오오라). 잡히면 룬을 떨군다(마을 보관함으로).
 ## add_child 전에 불린다(능력치 배율은 역할 tick이 기준값을 잡기 전에 곱한다).
 var rune_ids: Array = []
+var used: Array = []
 
 
-func apply_runes(raw: String) -> void:
+func apply_runes(raw: String, active := "") -> void:
 	rune_ids = Array(raw.split(",", false)).filter(func(r): return Runes3D.is_rune(r))
-	rune_fx = Runes3D.effects_for(rune_ids)
+	used = rune_ids if active.is_empty() else Array(active.split(",", false))
+	rune_fx = Runes3D.effects_for(used)
 	if rune_fx.is_empty():
 		return
 	armor *= Runes3D.guard_multiplier(rune_fx)
 	attack_interval *= Runes3D.interval_multiplier(rune_fx)
 	move_speed *= Runes3D.move_multiplier(rune_fx)
 	if is_inside_tree():
-		RuneAura3D.apply(self, Runes3D.resolve(rune_ids).active)
+		RuneAura3D.apply(self, Runes3D.resolve(used).active)
 
 
 func _drop_runes() -> void:

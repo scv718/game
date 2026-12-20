@@ -46,8 +46,9 @@ func _rebuild() -> void:
 	var shown := ids.slice(0, 1) if faint else ids.slice(0, 2)
 	for i in shown.size():
 		var path := SHEET % shown[i]
-		if not ResourceLoader.exists(path):
-			continue
+		var tint := not ResourceLoader.exists(path)
+		if tint:
+			path = SHEET % "steam"
 		var s := Sprite3D.new()
 		s.name = "RuneMotes%d" % i
 		s.texture = load(path)
@@ -57,8 +58,10 @@ func _rebuild() -> void:
 		s.offset = Vector2(-FRAME_W / 2.0, 0.0)
 		s.pixel_size = PIXEL_SIZE * (0.8 if faint else (1.0 if i == 0 else 1.1))
 		s.flip_h = i == 1
+		if tint:
+			s.modulate = Runes3D.color_of(shown[i])
 		if faint:
-			s.modulate = Color(0.7, 0.7, 0.7)
+			s.modulate *= Color(0.7, 0.7, 0.7)
 		s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 		s.shaded = false
 		s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD

@@ -26,6 +26,8 @@ static func perform(def: Dictionary, caster: Node3D, origin: Vector3, dir: Vecto
 	Blade.trace(caster, hit + 0.27)
 	var movable: bool = is_instance_valid(caster) and caster.get("on_wall") != true and caster.get("_visual") != null
 	if movable:
+		if not def.get("rune_action", {}).is_empty():
+			def.rune_action.moving = def.get("art", "") in ["quick_cut", "lunge", "pommel", "shield_bash", "hamstring", "sweep", "pierce", "shield_push", "heavy_cut", "hold_line", "finisher", "dagger_interrupt"]
 		caster.set("art_lock", hit + 0.18)
 		_face(caster, dir)
 		if caster.get("_sprite") != null:
@@ -181,7 +183,14 @@ static func _face(caster: Node3D, dir: Vector3) -> void:
 
 
 ## to까지 dur초에 미끄러진다(after초 뒤 시작). 길 밖이면 길 위 가장 가까운 점까지만. ghosts개 잔상을 남긴다.
+static func _stride(caster: Node3D) -> float:
+	if caster.has_meta("squad_rune_source") or not caster.get("rune_fx") is Dictionary:
+		return 1.0
+	return 1.0 + 0.1 * float(caster.rune_fx.get("wind", 0))
+
+
 static func _dash(caster: Node3D, to: Vector3, dur: float, parent: Node, ghosts: int, after: float = 0.0) -> void:
+	to = caster.global_position.lerp(to, _stride(caster))
 	to.y = caster.global_position.y
 	var nav_map := caster.get_world_3d().navigation_map
 	if NavigationServer3D.map_get_iteration_id(nav_map) > 0:
@@ -201,6 +210,7 @@ static func _dash(caster: Node3D, to: Vector3, dur: float, parent: Node, ghosts:
 
 ## 그림만 화면 위쪽으로 떴다가 떨어진다(몸 위치·충돌은 그대로). 내려다보는 카메라라 월드 위쪽으로 띄우면 거의 안 보여서 화면 위 방향으로 띄운다.
 static func _leap(caster: Node3D, height: float, dur: float, parent: Node) -> void:
+	height *= _stride(caster)
 	var visual: Node3D = caster.get("_visual")
 	var base := visual.position
 	var cam := caster.get_viewport().get_camera_3d()

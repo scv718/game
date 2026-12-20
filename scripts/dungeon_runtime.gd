@@ -333,7 +333,7 @@ func _resolve_run(outcome: int) -> void:
 			DungeonManager.register_run_victory(_run_id, dungeon_id)
 			# 2026-11-18 룬: 던전을 깨면 기본 룬 하나를 얻는다(보상 표와 별개, 마을 보관함으로).
 			var rune: String = Runes3D.BASE[absi(hash(_run_id)) % Runes3D.BASE.size()]
-			VillageResources.add(Runes3D.res_key(rune), 1)
+			VillageResources.apply_transaction({}, {Runes3D.res_key(rune): 1}, "dungeon_rune:" + _run_id)
 		Outcome.DEFEAT:
 			DungeonManager.fail_run(dungeon_id)
 			WaveManager.report_dungeon_result(WaveManager.DUNGEON_FAILED, dungeon_id)

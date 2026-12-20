@@ -281,7 +281,7 @@ func _detail_signature(merc: MercenaryData) -> String:
 	if merc != null:
 		condition = [MercCare3D.is_wounded(merc), MercCare3D.fatigue(merc), MercCare3D.busy_reason(merc), _equipment(merc)]
 	return str([_mercs().map(func(m): return [m.id, m.level, _hp(m), _role(m.id)]),
-		Runes3D.stock(get_tree()), Runes3D.equipped(merc), GameTime.get_phase(), selected_id, condition])
+		Runes3D.stock(get_tree()), Runes3D.equipped(merc), Runes3D.active(get_tree(), merc), GameTime.get_phase(), selected_id, condition])
 
 
 func _refresh() -> void:
@@ -526,14 +526,21 @@ func _build_runes(merc: MercenaryData) -> void:
 	var slots := Runes3D.slot_count(merc, is_leader)
 	var list := Runes3D.equipped(merc)
 	_label("장착 룬 %d / %d칸%s" % [list.size(), slots, " · 부대장: 부대원에게 절반 세기로 퍼짐" if is_leader else ""], _rune_tab, 14)
-	var row := HBoxContainer.new()
+	var row := HFlowContainer.new()
 	row.name = "RuneSlots"
 	row.add_theme_constant_override("separation", 6)
 	_rune_tab.add_child(row)
-	for i in slots:
+	for i in maxi(slots, list.size()):
 		var b: Button
 		if i < list.size():
-			b = _button(Runes3D.name_of(list[i]) + "  · 빼기", row, func():
+			var disabled := i != Runes3D.leader_slot(merc) if is_leader else i >= slots
+			if disabled and is_leader:
+				var activate := _button("%d칸 활성화" % (i + 1), row, func():
+					Runes3D.select_leader(tree, merc, i)
+					_refresh())
+				activate.name = "RuneActivate%d" % i
+				activate.disabled = GameTime.get_phase() != GameTime.Phase.DAY
+			b = _button(("비활성 · " if disabled else "") + Runes3D.name_of(list[i]) + "  · 빼기", row, func():
 				Runes3D.unequip(tree, merc, i)
 				_refresh())
 			b.add_theme_color_override("font_color", Runes3D.color_of(list[i]))
@@ -546,7 +553,12 @@ func _build_runes(merc: MercenaryData) -> void:
 		b.name = "RuneSlot%d" % i
 		b.custom_minimum_size = Vector2(150, 34)
 	if not list.is_empty():
-		var fx := _label("현재 효과 · " + Runes3D.describe(list), _rune_tab, 12, PALETTE.MUTED)
+		var used := Runes3D.active(tree, merc)
+		for pair in Runes3D.resolve(used).pairs:
+			_label("%d칸 + %d칸 → %s" % [pair[0] + 1, pair[1] + 1, Runes3D.name_of(pair[2])], _rune_tab, 12)
+		if WatchTower3D.garrisoned_ids(tree).has(merc.id):
+			_label("탑 배치 중 · 이동과 개인 피격·회피 효과 비활성", _rune_tab, 12)
+		var fx := _label("현재 효과 · " + Runes3D.describe(used), _rune_tab, 12, PALETTE.MUTED)
 		fx.name = "RuneEffects"
 		fx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if list.size() >= slots:
@@ -575,7 +587,7 @@ func _build_runes(merc: MercenaryData) -> void:
 			_refresh())
 		b.name = "RuneEquip_" + id
 		b.disabled = block != ""
-		b.tooltip_text = block if block != "" else str(Runes3D.DEFS[id].desc)
+		b.tooltip_text = block if block != "" else Runes3D.preview(tree, list, id)
 		b.add_theme_color_override("font_color", Runes3D.color_of(id))
 		b.icon = ItemIcons.texture_for(Runes3D.res_key(id))
 		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST

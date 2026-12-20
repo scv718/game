@@ -592,7 +592,7 @@ func _start_battle(enemy_units: Array) -> void:
 			"merc_id": m.id, "name": m.display_name, "hp": int(p.hp), "max_hp": int(p.max_hp),
 			"dmg": roundi(m.attack_damage * (1.0 + food_bonus)), "interval": m.attack_interval,
 			"ranged": m.is_ranged(), "healer": m.merc_class == MercenaryData.MercClass.HEALER,
-			"front": bool(p.front), "potions": (p.potions as Array).duplicate(), "runes": Runes3D.equipped(m),
+			"front": bool(p.front), "potions": (p.potions as Array).duplicate(), "runes": Runes3D.active(get_tree(), m),
 		})
 	var battle_seed := _rng.randi()
 	battle = DungeonPanelBattle.new()
@@ -822,6 +822,7 @@ func _kill(merc_id: String) -> void:
 		"ranged": m.is_ranged(),
 		"attack_range": RangedSkills3D.range_for(m.merc_class) if m.is_ranged() else 0.0,
 		"shot_color": (RangedSkills3D.SHOT_COLORS.get(m.merc_class, Color.WHITE) as Color).to_html(),
+		"active_runes": ",".join(PackedStringArray(Runes3D.active(get_tree(), m))),
 		"runes": ",".join(PackedStringArray(Runes3D.strip(m))),
 		"died_in": dungeon_id,
 	})
@@ -845,8 +846,8 @@ func _wipe() -> void:
 
 
 func _arrive(late: bool) -> void:
-	for k in loot:
-		VillageResources.add(str(k), int(loot[k]))
+	if state == State.IDLE or not VillageResources.apply_transaction({}, loot).ok:
+		return
 	if boss_cleared:
 		_record_clear()
 	var summary := _summary(true, late)

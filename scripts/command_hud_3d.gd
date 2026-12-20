@@ -1606,7 +1606,7 @@ func _refresh_context() -> void:
 		detail.tooltip_text = "용병 상세 · 능력치 · 스킬 · 룬 · 장비"
 		var squads := _squads()
 		var slots := Runes3D.slot_count(merc, squads != null and squads.role_of(merc.id) == "leader")
-		var runes: Array = Runes3D.equipped(merc).map(func(id): return Runes3D.name_of(id))
+		var runes: Array = Runes3D.active(get_tree(), merc).map(func(id): return Runes3D.name_of(id))
 		while runes.size() < slots:
 			runes.append("—")
 		var rune_line := _muted(_label("룬   " + "  ·  ".join(runes) if slots > 0 else "룬 칸 없음", context), 12)
@@ -1768,6 +1768,13 @@ func _runesmith_window(smith: Node3D) -> void:
 	codex.name = "RuneCodexLine"
 	codex.add_theme_font_size_override("font_size", 11)
 	codex.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var tiers := [Runes3D.BASE, Runes3D.REACTIONS.map(func(rx): return rx[2]), Runes3D.FUSED.slice(6)]
+	for tier in tiers.size():
+		var names := PackedStringArray()
+		for id in tiers[tier]:
+			names.append(Runes3D.name_of(id).trim_suffix("의 룬") if tier == 0 or Runes3D.is_known(tree, id) else "？")
+		var line := _label(["기본", "중급", "상위"][tier] + "  ·  " + " / ".join(names), context)
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_section("룬 새기기  ·  %s" % Runes3D.cost_text(Runes3D.CARVE_COST))
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -1775,7 +1782,7 @@ func _runesmith_window(smith: Node3D) -> void:
 	grid.add_theme_constant_override("v_separation", 4)
 	context.add_child(grid)
 	for id in Runes3D.BASE:
-		var b := _button(Runes3D.name_of(id), grid, _rune_craft.bind("carve", id))
+		var b := _button(Runes3D.name_of(id), grid, _rune_craft.bind("carve", id, [], Runes3D.craft_id()))
 		b.name = "RuneCarve_" + id
 		var block := Runes3D.carve_block(tree, id)
 		b.disabled = block != ""
@@ -1783,18 +1790,25 @@ func _runesmith_window(smith: Node3D) -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_section("룬 합성 (Lv.2)  ·  %s" % Runes3D.cost_text(Runes3D.FUSE_COST))
 	for rx in Runes3D.REACTIONS + Runes3D.UPPER:
+		if rx == Runes3D.UPPER.front():
+			_section("상위 합성 (Lv.3) · 소모할 조합 선택")
+			for cost in [Runes3D.TRI_COST, Runes3D.UPPER_COST]:
+				_label(("3원소  " if cost == Runes3D.TRI_COST else "4원소  ") + Runes3D.cost_text(cost), context)
 		var upper: bool = Runes3D.UPPER.has(rx)
-		var block := Runes3D.fuse_block(tree, rx[2])
+		var recipe := [rx[0], rx[1]]
+		var block := Runes3D.fuse_block(tree, rx[2], recipe)
 		var short := func(id: String) -> String: return Runes3D.name_of(id).trim_suffix("의 룬")
 		var text := "%s + %s → %s" % [short.call(rx[0]), short.call(rx[1]), short.call(rx[2])]
 		if upper:
 			text += " (Lv.3)"
+			if not Runes3D.is_known(tree, rx[0]) or not Runes3D.is_known(tree, rx[1]):
+				text = "??? · 중급 두 종류 발견 필요"
 		elif not Runes3D.is_known(tree, rx[2]):
 			text = "??? (반응을 발견하세요)"
-		var b := _button(text, context, _rune_craft.bind("fuse", rx[2]))
-		b.name = "RuneFuse_" + rx[2]
+		var b := _button(text, context, _rune_craft.bind("fuse", rx[2], recipe, Runes3D.craft_id()))
+		b.name = "RuneFuse_" + rx[2] + ("" if recipe == Runes3D.recipe_of(rx[2]) else "_" + rx[0] + "_" + rx[1])
 		b.disabled = block != ""
-		b.tooltip_text = (block + " · " if block != "" else "") + str(Runes3D.DEFS[rx[2]].desc) + (" · " + Runes3D.cost_text(Runes3D.UPPER_COST) if upper else "")
+		b.tooltip_text = (block + " · " if block != "" else "") + ("" if text.begins_with("???") else Runes3D.describe([rx[2]])) + " · " + Runes3D.cost_text(Runes3D.price(rx[2]))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.clip_text = true
 	_section("업그레이드")
@@ -1814,14 +1828,14 @@ func _runesmith_window(smith: Node3D) -> void:
 	_repair_section()
 
 
-func _rune_craft(action: String, id: String) -> void:
+func _rune_craft(action: String, id: String, recipe := [], request := "") -> void:
 	var tree := get_tree()
 	match action:
 		"carve":
-			if Runes3D.carve(tree, id):
+			if Runes3D.carve(tree, id, request):
 				_event("%s을(를) 새겼다" % Runes3D.name_of(id), false)
 		"fuse":
-			if Runes3D.fuse(tree, id):
+			if Runes3D.fuse(tree, id, recipe, request):
 				_event("%s 합성 완료" % Runes3D.name_of(id), false)
 		"upgrade":
 			if GameTime.get_phase() == GameTime.Phase.DAY and Runes3D.upgrade(tree):
@@ -2313,7 +2327,7 @@ func _context_signature() -> String:
 	if TrainingGround3D.is_ground(selected_building):
 		gate_state += "trn%d" % TrainingGround3D.level_of(selected_building)
 	if Runes3D.is_smith(selected_building) or merc != null:
-		gate_state += "rune%s/%s/%d" % [Runes3D.stock(get_tree()), Runes3D.equipped(merc), Runes3D.smith_level(get_tree())]
+		gate_state += "rune%s/%s/%d" % [Runes3D.stock(get_tree()), Runes3D.active(get_tree(), merc), Runes3D.smith_level(get_tree())]
 	if is_instance_valid(selected_building) and selected_building is WatchTower3D:
 		gate_state += "tw%d/%s/%d" % [selected_building.soldiers, selected_building.elite_id, selected_building.spare_soldiers()]
 		var tower := selected_building as WatchTower3D

@@ -144,9 +144,10 @@ func fire_elite() -> int:
 	var center := aim.global_position
 	var hit := RangedSkills3D.enemies_in_range(get_tree(), center, ORB_SPLASH)
 	var dmg := roundi(elite.attack_damage * ORB_POWER)
+	var action := Runes3D.Combat.action(self, false)
 	for e in hit:
 		if e.has_method("take_damage"):
-			e.take_damage(dmg)
+			Runes3D.Combat.direct(action, e, dmg)
 	var parent := _world_parent()
 	var flight := RangedSkills3D.orb(origin, center + Vector3.UP, parent, ORB_COLOR)
 	if is_instance_valid(parent) and parent.is_inside_tree():

@@ -29,6 +29,7 @@ var potions_used := 0
 var focus_target := -1
 ## 화면 속도: 전투 1초를 실제 몇 초에 보여 주는지의 역수(DungeonExpedition이 노드 길이에 맞춘다).
 ## 기록의 시각은 실제 시간(elapsed / pace)으로 적는다.
+var rune_zones: Array = []
 var pace := 1.0
 
 
@@ -36,6 +37,7 @@ var pace := 1.0
 ## enemy_units: [{name, hp, dmg, interval, ranged, must_defeat?}]
 func setup(party_units: Array, enemy_units: Array, p_seed: int) -> void:
 	_rng.seed = p_seed
+	rune_zones.clear()
 	party.clear()
 	enemies.clear()
 	focus_target = -1
@@ -115,6 +117,13 @@ func step(dt: float) -> void:
 		var d := minf(0.1, left)
 		left -= d
 		elapsed += d
+		for zone in rune_zones.duplicate():
+			zone.wait -= d
+			if zone.wait <= 0.00001:
+				Runes3D.Combat.pulse({}, zone, self)
+				zone.wait += 1.0
+				if zone.index >= 3:
+					rune_zones.erase(zone)
 		for u in party:
 			_tick(u, d)
 		for u in enemies:
@@ -129,9 +138,16 @@ func step(dt: float) -> void:
 				_log("남은 적이 물러났다", "end")
 
 
+	if is_over():
+		rune_zones.clear()
+		for unit in party + enemies:
+			unit.erase("rune_state")
+
+
 func _tick(u: Dictionary, d: float) -> void:
 	if not u.alive:
 		return
+	Runes3D.Combat.tick(u, d)
 	if float(u.get("burn_left", 0.0)) > 0.0:
 		_burn_tick(u, d)
 		if not u.alive:
@@ -139,7 +155,7 @@ func _tick(u: Dictionary, d: float) -> void:
 	if float(u.get("slow_left", 0.0)) > 0.0:
 		u.slow_left = float(u.slow_left) - d
 		d *= float(u.slow)
-	u.cd = float(u.cd) - d
+	u.cd = float(u.cd) - d * (1.0 - float(u.get("rune_state", {}).get("chill", 0)))
 	if float(u.cd) > 0.0:
 		return
 	u.cd = float(u.interval)
@@ -173,15 +189,16 @@ func _enemy_act(u: Dictionary) -> void:
 
 func _hit(attacker: Dictionary, target: Dictionary) -> void:
 	var evade := Runes3D.evade_chance(target.get("rune_fx", {}))
-	if evade > 0.0 and _rng.randf() < evade:
+	if evade > 0.0 and Runes3D.Combat.dodge(target, target.rune_fx, _rng.randf()):
 		_log("%s의 공격이 %s 룬 안개에 빗나감" % [attacker.name, target.name], "rune")
 		acted.emit(attacker, target, false)
 		return
-	var amount := maxi(1, roundi(float(attacker.dmg) * float(target.armor)))
-	_damage(attacker, target, amount)
-	var fx: Dictionary = attacker.get("rune_fx", {})
-	if not fx.is_empty():
-		_rune_on_hit(attacker, target, amount, fx)
+	var amount := maxi(1, roundi(float(attacker.dmg) * (1.0 - float(attacker.get("rune_state", {}).get("weaken", 0)))))
+	amount = Runes3D.Combat.marked(target, amount)
+	_damage(attacker, target, maxi(1, roundi(amount * float(target.armor))))
+	if target.alive and target.get("rune_fx", {}).has("obsidian"):
+		Runes3D.Combat.shield(target, "obsidian", 0.08 * target.rune_fx.obsidian)
+	Runes3D.Combat.trigger(attacker, target, amount, attacker.get("rune_fx", {}), false, false, self)
 	acted.emit(attacker, target, false)
 
 
@@ -189,7 +206,7 @@ func _hit(attacker: Dictionary, target: Dictionary) -> void:
 func _damage(attacker: Dictionary, target: Dictionary, amount: int, cause: String = "") -> bool:
 	if not target.alive:
 		return false
-	target.hp = maxi(0, int(target.hp) - amount)
+	target.hp = maxi(0, int(target.hp) - Runes3D.Combat.absorb(target, amount))
 	if int(target.hp) > 0:
 		if target.side == "party":
 			_try_heal_potion(target)
@@ -203,39 +220,6 @@ func _damage(attacker: Dictionary, target: Dictionary, amount: int, cause: Strin
 	return true
 
 
-## 룬 타격 효과(Runes3D.on_hit의 패널 판). 패널엔 거리가 없어 '곁의 적'은 앞뒤 칸 적이다.
-func _rune_on_hit(attacker: Dictionary, target: Dictionary, amount: int, fx: Dictionary) -> void:
-	if target.alive and fx.has("fire"):
-		# 새로 걸리면 더 센 쪽 피해 · 시간은 다시 3초(Runes3D.burn과 같다).
-		target.burn_dps = maxi(int(target.get("burn_dps", 0)), maxi(1, roundi(amount * Runes3D.BURN_RATIO * float(fx.fire))))
-		target.burn_left = Runes3D.BURN_SECONDS
-		target.burn_acc = float(target.get("burn_acc", 0.0))
-		target.burn_by = attacker.name
-	if target.alive and fx.has("water"):
-		target.slow = 1.0 - (1.0 - Runes3D.SLOW_FACTOR) * minf(2.0, float(fx.water))
-		target.slow_left = Runes3D.SLOW_SECONDS
-	var foes: Array = enemies if target.side == "enemy" else party
-	if fx.has("sandstorm"):
-		for e in _beside(foes, target, 99):
-			_damage(attacker, e, maxi(1, roundi(amount * Runes3D.SAND_SPLASH * float(fx.sandstorm))), " (모래폭풍)")
-			if e.alive:
-				e.slow = 0.8
-				e.slow_left = 1.5
-	if fx.has("tempest"):
-		for e in _beside(foes, target, Runes3D.TEMPEST_TARGETS):
-			_damage(attacker, e, maxi(1, roundi(amount * Runes3D.TEMPEST_CHAIN * float(fx.tempest))), " (폭풍)")
-
-
-## 앞뒤 칸의 살아 있는 적(가까운 칸부터 limit명).
-func _beside(units: Array, target: Dictionary, limit: int) -> Array:
-	var out: Array = []
-	for offset in [1, -1, 2, -2]:
-		var i: int = int(target.slot) + offset
-		if i >= 0 and i < units.size() and units[i].alive and out.size() < limit:
-			out.append(units[i])
-	return out
-
-
 func _burn_tick(u: Dictionary, d: float) -> void:
 	var active_time := minf(float(u.burn_left), d)
 	u.burn_left = float(u.burn_left) - active_time
@@ -243,7 +227,7 @@ func _burn_tick(u: Dictionary, d: float) -> void:
 	u.burn_acc = tick_time
 	if tick_time >= 1.0 or is_equal_approx(tick_time, 1.0):
 		u.burn_acc = maxf(0.0, tick_time - 1.0)
-		_damage({"name": u.burn_by}, u, int(u.burn_dps), " (화상)")
+		_damage({"name": u.burn_by}, u, maxi(1, roundi(u.burn_dps * float(u.armor))), " (화상)")
 	if is_zero_approx(float(u.burn_left)):
 		u.burn_left = 0.0
 		u.burn_dps = 0
