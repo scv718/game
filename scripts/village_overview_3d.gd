@@ -54,8 +54,8 @@ func _ready() -> void:
 
 	_battle = Button.new()
 	_battle.name = "ToggleBattleDetail"
-	_battle.text = "전투 3D"
-	_battle.tooltip_text = "현재 전투를 상세 3D로 보기"
+	_battle.text = "전투 상세 3D"
+	_battle.tooltip_text = "전투 중 지형과 건물의 상세 재질 보기"
 	_battle.focus_mode = Control.FOCUS_NONE
 	add_child(_battle)
 	_battle.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -174,7 +174,9 @@ func _open() -> void:
 
 
 func _close() -> void:
-	_set_detailed(false)
+	_detailed = false
+	_set_surface_detail(false)
+	_set_overview_light(false)
 	_pixels.overview_camera = null
 	if is_instance_valid(_return_camera):
 		_return_camera.make_current()
@@ -228,8 +230,12 @@ func _set_battle_detail(enabled: bool) -> void:
 		get_tree().node_added.disconnect(_on_battle_node_added)
 	_set_surface_detail(enabled)
 	_pixels.set_enabled(false if enabled else _previous_pixels)
-	_battle.text = "픽셀로 복귀" if enabled else "전투 3D"
-	_battle.tooltip_text = "기존 픽셀 전투 화면으로 돌아가기" if enabled else "현재 전투를 상세 3D로 보기"
+	if enabled:
+		_battle.text = "기본 화면 복귀"
+		_battle.tooltip_text = "전투의 기본 화면으로 돌아가기"
+	else:
+		_battle.text = "전투 상세 3D"
+		_battle.tooltip_text = "전투 중 지형과 건물의 상세 재질 보기"
 
 
 func _set_surface_detail(enabled: bool) -> void:

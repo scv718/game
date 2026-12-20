@@ -1803,7 +1803,7 @@ static func warm_up(tree: SceneTree) -> void:
 	var vp := SubViewport.new()
 	vp.size = Vector2i(96, 96)
 	vp.world_3d = tree.root.world_3d
-	vp.msaa_3d = Viewport.MSAA_DISABLED  # PixelView3D 화면과 같게
+	vp.msaa_3d = tree.root.msaa_3d
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	var cam := Camera3D.new()
 	vp.add_child(cam)
