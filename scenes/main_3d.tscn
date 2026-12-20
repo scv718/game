@@ -155,6 +155,7 @@ script = ExtResource("22_dungeon_cam")
 
 [node name="PixelView3D" type="Node" parent="."]
 script = ExtResource("23_pixel_view")
+enabled = false
 
 [node name="SoundEvents3D" type="Node" parent="."]
 script = ExtResource("24_sound_events")
