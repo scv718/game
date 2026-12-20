@@ -79,6 +79,13 @@ func _run() -> void:
 	_world.free()
 	await process_frame
 	_check(get_nodes_in_group(GROUP).is_empty(), "all 3D effects are owned by the scene")
+	# 마지막 시전의 효과음은 장면 밖 AudioManager 소유다. 테스트 종료 시 믹서가 참조를 놓게 한다.
+	var audio := root.get_node("AudioManager")
+	var deadline := Engine.get_process_frames() + 135
+	while audio.sfx_voice_count() > 0 and Engine.get_process_frames() < deadline:
+		await process_frame
+	audio.stop_one_shots()
+	await create_timer(0.15).timeout
 	print("SKILL_VFX_3D_ASSERTIONS=%d/%d" % [_checks - _errors, _checks])
 	print("SKILL_VFX_3D_RESULT=", "PASS" if _errors == 0 else "FAIL")
 	quit(0 if _errors == 0 else 1)
@@ -299,7 +306,7 @@ func _skill_table() -> void:
 		if def.kind == "ember_transfer":
 			_target(arena, target.global_position + Vector3.FORWARD * 3.0)
 		cases[id] = [from, target]
-	_check(cases.size() == 59, "34 elemental spells, 12 sword arts and 13 archer skills")
+	_check(cases.size() == 60 and cases.has("e_split_ridge"), "35 elemental spells, 12 sword arts and 13 archer skills")
 	await physics_frame
 	await physics_frame
 	for id in cases:
@@ -314,6 +321,9 @@ func _skill_table() -> void:
 			_check(hits == 0, "no ground shot at a stationary dummy without an archer")
 		elif def.kind == "frost_trace":
 			_check(hits == 0, "no frost trace without its staff release marker")
+		elif def.kind == "split_ridge":
+			# 실제 지팡이와 접근 대열은 split_ridge_3d_test에서 확인한다.
+			_check(hits == 0, "no split ridge without a mage and a formation")
 		elif def.kind == "return_fire":
 			# 실제 피격 후 발사·지연은 return_fire_3d_test에서 확인한다.
 			_check(hits == 0, "no return fire without a recent direct ranged hit")
@@ -331,6 +341,9 @@ func _skill_table() -> void:
 			continue
 		if E.SKILLS[id].kind == "frost_trace":
 			_check(target.hits.is_empty(), "no frost trace damage without a live mage")
+			continue
+		if E.SKILLS[id].kind == "split_ridge":
+			_check(target.hits.is_empty(), "no delayed ridge damage to a lone dummy")
 			continue
 		if E.SKILLS[id].kind == "return_fire":
 			_check(target.hits.is_empty(), "no delayed countershot damage without a shooter")

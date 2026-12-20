@@ -18,6 +18,7 @@ const SHADOW_DECOY := preload("res://scripts/shadow_decoy_3d.gd")
 const FRACTURE := preload("res://scripts/weakness_fracture_3d.gd")
 const RETREAT_WEDGE := preload("res://scripts/retreat_wedge_3d.gd")
 const SIDESTEP := preload("res://scripts/sidestep_thrust_3d.gd")
+const SPLIT_RIDGE := preload("res://scripts/split_ridge_3d.gd")
 const VOLLEY_CORDON := preload("res://scripts/volley_cordon_3d.gd")
 const IRON_STANDARD := preload("res://scripts/iron_standard_3d.gd")
 const BRACE := preload("res://scripts/brace_strike_3d.gd")
@@ -135,6 +136,9 @@ const SKILLS := {
 	"e_rockfall": {"name": "낙석", "element": "earth", "tier": "basic", "kind": "area", "power": 1.5, "radius": 2.5, "delay": 0.35, "cooldown": 7.0, "vfx": "fx_rock_impact", "mark": [0.24, 0.18, 0.1, 1.8, 1.5]},
 	"e_slam": {"name": "지면 충격", "element": "earth", "tier": "basic", "kind": "cone", "power": 1.1, "reach": 6.0, "angle": 90.0, "stun": 0.8, "cooldown": 8.0, "vfx": "fx_rock_hit", "ground3d": "slam"},
 	"e_spikes": {"name": "대지 가시", "element": "earth", "tier": "mid", "kind": "area", "power": 1.7, "radius": 4.5, "stun": 0.6, "delay": 0.3, "cooldown": 11.0, "vfx": "fx_rock_impact", "ground3d": "earth_spikes"},
+	"e_split_ridge": {"name": "갈라지는 둔덕", "element": "earth", "tier": "high", "kind": "split_ridge", "candidate": true,
+		"delay": 0.32, "angle": 30.0, "length": 5.0, "travel": 0.50, "width": 1.35, "power": 1.25, "push": 1.3, "duration": 0.18, "cooldown": 13.0,
+		"note": "다가오거나 전열에 모인 적 셋을 보고 두 줄의 흙판을 일으킨다. 각 적은 한 번만 맞고 보스와 공성 적은 밀리지 않는다."},
 	"e_quake": {"name": "어스퀘이크", "element": "earth", "tier": "high", "kind": "area", "power": 2.4, "radius": 6.0, "stun": 1.0, "delay": 0.4, "cooldown": 15.0, "vfx": "fx_rock_hit", "ground3d": "quake"},
 
 	# 바람 — 빠른 견제·진형 흔들기(2026-12-09 초안). 회오리·돌풍은 월드 좌표의 나선형 띠로 그린다.
@@ -369,12 +373,14 @@ static func _try_cast_slots(slots: Array, merc: MercenaryData, cds: Dictionary, 
 	for s in list:
 		# 60Hz에서 5초를 빼면 약 1e-14초가 남아 서리 자국이 한 공격 차례 늦어질 수 있다.
 		var remaining := float(cds.get(s.id, 0.0))
-		if remaining > 0.0 and not (s.id in ["i_frost_trace", "axe_weight_break", "dagger_retreat_wedge", "bow_legend_cordon", "dagger_sidestep"] and is_zero_approx(remaining)):
+		if remaining > 0.0 and not (s.id in ["i_frost_trace", "axe_weight_break", "dagger_retreat_wedge", "bow_legend_cordon", "dagger_sidestep", "e_split_ridge"] and is_zero_approx(remaining)):
 			continue
 		var def: Dictionary = s.def.duplicate()
 		def.rune_action = Runes3D.Combat.action(tower if tower != null else caster)
 		if def.get("kind") in ["fixed_shot", "path_snare", "return_fire"] and weapon_target == null:
 			continue  # 조준을 마친 공격 차례에서만 발사한다.
+		if tower != null and def.get("kind") == "split_ridge":
+			continue
 		var hits := 0
 		var cast_plays_sound := false
 		if s.id == "legacy":
@@ -451,6 +457,8 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 		return FROST_BOLT.fire(caster, weapon_target, def, reach, base_damage)
 	if def.get("kind") == "eclipse_suture":
 		return ECLIPSE_SUTURE.cast(def, caster, reach, base_damage)
+	if def.get("kind") == "split_ridge":
+		return SPLIT_RIDGE.fire(def, caster, reach, base_damage)
 	if def.get("kind") == "iron_standard":
 		return IRON_STANDARD.plant(def, caster)
 	if def.get("kind") == "weight_break":
