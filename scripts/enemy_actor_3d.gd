@@ -952,7 +952,8 @@ func _tick_attack(delta: float) -> void:
 			var receipt := Callable()
 			if role == MonsterRoles3D.Role.RANGED and hit_target is MercenaryActor3D:
 				receipt = RETURN_FIRE.record.bind(self, hit_target)
-			Runes3D.Combat.direct(Runes3D.Combat.action(self, false), hit_target, attack_damage, self if melee else null, receipt)
+			Runes3D.Combat.direct(Runes3D.Combat.action(self, false), hit_target, attack_damage,
+					self if melee else null, receipt, null, self if receipt.is_valid() else null)
 		if role == MonsterRoles3D.Role.SUPPORT:   # 2026-12-09 응시자: 맞은 용병은 잠시 받는 피해가 늘어난다
 			hit_target.set_meta("exposed_until", Time.get_ticks_msec() + int(MonsterRoles3D.EXPOSE_SECONDS * 1000.0))
 		attack_performed.emit(_target)

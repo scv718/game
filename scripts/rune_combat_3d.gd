@@ -77,7 +77,8 @@ static func owner_of(a: Dictionary) -> Node:
 	return source
 
 
-static func direct(a: Dictionary, target: Variant, damage: int, melee_attacker: EnemyActor3D = null, on_hp_loss: Callable = Callable(), hit_source: Node3D = null) -> void:
+static func direct(a: Dictionary, target: Variant, damage: int, melee_attacker: EnemyActor3D = null, on_hp_loss: Callable = Callable(),
+		hit_source: Node3D = null, basic_shooter: EnemyActor3D = null) -> void:
 	if not is_instance_valid(target) or not target.is_inside_tree() or target.is_queued_for_deletion() or target.get("alive") == false or damage <= 0:
 		return
 	var source := owner_of(a)
@@ -88,6 +89,9 @@ static func direct(a: Dictionary, target: Variant, damage: int, melee_attacker: 
 	var attacker := hit_source if hit_source != null else source as Node3D
 	if melee_attacker != null and target.has_method("_receive_damage"):
 		target._receive_damage(damage, melee_attacker)
+	elif basic_shooter != null and target is MercenaryActor3D:
+		# 일반 사격이 전달한 출처만 쓴다. 액션 소유자를 사수로 추정하면 특수기까지 연막을 소모한다.
+		target._receive_direct(damage, null, basic_shooter)
 	elif attacker != null and target.has_method("take_damage_from"):
 		target.take_damage_from(damage, attacker)
 	else:

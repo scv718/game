@@ -16,6 +16,7 @@ const METEOR := preload("res://scripts/vfx/skill_meteor.gd")
 const FIRE_BARRIER := preload("res://scripts/vfx/skill_fire_barrier.gd")
 const SHADOW_DECOY := preload("res://scripts/shadow_decoy_3d.gd")
 const FRACTURE := preload("res://scripts/weakness_fracture_3d.gd")
+const LOW_SMOKE := preload("res://scripts/low_smoke_3d.gd")
 const RETREAT_WEDGE := preload("res://scripts/retreat_wedge_3d.gd")
 const SIDESTEP := preload("res://scripts/sidestep_thrust_3d.gd")
 const SPLIT_RIDGE := preload("res://scripts/split_ridge_3d.gd")
@@ -188,6 +189,9 @@ const SKILLS := {
 	"dagger_sidestep": {"name": "비껴 찌르기", "tier": "basic", "kind": "sidestep_thrust", "candidate": true,
 		"power": 1.0, "distance": 1.6, "duration": 0.16, "cooldown": 6.0, "sfx": "skill_dagger",
 		"note": "자신을 노리는 근접 적을 찌르고 옆뒤로 최대 1.6유닛 물러난다. 양쪽이 비면 방어점에 가까운 쪽을 택한다."},
+	"dagger_low_smoke": {"name": "낮은 연막", "tier": "mid", "kind": "low_smoke", "candidate": true,
+		"reach": 9.0, "window": 1.0, "windup": 0.24, "radius": 2.4, "duration": 2.5, "limit": 2, "reduction": 0.35, "cooldown": 10.0,
+		"note": "방금 적 사격에 맞은 아군 자리에 연막을 던진다. 바깥에서 안으로 들어오는 일반 사격 두 발의 체력 피해를 35% 줄인다."},
 	"dagger_retreat_wedge": {"name": "퇴로 쐐기", "tier": "high", "kind": "retreat_wedge", "candidate": true,
 		"radius": 12.0, "windup": 0.30, "behind": 1.4, "width": 5.0, "duration": 2.0,
 		"limit": 3, "factor": 0.58, "slow": 0.9, "cooldown": 14.0,
@@ -373,7 +377,7 @@ static func _try_cast_slots(slots: Array, merc: MercenaryData, cds: Dictionary, 
 	for s in list:
 		# 60Hz에서 5초를 빼면 약 1e-14초가 남아 서리 자국이 한 공격 차례 늦어질 수 있다.
 		var remaining := float(cds.get(s.id, 0.0))
-		if remaining > 0.0 and not (s.id in ["i_frost_trace", "axe_weight_break", "dagger_retreat_wedge", "bow_legend_cordon", "dagger_sidestep", "e_split_ridge"] and is_zero_approx(remaining)):
+		if remaining > 0.0 and not (s.id in ["i_frost_trace", "axe_weight_break", "dagger_retreat_wedge", "bow_legend_cordon", "dagger_sidestep", "e_split_ridge", "dagger_low_smoke"] and is_zero_approx(remaining)):
 			continue
 		var def: Dictionary = s.def.duplicate()
 		def.rune_action = Runes3D.Combat.action(tower if tower != null else caster)
@@ -476,9 +480,11 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 		_play_sound(def, origin, tree)
 		return 1
 	# Prepared actions compare their original definitions, then bind runes at release.
-	if def.get("kind") in ["pressure_reversal", "path_snare", "retreat_wedge"]:
+	if def.get("kind") in ["pressure_reversal", "path_snare", "retreat_wedge", "low_smoke"]:
 		def = def.duplicate()
 		def.erase("rune_action")
+	if def.get("kind") == LOW_SMOKE.KIND:
+		return LOW_SMOKE.plant(caster, def)
 	if def.get("kind") == "retreat_wedge":
 		return RETREAT_WEDGE.plant(caster, def)
 	if def.get("kind") == "pressure_reversal":

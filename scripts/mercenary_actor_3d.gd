@@ -8,6 +8,7 @@ const SNARE_AIM := preload("res://scripts/path_snare_aim_3d.gd")
 const RETURN_FIRE := preload("res://scripts/return_fire_3d.gd")
 const PRESSURE := preload("res://scripts/pressure_reversal_3d.gd")
 const FRACTURE := preload("res://scripts/weakness_fracture_3d.gd")
+const LOW_SMOKE := preload("res://scripts/low_smoke_3d.gd")
 const RETREAT_WEDGE := preload("res://scripts/retreat_wedge_3d.gd")
 const SIDESTEP := preload("res://scripts/sidestep_thrust_3d.gd")
 const IRON_STANDARD := preload("res://scripts/iron_standard_3d.gd")
@@ -122,6 +123,7 @@ var _brace_guard: BRACE
 var _pressure_interrupted := false
 var _post_order: Dictionary
 var _wedge: RETREAT_WEDGE
+var _smoke_aim: LOW_SMOKE
 var _sidestep: SIDESTEP
 var last_skill := ""
 ## 2026-12-16 검사 기술 동작 중 남은 초(SwordArts3D가 정한다). 그동안 AI가 위치·방향을 건드리지 않는다.
@@ -695,19 +697,25 @@ func _try_order_at_post() -> bool:
 	if not velocity.is_zero_approx():
 		return false
 	if merc_data.merc_class == MercenaryData.MercClass.ROGUE:
-		_post_order = RETREAT_WEDGE.at_post(self, _ground_skill_slots())
+		var slots := _ground_skill_slots()
+		_post_order = LOW_SMOKE.at_post(self, slots)
+		if _post_order.is_empty() and not is_instance_valid(_smoke_aim):
+			_post_order = RETREAT_WEDGE.at_post(self, slots)
 	else:
 		_post_order = IRON_STANDARD.at_post(self, _ground_skill_slots())
 	if _post_order.is_empty():
 		return false
 	_attack_step()
 	_post_order = {}
-	return _attack_cd > 0.0 or is_instance_valid(_wedge) or (_model3d != null and _model3d.time_to_release() > 0.0)
+	return _attack_cd > 0.0 or is_instance_valid(_wedge) or is_instance_valid(_smoke_aim) or (_model3d != null and _model3d.time_to_release() > 0.0)
 
 
 ## 대상이 사거리 내에 있을 때 준비 자세를 시작하고 release에서 공격한다.
 func _attack_step() -> void:
 	if not _post_order.is_empty():
+		if _post_order.def.kind == LOW_SMOKE.KIND:
+			LOW_SMOKE.take_turn(self, [_post_order], true)
+			return
 		if _post_order.def.kind == RETREAT_WEDGE.KIND:
 			RETREAT_WEDGE.take_turn(self, [_post_order], true)
 			return
@@ -742,6 +750,8 @@ func _attack_step() -> void:
 			needs_sight = has_snare or has_reply
 		elif merc_data.merc_class == MercenaryData.MercClass.ROGUE:
 			turn_slots = _ground_skill_slots()
+			if LOW_SMOKE.take_turn(self, turn_slots, false):
+				return
 			if RETREAT_WEDGE.take_turn(self, turn_slots, false):
 				return
 			# 옆걸음을 못 해도 열린 사선에서만 원래 공격으로 돌아간다.
@@ -1083,17 +1093,23 @@ func _receive_damage(amount: int, melee_attacker: EnemyActor3D, direct := true) 
 	if not alive or amount <= 0:
 		return
 	if direct:
-		set_meta("rune_missed", false)
-		if not rune_fx.is_empty() and Runes3D.Combat.dodge(self, rune_fx, randf()):
-			set_meta("rune_missed", true)
-			return
-		amount = Runes3D.Combat.marked(self, amount)
-	_receive_hp(amount, melee_attacker)
-	if direct and alive and rune_fx.has("obsidian"):
+		_receive_direct(amount, melee_attacker, null)
+	else:
+		_receive_hp(amount, melee_attacker)
+
+
+## 공격 출처는 이 타격의 인자로만 넘긴다. 피격 신호에서 재진입한 룬·다른 사격과 공유하지 않는다.
+func _receive_direct(amount: int, melee_attacker: EnemyActor3D, shooter: EnemyActor3D) -> void:
+	set_meta("rune_missed", false)
+	if not rune_fx.is_empty() and Runes3D.Combat.dodge(self, rune_fx, randf()):
+		set_meta("rune_missed", true)
+		return
+	_receive_hp(Runes3D.Combat.marked(self, amount), melee_attacker, shooter)
+	if alive and rune_fx.has("obsidian"):
 		Runes3D.Combat.shield(self, "obsidian", 0.08 * rune_fx.obsidian)
 
 
-func _receive_hp(amount: int, melee_attacker: EnemyActor3D) -> void:
+func _receive_hp(amount: int, melee_attacker: EnemyActor3D, shooter: EnemyActor3D = null) -> void:
 	if not alive or amount <= 0:
 		return
 	if potion_damage_taken_multiplier < 1.0:
@@ -1115,6 +1131,8 @@ func _receive_hp(amount: int, melee_attacker: EnemyActor3D) -> void:
 		return
 	if melee_attacker != null and _brace_guard != null:
 		amount = _brace_guard.reduce(melee_attacker, amount)
+	if shooter != null:
+		amount = LOW_SMOKE.Field.incoming(self, shooter, amount)
 	current_hp = maxi(0, current_hp - amount)
 	_apply_hit_visual()
 	hit_taken.emit(amount)
