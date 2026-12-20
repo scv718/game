@@ -22,6 +22,7 @@ const FIXED_SHOT := preload("res://scripts/fixed_shot_3d.gd")
 const BURN_TICKS := preload("res://scripts/burn_ticks_3d.gd")
 const EMBER_TRANSFER := preload("res://scripts/ember_transfer_3d.gd")
 const ECLIPSE_SUTURE := preload("res://scripts/eclipse_suture_3d.gd")
+const FROST_BOLT := preload("res://scripts/frost_trace_bolt_3d.gd")
 
 const LOOK_ELEMENTS := {
 	"greatstaff_mage": "water", "mothbound_scholar": "water", "w2_spark_girl": "water",
@@ -118,6 +119,9 @@ const SKILLS := {
 	# 얼음 — 감속·빙결(진격 저지)
 	"i_lance": {"name": "서리창", "element": "ice", "tier": "basic", "kind": "single", "power": 1.8, "slow": [0.6, 2.0], "cooldown": 6.0, "hit": "frost_lance_rare", "light": [0.55, 0.8, 1.0, 5.0, 5.0, 0.0, 0.35]},
 	"i_bolt": {"name": "냉기탄", "element": "ice", "tier": "basic", "kind": "single", "power": 1.2, "slow": [0.45, 3.0], "cooldown": 6.0, "proj": "frost_bolt_small", "hit": "fx_frost_burst", "light": [0.55, 0.8, 1.0, 6.0, 5.0, 0.0, 0.4]},
+	"i_frost_trace": {"name": "서리 자국", "element": "ice", "tier": "basic", "kind": "frost_trace", "candidate": true,
+		"power": 1.0, "radius": 1.25, "duration": 1.8, "slow_factor": 0.82, "thaw": 0.25, "cooldown": 5.0,
+		"note": "평타 위력으로 맞힌 땅에 서리가 1.8초 남는다. 직접 맞은 적을 뺀 일반 적을 18% 늦추고 0.25초에 걸쳐 풀린다."},
 	"i_burst": {"name": "서리 분출", "element": "ice", "tier": "basic", "kind": "self_aoe", "power": 0.8, "radius": 4.5, "slow": [0.5, 3.0], "cooldown": 9.0, "vfx": "fx_frost_burst", "sfx": "skill_frost_field", "ground3d": "frost_burst", "light": [0.55, 0.8, 1.0, 9.0, 10.0, 0.05, 0.7]},
 	"i_spikes": {"name": "얼음 송곳", "element": "ice", "tier": "mid", "kind": "area", "power": 1.6, "radius": 4.5, "slow": [0.5, 3.0], "delay": 0.5, "cooldown": 11.0, "vfx": "aoe_ice_spikes", "sfx": "skill_frost_field", "ground3d": "spikes", "light": [0.55, 0.8, 1.0, 9.0, 10.0, 0.05, 0.7]},
 	"i_prison": {"name": "서리 감옥", "element": "ice", "tier": "high", "kind": "area", "power": 2.0, "radius": 5.0, "stun": 1.2, "slow": [0.4, 4.0], "cooldown": 15.0, "vfx": "frost_prison_unique", "sfx": "skill_frost_field", "ground3d": "prison", "light": [0.55, 0.8, 1.0, 10.0, 11.0, 0.06, 1.2]},
@@ -349,7 +353,9 @@ static func _try_cast_slots(slots: Array, merc: MercenaryData, cds: Dictionary, 
 	list.reverse()
 	var dmg := roundi(base_damage * passive_mod(merc, "power"))
 	for s in list:
-		if float(cds.get(s.id, 0.0)) > 0.0:
+		# 60Hz에서 5초를 빼면 약 1e-14초가 남아 서리 자국이 한 공격 차례 늦어질 수 있다.
+		var remaining := float(cds.get(s.id, 0.0))
+		if remaining > 0.0 and not (s.id == "i_frost_trace" and is_zero_approx(remaining)):
 			continue
 		var def: Dictionary = s.def.duplicate()
 		def.rune_action = Runes3D.Combat.action(tower if tower != null else caster)
@@ -359,6 +365,10 @@ static func _try_cast_slots(slots: Array, merc: MercenaryData, cds: Dictionary, 
 		var cast_plays_sound := false
 		if s.id == "legacy":
 			hits = RangedSkills3D.cast(def, origin, base_damage, reach, parent, caster)
+		elif def.get("kind") == "frost_trace":
+			# 현재 지상 공격의 실제 표적과 평타 위력을 그대로 쓴다.
+			if tower == null and caster is MercenaryActor3D:
+				hits = FROST_BOLT.fire(caster, caster._target, def, reach, base_damage)
 		elif def.get("kind") == "ember_transfer":
 			# 첫 타격에는 위력 패시브를, 전이 화상에는 원래 공격력의 22%를 적용한다.
 			hits = EMBER_TRANSFER.cast(def, origin, base_damage, reach, parent, caster, dmg)
@@ -420,6 +430,9 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 		def = def.duplicate()
 		def.rune_action = Runes3D.Combat.action(caster)
 	var tree := parent.get_tree()
+	if def.get("kind") == "frost_trace":
+		# 장착한 지상 마법사의 발사 표식에서만 허용한다.
+		return FROST_BOLT.fire(caster, weapon_target, def, reach, base_damage)
 	if def.get("kind") == "eclipse_suture":
 		return ECLIPSE_SUTURE.cast(def, caster, reach, base_damage)
 	if def.get("kind") == "iron_standard":

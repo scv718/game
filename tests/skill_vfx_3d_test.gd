@@ -299,7 +299,7 @@ func _skill_table() -> void:
 		if def.kind == "ember_transfer":
 			_target(arena, target.global_position + Vector3.FORWARD * 3.0)
 		cases[id] = [from, target]
-	_check(cases.size() == 58, "33 elemental spells, 12 sword arts and 13 archer skills")
+	_check(cases.size() == 59, "34 elemental spells, 12 sword arts and 13 archer skills")
 	await physics_frame
 	await physics_frame
 	for id in cases:
@@ -312,12 +312,14 @@ func _skill_table() -> void:
 		if def.kind == "path_snare":
 			# 시전자와 실제 접근이 있어야 조준한다. 설치 후 진입은 path_snare_3d_test에서 검사한다.
 			_check(hits == 0, "no ground shot at a stationary dummy without an archer")
+		elif def.kind == "frost_trace":
+			_check(hits == 0, "no frost trace without its staff release marker")
 		elif def.kind == "return_fire":
 			# 실제 피격 후 발사·지연은 return_fire_3d_test에서 확인한다.
 			_check(hits == 0, "no return fire without a recent direct ranged hit")
 		else:
 			_check(hits == 1, "one target in range, " + id)
-		var delayed: bool = def.has("proj") or def.get("arrows", false) or def.kind in ["fire_barrier", "ember_transfer"] or float(def.get("delay", 0.0)) > 0.0
+		var delayed: bool = def.has("proj") or def.get("arrows", false) or def.kind in ["fire_barrier", "ember_transfer", "frost_trace"] or float(def.get("delay", 0.0)) > 0.0
 		_check(target.hits.is_empty() == delayed, "first damage respects the skill's timing, " + id)
 	_check(not get_nodes_in_group(GROUP).is_empty(), "casts produced geometry")
 	_check(get_nodes_in_group("vfx_players_3d").is_empty(), "common casts omit the obsolete sprite sheets")
@@ -326,6 +328,9 @@ func _skill_table() -> void:
 		var target: Target = cases[id][1]
 		if E.SKILLS[id].kind == "path_snare":
 			_check(target.hits.is_empty(), "no delayed damage without a planted arrow")
+			continue
+		if E.SKILLS[id].kind == "frost_trace":
+			_check(target.hits.is_empty(), "no frost trace damage without a live mage")
 			continue
 		if E.SKILLS[id].kind == "return_fire":
 			_check(target.hits.is_empty(), "no delayed countershot damage without a shooter")
