@@ -911,7 +911,8 @@ func _build_node() -> void:
 		return
 	var kind: String = e.map.node_type(e.current_node)
 	var layer: int = e.current_layer() + 1
-	_title.text = "%s %d층 — %s" % [DungeonNodeMap.TYPE_MARKS.get(kind, ""), layer, _place_name(e.current_node, kind)]
+	var place := _place_name(e.current_node, kind)
+	_title.text = "%s %d층 — %s" % [DungeonNodeMap.TYPE_MARKS.get(kind, ""), layer, place]
 	_subtitle.text = DungeonNodeMap.TYPE_NAMES.get(kind, "")
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 8)
@@ -920,7 +921,7 @@ func _build_node() -> void:
 		var stage := BattleStage.new()
 		stage.name = "BattleStage"
 		root.add_child(stage)
-		stage.setup(e.battle)
+		stage.setup(e.battle, str(e.dungeon_id), place, kind == DungeonNodeMap.BOSS)
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 28)
 	root.add_child(cols)
