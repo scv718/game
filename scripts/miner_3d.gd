@@ -50,7 +50,8 @@ const DESPAWN_TIMEOUT := 6.0
 
 const WORK_ANIM_ID := &"mine"
 
-@export var production_interval: float = 1.0
+## 2026-12-24 사용자 승인: 석재가 너무 많이 쌓여 1초에서 3초로(생산 3분의 1).
+@export var production_interval: float = 3.0
 @export var stone_per_cycle: int = 1
 
 var state: State = State.IDLE

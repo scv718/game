@@ -143,7 +143,8 @@ func fire_elite() -> int:
 	var aim: Node3D = targets[0]
 	var center := aim.global_position
 	var hit := RangedSkills3D.enemies_in_range(get_tree(), center, ORB_SPLASH)
-	var dmg := roundi(elite.attack_damage * ORB_POWER)
+	var prep := get_tree().get_first_node_in_group("night_prep")   # 비전 가루로 충전한 밤(night_prep_3d.gd)
+	var dmg := roundi(elite.attack_damage * ORB_POWER * (prep.CHARGE_POWER if prep != null and prep.is_charged(self) else 1.0))
 	var action := Runes3D.Combat.action(self, false)
 	for e in hit:
 		if e.has_method("take_damage"):

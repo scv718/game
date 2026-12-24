@@ -24,6 +24,7 @@ const DIR := "user://saves"
 const PENDING_PATH := "user://saves/pending_load.txt"
 const VERSION := 1
 const WorldRoads := preload("res://scripts/world_roads.gd")
+const NightPrep := preload("res://scripts/night_prep_3d.gd")
 const ROOT_GROUPS := ["core_buildings_3d", "movable_3d", "buildings_3d", "walls_3d", "houses_3d", "gates_3d", "torch_posts_3d"]
 const SIEGE_GROUPS := ["buildings_3d", "service_buildings_3d", "walls_3d", "houses_3d", "town_wall_segments_3d", "torch_posts_3d"]
 
@@ -203,6 +204,8 @@ func capture() -> Dictionary:
 		"dungeons": _capture_dungeons(),
 		"exploration": _capture_exploration(),
 		"world_roads": WorldRoads.service(get_tree()).to_snapshot(),
+		"night_prep": NightPrep.service(get_tree()).to_snapshot(),
+		"market": _market().market_snapshot() if _market() != null else {},
 	}
 	var world := _capture_world()
 	data["world"] = world
@@ -492,6 +495,8 @@ func apply(data: Dictionary) -> void:
 	_apply_dungeons(data.get("dungeons", {}))
 	_apply_exploration(data.get("exploration", {}))
 	WorldRoads.service(get_tree()).from_snapshot(data.get("world_roads", {}))
+	if _market() != null:
+		_market().restore_market(data.get("market", {}))
 	var built_nodes := _apply_world(data.get("world", {}))
 	var site_quarry := get_tree().get_first_node_in_group("site_quarry_3d")
 	if site_quarry != null:
@@ -503,6 +508,7 @@ func apply(data: Dictionary) -> void:
 			preload("res://scripts/medieval_quarry_site_3d.gd").set_level(site_node, int(levels[kind]))
 	_apply_workers(data.get("workers", []), built_nodes)
 	_apply_squads(data.get("squads", {}))
+	NightPrep.service(get_tree()).from_snapshot(data.get("night_prep", {}))
 	_apply_enemies(data.get("enemies", {}))
 	var roster3d := get_tree().get_first_node_in_group("mercenary_roster_3d")
 	if roster3d != null:
@@ -839,6 +845,10 @@ func _keep() -> Node:
 		if core.get_core_type() == "keep":
 			return core
 	return null
+
+
+func _market() -> Node:
+	return get_tree().get_first_node_in_group("village_services")
 
 
 func _spawner() -> Node:

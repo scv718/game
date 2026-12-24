@@ -49,6 +49,9 @@ static func shop_block(tree: SceneTree, entry: Dictionary, direction: String) ->
 		return "골드 부족"
 	if direction == "sell" and res.get_amount(str(entry.id)) < 1:
 		return "가진 것 없음"
+	var market := tree.get_first_node_in_group("village_services")
+	if direction == "sell" and market != null and market.market_left() < price:
+		return "오늘 시장 돈이 다 떨어짐"
 	return ""
 
 
@@ -63,7 +66,8 @@ static func shop_trade(tree: SceneTree, entry: Dictionary, direction: String) ->
 	if direction == "buy":
 		result = res.apply_transaction({"gold": price}, {id: 1})
 	else:
-		result = res.apply_transaction({id: 1}, {"gold": price})
+		var market := tree.get_first_node_in_group("village_services")
+		result = res.apply_transaction({id: 1}, {"gold": price}, "", market.take_sale.bind(price) if market != null else Callable())
 	return bool(result.get("ok", false))
 
 

@@ -10,6 +10,8 @@ const Clock := preload("res://scripts/board_clock.gd")
 const Tags := preload("res://scripts/board_tags.gd")
 const Shelf := preload("res://scripts/worker_shelf.gd")
 const Preview := preload("res://scripts/post_preview_3d.gd")
+const NightPrep := preload("res://scripts/night_prep_3d.gd")
+const NightPrepUI := preload("res://scripts/night_prep_ui.gd")
 const SHEET := Color("5a371f")   # 글이 많은 창의 바탕(나뭇결 없음)
 const SIDE := 18.0
 ## 왼쪽 위 시간판·자원·할 일만 더 작게(2026-12-23 사용자: "너무 크다, 조금만 줄여")
@@ -933,6 +935,25 @@ func _slat(parent: Node, icon: Texture2D, text: String, chip: String, callback: 
 	return _dress(b, box, 14 * LEFT, false)
 
 
+## 널빤지의 놋쇠 칩 왼쪽에 붙는 작은 단추.
+func _again_chip(slat: Button, callback: Callable) -> void:
+	var s := k * LEFT
+	var again := _button("어제처럼", slat, callback)
+	again.name = "AgainButton"
+	again.tooltip_text = "어제와 같은 밤 준비를 한 번에 넣습니다"
+	var box := Style.flat(Color(0, 0, 0, 0.28), 4 * s, Style.tone("b"), maxi(1, roundi(1.5 * s)))
+	box.content_margin_left = 8 * s
+	box.content_margin_right = 8 * s
+	_dress(again, box, 13 * LEFT, false)
+	var need := again.get_combined_minimum_size()
+	var chip: Control = slat.get_child(0)
+	again.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	again.offset_right = chip.offset_left - 6 * s
+	again.offset_left = again.offset_right - need.x
+	again.offset_top = chip.offset_top
+	again.offset_bottom = chip.offset_bottom
+
+
 func _toggle_report() -> void:
 	folded = not folded
 	_refresh()
@@ -992,7 +1013,30 @@ func _weakest() -> float:
 	return weakest
 
 
-## [이름, 그림, 글, 단추 글, 할 일, 습격 판인지]
+## 밤 준비 줄. 지난 기록이 있고 아직 안 넣었으면 [어제처럼]이 하나 더 붙는다. 습격이 없는 밤에는 넣을 것이 없으니 줄도 없다.
+func _prep_slats() -> Array:
+	var prep := NightPrep.service(get_tree())
+	var done: String = prep.summary()
+	if done == "" and prep.foes() == 0:
+		return []
+	var row := ["prep", _icon("moon"), "밤 준비: " + (done if done != "" else "아직 안 함"), "열기", func(): NightPrepUI.open_in(get_tree()), false]
+	if done == "" and prep.has_last():
+		row.append(func(): _repeat_prep(prep))
+	return [row]
+
+
+func _repeat_prep(prep: Node) -> void:
+	var missed: String = prep.repeat_last()
+	_event(missed if missed != "" else "어제처럼 준비했습니다: " + prep.summary(), missed != "")
+	_refresh()
+
+
+## 부모의 창 목록에 밤 준비 창을 더한다.
+func _modal_open() -> bool:
+	return super() or NightPrepUI.is_open_in(get_tree())
+
+
+## [이름, 그림, 글, 단추 글, 할 일, 습격 판인지, (있으면) 어제처럼]
 func _day_slats() -> Array:
 	var out := []
 	var sr := _squads()
@@ -1010,6 +1054,7 @@ func _day_slats() -> Array:
 			out.append(["leaders", _icon("dock_squad"), "부대장 없는 부대 %d" % headless, "편성", toggle_squad_window, false])
 		if bench > 0:
 			out.append(["bench", _icon("dock_mercenary"), "맡은 자리가 없는 용병 %d" % bench, "편성", toggle_squad_window, false])
+		out.append_array(_prep_slats())
 		out.append(["report", _icon("threat"), "오늘 밤 서쪽에서 적 %d" % coming if coming > 0 else "오늘 밤 습격 없음", "길 보기", func(): _center_on(DefensePosts3D.point_of(get_tree(), "front")), false])
 		return out
 	var places: Array = Shelf.sites(get_tree())
@@ -1026,6 +1071,7 @@ func _day_slats() -> Array:
 	if _resource_amount("meal") == 0 and _resource_amount("food") > 0:
 		out.append(["cook", _icon("items/meal_hearty_stew"), "식재료로 요리할 수 있다", "요리", func(): ShopInteriorUI.open_in(get_tree(), "svc_kitchen"), false])
 	out = out.slice(0, 4)
+	out.append_array(_prep_slats())
 	out.append(["report", _icon("threat"), ("오늘 밤 적 %d" % coming if coming > 0 else "오늘 밤 습격 없음") + (", 빈 용병 %d" % bench if bench > 0 else ""), "배치", _set_view.bind(true), true])
 	return out
 
@@ -1060,7 +1106,7 @@ func _refresh_slats(battle: bool) -> void:
 	var title := "남은 적  %d" % get_tree().get_nodes_in_group("enemies_3d").size() if battle else ("해 지기 전에" if elites_visible() else "오늘 할 일")
 	fold.text = title
 	slat_list.visible = not folded
-	var key := str([battle, Style.night, rows.map(func(r): return [r[0], r[2], r[3], r[5]])])
+	var key := str([battle, Style.night, rows.map(func(r): return [r[0], r[2], r[3], r[5], r.size()])])
 	if key == _slat_key:
 		return
 	_slat_key = key
@@ -1072,6 +1118,8 @@ func _refresh_slats(battle: bool) -> void:
 	for r in rows:
 		var b := _slat(slat_list, r[1], r[2], r[3], r[4], r[5])
 		b.name = "Slat_" + str(r[0])
+		if r.size() > 6:
+			_again_chip(b, r[6])
 		if r[0] == "report":
 			report = b
 			b.tooltip_text = "\n".join(_tonight_preview())

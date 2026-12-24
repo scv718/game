@@ -6,6 +6,7 @@ class_name Ballista3D
 ## - 사수 없이 밤에 저절로 쏜다: 사거리 RANGE 안의 가장 가까운 적을 겨눠 INTERVAL초마다 한 발.
 ##   큰 화살은 겨눈 적을 지나 사거리 끝까지 날며 줄 위(폭 PIERCE_WIDTH)의 적을 모두 꿰뚫는다(DAMAGE).
 ## - 받친 성벽 구간이 무너지면 모습을 감추고 쏘지 않는다. 구간을 수리하면 다시 선다.
+## - 밤 준비(night_prep_3d.gd)에서 탄을 넣은 밤에는 더 자주 쏜다(AMMO_INTERVAL).
 ## - 구간의 자식이라 구간과 함께 옮겨지고, 저장은 SaveGame3D가 구간 상태("ballista")로 남긴다.
 
 const GROUP := "ballistas_3d"
@@ -93,7 +94,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_cd = maxf(0.0, _cd - delta)
 	if _cd <= 0.0 and fire() > 0:
-		_cd = INTERVAL
+		var prep := get_tree().get_first_node_in_group("night_prep")
+		_cd = prep.AMMO_INTERVAL if prep != null and prep.is_loaded(self) else INTERVAL
 
 
 ## 가장 가까운 적을 겨눠 한 발 쏜다. 맞힌 적 수를 돌려준다(쏠 적이 없으면 0).

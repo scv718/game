@@ -7,8 +7,8 @@ const Roads := preload("res://scripts/world_roads.gd")
 const SLOT := "test_world_roads"
 const WAY := ["old_beacon", "river_store", "old_observatory", "clam_bay"]
 const NEIGHBOR := ["red_gate", "harben", "gull_port", "tern_isle"]
-## 2026-12-24에 잰 하루 생산(벌목장·채석장 일꾼 2명씩: 목재 160, 석재 356)
-const DAILY := {"wood": 160, "stone": 356}
+## 2026-12-24에 잰 하루 생산(벌목장·채석장 일꾼 2명씩: 목재 160, 석재 120(2026-12-24 채석 간격 3초))
+const DAILY := {"wood": 160, "stone": 120}
 
 var checks := 0
 var failures := 0

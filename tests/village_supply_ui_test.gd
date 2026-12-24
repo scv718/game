@@ -1,7 +1,7 @@
 extends SceneTree
 
 const ResourcesScript := preload("res://scripts/village_resources.gd")
-const EXPECTED_CHECKS := 29
+const EXPECTED_CHECKS := 31
 
 class InputProbe extends Node:
 	var clicks := 0
@@ -125,6 +125,25 @@ func _run() -> void:
 	staged_panel.open()
 	_check(staged_panel._recipe_rows["cooked_meat"].button.disabled and staged_panel._feedback_label.text.contains("불러올 수 없습니다"), "source freed before panel readiness is handled without invalid references")
 	staged_panel.free()
+	var market := Market.new()
+	market.left = 5
+	market.add_to_group("village_services")
+	root.add_child(market)
+	var stock: Node = ResourcesScript.new()
+	root.add_child(stock)
+	stock.add("wood", 10)
+	var capped: Control = load("res://ui/village_supply_ui.tscn").instantiate()
+	capped.configure(stock, {"wood": {"buy": 4, "sell": 2}})
+	root.add_child(capped)
+	capped.open()
+	capped._trade_rows.wood.quantity.value = 3
+	_check(capped._purse_label.visible and capped._purse_label.text.contains("5 / 200") and capped._trade_rows.wood.sell.disabled and capped._trade_rows.wood.limit.visible and capped._trade_rows.wood.limit.text.contains("2개"), "the panel shows the market's money and how many still sell")
+	capped._trade_rows.wood.quantity.value = 2
+	capped._trade_rows.wood.sell.pressed.emit()
+	_check(stock.get_amount("gold") == 4 and market.left == 1 and capped._purse_label.text.contains("1 / 200"), "selling within the money refreshes what is left")
+	capped.free()
+	stock.free()
+	market.free()
 	print("VILLAGE_SUPPLY_UI_ASSERTIONS=%d/%d" % [_checks, EXPECTED_CHECKS])
 	var passed := _failures == 0 and _checks == EXPECTED_CHECKS
 	print("VILLAGE_SUPPLY_UI_RESULT=" + ("PASS" if passed else "FAIL"))
@@ -140,3 +159,17 @@ func _on_action_completed(kind: String, result: Dictionary) -> void:
 	if _reenter and kind == "buy":
 		_reenter = false
 		_panel._trade_rows.wood.buy.pressed.emit()
+
+
+## 하루에 살 돈이 정해진 시장(VillageServices3D가 하는 일만 흉내 낸다).
+class Market extends Node:
+	var left := 0
+	func market_total() -> int:
+		return 200
+	func market_left() -> int:
+		return left
+	func take_sale(gold: int) -> bool:
+		if gold > left:
+			return false
+		left -= gold
+		return true

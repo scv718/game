@@ -90,10 +90,23 @@ func _trade(request_id: String, resource_id: String, amount: int, direction: Str
 	if amount > maximum / price:
 		return _invalid(request_id)
 	var total := price * amount
+	var commit := Callable()
+	if direction == "sell":
+		var market := _market()
+		if market != null:
+			commit = market.take_sale.bind(total)   # 확정되는 순간에만 하루 총액에서 뺀다. 같은 요청이 다시 와도 두 번 빼지 않는다
 	var debits := {"gold": total} if direction == "buy" else {resource_id: amount}
 	var credits := {resource_id: amount} if direction == "buy" else {"gold": total}
-	return resources.apply_transaction(debits, credits, request_id, Callable(),
+	var result: Dictionary = resources.apply_transaction(debits, credits, request_id, commit,
 		{"kind": "market_" + direction, "resource_id": resource_id, "amount": amount, "unit_price": price})
+	if result.code == "registration_failed":
+		result.code = "market_closed"
+	return result
+
+
+## 오늘 더 살 수 있는 돈을 세는 곳(VillageServices3D). 없는 장면(2D, 단위 시험)에는 한도가 없다.
+func _market() -> Node:
+	return resources.get_tree().get_first_node_in_group("village_services") if resources.is_inside_tree() else null
 
 
 func _valid_source() -> bool:

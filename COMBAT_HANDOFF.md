@@ -355,3 +355,15 @@ Godot 4.7.1에서 저장 경로를 분리해 실행했다. 검증 PC 로그는 `
 - 저장 키는 `world_roads`. 없으면 이은 길도 상단도 없음. 길목 id를 바꾸면 예전 저장에서 그 길이 사라지므로 이름만 바꾼다.
 - 이웃 나라 네 곳(`Data.NEIGHBOR`: 붉은 문, 하르벤, 갈매기항, 물새섬)은 처음에 잠겨 있다. 휴전 규칙이 생기면 `WorldRoads.service(tree).neighbor_open = true` 한 줄로 연다. 저장에 `neighbor_open`으로 남고, 없으면 잠김. 잠겨도 이미 이은 길은 그대로 쓴다.
 - 검사: world_roads_3d 71, save_game_3d 30, baseline_3d_health 31 통과. 화면, 균형 계산, 약점: `D:/game-art/world-map-20261224/README_v2.md`(1차는 `README.md`).
+
+## 2026-12-24 자원 쓸 곳: 석재, 시장 총액, 밤 준비 (자원 세션, 미커밋)
+
+- 기획 `D:/game-art/resource-sinks-20261224/PLAN.md`, 결과와 잰 값 `BUILD.md`(같은 폴더).
+- **버는 양**: 광부 간격 3초(`miner_3d.gd`). 시장과 연금술 길드가 하루 총액 하나를 함께 쓴다(`VillageServices3D.MARKET_GOLD`, 마을 크기별 200/300/400/500). 파는 거래의 확정 콜백으로 `take_sale(골드)`을 넘기므로, 새 판매 통로를 만들면 같은 콜백을 꼭 붙인다. 넘으면 코드 `market_closed`.
+- 길 값은 `world_roads_data.gd`의 COST_BASE, COST_PER_100, 상단 이익은 PROFIT_PER_100.
+- **밤 준비**: 상태와 거래는 `night_prep_3d.gd`(`service(tree)`), 성문 앞 함정과 기름은 `night_field_3d.gd`, 창은 `night_prep_ui.gd`. 숫자는 두 파일 맨 위 "조정할 숫자"에 모여 있다. 상태는 날짜에 묶이고 아침에 지워지며 `_last`에 기록만 남는다.
+- 바리스타와 마력탑은 `is_loaded`, `is_charged`로 묻는다. 식사는 Actor의 `meal_attack_multiplier`, `meal_damage_taken_multiplier`다. 부모가 world3d 그룹일 때만 받으므로 던전 Actor는 빠지고, 망령은 merc_data만 물려받아 옮겨 가지 않는다.
+- 함정과 기름은 성문에서 50 앞에 있다. 40보다 가까우면 비스듬한 화면에서 성문 탑에 가려 안 보인다. 충돌이 없고, 길 찾기는 정적 충돌체만 읽으므로 길을 막지 않는다.
+- `night_prep_3d.gd`는 `SaveGame3D`가 preload한다. 자동 로드 이름을 직접 쓰면 `--script` 테스트에서 저장까지 함께 깨진다. `/root/이름`으로 찾는다.
+- 저장 키 `night_prep`, `market`. 없으면 안 넣음, 안 팔았음으로 읽는다. 낸 자원은 저장된 자원에서 이미 빠져 있어 불러올 때 더하거나 빼지 않는다.
+- "오늘 할 일"의 줄은 `pc_command_hud_3d.gd`의 `_day_slats`. 앞 네 줄, 밤 준비, 오늘 밤 적까지 여섯 줄이고 한 줄 더 들어갈 자리가 있다.

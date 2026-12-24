@@ -90,7 +90,11 @@ func _run() -> void:
 	_check(tower._orb_light.visible, "orb lights up with a mage")
 	_check(WatchTower3D.garrisoned_ids(self).has("mt_mage"), "stationed mage counts as tower garrison")
 	_check(tower.unstation_elite() and tower.elite_id == "", "mage can be taken down by day")
+	var prep: Node = load("res://scripts/night_prep_3d.gd").service(self)
+	_check(prep.total_of("charge") == 0 and prep.fill("charge") == 0, "a tower without a mage cannot be charged")
 	tower.station_elite("mt_mage")
+	res.add("arcane_dust", 2)
+	_check(prep.fill("charge") == 1 and res.get_amount("arcane_dust") == 0, "charging one tower takes 2 arcane dust")
 
 	# ── HUD 창 ──
 	var hud := get_first_node_in_group("command_hud_3d")
@@ -129,6 +133,13 @@ func _run() -> void:
 	_check(c.current_hp == 500, "enemy outside the splash is untouched")
 	for e in [a, b, c]:
 		e.queue_free()
+	await process_frame
+	prep._on_phase_changed(time.Phase.NIGHT, time.get_day_number())   # 해가 진 것으로: 넣어 둔 충전이 든다
+	var charged := _enemy_near(Vector3(o.x + 20.0, 0, o.z), 500)
+	EnemyGrid3D.invalidate()
+	tower.fire_elite()
+	_check(charged.current_hp == 460, "a charged tower hits twice as hard (%d)" % charged.current_hp)
+	charged.queue_free()
 	await process_frame
 	var far := _enemy_near(Vector3(o.x + MageTower3D.ORB_RANGE + 6.0, 0, o.z), 500)
 	EnemyGrid3D.invalidate()

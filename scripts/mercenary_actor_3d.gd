@@ -96,6 +96,9 @@ var expedition_attack_multiplier := 1.0
 ## 2026-11-17 버프 물약(원정 전투 시작 시): 공격력 배율, 받는 피해 배율.
 var potion_attack_multiplier := 1.0
 var potion_damage_taken_multiplier := 1.0
+## 2026-12-24 밤 식사(night_prep_3d.gd feed): 마을에서 싸우는 그날 밤만. merc_data는 건드리지 않아 망령에게 옮겨 가지 않는다.
+var meal_attack_multiplier := 1.0
+var meal_damage_taken_multiplier := 1.0
 ## 2026-11-18 부대 전술(SquadTactics3D): 돌격 버프(이동·공격 배율, 남은 시간), 보호막(막을 피해량, 남은 시간).
 var tactic_speed_multiplier := 1.0
 var tactic_attack_multiplier := 1.0
@@ -217,6 +220,9 @@ func _ready() -> void:
 			ActorModel3D.attach(_visual, _body_mesh, ActorModel3D.MERC)
 	attack_performed.connect(_on_attack_visual)
 	refresh_runes()
+	var prep := get_tree().get_first_node_in_group("night_prep")
+	if prep != null:
+		prep.feed(self)
 
 
 func _attach_mora_model() -> AnimationPlayer:
@@ -1160,8 +1166,9 @@ func _receive_direct(amount: int, melee_attacker: EnemyActor3D, shooter: EnemyAc
 func _receive_hp(amount: int, melee_attacker: EnemyActor3D, shooter: EnemyActor3D = null) -> void:
 	if not alive or amount <= 0:
 		return
-	if potion_damage_taken_multiplier < 1.0:
-		amount = maxi(1, roundi(amount * potion_damage_taken_multiplier))
+	var guard := potion_damage_taken_multiplier * meal_damage_taken_multiplier
+	if guard < 1.0:
+		amount = maxi(1, roundi(amount * guard))
 	amount = roundi(amount * MonsterRoles3D.expose_multiplier(self))   # 2026-12-09 응시자 약점 노출
 	amount = Runes3D.Combat.absorb(self, amount, melee_attacker if melee_attacker != null else shooter)
 	if amount <= 0:
@@ -1673,7 +1680,7 @@ func is_debuff_ring_visible() -> bool:
 func _get_attack_damage() -> int:
 	var base := merc_data.attack_damage if merc_data != null else 0
 	# TASK-023-2: 전역 사기 보너스 승수를 base에 곱한다. base는 변조하지 않는다.
-	return roundi(float(base) * morale_multiplier * expedition_attack_multiplier * potion_attack_multiplier * tactic_attack_multiplier 		* MonsterRoles3D.dread_multiplier(self))   # 2026-12-09 떠도는 망령 공포 오라
+	return roundi(float(base) * morale_multiplier * expedition_attack_multiplier * meal_attack_multiplier * potion_attack_multiplier * tactic_attack_multiplier 		* MonsterRoles3D.dread_multiplier(self))   # 2026-12-09 떠도는 망령 공포 오라
 
 
 ## 본인이 낀 룬으로 효과·오오라를 다시 맞춘다(장착이 바뀌면 Runes3D가 부른다).

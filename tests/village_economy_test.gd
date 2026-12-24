@@ -2,7 +2,7 @@ extends SceneTree
 
 const ResourcesScript := preload("res://scripts/village_resources.gd")
 const EconomyScript := preload("res://scripts/village_economy.gd")
-const EXPECTED_CHECKS := 45
+const EXPECTED_CHECKS := 49
 
 var _checks := 0
 var _failures := 0
@@ -154,10 +154,31 @@ func _run() -> void:
 	result = _economy.grant_dungeon_rewards("run:freed", entries)
 	_check(not result.ok and result.code == "invalid_request", "freed resource owner fails safely")
 	_roster.mercenaries_changed.disconnect(_on_roster_changed)
+	_check_market_purse()
 	print("VILLAGE_ECONOMY_ASSERTIONS=%d/%d" % [_checks, EXPECTED_CHECKS])
 	var passed := _failures == 0 and _checks == EXPECTED_CHECKS
 	print("VILLAGE_ECONOMY_RESULT=" + ("PASS" if passed else "FAIL"))
 	quit(0 if passed else 1)
+
+
+func _check_market_purse() -> void:
+	var stock: Node = ResourcesScript.new()
+	root.add_child(stock)
+	stock.add("wood", 100)
+	var economy: RefCounted = EconomyScript.new(stock)
+	economy.set_trade_prices({"wood": {"buy": 4, "sell": 2}})
+	var market := Market.new()
+	market.left = 50
+	market.add_to_group("village_services")
+	root.add_child(market)
+	_check(economy.sell_resource("purse:1", "wood", 20).ok and market.left == 10 and stock.get_amount("gold") == 40, "a sale comes out of the market's daily money")
+	var refused: Dictionary = economy.sell_resource("purse:2", "wood", 6)
+	_check(not refused.ok and refused.code == "market_closed" and stock.get_amount("wood") == 80 and stock.get_amount("gold") == 40 and market.left == 10, "a sale over the daily money changes nothing")
+	economy.sell_resource("purse:1", "wood", 20)
+	_check(market.left == 10 and stock.get_amount("wood") == 80, "the same request never counts twice")
+	_check(economy.buy_resource("purse:3", "wood", 10).ok and market.left == 10, "buying does not use the daily money")
+	market.free()
+	stock.free()
 
 
 func _on_roster_changed() -> void:
@@ -179,3 +200,17 @@ func _on_stock_changed(_resource_id: String, _amount: int) -> void:
 	])
 	_nested_reward = _economy.grant_dungeon_rewards("run:nested", [{"type": "material", "id": "gold", "amount": 1}])
 	_raw_spend_accepted = _resources.spend("arcane_dust", 1)
+
+
+## 하루에 살 돈이 정해진 시장(VillageServices3D가 하는 일만 흉내 낸다).
+class Market extends Node:
+	var left := 0
+	func market_total() -> int:
+		return 200
+	func market_left() -> int:
+		return left
+	func take_sale(gold: int) -> bool:
+		if gold > left:
+			return false
+		left -= gold
+		return true

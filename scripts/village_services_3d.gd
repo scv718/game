@@ -24,6 +24,12 @@ const DEFAULT_TRADE_PRICES := {
 	"arcane_dust": {"buy": 20, "sell": 8},
 }
 
+## 시장이 하루에 사 주는 골드 총액(마을 규모 TownScale3D 단계별). 시장, 식료품점, 연금술 길드가 함께 쓴다.
+const MARKET_GOLD := [200, 300, 400, 500]
+
+## 오늘 판 골드. 날짜가 바뀌면 저절로 0으로 친다.
+var _sold := 0
+var _sold_day := 0
 var economy: VillageEconomy = null
 var equipment_inventory: EquipmentInventory = null
 
@@ -56,6 +62,34 @@ func _exit_tree() -> void:
 	# 미정산 보상 기록은 DungeonManager에 pending으로 남는다.
 	if DungeonManager != null and DungeonManager.has_method("set_reward_settler"):
 		DungeonManager.set_reward_settler(null)
+
+
+func market_total() -> int:
+	return MARKET_GOLD[TownScale3D.tier(get_tree())]
+
+
+func market_left() -> int:
+	return maxi(0, market_total() - (_sold if _sold_day == GameTime.get_day_number() else 0))
+
+
+## 이만큼 팔 수 있으면 오늘 총액에서 빼고 true.
+func take_sale(gold: int) -> bool:
+	if gold > market_left():
+		return false
+	if _sold_day != GameTime.get_day_number():
+		_sold = 0
+		_sold_day = GameTime.get_day_number()
+	_sold += gold
+	return true
+
+
+func market_snapshot() -> Dictionary:
+	return {"day": _sold_day, "sold": _sold}
+
+
+func restore_market(data: Dictionary) -> void:
+	_sold_day = int(data.get("day", 0))
+	_sold = maxi(0, int(data.get("sold", 0)))
 
 
 func get_economy() -> VillageEconomy:

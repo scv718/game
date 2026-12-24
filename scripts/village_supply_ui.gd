@@ -45,6 +45,7 @@ var _economy: RefCounted
 var _cooking: Node
 var _potions: RefCounted
 var _stock_label: RichTextLabel
+var _purse_label: Label   # 오늘 시장이 더 살 수 있는 돈
 var _feedback_label: Label
 var _trade_list: VBoxContainer
 var _trade_hint: Label
@@ -159,6 +160,8 @@ func _build_ui() -> void:
 	_stock_label.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_stock_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(_stock_label)
+	_purse_label = Kit.label(content, "", "Accent")
+	_purse_label.name = "MarketPurse"
 	var tabs := TabContainer.new()
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_child(tabs)
@@ -264,7 +267,9 @@ func _build_trade_rows() -> void:
 		sell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sell.pressed.connect(_on_trade.bind(resource_id, "sell"))
 		actions.add_child(sell)
-		_trade_rows[resource_id] = {"row": row, "label": label, "quantity": quantity, "buy": buy, "sell": sell}
+		var limit := Kit.label(row, "", "Bad")
+		limit.visible = false
+		_trade_rows[resource_id] = {"row": row, "label": label, "limit": limit, "quantity": quantity, "buy": buy, "sell": sell}
 		quantity.value_changed.connect(_on_quantity_changed)
 	_trade_hint.visible = _trade_rows.is_empty()
 
@@ -277,6 +282,11 @@ func _refresh() -> void:
 			continue
 		stocks.append("%s%s %d" % [ItemIcons.inline_icon(resource_id), RESOURCE_NAMES[resource_id], _resources.get_amount(resource_id) if available else 0])
 	_stock_label.text = " · ".join(stocks)
+	var market := get_tree().get_first_node_in_group("village_services") if is_inside_tree() else null
+	var purse: int = market.market_left() if market != null else -1   # -1 = 한도 없음
+	_purse_label.visible = purse >= 0 and (_section != "cooking" and (_section != "alchemy" or _guild_mode == "물약 판매"))
+	if purse >= 0:
+		_purse_label.text = "오늘 더 사 줄 수 있는 돈 %d / %d골드" % [purse, market.market_total()]
 	for recipe_id in _recipe_rows:
 		var recipe := CookingRecipes.get_recipe(recipe_id)
 		var cooked_stock: int = _resources.get_amount(recipe.output) if available else 0
@@ -328,6 +338,11 @@ func _refresh() -> void:
 			row[direction].disabled = _action_busy or not valid_total or not _can_exchange(debits, credits)
 			var caption := "구매" if direction == "buy" else "판매"
 			row[direction].text = "%s %d 골드" % [caption, total] if valid_total else caption + " 불가"
+			if direction == "sell" and purse >= 0:
+				var closed := valid_total and total > purse
+				row.sell.disabled = row.sell.disabled or closed
+				row.limit.visible = closed
+				row.limit.text = "오늘은 %d개까지 팔 수 있습니다" % (purse / price) if closed else ""
 	_refresh_shelf()
 
 
@@ -339,7 +354,7 @@ func _describe(title: String, stock: int, inputs: Dictionary, effect: String) ->
 
 
 static func _recipe_effect(recipe: RecipeData) -> String:
-	return "포만감 %d%s" % [int(recipe.efficiency), ", 먹은 부대는 전투 전에 사기가 오릅니다" if recipe.buff.get("scope", "") == "morale" else ""]
+	return "포만감 %d, 밤 준비로 먹으면 공격력 %d%% 오름" % [int(recipe.efficiency), roundi(DungeonManager.food_attack_bonus(int(recipe.efficiency)) * 100)]
 
 
 ## 왼쪽 판의 물건마다 지금 할 수 있는지 한 줄로 적는다.
@@ -461,7 +476,7 @@ func _on_trade(resource_id: String, direction: String) -> void:
 func _finish(kind: String, result: Dictionary, success_message: String) -> void:
 	var ok := bool(result.get("ok", result.get("success", false)))
 	var reason := String(result.get("code", result.get("reason", "")))
-	var messages := {"capacity_exceeded": "보관 공간이 부족합니다.", "insufficient_stock": "보유 물자가 부족합니다.", "insufficient_ingredient": "재료가 부족합니다.", "insufficient_ingredients": "재료가 부족합니다.", "unpriced_resource": "거래 가격이 없습니다.", "busy": "다른 처리가 끝난 뒤 다시 시도해 주세요."}
+	var messages := {"capacity_exceeded": "보관 공간이 부족합니다.", "insufficient_stock": "보유 물자가 부족합니다.", "insufficient_ingredient": "재료가 부족합니다.", "insufficient_ingredients": "재료가 부족합니다.", "unpriced_resource": "거래 가격이 없습니다.", "market_closed": "오늘 시장이 더 살 돈이 없습니다.", "busy": "다른 처리가 끝난 뒤 다시 시도해 주세요."}
 	_feedback_label.text = success_message if ok else String(messages.get(reason, "요청을 처리할 수 없습니다."))
 	action_completed.emit(kind, result.duplicate(true))
 	_action_busy = false

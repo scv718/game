@@ -110,6 +110,10 @@ func _run() -> void:
 	squads.set_zone(squads.squads[0].id, MercenaryData.DefenseZone.NORTH)
 	root.get_node("ThreatSystem").from_snapshot({"current": 42.0})
 
+	var night: Node = load("res://scripts/night_prep_3d.gd").service(self)
+	night._roll()   # 위에서 날짜를 신호 없이 4일로 바꿨으니 아침이 온 것으로 친다
+	_check(night.choose("trap") and get_first_node_in_group("village_services").take_sale(120), "traps laid and 120 gold sold today")
+
 	var expect := {
 		"gold": res.get_amount("gold"), "wood": res.get_amount("wood"), "stone": res.get_amount("stone"),
 		"inn": inn.get_level(), "mercs": mercs.get_count(), "houses": get_nodes_in_group("houses_3d").size(),
@@ -139,6 +143,8 @@ func _run() -> void:
 
 	_check(time.get_day_number() == 4 and time.get_phase() == time.Phase.DAY, "day restored")
 	_check(res.get_amount("gold") == expect.gold and res.get_amount("wood") == expect.wood and res.get_amount("stone") == expect.stone, "resources restored")
+	night = load("res://scripts/night_prep_3d.gd").service(self)
+	_check(night.current_pick() == "trap" and night._field.traps_left() > 0 and get_first_node_in_group("village_services").market_left() == get_first_node_in_group("village_services").market_total() - 120, "tonight's traps and today's market money restored in a fresh world")
 	_check(inn.get_level() == expect.inn, "inn level restored")
 	_check(mercs.get_count() == expect.mercs and mercs.get_mercenary("save_extra") == null, "mercenary roster replaced by the save")
 	var elite_b: MercenaryData = mercs.get_mercenary("save_elite")

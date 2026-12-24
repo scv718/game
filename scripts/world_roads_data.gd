@@ -6,12 +6,13 @@ extends RefCounted
 # ── 조정할 숫자 ──────────────────────────────────────────────
 
 ## 길 한 곳을 잇는 값 = 기본 + 마을에서 길을 따라 잰 거리(그림 100칸)마다 더하는 값. 5 단위로 맞춘다.
-const COST_BASE := {"wood": 20, "stone": 15, "gold": 10}
-const COST_PER_100 := {"wood": 12, "stone": 15, "gold": 8}
+# 2026-12-24 석재 생산 3분의 1과 시장 하루 총액에 맞춰 석재는 약 40%, 골드는 절반으로 낮췄다.
+const COST_BASE := {"wood": 20, "stone": 10, "gold": 5}
+const COST_PER_100 := {"wood": 12, "stone": 6, "gold": 4}
 
 ## 상단: 맡길 수 있는 골드(마지막이 한도), 두 도시 사이 길 100칸마다 붙는 이익, 하루에 가는 거리.
 const STAKES := [50, 100, 200, 300]
-const PROFIT_PER_100 := 0.06
+const PROFIT_PER_100 := 0.03
 const TRAVEL_PER_DAY := 500.0
 
 ## 특산품: 여기 적힌 곳끼리 상단이 오간다. 무역에만 쓰는 이름이고 마을 자원이 아니다.
