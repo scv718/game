@@ -345,7 +345,7 @@ Godot 4.7.1에서 저장 경로를 분리해 실행했다. 검증 PC 로그는 `
 - `EnemyActor3D._receive_hp(amount)`의 모양은 그대로다. 때린 쪽은 `_damage_source`로 넘긴다.
 - 시험장(개발용): `tools/rune_lab.gd`, 실행은 `D:/game-art/rune-full-20261223/룬시험장.bat`. 보통 게임에는 나오지 않는다.
 - 검사: rune_react_3d 92, rune_mix_3d 32, rune_panel_effects 85, rune_actions_3d 63, rune_system_3d 72, rune_workshop_3d 83, dungeon_rune 57, baseline_3d_health 31 모두 통과. frost_trace_3d는 얼음 스킬 + 불 룬이 화상 대신 반응을 일으키게 되어 기대값 하나를 바꿨다.
-- 남은 실패: weakness_fracture 1, weight_break 1, dungeon_village_actor 6(모두 전부터). `skill_ranks_3d` 2: 용병 창의 단계 올리기 단추(`RankUp`)가 사라져서다. 2026-12-23 10:07에 들어갔고 12:16 사본에는 이미 없다. 룬 작업이 아니라서 고치지 않았다.
+- 남은 실패: weakness_fracture 1, weight_break 1, dungeon_village_actor 6(모두 전부터). `skill_ranks_3d` 2: 용병 창의 단계 올리기 단추(`RankUp`)가 사라져서다. 2026-12-23 10:07에 들어갔고 12:16 사본에는 이미 없다. 룬 작업이 아니라서 고치지 않았다. **2026-12-24 해결**: 새 창 모양에 맞춰 다시 붙였다(미커밋, `D:/game-art/skill-rank-button-20261224/README.md`).
 - 세기 표, 그림, 성능: `D:/game-art/rune-full-20261223/NOTES.md`
 
 ## 2026-12-24 대륙 지도, 길 잇기, 특산품 상단 (교역 지도 세션, 미커밋)

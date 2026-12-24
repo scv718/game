@@ -9,6 +9,7 @@ const GROUP := "merc_detail_window"
 const Kit := preload("res://scripts/window_kit.gd")
 const Style := preload("res://scripts/board_style.gd")
 const SkillMark := preload("res://scripts/skill_mark.gd")
+const RANKS := preload("res://scripts/skill_ranks_3d.gd")
 const PALETTE := Kit.PAGE
 const ItemIcons := preload("res://scripts/item_icons.gd")
 const SKILL_CONCEPT_ATLAS := preload("res://ui/icons/skills/skill_concepts_atlas.png")
@@ -183,6 +184,8 @@ func _detail_signature(merc: MercenaryData) -> String:
 	var condition: Array = []
 	if merc != null:
 		condition = [MercCare3D.is_wounded(merc), MercCare3D.fatigue(merc), MercCare3D.busy_reason(merc), DefensePosts3D.post_of_merc(merc), _equipment(merc), MercSwords3D.busy_block(merc)]
+		if not RANKS.kit_of(merc).is_empty():
+			condition.append_array([RANKS.ranks(merc), RANKS.reset_block(get_tree(), merc)])
 	return str([_mercs().map(func(m): return [m.id, m.level, _hp(m), _role(m.id)]),
 		Runes3D.stock(get_tree()), Runes3D.equipped(merc), Runes3D.active(get_tree(), merc), GameTime.get_phase(), selected_id, condition])
 
@@ -365,7 +368,11 @@ func _section(title: String, note := "") -> void:
 func _build_skills(merc: MercenaryData) -> void:
 	var slots := ElementSkills3D.slots_for(merc)
 	var open_count := slots.filter(func(slot): return merc.level >= int(slot.unlock)).size()
-	_section("스킬", "%d / %d, 전투 중 스스로 씁니다" % [open_count, slots.size()] if not slots.is_empty() else "")
+	var ranked := not RANKS.kit_of(merc).is_empty()
+	if ranked:
+		_build_rank_bar(merc)
+	else:
+		_section("스킬", "%d / %d, 전투 중 스스로 씁니다" % [open_count, slots.size()] if not slots.is_empty() else "")
 	if slots.is_empty():
 		Kit.label(_skills, "가진 스킬이 없습니다", "Small")
 	for i in slots.size():
@@ -399,11 +406,57 @@ func _build_skills(merc: MercenaryData) -> void:
 		text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(text)
 		Kit.label(text, str(definition.get("name", "?")), "Head").add_theme_font_size_override("font_size", maxi(13, roundi(18 * k)))
-		var details := _skill_details(definition, passive)
+		var details := str(definition.note) if ranked else _skill_details(definition, passive)
 		if not details.is_empty():
 			Kit.label(text, details, "Small", true)
 		var state := "레벨 %d" % int(slot.unlock) if not unlocked else "항상" if passive else "%s초" % str(snappedf(float(definition.get("cooldown", 0.0)), 0.1)).trim_suffix(".0")
-		Kit.label(row, state, "Good" if unlocked else "Accent").size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		if ranked:
+			_build_rank(merc, i, slot, text, row, state)
+		else:
+			Kit.label(row, state, "Good" if unlocked else "Accent").size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+
+## 스킬 단계를 쓰는 용병(SkillRanks3D.KITS)만: 남은 점수, 자동 배분, 초기화와 못 하는 이유.
+func _build_rank_bar(merc: MercenaryData) -> void:
+	var points := RANKS.points(merc)
+	_section("스킬", "남은 점수 %d점" % points)
+	var row := HBoxContainer.new()
+	_skills.add_child(row)
+	var auto := _button("자동 배분", row, func():
+		RANKS.auto(merc)
+		_refresh())
+	auto.name = "RankAuto"
+	auto.disabled = points == 0
+	var block := RANKS.reset_block(get_tree(), merc)
+	var reset := _button("단계 초기화, %d골드" % RANKS.reset_cost(merc), row, func():
+		RANKS.reset(get_tree(), merc)
+		_refresh())
+	reset.name = "RankReset"
+	reset.disabled = block != ""
+	if block != "":
+		Kit.label(row, block, "Small", true).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if points == 0:
+		Kit.label(_skills, "점수가 없습니다. " + ("레벨이 오르면 1점을 얻습니다." if merc.level < ElementSkills3D.MAX_LEVEL else "최고 레벨이라 초기화해야 다시 올립니다."), "Bad", true).name = "RankShort"
+
+
+func _build_rank(merc: MercenaryData, index: int, slot: Dictionary, text: Node, row: Node, state: String) -> void:
+	var change := RANKS.next_change(slot.id, slot.rank)
+	if change != "":
+		Kit.label(text, "%d단계: %s" % [slot.rank + 1, change], "Accent", true)
+	var side := VBoxContainer.new()
+	side.add_theme_constant_override("separation", roundi(2 * k))
+	side.custom_minimum_size.x = 84 * k
+	side.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	side.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(side)
+	Kit.label(side, "%d / %d단계" % [slot.rank, RANKS.MAX_RANK], "Good").horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	Kit.label(side, state, "Small").horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var short := RANKS.points(merc) == 0
+	var up := _button("끝 단계" if change == "" else "점수 부족" if short else "올리기", side, func():
+		RANKS.raise(merc, index)
+		_refresh())
+	up.name = "RankUp%d" % index
+	up.disabled = change == "" or short
 
 
 func _skill_icon(skill_id: String) -> Texture2D:
