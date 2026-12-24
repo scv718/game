@@ -5,6 +5,7 @@ const VFX = preload("res://scripts/vfx_player_3d.gd")
 const SPECIALS := preload("res://scripts/monster_skills_3d.gd")
 const RETURN_FIRE := preload("res://scripts/return_fire_3d.gd")
 const RETURN_FIRE_DELAY := preload("res://scripts/return_fire_delay_3d.gd")
+const TRAITS := preload("res://scripts/merc_traits_3d.gd")
 
 ## TASK-3D-CMB-001-1 첫 일반 근접 Enemy Actor3D.
 ## 기존 enemy_actor.gd(CharacterBody2D)의 이동/교전/Gate Breach FSM을 3D Runtime으로
@@ -58,6 +59,7 @@ var move_speed: float = 90.0 * WorldCoords3D.PX_TO_UNIT
 var attack_damage: int = 8
 ## 2026-11-18 룬: 룬을 가진 적(룬을 가져온 망령)의 효과 세기. 비어 있으면 아무 일도 없다.
 var rune_fx := {}
+var traits := {}   # 망령만 채운다(생전 특성, merc_traits_3d.gd)
 var attack_interval: float = 1.0
 var alive := true
 
@@ -293,14 +295,17 @@ func _receive_hp(amount: int) -> void:
 	if armor != 1.0:
 		var armor_factor := lerpf(armor, 1.0, 0.65) if _armor_exposure != null and _armor_exposure.time_left > 0.0 else armor
 		amount = maxi(1, int(round(amount * armor_factor)))
+	amount = TRAITS.hit(self, amount, source)
 	amount = Runes3D.Combat.absorb(self, amount, source)
 	if amount <= 0:
 		return
 	current_hp = maxi(0, current_hp - amount)
+	TRAITS.wounded(self, amount, source)
 	_hit_recent = 1.5
 	_apply_hit_visual()
 	hit_taken.emit(amount)
 	if current_hp <= 0:
+		TRAITS.felled(source, self)
 		die()
 
 
@@ -801,6 +806,8 @@ func _find_nearby_mercenary() -> Node:
 		if m.get("alive") == false or not _can_hit(m):
 			continue
 		var d := WorldCoords3D.distance_xz(global_position, m.global_position)
+		if d <= attack_range:
+			d = maxf(0.0, d - TRAITS.lure(m, self))
 		# 2026-11-23: 원거리는 성벽 위 용병을 먼저 노린다(같은 사거리 안이면 RANGED_WALL_BIAS만큼 가깝게 친다).
 		if attack_range > ATTACK_RANGE and m.get("on_wall") == true:
 			d = maxf(0.0, d - RANGED_WALL_BIAS)
@@ -1703,7 +1710,7 @@ func _aggro_mercenary() -> Node:
 	for m in get_tree().get_nodes_in_group("mercenaries_3d"):
 		if not is_instance_valid(m) or m.get("alive") == false or not _can_hit(m):
 			continue
-		var d := WorldCoords3D.distance_xz(global_position, m.global_position)
+		var d := WorldCoords3D.distance_xz(global_position, m.global_position) - TRAITS.lure(m, self)
 		if d < best_d and _has_line_of_fire(m):
 			best_d = d
 			best = m

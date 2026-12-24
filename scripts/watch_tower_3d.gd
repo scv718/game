@@ -12,6 +12,7 @@ class_name WatchTower3D
 ##   체력에 따라 파손 모델(watchtower_100/70/30/0)로 바뀌고, 무너지면 쏘지 않는다. 탑 위 인원은 죽지 않고
 ##   배치도 그대로 남는다(낮에 수리하면 다시 쏜다). 수리는 다른 건물과 같은 규칙(SiegeTarget3D.repair).
 
+const TRAITS := preload("res://scripts/merc_traits_3d.gd")
 const MAX_SOLDIERS := 1
 const MAX_ELITES := 1
 const SOLDIER_INTERVAL := 1.6
@@ -204,7 +205,7 @@ func eligible_elites() -> Array:
 	var prep := get_node_or_null("/root/DungeonPreparationManager")
 	if prep != null:
 		away = prep.get_unavailable_member_ids()
-	return _roster().get_alive().filter(func(m): return m.is_shooter() and not away.has(m.id) \
+	return _roster().get_alive().filter(func(m): return m.is_shooter() and not away.has(m.id) and not TRAITS.in_cure(m) \
 		and (not taken.has(m.id) or taken[m.id] == self) and not on_field(get_tree(), m.id))
 
 
@@ -218,6 +219,8 @@ func station_block_reason(merc_id: String) -> String:
 		return "궁수·마법사만 오를 수 있습니다"
 	if on_field(get_tree(), merc_id):
 		return "지상에서 교전 중입니다. 전투가 끝나면 배치할 수 있습니다."
+	if TRAITS.in_cure(merc):
+		return "치료받는 중입니다"
 	if not merc in eligible_elites():
 		return "다른 탑이나 원정에 나가 있습니다"
 	return ""
@@ -290,7 +293,7 @@ func _physics_process(delta: float) -> void:
 		last_skill = cast
 		_play_attack(_elite_sprite)
 	if _elite_cd <= 0.0 and fire_elite() > 0:
-		_elite_cd = Runes3D.Combat.next_wait(self, maxf(0.3, elite.attack_interval))
+		_elite_cd = Runes3D.Combat.next_wait(self, maxf(0.3, elite.attack_interval * TRAITS.wait(TRAITS.set_of(elite))))
 
 
 func _world_parent() -> Node:

@@ -572,6 +572,10 @@ func info_text(c: Dictionary, detail_only := false) -> String:
 	if shooter:
 		var reach := RangedSkills3D.TOWER_ARCHER_RANGE if merc_class == MercenaryData.MercClass.ARCHER else RangedSkills3D.TOWER_RANGE
 		lines.append("[color=%s]감시탑 배치 가능  ·  사거리 %.0f[/color]" % [dim, reach])
+	if c.has("traits"):
+		lines.append("[b][color=#edc585]특성[/color][/b]   " + MercCandidates.TRAITS.bbcode(c.traits, MercCandidates.TRAITS.COLORS))
+		for id in c.traits:
+			lines.append("  [color=%s]%s[/color]" % [dim, MercCandidates.TRAITS.TRAITS[id][2]])
 	lines.append("")
 	lines.append("[b][color=#edc585]보유 스킬[/color][/b]")
 	var skill: Dictionary = RangedSkills3D.skill_of(merc_class, grade)

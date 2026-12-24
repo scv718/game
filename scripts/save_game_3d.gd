@@ -545,6 +545,7 @@ func _apply_mercs(entries: Array) -> void:
 	roster._mercenaries.clear()
 	for entry in entries:
 		roster._mercenaries.append(_dict_to_data(MercenaryData.new(), entry))
+		MercCandidates.TRAITS.ensure(roster._mercenaries[-1])   # 특성이 없던 예전 저장
 	roster.mercenaries_changed.emit()
 	# 3D 명단은 같은 데이터를 참조한다(MercenaryHireSync3D와 같은 규약).
 	var roster3d := get_tree().get_first_node_in_group("mercenary_roster_3d")

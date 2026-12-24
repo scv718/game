@@ -43,6 +43,7 @@ func die() -> void:
 	remove_from_group("ghosts_3d")
 	_drop_runes()
 	_drop_sword()
+	TRAITS.give_back(self)
 	super()
 
 
@@ -220,6 +221,8 @@ func _wait_left() -> float:
 ## 판단을 건너뛰는 틱에도 동작은 매 틱 잇는다. 준비 동작은 다음 공격 시각에 닿는 자세가 되게 미리 시작한다.
 func _physics_process(delta: float) -> void:
 	super(delta)
+	if alive:
+		TRAITS.tick(self, delta)
 	if _merc == null or not alive:
 		return
 	var speed := Vector2(velocity.x, velocity.z).length()
@@ -263,9 +266,15 @@ func apply_living_attack(meta: Dictionary) -> void:
 		attack_range = float(meta.attack_range)
 
 
+## 거인 사냥꾼과 자만한 망령은 고른 상대를 멀리까지 쫓는다.
+func _chases() -> bool:
+	return super() or traits.has("giant_slayer") or traits.has("arrogant")
+
+
 ## 도트 망령: 아군 시트는 서쪽 줄이 따로 있으므로 몬스터 시트처럼 좌우를 뒤집지 않는다.
 ## 공격 효과도 살아 있을 때와 같은 것(찌르기·베기 등)을 쓴다.
 func _on_attack_visual(target: Node) -> void:
+	TRAITS.snatch(self)
 	if merc_look == "" or not (is_instance_valid(target) and target is Node3D):
 		super(target)
 		return
@@ -360,4 +369,7 @@ func _apply_identity_feedback() -> void:
 		label.pixel_size = 0.014
 		label.modulate = Color(0.88, 0.8, 1.0)
 	label.visible = true
+	var worn := traits.keys().filter(func(id): return TRAITS.TRAITS.has(id))
+	if not worn.is_empty():
+		TRAITS.tag(label, worn)
 

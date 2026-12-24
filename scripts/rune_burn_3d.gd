@@ -28,6 +28,8 @@ func _process(delta: float) -> void:
 	if _tick > 0.00001:
 		return
 	_tick += TICK
+	Runes3D.Combat.TRAITS.burning = true
 	Runes3D.Combat.derived(target, per_second)
+	Runes3D.Combat.TRAITS.burning = false
 	if target is Node3D and target.is_inside_tree():
 		Runes3D.Combat.Vfx.flames(target, TICK, target.get_meta("rune_state", {}).has("blue"))

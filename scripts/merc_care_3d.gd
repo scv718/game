@@ -10,6 +10,7 @@ class_name MercCare3D
 ## 상태는 모두 MercenaryData meta(저장에 그대로 실림):
 ##   wound_hp: 다친 지금 체력(없으면 가득), in_bed: 병상, bath_left: 남은 목욕 초, night_fatigue: 피로 배율.
 
+const TRAITS := preload("res://scripts/merc_traits_3d.gd")
 const WOUND_HP := "wound_hp"
 const IN_BED := "in_bed"
 const BATH_LEFT := "bath_left"
@@ -172,6 +173,8 @@ static func bathers(mercs: Array) -> Array:
 
 ## 원정·감시탑 등에 못 가는 이유(병상·목욕). 없으면 "".
 static func busy_reason(m: MercenaryData) -> String:
+	if TRAITS.in_cure(m):
+		return "치료받는 중입니다"
 	if in_bed(m):
 		return "치료소에 누워 있습니다"
 	if in_bath(m):

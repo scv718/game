@@ -16,6 +16,7 @@ const BRACE := preload("res://scripts/brace_strike_3d.gd")
 const WEIGHT_BREAK := preload("res://scripts/weight_break_3d.gd")
 const LEGEND := preload("res://scripts/legendary_kits_3d.gd")
 const VFX_PROFILES = preload("res://scripts/mercenary_vfx_profiles_3d.gd")
+const TRAITS := preload("res://scripts/merc_traits_3d.gd")
 
 ## TASK-3D-CMB-001-1 Mercenary Actor3D.
 ## 기존 mercenary_actor.gd(CharacterBody2D)의 자동전투 FSM을 3D Runtime으로 이전한
@@ -107,6 +108,8 @@ var tactic_shield := 0
 var tactic_shield_left := 0.0
 ## 2026-11-18 룬: 작동하는 룬 효과 세기(Runes3D.effects_for). 정예·부대장은 본인 룬, 부대원은 부대장 룬의 절반.
 var rune_fx := {}
+## 2026-12-24 특성(merc_traits_3d.gd). 부대원은 비어 있다.
+var traits := {}
 var expedition_potion_use: Callable
 
 signal attack_performed(target: Node)
@@ -218,6 +221,7 @@ func _ready() -> void:
 		_sprite = MercSprite3D.attach(_visual, _body_mesh, look)
 		if _sprite == null:
 			ActorModel3D.attach(_visual, _body_mesh, ActorModel3D.MERC)
+	TRAITS.start(self)
 	attack_performed.connect(_on_attack_visual)
 	refresh_runes()
 	var prep := get_tree().get_first_node_in_group("night_prep")
@@ -307,11 +311,14 @@ func _physics_process(delta: float) -> void:
 	ImmortalKnight3D.tick(self, delta)   # 발테르: 갑주 재생·그림(다른 용병은 바로 돌아간다)
 	_unreachable_cooldown = maxf(0.0, _unreachable_cooldown - delta)
 	_tick_hit_flash(delta)
+	TRAITS.tick(self, delta)
 	if _sidestep != null and _sidestep.advance(delta):
 		return
 	if art_lock > 0.0:
 		art_lock -= delta
 		velocity = Vector3.ZERO
+		return
+	if TRAITS.busy(self, delta):
 		return
 	if on_wall:
 		_tick_wall(delta)
@@ -376,7 +383,7 @@ func _resolve_priority_target() -> Node:
 	var best: Node = null
 	var best_score := INF
 	# 2026-11-24 성능: 적 전체 대신 방어 구역(한계+반격 여유)·내 시야 둘레의 적만 본다(EnemyGrid3D). 아래 다른 탐색도 같음.
-	var sight := maxf(SIGHT_RANGE, _attack_range())
+	var sight := maxf(TRAITS.sight(self), _attack_range())
 	for e in EnemyGrid3D.near_either(get_tree(), defense_point, CHASE_RETURN_DISTANCE + RETALIATE_EXTRA, global_position, sight):
 		if not is_instance_valid(e):
 			continue
@@ -478,7 +485,7 @@ func _target_score(e: Node, base: float) -> float:
 	# 2026-11-23: 밤에는 불빛 안의 적을 먼저 쏜다(어둠 속 적은 잘 안 보인다).
 	if NightLight3D.is_dark(e):
 		score += DARK_PENALTY
-	return score
+	return score + TRAITS.bias(self, e)
 
 
 func _tick_chase(delta: float) -> void:
@@ -1170,7 +1177,9 @@ func _receive_hp(amount: int, melee_attacker: EnemyActor3D, shooter: EnemyActor3
 	if guard < 1.0:
 		amount = maxi(1, roundi(amount * guard))
 	amount = roundi(amount * MonsterRoles3D.expose_multiplier(self))   # 2026-12-09 응시자 약점 노출
-	amount = Runes3D.Combat.absorb(self, amount, melee_attacker if melee_attacker != null else shooter)
+	var by: EnemyActor3D = melee_attacker if melee_attacker != null else shooter
+	amount = TRAITS.hit(self, amount, by)
+	amount = Runes3D.Combat.absorb(self, amount, by)
 	if amount <= 0:
 		return
 	if tactic_shield > 0:
@@ -1187,9 +1196,11 @@ func _receive_hp(amount: int, melee_attacker: EnemyActor3D, shooter: EnemyActor3
 	if shooter != null:
 		amount = LOW_SMOKE.Field.incoming(self, shooter, amount)
 	current_hp = maxi(0, current_hp - amount)
+	TRAITS.wounded(self, amount, by)
 	_apply_hit_visual()
 	hit_taken.emit(amount)
 	if current_hp <= 0:
+		TRAITS.felled(by, self)
 		die()
 
 
@@ -1245,6 +1256,7 @@ func _record_death() -> void:
 		# 2026-11-18 룬: 망령이 룬을 가지고 돌아온다(잡으면 떨군다). 죽은 용병에게서는 떼어 낸다.
 		"active_runes": get_meta("death_runes", ""),
 		"runes": ",".join(PackedStringArray(Runes3D.strip(merc_data))),
+		"traits": TRAITS.raw_of(merc_data),   # 망령이 생전 특성을 물려받는다
 	})
 	var ledger: Node = get_node_or_null("/root/DeathLedger")
 	if ledger != null:
@@ -1289,7 +1301,7 @@ func _in_attack_range() -> bool:
 func _attack_range(e: Node = null) -> float:
 	if merc_data != null and merc_data.is_ranged():
 		var r := RangedSkills3D.range_for(merc_data.merc_class) + (WallRampart3D.RANGE_BONUS if on_wall else 0.0)
-		return r * NightLight3D.DARK_RANGE if NightLight3D.is_dark(e) else r
+		return r * NightLight3D.DARK_RANGE if not traits.has("night_eyes") and NightLight3D.is_dark(e) else r
 	return ATTACK_RANGE
 
 
@@ -1678,7 +1690,7 @@ func is_debuff_ring_visible() -> bool:
 
 
 func _get_attack_damage() -> int:
-	var base := merc_data.attack_damage if merc_data != null else 0
+	var base := (merc_data.attack_damage if merc_data != null else 0) * float(traits.get("_power", 1.0))
 	# TASK-023-2: 전역 사기 보너스 승수를 base에 곱한다. base는 변조하지 않는다.
 	return roundi(float(base) * morale_multiplier * expedition_attack_multiplier * meal_attack_multiplier * potion_attack_multiplier * tactic_attack_multiplier 		* MonsterRoles3D.dread_multiplier(self))   # 2026-12-09 떠도는 망령 공포 오라
 
@@ -1746,7 +1758,7 @@ func get_morale_multiplier() -> float:
 
 
 func _get_attack_interval() -> float:
-	return (merc_data.attack_interval if merc_data != null else 1.0) / _fatigue()
+	return (merc_data.attack_interval if merc_data != null else 1.0) * float(traits.get("_wait", 1.0)) / _fatigue()
 
 
 ## 2026-11-23 원정 패널티 2: 피로(노드 3개 넘게 탐험하면 그날 밤 공격·이동 속도가 느려진다).
@@ -1759,7 +1771,7 @@ func _fatigue() -> float:
 func _get_move_speed() -> float:
 	# MercenaryData.move_speed는 logical px/s(2D 데이터 계약). 3D world에서는
 	# PX_TO_UNIT 환산값만 사용한다(비율 불변 = 밸런스 불변).
-	var residue_speed := 0.75 if has_meta("monster_residue_slow") else 1.0
+	var residue_speed := (0.75 if has_meta("monster_residue_slow") else 1.0) * float(traits.get("_speed", 1.0))
 	return (merc_data.move_speed if merc_data != null else 0.0) * WorldCoords3D.PX_TO_UNIT * tactic_speed_multiplier * Runes3D.Combat.pace(self) * _fatigue() * residue_speed
 
 

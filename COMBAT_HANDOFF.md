@@ -335,6 +335,22 @@ Godot 4.7.1에서 저장 경로를 분리해 실행했다. 검증 PC 로그는 `
 - 성능(1600x900, 망령 30명): 평균 7.1ms에서 9~11ms, 그래픽 메모리 0.76GB에서 1.56GB. 10명은 프레임 시간이 같다.
 - 검사: `tests/ghost_figure_3d_test.gd` 50개. 화면과 측정: `D:/game-art/ghost-3d-20261223/`(`capture.gd`).
 
+## 2026-12-24 용병 특성, 이름 바꾸기, 특성 치료 (용병 특성 세션)
+
+- 규칙, 숫자(`N`), 확률, 특성 표(`TRAITS`), 레전더리 고정 표(`LEGENDS`), 어긋나는 짝(`CLASH`)은 모두 `scripts/merc_traits_3d.gd`에 있다. 다른 파일은 짧게 부르기만 한다. 오토로드는 `/root/이름`으로 찾는다.
+- 저장은 `MercenaryData`의 문자열·숫자 meta다: `traits`, `traits_gained`(쉼표로 이음), `traits_lost`, `trait_events`, `trait_fed`, `cure_trait`, `cure_days`. 저장 형식은 바꾸지 않았다. 특성이 없던 저장은 `SaveGame3D._apply_mercs`에서 한 번 받는다.
+- 난수는 `dice([...])`가 `MercCandidates.game_seed`와 날짜, 용병 id로 정한다. 저장을 다시 불러와도 결과가 같다. 전투 중 빗나감과 불씨만 보통 난수다.
+- 밤 전투의 용병·망령과 던전 전투의 유닛은 `traits` 사전을 든다(일반 병사와 몬스터는 빈 사전). 밑줄로 시작하는 칸은 그 전투의 상태다.
+- 특성이 있는 용병은 룬이 없어도 `RuneCombat.action`이 비지 않는다. 그래서 스킬도 룬을 낀 용병과 같은 길로 때린 사람을 넘긴다.
+- 사망 기록 metadata에 `traits`가 남고 망령이 그것을 물려받는다(`GhostSpawnMix._try_spawn`).
+- 쓰는 공개 함수: `VillageResources.apply_transaction / add / get_amount / get_food / get_food_efficiency`, `PopulationConsumption.get_tick_state`, `GameTime`. 알림은 `command_hud_3d._event`(ghost_actor_3d가 쓰던 것과 같다).
+- **요청(고치지 않은 파일)**
+  - `village_supply_ui.gd` `RESOURCE_NAMES`에 `"forgotten_tear": "잊힌 이의 눈물"`을 넣어야 자원 창에 이름이 보인다. 그림은 `ui/icons/items/forgotten_tear.svg`.
+  - `pc_command_hud_3d.gd` 밤 용병 카드에서 긴 이름(6자쯤부터)이 양끝에서 잘린다. 이름은 8자까지 되므로 글자를 줄이거나 말줄임이 필요하다.
+  - 대식가가 "잘 먹은 날"은 지금 아침 식사 결과로 판단한다. 밤 준비 식사와 이을지는 사용자가 정한다(`merc_traits_3d._eat`).
+  - 길 위의 도적 싸움(`world_roads._battle`)의 용병 정보에 `"traits": MercCandidates.TRAITS.set_of(m)`을 넣고 `interval`에 `TRAITS.wait(...)`를 곱하면(`dungeon_expedition._start_battle`과 같게) 특성이 던전과 같은 규칙으로 일한다. 지금은 일하지 않는다.
+- 검사: `tests/merc_traits_3d_test.gd` 165개. 분포, 난이도 비교, 다른 검사 결과와 한계: `D:/game-art/traits-20261224/BUILD.md`. 캡처 `tools/capture_traits.gd`, 비교 `tools/trait_night.gd`.
+
 ## 2026-12-23 룬 24종과 스킬 반응 24가지 (던전세션, 미커밋)
 
 - 스위치와 모든 수치: `scripts/rune_config_3d.gd`(`on`, `RUNES`, `REACTIONS`, `HEALING`, 화면 제한). 끄면 14종만 있던 때처럼 돌고, 저장된 새 룬은 남는다. 첫 버전 14종의 수치는 바꾸지 않았다.

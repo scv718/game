@@ -356,6 +356,12 @@ func _build_infirmary() -> void:
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if _night_note():
 		return
+	if MercCare3D.TRAITS.knows_tear(tree):
+		_cure_tabs()
+		if _curing:
+			hint.hide()   # "밤이 되면 모두 일어나"는 부상 치료 이야기다
+			_build_cure()
+			return
 	var cols := _columns()
 	_section("병상", cols[0])
 	for m in patients:
@@ -393,6 +399,67 @@ func _build_infirmary() -> void:
 			care.put_in_bed(m.id)
 			_rebuild())
 	_upgrade_row(MercCare3D.INFIRMARY, "병상 %d칸 · 1분에 %d%%" % [int(MercCare3D.BEDS.get(lv + 1, beds)), roundi(float(MercCare3D.HEAL_PER_MIN.get(lv + 1, 0.0)) * 100)])
+
+
+# ── 특성 치료(2026-12-24) ────────────────────────────────────
+## "잊힌 이의 눈물"을 한 번 얻은 뒤에만 보인다. 규칙은 merc_traits_3d.gd.
+var _curing := false
+
+
+func _cure_tabs() -> void:
+	var row := HBoxContainer.new()
+	row.name = "CureTabs"
+	row.add_theme_constant_override("separation", 8)
+	_body.add_child(row)
+	for entry in [["부상 치료", false], ["나쁜 특성 치료", true]]:
+		var b := _button(entry[0], row, _curing == entry[1])
+		b.pressed.connect(func():
+			_curing = entry[1]
+			_rebuild())
+
+
+func _build_cure() -> void:
+	var traits := MercCare3D.TRAITS
+	var tree := get_tree()
+	var have: int = get_node("/root/VillageResources").get_amount(traits.TEAR)
+	var note := _label("%s %d개. 싸우며 얻은 나쁜 특성을 하나 지웁니다. 지운 자리에는 다시 특성이 생기지 않습니다. 입원한 동안은 밤에도 싸우지 않습니다." % [traits.TEAR_NAME, have], _body, 12, MUTED)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var cols := _columns()
+	_section("입원 중", cols[0])
+	_section("치료할 수 있는 용병", cols[1])
+	var left := _scroll_list(cols[0])
+	var list := _scroll_list(cols[1])
+	for m in _mercs():
+		if traits.in_cure(m):
+			var h := _card(m, left)
+			var v := _name_col(m, h)
+			traits.chips(v, [str(m.get_meta(traits.CURE))], traits.COLORS)
+			_label("%d일 뒤 퇴원" % int(m.get_meta(traits.CURE_DAYS)), v, 12, MUTED)
+			var back := _button("취소", h)
+			back.disabled = not traits.can_cancel(m)
+			back.tooltip_text = "재료와 골드를 모두 돌려받습니다" if not back.disabled else "맡긴 날에만 취소할 수 있습니다"
+			back.pressed.connect(func():
+				traits.cancel_cure(tree, m)
+				_rebuild())
+			continue
+		for id in traits.curable(m):
+			var h := _card(m, list)
+			var v := _name_col(m, h)
+			traits.chips(v, [id], traits.COLORS)
+			_label("%s 1개, 골드 %d, %d일 입원" % [traits.TEAR_NAME, traits.cure_gold(m), traits.cure_stay(m)], v, 12, MUTED)
+			var block: String = traits.cure_block(tree, m, id)
+			if block != "":
+				_label(block, v, 11, Color("cc8a7e"))
+			var b := _button("맡기기", h, true)
+			b.name = "Cure_" + m.id
+			b.disabled = block != ""
+			b.pressed.connect(func():
+				traits.start_cure(tree, m, id)
+				_rebuild())
+	if left.get_child_count() == 0:
+		_label("입원한 용병이 없습니다.", left, 12, MUTED)
+	if list.get_child_count() == 0:
+		_label("고칠 특성이 있는 용병이 없습니다.", list, 12, MUTED)
 
 
 # ── 목욕탕 ───────────────────────────────────────────────────

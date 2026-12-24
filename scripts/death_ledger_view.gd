@@ -353,6 +353,12 @@ func _build_detail(rec: DeathRecord) -> void:
 	if rec.status == DeathRecord.Status.RESOLVED and rec.resolved_day > 0:
 		_fact(grid, "귀환이 끝난 날", "%d일차" % rec.resolved_day)
 	_fact(grid, "기록 번호", rec.record_id)
+	if rec.source_kind == DeathRecord.SourceKind.MERCENARY and rec.metadata.has("traits"):
+		var traits := MercCandidates.TRAITS.parse(str(rec.metadata.traits)).keys()
+		if not traits.is_empty():
+			var nature := _cell()
+			Kit.label(nature, "특성", "Head")
+			MercCandidates.TRAITS.chips(nature, traits, MercCandidates.TRAITS.COLORS)
 	var runes := _cell()
 	Kit.label(runes, "룬", "Head")
 	if not rec.metadata.has("runes"):

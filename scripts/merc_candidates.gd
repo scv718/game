@@ -5,6 +5,7 @@ class_name MercCandidates
 ## 후보 수 = 2 + 주점 레벨. 등급 확률은 주점 레벨이 오를수록 좋아진다. 비용은 골드(프로토타입 수치).
 ## 기획 6장: 정예 용병은 이름·등급·레벨을 개별 관리, 등급 = 일반/레어/유니크/에픽/레전더리.
 
+const TRAITS := preload("res://scripts/merc_traits_3d.gd")
 const GRADES := ["common", "rare", "unique", "epic", "legendary"]
 const GRADE_NAMES := {"common": "일반", "rare": "레어", "unique": "유니크", "epic": "에픽", "legendary": "레전더리"}
 const GRADE_COLORS := {"common": "c9c2b0", "rare": "6fa8dc", "unique": "b07ad8", "epic": "e0a040", "legendary": "e86a5a"}
@@ -167,15 +168,18 @@ static func today(tree: SceneTree) -> Array:
 		pool.erase(look)
 		grade = str(LOOK_GRADES.get(look, grade))
 		var stats: Array = GRADE_STATS[grade]
+		var id := "merc_d%d_%d" % [day, i]
+		var traits := TRAITS.born(id, look, merc_class)
 		out.append({
-			"id": "merc_d%d_%d" % [day, i],
+			"id": id,
 			"name": name_of_look(look),
 			"grade": grade,
 			"merc_class": merc_class,
 			"look": look,
 			"max_hp": MercenaryData.class_hp(merc_class, stats[0], RANGED_HP),
 			"attack_damage": stats[1],
-			"cost": stats[2],
+			"cost": TRAITS.price(stats[2], traits),
+			"traits": traits,
 		})
 	return out
 
@@ -210,5 +214,6 @@ static func to_mercenary(c: Dictionary) -> MercenaryData:
 	m.max_hp = int(c.max_hp)
 	m.attack_damage = int(c.attack_damage)
 	MercSprite3D.assign_look(m.id, String(c.look))
+	TRAITS.ensure(m)   # 후보에 적힌 것과 같은 특성(id와 외형으로 정해진다)
 	hired_grades[m.id] = str(c.get("grade", "common"))
 	return m

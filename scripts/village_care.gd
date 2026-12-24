@@ -54,7 +54,7 @@ func step(seconds: float) -> void:
 	for m in MercCare3D.patients(_mercs()):
 		if not heal_ok:
 			break
-		var gain := float(m.max_hp) * rate * seconds + float(_heal_carry.get(m.id, 0.0))
+		var gain := float(m.max_hp) * rate * seconds * (MercCare3D.TRAITS.N.bed if MercCare3D.TRAITS.of(m).has("quick_heal") else 1.0) + float(_heal_carry.get(m.id, 0.0))
 		var whole := floori(gain)
 		_heal_carry[m.id] = gain - whole
 		if whole > 0:
@@ -102,6 +102,8 @@ func bed_block(id: String) -> String:
 		return "치료소가 무너졌습니다"
 	if MercCare3D.in_bed(m):
 		return "이미 누워 있습니다"
+	if MercCare3D.TRAITS.in_cure(m):
+		return "치료받는 중입니다"
 	if not MercCare3D.is_wounded(m):
 		return "다치지 않았습니다"
 	if _away(id):
@@ -147,7 +149,7 @@ func bath_block(id: String) -> String:
 		return "피로하지 않습니다"
 	if _away(id):
 		return "원정 중입니다"
-	if MercCare3D.in_bed(m):
+	if MercCare3D.in_bed(m) or MercCare3D.TRAITS.in_cure(m):
 		return "치료소에 누워 있습니다"
 	if MercCare3D.bathers(_mercs()).size() >= MercCare3D.bath_count(get_tree()):
 		return "자리가 모두 찼습니다"
@@ -183,4 +185,5 @@ func _on_phase_changed(phase: int, _day: int) -> void:
 
 func _morning() -> void:
 	MercCare3D.morning_recover(_mercs())
+	MercCare3D.TRAITS.morning(get_tree(), _mercs(), _time().get_day_number())
 	changed.emit()

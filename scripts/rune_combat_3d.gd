@@ -16,6 +16,7 @@ const Vfx := preload("res://scripts/rune_vfx_3d.gd")
 const Config := preload("res://scripts/rune_config_3d.gd")
 const Reactions := preload("res://scripts/rune_reactions_3d.gd")
 const Ground := preload("res://scripts/rune_ground_3d.gd")
+const TRAITS := preload("res://scripts/merc_traits_3d.gd")
 const N := Config.RUNES
 const MAX_TARGETS := 8
 const IMMUNE_SECONDS := 4.0
@@ -115,7 +116,8 @@ static func action(source: Node, skill := true, def := {}, boost := 1.0) -> Dict
 		fx = Runes3D.effects_for(Runes3D.active(source.get_tree(), m))
 	elif source.get("rune_fx") is Dictionary:
 		fx = source.rune_fx
-	if (fx.is_empty() and (skill or not source.get_meta("rune_state", {}).has("ember"))) or (skill and source.has_meta("squad_rune_source")):
+	# 특성이 있으면 룬이 없어도 때린 사람을 넘긴다(상대에 따라 달라지는 특성, 마지막에 잡은 사람).
+	if (fx.is_empty() and TRAITS.kit(source).is_empty() and (skill or not source.get_meta("rune_state", {}).has("ember"))) or (skill and source.has_meta("squad_rune_source")):
 		return {}
 	return begin(fx, skill, def, boost).merged({"source": weakref(source), "owner": owner_id})
 
@@ -160,7 +162,7 @@ static func direct(a: Dictionary, target: Variant, damage: int, melee_attacker: 
 	var previous_hp := int(target.current_hp) if on_hp_loss.is_valid() else 0
 	var attacker := hit_source if hit_source != null else source as Node3D
 	var striker: Node3D = melee_attacker if melee_attacker != null else (basic_shooter if basic_shooter != null else attacker)
-	if _misses(striker, randf):
+	if _misses(striker, randf) or (not a.get("skill", false) and TRAITS.fumbles(striker, randf)):
 		target.set_meta("rune_missed", true)
 		Vfx.miss(striker)
 		return
@@ -177,6 +179,8 @@ static func direct(a: Dictionary, target: Variant, damage: int, melee_attacker: 
 		on_hp_loss.call()
 	if source == null or not is_instance_valid(target) or target.get_meta("rune_missed", false):
 		return
+	if not a.skill:
+		TRAITS.spark(source, target)
 	trigger(source, target, a)
 
 

@@ -8,6 +8,7 @@ class_name MercDetailWindow3D
 const GROUP := "merc_detail_window"
 const Kit := preload("res://scripts/window_kit.gd")
 const Style := preload("res://scripts/board_style.gd")
+const TRAITS := preload("res://scripts/merc_traits_3d.gd")
 const SkillMark := preload("res://scripts/skill_mark.gd")
 const RANKS := preload("res://scripts/skill_ranks_3d.gd")
 const PALETTE := Kit.PAGE
@@ -32,6 +33,8 @@ var _filter_buttons := {}
 var _list: HFlowContainer
 var _skills: VBoxContainer
 var _signature := ""
+var _naming := false   # 이름을 고치는 중
+var _name_edit: LineEdit
 
 
 static func find(tree: SceneTree) -> MercDetailWindow3D:
@@ -145,11 +148,13 @@ func open(merc_id: String = "") -> void:
 	if merc_id == "" and not mercs.is_empty():
 		merc_id = mercs[0].id
 	selected_id = merc_id
+	_naming = false
 	show()
 	_fit()
 
 
 func close() -> void:
+	_naming = false
 	hide()
 
 
@@ -176,7 +181,7 @@ func _process(_delta: float) -> void:
 	if not visible:
 		return
 	var merc: MercenaryData = MercenaryRoster.get_mercenary(selected_id)
-	if _detail_signature(merc) != _signature:
+	if not _naming and _detail_signature(merc) != _signature:
 		_refresh()
 
 
@@ -186,7 +191,7 @@ func _detail_signature(merc: MercenaryData) -> String:
 		condition = [MercCare3D.is_wounded(merc), MercCare3D.fatigue(merc), MercCare3D.busy_reason(merc), DefensePosts3D.post_of_merc(merc), _equipment(merc), MercSwords3D.busy_block(merc)]
 		if not RANKS.kit_of(merc).is_empty():
 			condition.append_array([RANKS.ranks(merc), RANKS.reset_block(get_tree(), merc)])
-	return str([_mercs().map(func(m): return [m.id, m.level, _hp(m), _role(m.id)]),
+	return str([_mercs().map(func(m): return [m.id, m.level, _hp(m), _role(m.id), m.display_name, TRAITS.raw_of(m)]),
 		Runes3D.stock(get_tree()), Runes3D.equipped(merc), Runes3D.active(get_tree(), merc), GameTime.get_phase(), selected_id, condition])
 
 
@@ -246,6 +251,7 @@ func _draw_face(face: Button, picture: Texture2D, grade: Color, ratio: float, ch
 
 
 func select(merc_id: String) -> void:
+	_naming = false
 	selected_id = merc_id
 	_refresh()
 
@@ -265,6 +271,65 @@ func _stamp(parent: Node, text: String, color: Color) -> void:
 	mark.rotation = deg_to_rad(-6)
 
 
+## 이름과 연필 단추. 고치는 중이면 입력 칸(1~8자, 비우면 원래 이름).
+func _build_name(parent: Node, merc: MercenaryData) -> void:
+	var row := HBoxContainer.new()
+	row.name = "NameRow"
+	parent.add_child(row)
+	if not _naming:
+		Kit.label(row, merc.display_name, "Title")
+		var pencil := _button("", row, _start_naming)
+		pencil.name = "RenameButton"
+		pencil.tooltip_text = "이름 바꾸기"
+		pencil.custom_minimum_size = Vector2(34, 34) * k
+		pencil.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		pencil.draw.connect(_draw_pencil.bind(pencil))
+		return
+	_name_edit = LineEdit.new()
+	_name_edit.name = "NameEdit"
+	_name_edit.max_length = TRAITS.NAME_MAX
+	_name_edit.text = merc.display_name
+	_name_edit.placeholder_text = MercCandidates.name_of_look(MercSprite3D.look_for(merc.id))
+	_name_edit.custom_minimum_size.x = 190 * k
+	_name_edit.add_theme_font_override("font", Style.head())
+	_name_edit.add_theme_font_size_override("font_size", maxi(12, roundi(22 * k)))
+	_name_edit.text_submitted.connect(func(_t: String): _finish_naming(true))
+	_name_edit.gui_input.connect(func(event: InputEvent):
+		if event.is_action_pressed("ui_cancel"):
+			_name_edit.accept_event()
+			_finish_naming.call_deferred(false))
+	row.add_child(_name_edit)
+	_button("확인", row, _finish_naming.bind(true)).name = "NameOk"
+	_button("취소", row, _finish_naming.bind(false)).name = "NameCancel"
+	Kit.label(parent, "8자까지. 비우면 원래 이름으로 돌아갑니다.", "Small")
+
+
+func _draw_pencil(button: Button) -> void:
+	var s := button.size
+	var ink: Color = PALETTE.ACCENT if button.is_hovered() else PALETTE.TEXT
+	var tip := Vector2(0.26, 0.74) * s
+	var end := Vector2(0.74, 0.26) * s
+	var side := Vector2(0.075, 0.075) * s
+	button.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(0.15, -0.15) * s - side, end - side, end + side, tip + Vector2(0.15, -0.15) * s + side]), ink)
+
+
+func _start_naming() -> void:
+	_naming = true
+	_refresh()
+	_name_edit.grab_focus()
+	_name_edit.select_all()
+
+
+func _finish_naming(keep: bool) -> void:
+	var merc: MercenaryData = MercenaryRoster.get_mercenary(selected_id)
+	if not _naming:
+		return
+	_naming = false
+	if keep and merc != null:
+		TRAITS.rename(get_tree(), merc, _name_edit.text)
+	_refresh()
+
+
 func _rebuild_detail() -> void:
 	Kit.clear(_who)
 	Kit.clear(_skills)
@@ -280,7 +345,7 @@ func _rebuild_detail() -> void:
 	names.add_theme_constant_override("separation", 0)
 	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(names)
-	Kit.label(names, merc.display_name, "Title")
+	_build_name(names, merc)
 	var line := HBoxContainer.new()
 	names.add_child(line)
 	Kit.label(line, "%s, 레벨 %d" % [merc.get_class_name_ko(), merc.level], "Small")
@@ -290,6 +355,7 @@ func _rebuild_detail() -> void:
 	var element := ElementSkills3D.element_of_look(MercSprite3D.look_for(merc.id))
 	if element != "":
 		Kit.label(line, "%s 속성" % ElementSkills3D.ELEMENT_NAMES[element], "Accent").add_theme_color_override("font_color", ElementSkills3D.ELEMENT_COLORS[element].darkened(0.6))
+	TRAITS.chips(names, TRAITS.of(merc), TRAITS.INK, "Small")
 	_stamp(head, str(MercCandidates.GRADE_NAMES.get(grade_key, "일반")), Color(Style.GRADES.get(grade_key, Style.GRADES.common)).darkened(0.4))
 	# 전신
 	var stage := PanelContainer.new()

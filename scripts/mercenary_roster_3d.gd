@@ -165,6 +165,9 @@ func spawn_night_actors() -> int:
 	for m in get_alive():
 		if m.defense_zone == MercenaryData.DefenseZone.NONE:
 			continue
+		# 특성을 치료하는 용병은 밤에도 병상에 있다.
+		if MercCare3D.TRAITS.in_cure(m):
+			continue
 		# 감시탑에 오른 정예는 탑 위에서 싸운다(WatchTower3D).
 		if on_tower.has(m.id):
 			continue

@@ -13,6 +13,7 @@ class_name DungeonPanelBattle
 ## - 대신 맞기(guard): 방패지기가 guard초마다 한 번 동료 대신 맞는다. 집중 지정한 적은 대신 맞지 못한다.
 ## - 같은 seed면 같은 결과(테스트용).
 
+const TRAITS := preload("res://scripts/merc_traits_3d.gd")
 enum Result { RUNNING, VICTORY, DEFEAT, RETREAT }
 
 signal acted(attacker: Dictionary, target: Dictionary, healing: bool)
@@ -399,6 +400,10 @@ func _strike(attacker: Dictionary, target: Dictionary, power := 1.0) -> bool:
 		_log(("%s, 신기루를 때림" if attacker.rune_state.has("lured") else "%s, 모래에 눈이 가려 빗나감") % attacker.name, "rune")
 		missed.emit(target)
 		return false
+	if TRAITS.fumbles(attacker, _rng.randf):
+		_log("%s의 공격이 빗나감" % attacker.name, "warn")
+		missed.emit(target)
+		return false
 	if Runes3D.Combat.dodge(target):
 		_log("%s의 공격이 %s 룬 안개에 빗나감" % [attacker.name, target.name], "rune")
 		missed.emit(target)
@@ -422,7 +427,13 @@ func rune_hit(id: String, source: Dictionary, targets: Array) -> void:
 func _damage(attacker: Dictionary, target: Dictionary, amount: int, cause: String = "") -> bool:
 	if not target.alive:
 		return false
-	target.hp = maxi(0, int(target.hp) - Runes3D.Combat.absorb(target, amount, attacker, self))
+	# 룬 피해와 화상에는 때린 쪽 특성이 붙지 않는다.
+	var factor := TRAITS.guard(target, attacker, enemies.filter(func(e): return e.alive).size()) * (TRAITS.edge(attacker, target, self) if cause == "" else 1.0)
+	if factor != 1.0:
+		amount = 0 if factor == 0.0 else maxi(1, roundi(amount * factor))
+	amount = Runes3D.Combat.absorb(target, amount, attacker, self)
+	target.hp = maxi(0, int(target.hp) - amount)
+	TRAITS.panel_wounded(self, attacker, target, amount)
 	if int(target.hp) > 0:
 		if target.side == "party":
 			_try_heal_potion(target)
@@ -492,10 +503,10 @@ func _party_target(ranged: bool) -> Dictionary:
 	if alive.is_empty():
 		return {}
 	if ranged:
-		return alive[_rng.randi_range(0, alive.size() - 1)]
+		return TRAITS.panel_pick(party, alive, alive[_rng.randi_range(0, alive.size() - 1)], _rng)
 	var front := alive.filter(func(p): return p.front)
 	var pool: Array = front if not front.is_empty() else alive
-	return pool[_rng.randi_range(0, pool.size() - 1)]
+	return TRAITS.panel_pick(party, pool, pool[_rng.randi_range(0, pool.size() - 1)], _rng)
 
 
 func _check_end() -> void:

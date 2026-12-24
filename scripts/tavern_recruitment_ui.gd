@@ -283,6 +283,7 @@ func _rebuild_merc_candidates() -> void:
 				MercenaryData.CLASS_NAMES_KO[kind]], 16, ink, true)
 		Art.label(names, "체력 %d    공격력 %d    %s" % [c.max_hp, c.attack_damage,
 				"감시탑 배치 가능" if MercenaryData.class_is_shooter(kind) else ("후방 치료" if MercenaryData.class_is_ranged(kind) else "근접")], 14, Art.SOFT)
+		MercCandidates.TRAITS.chips(names, c.traits, MercCandidates.TRAITS.COLORS)
 		var id := str(c.id)
 		var hired := MercenaryRoster.get_mercenary(id) != null
 		var full := MercenaryRoster.get_count() >= InnCapacity.get_mercenary_capacity()

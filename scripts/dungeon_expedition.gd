@@ -41,6 +41,7 @@ const DUNGEON_NAMES := {"ne_ruins": "무너진 북동 유적", "ne_crypt": "유�
 const LOOT_NAMES := {
 	"gold": "골드", "arcane_dust": "비전 가루", "ghost_essence": "유령 정수", "mooncap": "달빛버섯",
 	"herb": "약초", "stone": "석재", "wood": "목재", "runebloom": "룬꽃", "mana_crystal": "마력 결정",
+	MercCandidates.TRAITS.TEAR: MercCandidates.TRAITS.TEAR_NAME,
 }
 
 ## 적 원형. hp/dmg는 층·던전 등급으로 늘어난다.
@@ -600,7 +601,7 @@ func _start_battle(enemy_units: Array) -> void:
 		var food_bonus := DungeonManager.food_attack_bonus(VillageResources.get_food_efficiency(str(p.food))) if str(p.food) != "" else 0.0
 		units.append({
 			"merc_id": m.id, "name": m.display_name, "hp": int(p.hp), "max_hp": int(p.max_hp),
-			"dmg": roundi(m.attack_damage * (1.0 + food_bonus)), "interval": m.attack_interval,
+			"dmg": roundi(m.attack_damage * (1.0 + food_bonus)), "interval": m.attack_interval * MercCandidates.TRAITS.wait(MercCandidates.TRAITS.set_of(m)), "traits": MercCandidates.TRAITS.set_of(m),
 			"ranged": m.is_ranged(), "healer": m.merc_class == MercenaryData.MercClass.HEALER,
 			"front": bool(p.front), "potions": (p.potions as Array).duplicate(), "runes": Runes3D.active(get_tree(), m),
 			"skills": DungeonPanelBattle.skills_of(m),
@@ -687,6 +688,7 @@ func _finish_battle() -> void:
 
 
 func _record_battle_losses() -> void:
+	MercCandidates.TRAITS.panel_notes(battle.party, _roster())
 	for merc_id in battle.fallen:
 		_kill(str(merc_id))
 	var ledger := get_node_or_null("/root/DeathLedger")
@@ -804,6 +806,8 @@ func _roll_loot(kind: String) -> void:
 			_add_loot("gold", 60 * tier)
 			_add_runes(BOSS_RUNES)
 			_add_loot("mana_crystal", 1)  # 룬 재료(임시 수량)
+			if MercCandidates.TRAITS.drops_tear(dungeon_id, _time().get_day_number()):
+				_add_loot(MercCandidates.TRAITS.TEAR, 1)
 
 
 func _add_loot(id: String, amount: int) -> void:
@@ -854,6 +858,7 @@ func _kill(merc_id: String) -> void:
 		"shot_color": (RangedSkills3D.SHOT_COLORS.get(m.merc_class, Color.WHITE) as Color).to_html(),
 		"active_runes": ",".join(PackedStringArray(Runes3D.active(get_tree(), m))),
 		"runes": ",".join(PackedStringArray(Runes3D.strip(m))),
+		"traits": MercCandidates.TRAITS.raw_of(m),
 		"died_in": dungeon_id,
 	})
 	var ledger := get_node_or_null("/root/DeathLedger")
@@ -876,8 +881,12 @@ func _wipe() -> void:
 
 
 func _arrive(late: bool) -> void:
-	if state == State.IDLE or not VillageResources.apply_transaction({}, loot).ok:
+	if state == State.IDLE:
 		return
+	var haul: Dictionary = MercCandidates.TRAITS.pocket(get_tree(), _alive_party().map(func(p): return _roster().get_mercenary(str(p.id))), loot, _time().get_day_number())
+	if not VillageResources.apply_transaction({}, haul).ok:
+		return
+	loot = haul
 	if boss_cleared:
 		_record_clear()
 	var summary := _summary(true, late)
@@ -957,7 +966,7 @@ func _on_phase_changed(phase: int, _day: int) -> void:
 			var kept := {}
 			for k in loot:
 				# 절반(홀수면 올림)을 잃는다. 룬은 잃지 않는다.
-				var half := 0 if LATE_KEEPS_RUNES and Runes3D.is_rune(str(k).trim_prefix("rune_")) else (int(loot[k]) + 1) / 2
+				var half := 0 if LATE_KEEPS_RUNES and (k == MercCandidates.TRAITS.TEAR or Runes3D.is_rune(str(k).trim_prefix("rune_"))) else (int(loot[k]) + 1) / 2
 				if half > 0:
 					lost[k] = half
 				if int(loot[k]) - half > 0:
