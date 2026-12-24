@@ -6,23 +6,26 @@ class_name KingdomLettersUI3D
 ## 열기: 영주 저택(거점) 선택 창의 "왕국 서신" 버튼(CommandHud3D) → KingdomLettersUI3D.open_in(tree).
 
 const GROUP := "kingdom_letters_ui"
-const GOLD := Color("c1af87")
-const GOLD2 := Color("c1af87")
-const TEXT := Color("deded4")
-const MUTED := Color("a1a99e")
-const PANEL := Color("1b1e1d")
-const CARD := Color("1b1e1d")
-const EDGE := Color("49504a")
-const LINE := Color("2f3531")
-const GREEN := Color("8ea578")
-const AMBER := Color("d9a441")
-const RED := Color("cc8a7e")
-const WIN_SIZE := Vector2(920, 580)
+## 2026-12-23 장부: 왼쪽 쪽에 쓰고 오른쪽 쪽에서 주고받은 서신을 읽는다.
+const Kit := preload("res://scripts/window_kit.gd")
+const GOLD := Color("7a3412")
+const GOLD2 := Color("7a3412")
+const TEXT := Color("2c211b")
+const MUTED := Color("5f4c3a")
+const CARD := Color(0.17, 0.13, 0.1, 0.07)
+const EDGE := Color("8d7758")
+const LINE := Color("b7a582")
+const GREEN := Color("3d7a2c")
+const AMBER := Color("8a5200")
 
 var _is_open := false
 var _root: Control
 var _backdrop: ColorRect
 var _window: PanelContainer
+var _tabs: HBoxContainer
+var _pad: MarginContainer
+var _pages: HBoxContainer
+var _left: VBoxContainer
 var _subtitle: Label
 var _choice: OptionButton
 var _choice_row: HBoxContainer
@@ -67,6 +70,9 @@ func open() -> void:
 	_is_open = true
 	_backdrop.visible = true
 	_window.visible = true
+	_tabs.visible = true
+	_fit()
+	get_tree().process_frame.connect(_fit, CONNECT_ONE_SHOT)   # 줄바꿈 글자의 높이가 정해진 뒤 다시 맞춘다
 	_refresh()
 
 
@@ -75,6 +81,7 @@ func close() -> void:
 	if _backdrop != null:
 		_backdrop.visible = false
 		_window.visible = false
+		_tabs.visible = false
 
 
 func is_open() -> bool:
@@ -101,7 +108,7 @@ static func _box(fill: Color, edge: Color, margin: int = 8, width: int = 1) -> S
 func _label(text: String, parent: Node, size: int = 14, color: Color = TEXT, wrap := false) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", size)
+	l.theme_type_variation = "Title" if size >= 19 else "Small" if size <= 12 else ""   # 크기는 책 배율(테마)을 따른다
 	l.add_theme_color_override("font_color", color)
 	if wrap:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -125,7 +132,8 @@ func _build() -> void:
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.theme = preload("res://scripts/command_theme.gd").create()
+	_root.resized.connect(_fit)
+	_root.set_meta("own_theme", true)
 	add_child(_root)
 	_backdrop = ColorRect.new()
 	_backdrop.color = Color(0.03, 0.02, 0.06, 0.55)
@@ -133,49 +141,26 @@ func _build() -> void:
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(_backdrop)
 	_window = PanelContainer.new()
-	_window.add_theme_stylebox_override("panel", _box(PANEL, EDGE, 0))
-	_window.custom_minimum_size = WIN_SIZE
-	_window.set_anchors_preset(Control.PRESET_CENTER)
-	_window.position = -WIN_SIZE / 2.0
-	_window.size = WIN_SIZE
 	_root.add_child(_window)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 0)
 	_window.add_child(col)
 
-	var bar := PanelContainer.new()
-	bar.add_theme_stylebox_override("panel", _box(Color("272c29"), EDGE, 10))
-	col.add_child(bar)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 12)
-	bar.add_child(head)
-	_label("왕국 서신", head, 19, GOLD2)
-	_subtitle = _label("", head, 12, MUTED)
-	_subtitle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var gap := Control.new()
-	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(gap)
-	var x := Button.new()
-	x.text = "✕"
-	x.focus_mode = Control.FOCUS_NONE
-	x.custom_minimum_size = Vector2(30, 28)
-	x.pressed.connect(close)
-	head.add_child(x)
-
+	_tabs = Kit.book_tabs(_root, "letters", close)
 	var pad := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		pad.add_theme_constant_override("margin_" + side, 16 if side != "top" else 12)
+	_pad = pad
 	pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(pad)
 	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 18)
+	_pages = cols
 	pad.add_child(cols)
 
 	# 왼쪽: 쓰기
 	var left := VBoxContainer.new()
-	left.custom_minimum_size = Vector2(380, 0)
-	left.add_theme_constant_override("separation", 8)
+	_left = left
 	cols.add_child(left)
+	_label("왕국 서신", left, 19, TEXT)
+	_subtitle = _label("", left, 12, MUTED, true)
 	_section("왕실 군무부에 보내는 서신", left)
 	_compose_title = left.get_child(left.get_child_count() - 1).get_child(0)
 	_intro_hint = _label("첫 서신입니다. 귀관이 누구이며 어떻게 이 자리에 왔는지 밝히세요. 왕실은 이 서신으로 귀관을 기억합니다.", left, 12, AMBER, true)
@@ -207,7 +192,7 @@ func _build() -> void:
 	_text.name = "LetterText"
 	_text.placeholder_text = "사령관의 서신을 쓰세요.\n예: 곡식 창고가 불탔다. 식량 50을 보내 주기 바란다."
 	_text.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-	_text.custom_minimum_size = Vector2(0, 220)
+	_text.custom_minimum_size = Vector2(0, 160)
 	_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_text.text_changed.connect(_refresh_compose)
 	left.add_child(_text)
@@ -217,9 +202,7 @@ func _build() -> void:
 	_send = Button.new()
 	_send.name = "SendButton"
 	_send.focus_mode = Control.FOCUS_NONE
-	_send.add_theme_stylebox_override("normal", _box(Color("3a3a2f"), GOLD, 8))
-	_send.add_theme_stylebox_override("hover", _box(Color("403f33"), GOLD2, 8))
-	_send.add_theme_color_override("font_color", Color("c1af87"))
+	_send.theme_type_variation = "Primary"
 	_send.pressed.connect(_on_send)
 	left.add_child(_send)
 
@@ -238,6 +221,27 @@ func _build() -> void:
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", 8)
 	scroll.add_child(_list)
+
+
+func _fit() -> void:
+	if _left == null:
+		return
+	var view := _root.size
+	var k := Kit.scale_for(view)
+	_root.theme = Kit.theme(Kit.PAGE, k)
+	var book := Kit.book_rect(view, k)
+	var left := Kit.page_rect(book, k, 0)
+	var right := Kit.page_rect(book, k, 1)
+	_window.add_theme_stylebox_override("panel", Kit.book_box(k))
+	_window.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_window.custom_minimum_size = book.size
+	_window.position = book.position
+	_window.size = book.size
+	for entry in [["left", left.position.x - book.position.x], ["top", left.position.y - book.position.y], ["right", book.end.x - right.end.x], ["bottom", book.end.y - left.end.y]]:
+		_pad.add_theme_constant_override("margin_" + entry[0], roundi(entry[1]))
+	_pages.add_theme_constant_override("separation", roundi(right.position.x - left.end.x))
+	_left.custom_minimum_size.x = left.size.x
+	Kit.place_tabs(_tabs, book, k)
 
 
 # ── 갱신 ─────────────────────────────────────────────────────
@@ -280,10 +284,7 @@ func _refresh_compose() -> void:
 	_amount_row.visible = not intro and str(choice[2]) != ""
 	_amount_label.text = str(choice[2])
 	_count.text = "%d / %d자" % [_text.text.length(), KingdomLetters.MAX_LETTER]
-	if _service.llm_available():
-		_note.text = "왕실 서기관이 서신을 읽고 답신을 씁니다(로컬 LLM, 수십 초). 무엇을 보낼지는 왕실 규칙이 정합니다."
-	else:
-		_note.text = "왕실 서기관(로컬 LLM)이 없어 정해진 문장으로 답신합니다. '알아서'는 서신의 낱말로 요청을 가립니다."
+	_note.text = "무엇을 보낼지는 왕실 규칙이 정합니다. '알아서'는 서신의 낱말로 요청을 가립니다."
 	var block := _service.send_block(_text.text, _choice_id())
 	if block != "":
 		_send.text = block

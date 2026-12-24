@@ -24,7 +24,6 @@ func _fresh(main: Node) -> KingdomLetters:
 		old.remove_from_group(KingdomLetters.GROUP)
 		old.queue_free()
 	var s := KingdomLetters.service(self)
-	s.use_llm = false
 	return s
 
 
