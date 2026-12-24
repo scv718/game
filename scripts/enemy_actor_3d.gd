@@ -179,7 +179,7 @@ func _ready() -> void:
 		_sprite = _attach_sprite()
 	else:
 		_model_height = _monster_model.display_height
-	if _monster_model != null or _sprite != null:
+	if _monster_model != null or _sprite != null or _has_figure():
 		attack_performed.connect(_on_attack_visual)
 	elif model_id != "" and ResourceLoader.exists(ActorModel3D.ai_monster_path(model_id)):
 		_walk_player = ActorModel3D.attach_ai_monster(_visual, _body_mesh, model_id)
@@ -203,6 +203,11 @@ func _attach_sprite() -> AnimatedSprite3D:
 	if sprite_look == "":
 		return null
 	return MonsterSprite3D.attach(_visual, _body_mesh, sprite_look)
+
+
+## 망령(GhostActor3D)이 용병·병사 3D 모델을 직접 세웠는가.
+func _has_figure() -> bool:
+	return false
 
 
 func _on_attack_visual(target: Node) -> void:
@@ -263,14 +268,14 @@ func take_damage(amount: int) -> void:
 	if not alive or amount <= 0:
 		return
 	set_meta("rune_missed", false)
-	if not rune_fx.is_empty() and Runes3D.Combat.dodge(self, rune_fx, randf()):
+	if Runes3D.Combat.dodge(self):
 		set_meta("rune_missed", true)
 		return
 	if _specials != null:
 		amount = _specials.filter_hit(amount, source)
-	_receive_hp(Runes3D.Combat.marked(self, amount))
-	if alive and rune_fx.has("obsidian"):
-		Runes3D.Combat.shield(self, "obsidian", 0.08 * rune_fx.obsidian)
+	_damage_source = source   # 껍질이 깨질 때 때린 쪽을 안다
+	_receive_hp(amount)
+	_damage_source = null
 
 
 func take_damage_from(amount: int, source: Node3D) -> void:
@@ -281,12 +286,14 @@ func take_damage_from(amount: int, source: Node3D) -> void:
 
 
 func _receive_hp(amount: int) -> void:
+	var source := _damage_source
+	_damage_source = null
 	if not alive or amount <= 0:
 		return
 	if armor != 1.0:
 		var armor_factor := lerpf(armor, 1.0, 0.65) if _armor_exposure != null and _armor_exposure.time_left > 0.0 else armor
 		amount = maxi(1, int(round(amount * armor_factor)))
-	amount = Runes3D.Combat.absorb(self, amount)
+	amount = Runes3D.Combat.absorb(self, amount, source)
 	if amount <= 0:
 		return
 	current_hp = maxi(0, current_hp - amount)
@@ -411,6 +418,7 @@ func _physics_process(delta: float) -> void:
 	# 2026-12-01 속성 스킬 경직(ElementSkills3D.stun): 그동안 제자리.
 	if has_meta("stun_until") and Time.get_ticks_msec() < int(get_meta("stun_until")):
 		velocity = Vector3.ZERO
+		Runes3D.Combat.tick(self, delta)
 		if _specials != null:
 			_specials.interrupt()
 			_specials.tick(delta, false)
@@ -879,6 +887,13 @@ func decoy_pursuit_target() -> Node3D:
 	return _target as Node3D
 
 
+## 신기루 룬에 속을 수 있는가: 땅에서 용병을 노리고 싸우는 중이고, 다른 허상을 쫓지 않는다.
+func can_be_lured() -> bool:
+	return alive and state == EnemyState.ATTACK and not _target_invalid() and _target.is_in_group("mercenaries_3d") \
+		and not is_instance_valid(_shadow_decoy) and not on_wall and not is_emerging() and (_specials == null or _specials.active == "") \
+		and (_climber == null or not _climber.phase in [WallClimber3D.Phase.CLIMB, WallClimber3D.Phase.TOP])
+
+
 func decoy_chase_limit() -> float:
 	return MonsterRoles3D.HUNT_GIVE_UP if _chases() else (AGGRO_GIVE_UP if _aggro else 0.0)
 
@@ -953,7 +968,7 @@ func _tick_attack(delta: float) -> void:
 			if role == MonsterRoles3D.Role.RANGED and hit_target is MercenaryActor3D:
 				receipt = RETURN_FIRE.record.bind(self, hit_target)
 			Runes3D.Combat.direct(Runes3D.Combat.action(self, false), hit_target, attack_damage,
-					self if melee else null, receipt, null, self if receipt.is_valid() else null)
+					self if melee else null, receipt, self if hit_target is MercenaryActor3D and not melee and not receipt.is_valid() else null, self if receipt.is_valid() else null)
 		if role == MonsterRoles3D.Role.SUPPORT:   # 2026-12-09 응시자: 맞은 용병은 잠시 받는 피해가 늘어난다
 			hit_target.set_meta("exposed_until", Time.get_ticks_msec() + int(MonsterRoles3D.EXPOSE_SECONDS * 1000.0))
 		attack_performed.emit(_target)
@@ -1817,7 +1832,7 @@ func _apply_role_rates(delta: float) -> void:
 	move_speed = _base_speed * ms
 	attack_damage = maxi(1, int(round(_base_damage * md * (1.0 - float(get_meta("rune_state", {}).get("weaken", 0))))))
 	attack_interval = _base_interval * mi
-	if (_sprite != null or _monster_model != null) and _hit_flash_left <= 0.0 and _emerge_left <= 0.0:
+	if (_sprite != null or _monster_model != null or _has_figure()) and _hit_flash_left <= 0.0 and _emerge_left <= 0.0:
 		if _panic_left > 0.0:
 			_set_visual_tint(Color(0.7, 0.7, 0.85) * _dark_tint())
 		elif _charge_left > 0.0:

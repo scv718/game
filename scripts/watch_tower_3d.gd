@@ -290,7 +290,7 @@ func _physics_process(delta: float) -> void:
 		last_skill = cast
 		_play_attack(_elite_sprite)
 	if _elite_cd <= 0.0 and fire_elite() > 0:
-		_elite_cd = Runes3D.Combat.next_wait(self, maxf(0.3, elite.attack_interval * Runes3D.interval_multiplier(Runes3D.effects_for(Runes3D.active(get_tree(), elite)))))
+		_elite_cd = Runes3D.Combat.next_wait(self, maxf(0.3, elite.attack_interval))
 
 
 func _world_parent() -> Node:

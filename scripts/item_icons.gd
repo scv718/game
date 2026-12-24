@@ -16,8 +16,6 @@ static func _icon_path(id: String) -> String:
 		var path: String = DIRECTORY + id + extension
 		if ResourceLoader.exists(path, "Texture2D"):
 			return path
-	if id.begins_with("rune_") and id != "rune_steam":
-		return _icon_path("rune_steam")
 	return DIRECTORY + "meal.png" if id.begins_with("meal_") else ""
 
 static func add_icon(parent: Control, id: String, size: int) -> void:

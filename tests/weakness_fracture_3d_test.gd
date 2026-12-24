@@ -63,15 +63,10 @@ class TrialEnemy extends EnemyActor3D:
 		if blocked:
 			return
 		if dodge:
-			rune_fx = {"steam": 10.0}
-			for i in range(1, 50):
-				seed(i)
-				if randf() < Runes3D.evade_chance(rune_fx):
-					seed(i)
-					break
+			Runes3D.Combat.status(Runes3D.Combat.state(self), "veil", 1.0, 1.5)
 		super.take_damage(amount)
 		if dodge:
-			rune_fx = {}
+			remove_meta("rune_state")
 
 
 var field: Node3D
@@ -574,12 +569,12 @@ func _excluded_hits() -> void:
 	await _ticks(22)
 	_check(enemy.attempts == [110,75,75] and _mark() != null, "연속 단검의 첫 공격과 지연 후속타는 남김")
 	var adjacent := _foe(HERE + Vector3.FORWARD * 2.0)
-	Runes3D.on_hit({"sandstorm":1.0}, mate, adjacent, 100)
-	_check(enemy.attempts.back() == 35 and _mark() != null, "모래 폭풍 룬의 범위 피해 제외")
-	mate.rune_fx = {"fire":1.0}
+	Runes3D.Combat.derived(enemy, 35)
+	_check(enemy.attempts.back() == 35 and _mark() != null, "룬의 별도 피해 제외")
+	mate.rune_fx = {"f":1.0}
 	_swing(mate)
 	var burn := enemy.get_node_or_null("RuneBurn")
-	_check(burn != null and burn.per_second == 25 and enemy.attempts.back() == 135, "불 룬의 기준은 강화 전 원래 평타 100")
+	_check(burn != null and burn.per_second == 30 and enemy.attempts.back() == 135, "불 룬의 기준은 강화 전 원래 평타 100")
 	_setup()
 	_swing(hero)
 	var kardin := _merc(RIGHT, CLASS.SWORDSMAN)

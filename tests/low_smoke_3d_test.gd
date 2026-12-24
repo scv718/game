@@ -214,14 +214,6 @@ func _reports() -> Array:
 	return get_nodes_in_group(RF.REPORTS).filter(func(h): return not h.is_queued_for_deletion())
 
 
-func _force_evade() -> void:
-	for i in 100:
-		seed(i)
-		if randf() < Runes3D.evade_chance({"steam":1.0}):
-			seed(i)
-			return
-
-
 func _fields() -> Array:
 	return get_nodes_in_group(Field.FIELDS)
 
@@ -569,24 +561,23 @@ func _layers() -> void:
 	foe.attack_damage = 0
 	_check(_fire(foe, ally) == 0 and area.charges == 2 and _pick() == null, "무효 공격")
 	foe.attack_damage = 40
-	ally.rune_fx = {"steam":1.0}
-	_force_evade()
+	Runes3D.Combat.status(Runes3D.Combat.state(ally), "veil", 1.0, 1.5)   # 안개 룬에 흐려진 동안
 	_check(_fire(foe, ally) == 0 and ally.get_meta("rune_missed", false) and area.charges == 2, "룬 회피 우선")
-	ally.rune_fx = {}
+	ally.remove_meta("rune_state")
 	ally.apply_tactic_shield(50, 1.0)
 	_check(_fire(foe, ally) == 0 and ally.tactic_shield == 10 and area.charges == 2, "전술 보호막 완전 흡수")
 	_check(_pick() == null and _reports().is_empty(), "체력 손실이 없을 때 양쪽 모두 미기록")
 	_check(_fire(foe, ally) == 20 and ally.tactic_shield == 0 and area.charges == 1, "남은 30 피해에만 0.65배 반올림")
 	_setup()
 	area = _place()
-	Runes3D.Combat.shield(ally, "earth", 0.04)
+	Runes3D.Combat.shell(ally, 0.04)
 	_check(_fire(foe, ally) == 0 and area.charges == 2 and _pick() == null, "룬 보호막 완전 흡수")
 	_check(_fire(foe, ally) == 21 and area.charges == 1, "룬 보호막 잔량 8 처리 뒤 감경")
 	_setup()
 	area = _place()
 	ally.potion_damage_taken_multiplier = 0.75
-	ally.rune_fx = {"earth":1.0}
-	Runes3D.Combat.shield(ally, "earth", 0.01)
+	Runes3D.Combat.status(Runes3D.Combat.state(ally), "stone", 0.2, 9.0)
+	Runes3D.Combat.shell(ally, 0.01)
 	ally.apply_tactic_shield(6, 1.0)
 	_check(_fire(foe, ally) == 4 and area.charges == 1 and ally.tactic_shield == 0, "40에서 물약 30, 방어 24, 룬·전술 보호막 6, 연막 4 순서")
 	_setup()
@@ -605,25 +596,25 @@ func _layers() -> void:
 	_check(_pick() == null and not area._art.has_node(^"SmokeGraze"), "사망자는 엄호 후보와 효과음 대상에서 제외")
 	_setup()
 	area = _place()
-	foe.rune_fx = {"obsidian":1.0}
-	Runes3D.Combat.shield(foe, "obsidian", 0.08)
+	foe.rune_fx = {"a":1.0}
+	Runes3D.Combat.state(foe)["gust"] = 2   # 바람 룬의 세 번째 평타
 	ally.apply_tactic_shield(40, 1.0)
-	_check(_fire(foe, ally) == 10 and _reports().is_empty() and _pick() == null and area.charges == 2, "직격 완전 흡수 후 흑요석만 체력 피해")
+	_check(_fire(foe, ally) == 28 and _reports().is_empty() and _pick() == null and area.charges == 2, "직격 완전 흡수 후 바람 룬만 체력 피해")
 	_setup()
 	area = _place()
-	foe.rune_fx = {"obsidian":1.0}
-	Runes3D.Combat.shield(foe, "obsidian", 0.08)
-	_check(_fire(foe, ally) == 36 and area.charges == 1 and _reports().size() == 1, "직격 26과 파생 룬 10, 직접 손실 한 번")
+	foe.rune_fx = {"a":1.0}
+	Runes3D.Combat.state(foe)["gust"] = 2   # 바람 룬의 세 번째 평타
+	_check(_fire(foe, ally) == 54 and area.charges == 1 and _reports().size() == 1, "직격 26과 파생 룬 28, 직접 손실 한 번")
 	_setup()
 	area = _place()
-	foe.rune_fx = {"fire":1.0}
+	foe.rune_fx = {"f":1.0}
 	ally.apply_tactic_shield(40, 1.0)
 	_check(_fire(foe, ally) == 0 and ally.has_node(^"RuneBurn") and area.charges == 2, "화상 예약은 유지")
 	await _ticks(64)
-	_check(HP - ally.current_hp == 10 and area.charges == 2 and _pick() == null, "예약된 첫 화상 10은 미감경·미기록")
+	_check(HP - ally.current_hp == 12 and area.charges == 2 and _pick() == null, "예약된 첫 화상 12은 미감경·미기록")
 	_setup()
 	area = _place()
-	foe.rune_fx = {"earth":1.0}
+	foe.rune_fx = {"e":1.0}
 	ally.take_damage(10)
 	Runes3D.Combat.derived(ally, 12)
 	Runes3D.Combat.direct(Runes3D.Combat.action(foe, false), ally, 8)

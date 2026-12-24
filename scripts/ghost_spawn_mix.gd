@@ -35,9 +35,49 @@ func _ready() -> void:
 		gt.phase_changed.connect(_on_phase_changed)
 
 
+## 돌아올 망령의 3D 모델을 낮 동안 하나씩 뒤에서 읽어 둔다(2026-12-23). 밤이 되는 순간 한꺼번에 읽으면 몇 초 멈춘다.
+## 못 읽은 것은 나올 때 읽으므로 동작은 같다. 밤이 지나면 놓아 준다.
+const WARM_CHECK := 1.0
+var _warm_left := WARM_CHECK
+var _warming := ""
+var _warm := {}
+var _warm_done := 0   # 다 읽어 둔 기록 수
+
+
+func _process(delta: float) -> void:
+	if GameTime.get_phase() != GameTime.Phase.DAY:
+		return
+	if _warming != "":
+		if ResourceLoader.load_threaded_get_status(_warming) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			return
+		_warm[_warming] = ResourceLoader.load_threaded_get(_warming)
+		_warming = ""
+		_warm_left = 0.0
+	_warm_left -= delta
+	if _warm_left > 0.0:
+		return
+	_warm_left = WARM_CHECK
+	var ledger := _ledger()
+	if ledger == null:
+		return
+	var pending: Array = ledger.get_pending_records()
+	if pending.size() == _warm_done:
+		return
+	for path: String in GhostActor3D.model_paths(pending):
+		if not _warm.has(path):
+			if ResourceLoader.load_threaded_request(path) == OK:
+				_warming = path
+			else:
+				_warm[path] = null
+			return
+	_warm_done = pending.size()
+
+
 func _on_phase_changed(phase: int, _day_number: int) -> void:
 	if phase != GameTime.Phase.NIGHT:
 		_despawn_ghosts()
+		_warm.clear()
+		_warm_done = 0
 
 
 ## DAY 복귀 시 spawn한 Ghost를 전부 despawn한다. queue_free 직접 호출이므로 record
@@ -45,6 +85,8 @@ func _on_phase_changed(phase: int, _day_number: int) -> void:
 func _despawn_ghosts() -> void:
 	for g in _spawned_ghosts:
 		if is_instance_valid(g):
+			if g.alive and g.is_inside_tree():
+				g.leave_half()
 			g.queue_free()
 	_spawned_ghosts.clear()
 

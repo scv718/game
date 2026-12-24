@@ -4,8 +4,8 @@ class_name RuneAura3D
 ## 룬 오오라(2026-11-18): 몸 둘레에서 룬 색 별가루와 작은 룬 문자가 반짝이며 천천히 떠오른다(마력 입자, 사용자 시안 A 채택 —
 ## 연기는 "마력 느낌 없음", 불꽃은 "너무 과함", 발밑 고리는 "빼버려"). 시트는 tools/art/make_rune_aura_sheets.py
 ## (assets/vfx/rune_aura/rune_aura_<id>.png, 가로 16프레임 48 x 72). 가운데(몸)는 비워 캐릭터를 가리지 않는다.
-## 룬이 둘이면 둘째는 좌우 반전·엇박자로 두 색 입자가 섞인다.
-## faint: 부대장의 룬을 나눠 받은 부대원은 첫 룬 입자만, 작고 어둡게.
+## 켜진 룬들에 든 원소마다 한 겹씩(셋까지), 좌우 반전·엇박자로 색 입자가 섞인다. 시트는 네 원소만 있으면 된다.
+## faint: 부대장의 룬을 나눠 받은 부대원은 첫 원소 입자만, 작고 어둡게.
 ## 조명을 받지 않아 밤에도 보인다. 충돌·선택과 무관. (반투명 메시·CPU 파티클은 이 렌더의 지형 패스에 묻혀 쓰지 않는다.)
 
 const NODE_NAME := "RuneAura"
@@ -43,23 +43,20 @@ func _rebuild() -> void:
 		if is_instance_valid(n):
 			n.queue_free()
 	_flames.clear()
-	var shown := ids.slice(0, 1) if faint else ids.slice(0, 2)
+	var elements: Array = []
+	for id in ids:
+		elements.append_array(Runes3D.elements_of(id))
+	var shown := Runes3D.unique(elements).slice(0, 1 if faint else 3)
 	for i in shown.size():
-		var path := SHEET % shown[i]
-		var tint := not ResourceLoader.exists(path)
-		if tint:
-			path = SHEET % "steam"
 		var s := Sprite3D.new()
 		s.name = "RuneMotes%d" % i
-		s.texture = load(path)
+		s.texture = load(SHEET % Runes3D.ELEMENTS[shown[i]].sheet)
 		s.hframes = FRAMES
 		s.frame = (i * 7) % FRAMES
 		s.centered = false
 		s.offset = Vector2(-FRAME_W / 2.0, 0.0)
 		s.pixel_size = PIXEL_SIZE * (0.8 if faint else (1.0 if i == 0 else 1.1))
 		s.flip_h = i == 1
-		if tint:
-			s.modulate = Runes3D.color_of(shown[i])
 		if faint:
 			s.modulate *= Color(0.7, 0.7, 0.7)
 		s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST

@@ -1,160 +1,106 @@
 extends Control
 class_name DeathLedgerView
 
-## TASK-016-5 Death Ledger View → 2026-12-03 UI v0.2(docs/design/screens/19_death_ledger) 읽기 전용 열람 창.
-## 중앙 1160×700 창: 집계(전체·귀환 대기·귀환 기록·귀환 종료), 왼쪽 기록 목록(유형·상태 필터·검색),
-## 오른쪽 선택 상세(사망 당시 능력치·룬·위치·귀환 상태), 아래 영구 사망 안내.
+## TASK-016-5 Death Ledger View → 2026-12-23 추모관(방 안으로). 읽기 전용 열람 창.
+## 추모관 뜰의 묘비가 기록 한 줄이다. 촛불 = 돌아올 이, 푸른 불꽃 = 망령으로 돌아온 이, 꺼진 묘비 = 귀환이 끝난 이.
+## 묘비를 누르면 그 위로 모습이 떠오르고 오른쪽 판에 쓰러질 때의 기록이 나온다. 아래 줄에서 상태·종류·이름으로 거른다.
 ## record 삭제/정화/부활/망령 방지 기능은 없다. 시간을 멈추지 않는다.
 ## DeathLedger의 record_added / record_status_changed를 받아 열려 있으면 다시 그린다.
 
-const DESIGN := preload("res://scripts/command_theme.gd")
-const STATUS_KO := {DeathRecord.Status.PENDING: "귀환 대기", DeathRecord.Status.ACTIVE: "귀환 기록", DeathRecord.Status.RESOLVED: "귀환 종료"}
+const Kit := preload("res://scripts/window_kit.gd")
+const Style := preload("res://scripts/board_style.gd")
+const GHOST_SHADER := preload("res://shaders/ghost_figure.gdshader")
+const STATUS_KO := {DeathRecord.Status.PENDING: "돌아올 이", DeathRecord.Status.ACTIVE: "망령으로 돌아옴", DeathRecord.Status.RESOLVED: "귀환 끝"}
 const STATUS_HELP := {
-	DeathRecord.Status.PENDING: "귀환 후보입니다. 어느 밤에 돌아올지는 정해져 있지 않습니다.",
-	DeathRecord.Status.ACTIVE: "망령으로 돌아온 기록입니다. 지금 전장에 있는지는 따로 확인하세요.",
+	DeathRecord.Status.PENDING: "언젠가 망령으로 돌아올 수 있습니다. 어느 밤일지는 정해져 있지 않습니다.",
+	DeathRecord.Status.ACTIVE: "망령으로 돌아왔습니다. 쓰러뜨리면 귀환이 끝납니다.",
 	DeathRecord.Status.RESOLVED: "망령이 다시 쓰러져 귀환이 끝났습니다. 되돌릴 수 없습니다.",
 }
 const KIND_KO := {DeathRecord.SourceKind.MERCENARY: "용병", DeathRecord.SourceKind.ENEMY: "적"}
-
-@onready var _panel: Panel = %LedgerPanel
-@onready var _record_list: VBoxContainer = %RecordList
-@onready var _close_button: Button = %CloseButton
+const COLUMNS := 5
 
 var _ledger: Node = null
+var k := 1.0
 var _kind_filter := -1
 var _status_filter := -1
 var _selected_id := ""
-var _search: LineEdit
-var _summary := {}
+var _room: TextureRect
+var _sign: Array
+var _ghost: TextureRect
+var _scroll: ScrollContainer
+var _record_list: GridContainer
+var _board: PanelContainer
 var _detail: VBoxContainer
+var _bar: PanelContainer
+var _search: LineEdit
 var _kind_buttons := {}
 var _status_buttons := {}
+var _clock := 0.0
 
 
 func _ready() -> void:
 	add_to_group("death_ledger_view")
+	set_meta("own_theme", true)
+	mouse_filter = Control.MOUSE_FILTER_STOP
 	_ledger = get_node_or_null("/root/DeathLedger")
-	_close_button.pressed.connect(close)
 	if _ledger != null:
 		if not _ledger.record_added.is_connected(_on_ledger_changed):
 			_ledger.record_added.connect(_on_ledger_changed)
 		if not _ledger.record_status_changed.is_connected(_on_ledger_changed):
 			_ledger.record_status_changed.connect(_on_ledger_changed)
 	_build_layout()
-	_refresh()
+	get_viewport().size_changed.connect(_fit)
+	_fit()
 	visible = false
 
 
-func _label(text: String, parent: Node, size: int = 14, color: Color = DESIGN.TEXT) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", color)
-	parent.add_child(label)
-	return label
-
-
-func _margin(parent: Node, all: int) -> MarginContainer:
-	var margin := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, all)
-	parent.add_child(margin)
-	return margin
-
-
 func _build_layout() -> void:
-	theme = DESIGN.create()
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	var backdrop := ColorRect.new()
-	backdrop.name = "Backdrop"
-	backdrop.color = Color(0, 0, 0, 0.45)
-	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(backdrop)
-	move_child(backdrop, 0)
-	_panel.set_meta("keep_style", true)
-	_panel.add_theme_stylebox_override("panel", DESIGN.panel_box(0))
-	for old in ["Title", "Hint"]:
-		_panel.get_node(old).hide()
-	var root := VBoxContainer.new()
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_theme_constant_override("separation", 0)
-	_panel.add_child(root)
+	_room = Kit.backdrop(self, preload("res://ui/rooms/memorial.webp"))
+	_ghost = TextureRect.new()
+	_ghost.name = "Ghost"
+	_ghost.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_ghost.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var material_ := ShaderMaterial.new()
+	material_.shader = GHOST_SHADER
+	_ghost.material = material_
+	add_child(_ghost)
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(_scroll)
+	_record_list = GridContainer.new()
+	_record_list.name = "RecordList"
+	_record_list.columns = COLUMNS
+	_scroll.add_child(_record_list)
+	_sign = Kit.signboard(self, "추모관", "쓰러진 이는 한 번, 망령으로 돌아옵니다")
+	_board = Kit.board(self)
+	var column := VBoxContainer.new()
+	_board.add_child(column)
 	var head := HBoxContainer.new()
-	_margin(root, 14).add_child(head)
-	_label("사망 기록부", head, 18)
-	var sub := _label("쓰러진 용병과 적의 기록 · 읽기 전용", head, 12, DESIGN.MUTED)
-	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_close_button.get_parent().remove_child(_close_button)
-	head.add_child(_close_button)
-	_close_button.text = "닫기  L · Esc"
-	_close_button.custom_minimum_size = Vector2(110, 30)
-	root.add_child(HSeparator.new())
-	var cards := HBoxContainer.new()
-	cards.add_theme_constant_override("separation", 8)
-	_margin(root, 12).add_child(cards)
-	for entry in [["all", "전체 기록"], [DeathRecord.Status.PENDING, "귀환 대기"], [DeathRecord.Status.ACTIVE, "귀환 기록"], [DeathRecord.Status.RESOLVED, "귀환 종료"]]:
-		var card := PanelContainer.new()
-		card.set_meta("keep_style", true)
-		card.add_theme_stylebox_override("panel", DESIGN.box(DESIGN.CARD, Color(DESIGN.EDGE, 0.6), 10))
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cards.add_child(card)
-		var col := VBoxContainer.new()
-		col.add_theme_constant_override("separation", 0)
-		card.add_child(col)
-		_label(entry[1], col, 12, DESIGN.MUTED)
-		_summary[entry[0]] = _label("0", col, 18)
-	var body := HBoxContainer.new()
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 0)
-	root.add_child(body)
-	# 왼쪽 목록
-	var left_margin := _margin(body, 12)
-	left_margin.custom_minimum_size = Vector2(380, 0)
-	var left := VBoxContainer.new()
-	left.add_theme_constant_override("separation", 8)
-	left_margin.add_child(left)
-	_search = LineEdit.new()
-	_search.placeholder_text = "이름 · 직업 · 기록 번호 검색"
-	_search.text_changed.connect(func(_t: String): _refresh())
-	left.add_child(_search)
-	var kinds := HBoxContainer.new()
-	kinds.add_theme_constant_override("separation", 4)
-	left.add_child(kinds)
-	for entry in [[-1, "전체"], [DeathRecord.SourceKind.MERCENARY, "용병"], [DeathRecord.SourceKind.ENEMY, "적"]]:
-		var b := _filter_button(entry[1], kinds, func(): _kind_filter = entry[0]; _refresh())
-		_kind_buttons[entry[0]] = b
-	var states := HBoxContainer.new()
-	states.add_theme_constant_override("separation", 4)
-	left.add_child(states)
-	for entry in [[-1, "모든 상태"], [DeathRecord.Status.PENDING, "대기"], [DeathRecord.Status.ACTIVE, "귀환"], [DeathRecord.Status.RESOLVED, "종료"]]:
-		var b := _filter_button(entry[1], states, func(): _status_filter = entry[0]; _refresh())
-		_status_buttons[entry[0]] = b
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left.add_child(scroll)
-	_record_list.get_parent().remove_child(_record_list)
-	scroll.add_child(_record_list)
-	_record_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_record_list.add_theme_constant_override("separation", 6)
-	body.add_child(VSeparator.new())
-	# 오른쪽 상세
-	var right_scroll := ScrollContainer.new()
-	right_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	right_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_child(right_scroll)
-	var right_margin := _margin(right_scroll, 16)
-	right_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_child(head)
+	Kit.label(head, "쓰러진 이의 기록", "Small").size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	Kit.close_button(head, "L, Esc", close)
+	var detail_scroll := ScrollContainer.new()
+	detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	detail_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(detail_scroll)
 	_detail = VBoxContainer.new()
 	_detail.name = "RecordDetail"
-	_detail.add_theme_constant_override("separation", 10)
-	right_margin.add_child(_detail)
-	root.add_child(HSeparator.new())
-	var foot := _margin(root, 10)
-	_label("사망은 영구적입니다. 쓰러진 용병은 돌아오지 않으며, 귀환하는 것은 망령입니다.", foot, 12, DESIGN.MUTED)
-	get_viewport().size_changed.connect(_fit)
-	_fit()
+	_detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	detail_scroll.add_child(_detail)
+	_bar = Kit.board(self, "Sign")
+	var row := HBoxContainer.new()
+	_bar.add_child(row)
+	for status in [-1, DeathRecord.Status.PENDING, DeathRecord.Status.ACTIVE, DeathRecord.Status.RESOLVED]:
+		_status_buttons[status] = _filter_button("", row, func(): _status_filter = status; _refresh())
+	row.add_child(VSeparator.new())
+	for entry in [[-1, "모두"], [DeathRecord.SourceKind.MERCENARY, "용병"], [DeathRecord.SourceKind.ENEMY, "적"]]:
+		_kind_buttons[entry[0]] = _filter_button(entry[1], row, func(): _kind_filter = entry[0]; _refresh())
+	_search = LineEdit.new()
+	_search.placeholder_text = "이름, 직업, 기록 번호"
+	_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_search.text_changed.connect(func(_t: String): _refresh())
+	row.add_child(_search)
 
 
 func _filter_button(text: String, parent: Node, callback: Callable) -> Button:
@@ -162,7 +108,6 @@ func _filter_button(text: String, parent: Node, callback: Callable) -> Button:
 	b.text = text
 	b.toggle_mode = true
 	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", 12)
 	b.pressed.connect(callback)
 	parent.add_child(b)
 	return b
@@ -170,10 +115,30 @@ func _filter_button(text: String, parent: Node, callback: Callable) -> Button:
 
 func _fit() -> void:
 	var view := get_viewport_rect().size
-	var w := minf(1160.0, view.x - 48.0)
-	var h := minf(700.0, view.y - 52.0 - 57.0 - 24.0)
-	_panel.position = Vector2((view.x - w) / 2.0, 52.0 + (view.y - 52.0 - 57.0 - h) / 2.0)
-	_panel.size = Vector2(w, h)
+	k = Kit.scale_for(view)
+	theme = Kit.theme(Kit.ROOM, k)
+	_room.modulate = Color(0.55, 0.6, 0.86) if Style.night else Color(0.86, 0.86, 0.94)
+	var right := minf(528 * k, view.x * 0.36)
+	var width := view.x - right - 28 * k
+	_sign[0].position = Vector2(28, 26) * k
+	_sign[0].size = Vector2.ZERO
+	_board.position = Vector2(width, 100 * k)
+	_board.size = Vector2(right, view.y - 128 * k)
+	_bar.size = Vector2(width - 56 * k, 0)
+	_bar.position = Vector2(28 * k, view.y - 92 * k)
+	var yard := minf(COLUMNS * 158 * k, width - 56 * k)
+	_scroll.position = Vector2(28 * k, view.y * 0.46)
+	_scroll.size = Vector2(yard, view.y * 0.54 - 146 * k)
+	_ghost.size = Vector2(yard, view.y * 0.36)
+	_ghost.position = Vector2(28 * k, view.y * 0.1)
+	_refresh()
+
+
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	_clock += delta / maxf(Engine.time_scale, 0.0001)
+	_ghost.position.y = get_viewport_rect().size.y * 0.1 + sin(_clock * 1.3) * 7 * k
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -188,9 +153,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## 열 때마다 현재 Ledger 상태를 다시 조회해 표시한다.
 func open() -> void:
-	_fit()
-	_refresh()
 	visible = true
+	_fit()
 
 
 func close() -> void:
@@ -219,146 +183,192 @@ func _matches(rec: DeathRecord) -> bool:
 		return false
 	if _status_filter >= 0 and rec.status != _status_filter:
 		return false
-	var query := _search.text.strip_edges().to_lower() if _search != null else ""
+	var query := _search.text.strip_edges().to_lower()
 	if query == "":
 		return true
 	return (rec.display_name + " " + rec.class_or_type + " " + rec.record_id + " " + rec.source_uid).to_lower().contains(query)
 
 
-## DeathLedger.get_all_records()를 다시 조회해 행을 재구성한다.
+## DeathLedger.get_all_records()를 다시 조회해 묘비를 다시 세운다.
 func _refresh() -> void:
-	for child in _record_list.get_children():
-		_record_list.remove_child(child)
-		child.queue_free()
+	Kit.clear(_record_list)
 	for b in _kind_buttons:
 		_kind_buttons[b].set_pressed_no_signal(b == _kind_filter)
-	for b in _status_buttons:
-		_status_buttons[b].set_pressed_no_signal(b == _status_filter)
 	if _ledger == null:
 		return
 	var records: Array[DeathRecord] = _ledger.get_all_records()
-	_summary["all"].text = str(records.size())
-	for status in [DeathRecord.Status.PENDING, DeathRecord.Status.ACTIVE, DeathRecord.Status.RESOLVED]:
-		_summary[status].text = str(records.filter(func(r): return r.status == status).size())
+	for status in _status_buttons:
+		var count := records.filter(func(r): return status < 0 or r.status == status).size()
+		_status_buttons[status].text = "%s %d" % [STATUS_KO.get(status, "전체"), count]
+		_status_buttons[status].set_pressed_no_signal(status == _status_filter)
 	var shown: Array = records.filter(_matches)
 	# 최신 사망이 위로(같은 날은 기록 번호 순서 유지)
 	shown.sort_custom(func(a, b): return a.death_day > b.death_day if a.death_day != b.death_day else a.record_id.naturalnocasecmp_to(b.record_id) < 0)
 	if records.is_empty():
-		_empty_row("기록 없음 — 아직 쓰러진 용병이나 기록된 적이 없습니다")
+		_empty_row("기록 없음. 아직 쓰러진 이가 없습니다.")
 	elif shown.is_empty():
 		_empty_row("조건에 맞는 기록 없음")
 	if not shown.any(func(r): return r.record_id == _selected_id):
 		_selected_id = shown[0].record_id if not shown.is_empty() else ""
 	for rec in shown:
-		_record_list.add_child(_row(rec))
-	_build_detail(_ledger.get_record(_selected_id) if _selected_id != "" else null)
+		_record_list.add_child(_stone(rec))
+	var chosen: DeathRecord = _ledger.get_record(_selected_id) if _selected_id != "" else null
+	_raise_ghost(chosen)
+	_build_detail(chosen)
 
 
 func _empty_row(text: String) -> void:
-	var empty := _label(text, _record_list, 13, DESIGN.MUTED)
+	var empty := Kit.label(_record_list, text)
 	empty.set_meta("row_text", text)
 
 
-func _row(rec: DeathRecord) -> Control:
-	var picked := rec.record_id == _selected_id
-	var card := PanelContainer.new()
-	card.name = "Record_" + rec.record_id
-	card.set_meta("keep_style", true)
+func _select(id: String) -> void:
+	_selected_id = id
+	_refresh()
+
+
+func _stone(rec: DeathRecord) -> Button:
+	var b := Button.new()
+	b.name = "Record_" + rec.record_id
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(minf(148 * k, _scroll.size.x / COLUMNS - 10 * k), 176 * k)
 	# 테스트·검수용 원문(영문 상태명)
-	card.set_meta("row_text", "%s / %s / Day %d / %s" % [rec.display_name, rec.get_source_kind_name(), rec.death_day, rec.get_status_name()])
-	card.add_theme_stylebox_override("panel", DESIGN.box(DESIGN.CARD, DESIGN.ACCENT if picked else Color(DESIGN.EDGE, 0.6), 8))
-	card.mouse_filter = Control.MOUSE_FILTER_STOP
-	card.gui_input.connect(func(event: InputEvent):
-		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-			_selected_id = rec.record_id
-			_refresh())
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(row)
-	row.add_child(_portrait(rec, 36))
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 0)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(col)
-	var name_label := _label(rec.display_name, col, 14)
-	name_label.clip_text = true
-	_label("%s · %s · %d일차 %s" % [KIND_KO.get(rec.source_kind, "?"), rec.class_or_type if rec.class_or_type != "" else "직업 미기록", rec.death_day, "낮" if rec.death_phase == DeathRecord.DeathPhase.DAY else "밤"], col, 11, DESIGN.MUTED)
-	var state := _label(STATUS_KO.get(rec.status, "?"), row, 12, DESIGN.ACCENT if rec.status == DeathRecord.Status.ACTIVE else DESIGN.MUTED)
-	state.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	return card
+	b.set_meta("row_text", "%s / %s / Day %d / %s" % [rec.display_name, rec.get_source_kind_name(), rec.death_day, rec.get_status_name()])
+	b.tooltip_text = "%s, %d일차 %s" % [KIND_KO.get(rec.source_kind, "?"), rec.death_day, "낮" if rec.death_phase == DeathRecord.DeathPhase.DAY else "밤"]
+	for state in ["normal", "hover", "pressed", "focus"]:
+		b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	b.draw.connect(_draw_stone.bind(b, rec.display_name, rec.status, rec.source_kind == DeathRecord.SourceKind.MERCENARY, rec.record_id == _selected_id))
+	b.pressed.connect(_select.bind(rec.record_id))
+	return b
 
 
-func _portrait(rec: DeathRecord, size: float) -> Control:
-	var image := TextureRect.new()
-	image.custom_minimum_size = Vector2(size, size)
-	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	image.modulate = Color(0.75, 0.78, 0.8, 0.8)
+## 도트 한 칸 = 4. 용병은 십자 묘비, 적은 이름만 새긴 낮은 돌.
+func _draw_stone(b: Button, title: String, status: int, person: bool, chosen: bool) -> void:
+	var u := 4.0 * k
+	var at := Vector2(roundf(b.size.x / 2 - 11 * u), 14 * u if person else 20 * u)
+	var tall := 22 if person else 16
+	var block := func(x: float, y: float, w: float, h: float, color: Color): b.draw_rect(Rect2(at + Vector2(x, y) * u, Vector2(w, h) * u), color)
+	var done := status == DeathRecord.Status.RESOLVED
+	var face := Color("dfe3f2") if chosen else Color("9aa0b4") if b.is_hovered() else Color("7c8298") if not done else Color("5f6478")
+	block.call(-3, tall - 1, 28, 3, Color(0, 0, 0, 0.35))
+	block.call(1, 0, 20, tall, face.darkened(0.45))
+	block.call(0, 2, 22, tall - 2, face.darkened(0.45))
+	block.call(2, 1, 18, tall - 2, face)
+	block.call(1, 3, 20, tall - 4, face)
+	block.call(17, 3, 4, tall - 4, face.darkened(0.16))
+	var cut := face.darkened(0.55)
+	if person:
+		block.call(10, 5, 2, 11, cut)
+		block.call(6, 8, 10, 2, cut)
+	else:
+		for y in [5, 8, 11]:
+			block.call(5, y, 12 if y < 11 else 7, 1, cut)
+	if status == DeathRecord.Status.PENDING:   # 촛불
+		block.call(9, -5, 4, 5, Color("efe6cf"))
+		block.call(10, -9, 2, 4, Color("ffcf6a"))
+		block.call(10, -8, 1, 2, Color("fff3c8"))
+	elif status == DeathRecord.Status.ACTIVE:   # 망령의 불꽃
+		for f in [[4, -4, 4, 5], [9, -9, 4, 10], [14, -5, 4, 6]]:
+			block.call(f[0], f[1], f[2], f[3], Style.GHOST)
+		block.call(10, -5, 2, 5, Color("e2fff8"))
+	else:   # 다 탄 초
+		block.call(9, -2, 4, 2, Color("a49c88"))
+	var font := Style.BODY
+	var points := maxi(12, roundi(16 * k))
+	var y := at.y + tall * u + 24 * k
+	if chosen:
+		b.draw_rect(Rect2(4 * k, y - 19 * k, b.size.x - 8 * k, 26 * k), Style.tone("b"))
+	var name_ := title
+	while name_.length() > 2 and font.get_string_size(name_, HORIZONTAL_ALIGNMENT_LEFT, -1, points).x > b.size.x - 14 * k:
+		name_ = name_.left(name_.length() - 2) + "…"
+	b.draw_string(font, Vector2(0, y), name_, HORIZONTAL_ALIGNMENT_CENTER, b.size.x, points, Style.DARK_TEXT if chosen else Style.BONE)
+
+
+## 고른 이의 모습. 돌아온 망령은 푸르게, 돌아올 이는 옅게, 끝난 이는 거의 보이지 않게.
+func _raise_ghost(rec: DeathRecord) -> void:
+	_ghost.texture = null
+	if rec == null:
+		return
+	var look := _look(rec)
+	if look != "":
+		_ghost.texture = Kit.figure(look)
+	_ghost.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if _ghost.texture != null and _ghost.texture.get_width() > 120 else CanvasItem.TEXTURE_FILTER_NEAREST
+	(_ghost.material as ShaderMaterial).set_shader_parameter("strength", {DeathRecord.Status.ACTIVE: 0.92, DeathRecord.Status.PENDING: 0.5}.get(rec.status, 0.22))
+
+
+func _look(rec: DeathRecord) -> String:
 	var look := str(rec.metadata.get("sprite_look", ""))
 	if look == "" and rec.source_kind == DeathRecord.SourceKind.MERCENARY:
 		look = MercSprite3D.look_for(rec.source_uid)
-	if look != "" and ResourceLoader.exists(MercSprite3D.sheet_path(look)):
-		var sheet = load(MercSprite3D.sheet_path(look))
-		if sheet is Texture2D:
-			var atlas := AtlasTexture.new()
-			atlas.atlas = sheet
-			atlas.region = MercSprite3D.portrait_region(sheet)
-			image.texture = atlas
-	return image
+	return look
 
 
 func _fact(grid: GridContainer, name_text: String, value: String) -> void:
-	_label(name_text, grid, 13, DESIGN.MUTED).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_label(value, grid, 13).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	Kit.label(grid, name_text, "Small").custom_minimum_size.x = 92 * k
+	Kit.label(grid, value).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+func _cell() -> VBoxContainer:
+	var cell := PanelContainer.new()
+	_detail.add_child(cell)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", roundi(3 * k))
+	cell.add_child(column)
+	return column
 
 
 func _build_detail(rec: DeathRecord) -> void:
-	for child in _detail.get_children():
-		_detail.remove_child(child)
-		child.queue_free()
+	Kit.clear(_detail)
 	if rec == null:
-		_label("기록을 고르면 사망 당시 정보가 여기에 나옵니다.", _detail, 13, DESIGN.MUTED)
+		Kit.label(_detail, "묘비를 누르면 쓰러질 때의 기록이 여기에 나옵니다.", "", true)
 		return
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 14)
 	_detail.add_child(head)
-	head.add_child(_portrait(rec, 72))
+	var face := Style.portrait(_look(rec)) if _look(rec) != "" else null
+	if face != null:
+		var frame := PanelContainer.new()
+		frame.set_meta("keep_style", true)
+		frame.add_theme_stylebox_override("panel", Style.flat(Color("23302f"), 3 * k, Style.GHOST if rec.status == DeathRecord.Status.ACTIVE else Style.tone("h"), maxi(1, roundi(2 * k))))
+		head.add_child(frame)
+		Kit.picture(frame, face, Vector2(84, 84) * k).modulate = Color(0.55, 1.0, 0.92) if rec.status == DeathRecord.Status.ACTIVE else Color(0.75, 0.78, 0.8)
 	var names := VBoxContainer.new()
+	names.add_theme_constant_override("separation", 0)
 	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	names.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(names)
-	_label(rec.display_name, names, 20)
-	_label("%s · %s · Lv.%d" % [KIND_KO.get(rec.source_kind, "?"), rec.class_or_type if rec.class_or_type != "" else "직업 미기록", rec.level], names, 13, DESIGN.MUTED)
-	_label(STATUS_KO.get(rec.status, "?"), names, 14, DESIGN.ACCENT if rec.status == DeathRecord.Status.ACTIVE else DESIGN.TEXT)
-	var help := _label(STATUS_HELP.get(rec.status, ""), _detail, 12, DESIGN.MUTED)
-	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_detail.add_child(HSeparator.new())
-	_label("사망 당시 기록", _detail, 14)
+	Kit.label(names, rec.display_name, "Title", true)
+	Kit.label(names, "%s, %s, 레벨 %d" % [KIND_KO.get(rec.source_kind, "?"), rec.class_or_type if rec.class_or_type != "" else "직업 미기록", rec.level], "Small", true)
+	var state := _cell()
+	Kit.label(state, STATUS_KO.get(rec.status, "?"), "Head").add_theme_color_override("font_color", Style.GHOST if rec.status == DeathRecord.Status.ACTIVE else Style.BONE)
+	Kit.label(state, STATUS_HELP.get(rec.status, ""), "", true)
+	var facts := _cell()
 	var grid := GridContainer.new()
 	grid.columns = 2
-	grid.add_theme_constant_override("v_separation", 6)
-	_detail.add_child(grid)
-	_fact(grid, "사망", "%d일차 %s" % [rec.death_day, "낮" if rec.death_phase == DeathRecord.DeathPhase.DAY else "밤"])
-	_fact(grid, "장소", str(rec.metadata.get("died_in", "마을 · 정확한 장소 미기록")))
+	facts.add_child(grid)
+	_fact(grid, "쓰러진 때", "%d일차 %s" % [rec.death_day, "낮" if rec.death_phase == DeathRecord.DeathPhase.DAY else "밤"])
+	_fact(grid, "쓰러진 곳", str(rec.metadata.get("died_in", "마을, 정확한 장소 미기록")))
 	_fact(grid, "최대 체력", str(rec.max_hp))
 	_fact(grid, "공격력", str(rec.attack_damage))
 	_fact(grid, "공격 간격", "%.1f초" % rec.attack_interval)
 	if rec.status == DeathRecord.Status.RESOLVED and rec.resolved_day > 0:
-		_fact(grid, "귀환 종료", "%d일차" % rec.resolved_day)
+		_fact(grid, "귀환이 끝난 날", "%d일차" % rec.resolved_day)
 	_fact(grid, "기록 번호", rec.record_id)
-	_label("이 수치는 사망 당시 값이며, 돌아온 망령의 최종 능력치가 아닙니다.", _detail, 11, DESIGN.MUTED).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_detail.add_child(HSeparator.new())
-	_label("룬", _detail, 14)
+	var runes := _cell()
+	Kit.label(runes, "룬", "Head")
 	if not rec.metadata.has("runes"):
-		_label("미기록", _detail, 13, DESIGN.MUTED)
+		Kit.label(runes, "미기록", "Small")
 	else:
-		var ids: Array = Array(str(rec.metadata.runes).split(",", false)).filter(func(id): return Runes3D.is_rune(str(id).strip_edges()))
-		_label(", ".join(PackedStringArray(ids.map(func(id): return Runes3D.name_of(str(id).strip_edges())))) if not ids.is_empty() else "없음", _detail, 13)
+		var ids: Array = Array(str(rec.metadata.runes).split(",", false)).map(func(id): return str(id).strip_edges()).filter(func(id): return Runes3D.is_rune(id))
+		if ids.is_empty():
+			Kit.label(runes, "없음", "Small")
+		for id in ids:
+			var line := HBoxContainer.new()
+			runes.add_child(line)
+			Kit.picture(line, preload("res://scripts/item_icons.gd").texture_for(Runes3D.res_key(id)), Vector2(36, 36) * k)
+			Kit.label(line, Runes3D.name_of(id))
 		if not ids.is_empty():
-			_label("망령이 이 룬을 지니고 돌아옵니다. 쓰러뜨리면 떨어뜨릴 수 있습니다.", _detail, 11, DESIGN.MUTED).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			Kit.label(runes, "망령이 이 룬을 지니고 돌아옵니다. 쓰러뜨리면 떨어뜨릴 수 있습니다.", "Small", true)
+	Kit.label(_detail, "수치는 쓰러질 때의 기록입니다. 망령의 힘은 다를 수 있습니다. 쓰러진 용병은 되살아나지 않습니다.", "Small", true)
 
 
 ## 테스트/검증용 접근자.
@@ -369,7 +379,4 @@ func get_record_count() -> int:
 func get_row_text(index: int) -> String:
 	if index < 0 or index >= _record_list.get_child_count():
 		return ""
-	var child := _record_list.get_child(index)
-	if child.has_meta("row_text"):
-		return str(child.get_meta("row_text"))
-	return child.text if child is Label else ""
+	return str(_record_list.get_child(index).get_meta("row_text", ""))

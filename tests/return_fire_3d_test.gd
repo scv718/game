@@ -265,14 +265,6 @@ func _automatic() -> void:
 	print("DUEL ", shots, " ", hurts, " due=", due)
 
 
-func _force_evade() -> void:
-	for i in 100:
-		seed(i)
-		if randf() < Runes3D.evade_chance({"steam":1.0}):
-			seed(i)
-			return
-
-
 func _pick(a: Trial) -> EnemyActor3D:
 	var aim := RF.begin(a, a._ground_skill_slots())
 	return aim.report.shooter if aim != null else null
@@ -283,33 +275,32 @@ func _receipts() -> void:
 	foe.attack_damage = 0
 	_check(_fire(foe, ally) == 0 and _reports().is_empty(), "무효 직접 공격은 기록하지 않음")
 	foe.attack_damage = 40
-	ally.rune_fx = {"steam":1.0}
-	_force_evade()
-	_check(_fire(foe, ally) == 0 and ally.get_meta("rune_missed", false) and _reports().is_empty(), "수증기 회피는 기록하지 않음")
-	ally.rune_fx = {}
+	Runes3D.Combat.status(Runes3D.Combat.state(ally), "veil", 1.0, 1.5)   # 안개 룬에 흐려진 동안
+	_check(_fire(foe, ally) == 0 and ally.get_meta("rune_missed", false) and _reports().is_empty(), "안개 회피는 기록하지 않음")
+	ally.remove_meta("rune_state")
 	ally.apply_tactic_shield(50, 1.0)
 	_check(_fire(foe, ally) == 0 and ally.tactic_shield == 10 and _reports().is_empty(), "전술 보호막 완전 흡수 미기록")
 	_check(_fire(foe, ally) == 30 and ally.tactic_shield == 0 and _pick(hero) == foe, "일부 흡수 뒤 체력 피해만 기록")
 	_check(_reports().size() == 1 and _reports()[0].defender == ally and _reports()[0].zone == ZONE.WEST, "사수·피해자·방어 구역 유지")
 	_setup()
-	Runes3D.Combat.shield(ally, "earth", 0.04)
+	Runes3D.Combat.shell(ally, 0.04)
 	_check(_fire(foe, ally) == 0 and _reports().is_empty(), "룬 보호막 완전 흡수 미기록")
 	_check(_fire(foe, ally) == 32 and _pick(hero) == foe, "룬 보호막 잔량 8 보존")
 	_setup()
-	foe.rune_fx = {"obsidian":1.0}
-	Runes3D.Combat.shield(foe, "obsidian", 0.08)
+	foe.rune_fx = {"a":1.0}
+	Runes3D.Combat.state(foe)["gust"] = 2   # 바람 룬의 세 번째 평타
 	ally.apply_tactic_shield(40, 1.0)
-	_check(_fire(foe, ally) == 10 and ally.tactic_shield == 0, "본체는 흡수, 흑요석 파생 피해 10만 체력에 적용")
+	_check(_fire(foe, ally) == 28 and ally.tactic_shield == 0, "본체는 흡수, 바람 룬 추가타 28만 체력에 적용")
 	_check(_reports().is_empty() and _pick(hero) == null, "같은 발에서 뒤따른 룬 피해와 직접 피해 분리")
 	_setup()
 	Runes3D.Combat.derived(ally, 12)
 	Runes3D.Combat.direct(Runes3D.Combat.action(foe), ally, 9)
 	_check(ally.current_hp == HP - 21 and _reports().is_empty(), "출처 없는 룬과 자동 기술 미기록")
-	foe.rune_fx = {"fire":1.0}
+	foe.rune_fx = {"f":1.0}
 	ally.apply_tactic_shield(40, 1.0)
 	_check(_fire(foe, ally) == 0 and ally.has_node(^"RuneBurn") and _reports().is_empty(), "불 룬 예약은 유지하되 신호 제외")
 	var burn := ally.get_node(^"RuneBurn")
-	_check(burn.per_second == 10, "기존 사격 화상 피해 보존")
+	_check(burn.per_second == 12, "사격 화상은 적 공격력의 30%")
 	for role in [R.SUPPORT, R.SIEGE, R.CHARGER]:
 		_setup()
 		var other := _enemy(ally.global_position + Z * 2.0, role)
@@ -514,28 +505,27 @@ func _arm() -> Delay:
 func _impact() -> void:
 	_setup()
 	var shot := await _counter()
-	foe.rune_fx = {"steam":1.0}
-	_force_evade()
+	Runes3D.Combat.status(Runes3D.Combat.state(foe), "veil", 1.0, 1.5)   # 안개 룬에 흐려진 동안
 	await _land(shot)
 	_check(foe.current_hp == HP and foe.get_meta("rune_missed", false), "맞불 화살 회피 판정 유지")
 	_check(foe._return_fire_delay == null and hero._skill_cds.has(ID), "회피한 적은 지연 없고 이미 발사한 궁수만 대기")
 	_setup()
-	Runes3D.Combat.shield(foe, "earth", 0.1)
+	Runes3D.Combat.shell(foe, 0.1)
 	var mark := await _arm()
 	_check(foe.current_hp == HP and mark == null and hero._skill_cds.has(ID), "사수 보호막에 전부 흡수되면 지연 없음")
 	_setup()
-	hero.rune_fx = {"obsidian":1.0}
-	Runes3D.Combat.shield(hero, "obsidian", 0.08)
-	Runes3D.Combat.shield(foe, "earth", 0.1)
+	hero.rune_fx = {"ff":1.0}
+	Runes3D.Combat.state(foe)["heat@%d" % hero.get_instance_id()] = 4
+	Runes3D.Combat.shell(foe, 0.1)
 	mark = await _arm()
-	_check(foe.current_hp == HP - 30 and mark == null, "맞불 본타 흡수 뒤 흑요석 추가 피해에 지연 없음")
+	_check(foe.current_hp == HP - 200 and mark == null, "맞불 본타 흡수 뒤 백열 룬 피해에 지연 없음")
 	_setup()
-	hero.rune_fx = {"fire":1.0}
+	hero.rune_fx = {"f":1.0}
 	foe.armor = 0.75
-	Runes3D.Combat.shield(foe, "earth", 0.05)
+	Runes3D.Combat.shell(foe, 0.05)
 	mark = await _arm()
 	_check(foe.current_hp == HP - 30 and mark != null, "기존 방어 0.75와 보호막 60 이후 실제 피해 30")
-	_check(foe.has_node(^"RuneBurn") and foe.get_node(^"RuneBurn").per_second == 15, "기술 화상은 120의 12.5% 보존")
+	_check(foe.has_node(^"RuneBurn") and foe.get_node(^"RuneBurn").per_second == 30, "기술 화상은 기본 공격력의 30%")
 	_check(Runes3D.Combat.state(hero).get("actions", 0) == 1 and not DEF.has("rune_action"), "기술 룬 행동 한 번·정의 원본 불변")
 	_setup()
 	foe.current_hp = 120

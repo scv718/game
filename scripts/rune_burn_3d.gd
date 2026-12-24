@@ -30,5 +30,4 @@ func _process(delta: float) -> void:
 	_tick += TICK
 	Runes3D.Combat.derived(target, per_second)
 	if target is Node3D and target.is_inside_tree():
-		RangedSkills3D.shot((target as Node3D).global_position + Vector3.UP * 0.6, (target as Node3D).global_position + Vector3.UP * 2.0,
-			target.get_parent(), Runes3D.color_of("fire"))
+		Runes3D.Combat.Vfx.flames(target, TICK, target.get_meta("rune_state", {}).has("blue"))

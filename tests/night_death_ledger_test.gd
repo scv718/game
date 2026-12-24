@@ -57,7 +57,7 @@ func _run() -> void:
 	_check(wave.size() == 4 and get_nodes_in_group("ghosts_3d").is_empty(), "night 1 starts with four portal monsters")
 	_kill(wave)
 	_check(ledger.get_all_records().is_empty(), "portal monsters leave no records when killed")
-	var archer := _spawn_ally(world, "fallen_archer", MercenaryData.MercClass.ARCHER, "wind")
+	var archer := _spawn_ally(world, "fallen_archer", MercenaryData.MercClass.ARCHER, "a")
 	var fighter := _spawn_ally(world, "fallen_fighter", MercenaryData.MercClass.SWORDSMAN, "")
 	_kill([archer, fighter])
 	_kill([archer, fighter])
@@ -107,7 +107,7 @@ func _run() -> void:
 		var snapshot: Dictionary = save.capture()
 		var stored: Dictionary = JSON.to_native(JSON.parse_string(JSON.stringify(JSON.from_native(snapshot.ledger))))
 		save._apply_ledger(stored)
-		_check(ledger.get_pending_records().size() == 4 and ledger.get_pending_records().any(func(r): return r.get_metadata().get("runes") == "wind"),
+		_check(ledger.get_pending_records().size() == 4 and ledger.get_pending_records().any(func(r): return r.get_metadata().get("runes") == "a"),
 			"the existing save format restores pending records, including runes")
 
 	time.advance(time.get_phase_duration() + 0.1)
@@ -125,15 +125,16 @@ func _run() -> void:
 			archer_ghost = ghost
 			break
 	_check(archer_ghost != null and archer_ghost.merc_look != "" and archer_ghost.role == MonsterRoles3D.Role.RANGED
-		and is_equal_approx(archer_ghost.attack_interval, 0.8 * archer_ghost.get_source_record().attack_interval)
-		and is_equal_approx(archer_ghost.move_speed, 1.15 * archer_ghost.get_source_record().move_speed * WorldCoords3D.PX_TO_UNIT),
-		"the archer ghost keeps its look, ranged attack, and wind rune speed bonuses")
+		and archer_ghost.rune_fx == {"a": 1.0}
+		and is_equal_approx(archer_ghost.attack_interval, archer_ghost.get_source_record().attack_interval)
+		and is_equal_approx(archer_ghost.move_speed, archer_ghost.get_source_record().move_speed * WorldCoords3D.PX_TO_UNIT),
+		"the archer ghost keeps its look, ranged attack, and wind rune")
 	_kill(ghosts)
 	_kill(spawner.get_enemies())
 	_check(ledger.get_all_records().size() == 4 and ledger.get_resolved_records().size() == 3
 		and ledger.get_resolved_records().all(func(r): return r.resolved_day == 2),
 		"killing ghosts resolves the source records without creating any new entries")
-	_check(root.get_node("VillageResources").get_amount("rune_wind") == 1, "the slain archer ghost returns its rune")
+	_check(root.get_node("VillageResources").get_amount("rune_a") == 1, "the slain archer ghost returns its rune")
 	await _frames(2)
 
 	time.advance(time.get_phase_duration() + 0.1)

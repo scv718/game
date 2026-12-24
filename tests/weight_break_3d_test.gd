@@ -407,8 +407,7 @@ func _interrupt() -> void:
 		_check(hero.get_node_or_null("WeightRead") == null, "접촉 전 남은 신호 정리 " + why)
 	_setup()
 	await _ticks(2)
-	foe.rune_fx = {"steam": 1.0}
-	hero.attack_performed.connect(_evade, CONNECT_ONE_SHOT)
+	Runes3D.Combat.status(Runes3D.Combat.state(foe), "veil", 1.0, 9.0)   # 안개 룬에 흐려진 동안
 	await _turn()
 	_check(hits.is_empty() and release.size() == 1 and foe.is_charging(), "회피한 적은 돌격을 유지하며 대체 공격 중복 없음")
 	_check(_count("WeightBreak") == 0 and hero._skill_cds.get(ID, 0.0) == 0.0, "회피에는 돌격 종료 연출과 기술 대기 없음")
@@ -426,14 +425,6 @@ func _prepare() -> void:
 	for i in 25:
 		await physics_frame
 		if hero._weight_aim != null and not hero._weight_aim._preview:
-			return
-
-
-func _evade(_target: Node) -> void:
-	for n in 100:
-		seed(n)
-		if randf() < Runes3D.evade_chance({"steam": 1.0}):
-			seed(n)
 			return
 
 

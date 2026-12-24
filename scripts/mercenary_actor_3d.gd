@@ -14,6 +14,7 @@ const SIDESTEP := preload("res://scripts/sidestep_thrust_3d.gd")
 const IRON_STANDARD := preload("res://scripts/iron_standard_3d.gd")
 const BRACE := preload("res://scripts/brace_strike_3d.gd")
 const WEIGHT_BREAK := preload("res://scripts/weight_break_3d.gd")
+const LEGEND := preload("res://scripts/legendary_kits_3d.gd")
 const VFX_PROFILES = preload("res://scripts/mercenary_vfx_profiles_3d.gd")
 
 ## TASK-3D-CMB-001-1 Mercenary Actor3D.
@@ -209,7 +210,7 @@ func _ready() -> void:
 	if look == "s2_tempest_witch" and not MercModel3D.has_look(look) and merc_data != null and merc_data.merc_class == MercenaryData.MercClass.MAGE:
 		_mora_animation = _attach_mora_model()
 	if _militia == null and _mora_animation == null:
-		_model3d = MercModel3D.attach(_visual, _body_mesh, look)
+		_model3d = MercModel3D.attach(_visual, _body_mesh, look, MercSwords3D.borrowed(merc_data))
 	if _militia == null and _mora_animation == null and _model3d == null:
 		_sprite = MercSprite3D.attach(_visual, _body_mesh, look)
 		if _sprite == null:
@@ -290,6 +291,9 @@ func _physics_process(delta: float) -> void:
 		return
 	_tick_auto_potion()
 	Runes3D.Combat.tick(self, delta)
+	if ElementSkills3D.is_stunned(self):   # 망령의 서리 룬에 얼었다
+		velocity = Vector3.ZERO
+		return
 	_tick_tactics(delta)
 	_attack_cd = maxf(0.0, _attack_cd - delta * (1.0 - float(get_meta("rune_state", {}).get("chill", 0))))
 	ElementSkills3D.tick(_skill_cds, delta)
@@ -885,6 +889,7 @@ func _attack_step() -> void:
 			else:
 				get_tree().create_timer(VoidSpace3D.CUT_DELAY).timeout.connect(_land_hit.bind(hit_target, dmg, attack_effect, attack_direction))
 			return
+		dmg = maxi(1, roundi(dmg * LEGEND.might(self, hit_target)))   # 레전더리 후보의 1번 칸(하르나·네브·오르빈)
 		if merc_data != null and merc_data.is_ranged():
 			# 2026-11-19: 화살·마력 구슬이 눈에 보이게 날아가고, 맞는 순간에 피해가 들어간다.
 			var color: Color = RangedSkills3D.SHOT_COLORS.get(merc_data.merc_class, Color.WHITE)
@@ -943,8 +948,6 @@ func _land_melee_basic(enemy: Node, amount: int) -> void:
 		multiplier += order.bonus
 	var hp: int = enemy.current_hp
 	var action := Runes3D.Combat.action(self, false)
-	if not action.is_empty():
-		action.base_damage = amount  # 실금과 군령은 평타만 강화한다.
 	Runes3D.Combat.direct(action, enemy, roundi(amount * multiplier), null, Callable(), self)
 	var damaged: bool = is_instance_valid(enemy) and enemy.current_hp < hp
 	if marked and is_instance_valid(mark) and mark.is_inside_tree():
@@ -974,6 +977,7 @@ func _try_heal(power: int) -> bool:
 	# 에린의 꽃술은 시전 신호다. 치유 구슬은 몸에서 출발한다.
 	if _vfx_look == "grove_herbalist" and _model3d != null and _model3d.has_strikes():
 		SKILL_FX.Contact.burst(get_parent(), _model3d.focus_position(), "heal", 0.39)
+	Runes3D.Combat.engage(self)
 	var flight := RangedSkills3D.orb(global_position + Vector3.UP * 1.2, best.global_position + Vector3.UP * 1.0, get_parent(), color)
 	get_tree().create_timer(flight).timeout.connect(_land_heal.bind(best, amount))
 	return true
@@ -987,6 +991,7 @@ func _land_heal(ally: Variant, amount: int) -> void:
 	ally.current_hp = mini(int(ally.merc_data.max_hp), int(ally.current_hp) + amount)
 	if ally.has_signal("healed"):
 		ally.emit_signal("healed", amount)
+	Runes3D.Combat.Reactions.healed(self, ally, amount)
 
 
 ## 원거리 투사체가 닿았을 때: 대상이 아직 살아 있으면 피해·룬 효과·타격 이펙트.
@@ -996,6 +1001,8 @@ func _land_hit(hit_target: Variant, dmg: int, attack_effect: String, attack_dire
 		return
 	if hit_target.has_method("take_damage"):
 		Runes3D.Combat.direct(Runes3D.Combat.action(self, false) if salvo.is_empty() else salvo, hit_target, dmg, null, Callable(), self)
+		if is_instance_valid(hit_target):
+			LEGEND.basic_landed(self, hit_target, dmg)   # 녹시아 달그늘 바늘
 	if not is_instance_valid(hit_target) or not hit_target.is_inside_tree():
 		return
 	if attack_effect.is_empty():
@@ -1144,12 +1151,10 @@ func _receive_damage(amount: int, melee_attacker: EnemyActor3D, direct := true) 
 ## 공격 출처는 이 타격의 인자로만 넘긴다. 피격 신호에서 재진입한 룬·다른 사격과 공유하지 않는다.
 func _receive_direct(amount: int, melee_attacker: EnemyActor3D, shooter: EnemyActor3D) -> void:
 	set_meta("rune_missed", false)
-	if not rune_fx.is_empty() and Runes3D.Combat.dodge(self, rune_fx, randf()):
+	if Runes3D.Combat.dodge(self):
 		set_meta("rune_missed", true)
 		return
-	_receive_hp(Runes3D.Combat.marked(self, amount), melee_attacker, shooter)
-	if alive and rune_fx.has("obsidian"):
-		Runes3D.Combat.shield(self, "obsidian", 0.08 * rune_fx.obsidian)
+	_receive_hp(amount, melee_attacker, shooter)
 
 
 func _receive_hp(amount: int, melee_attacker: EnemyActor3D, shooter: EnemyActor3D = null) -> void:
@@ -1158,9 +1163,7 @@ func _receive_hp(amount: int, melee_attacker: EnemyActor3D, shooter: EnemyActor3
 	if potion_damage_taken_multiplier < 1.0:
 		amount = maxi(1, roundi(amount * potion_damage_taken_multiplier))
 	amount = roundi(amount * MonsterRoles3D.expose_multiplier(self))   # 2026-12-09 응시자 약점 노출
-	if not rune_fx.is_empty():
-		amount = maxi(1, roundi(amount * Runes3D.guard_multiplier(rune_fx)))
-	amount = Runes3D.Combat.absorb(self, amount)
+	amount = Runes3D.Combat.absorb(self, amount, melee_attacker if melee_attacker != null else shooter)
 	if amount <= 0:
 		return
 	if tactic_shield > 0:
@@ -1680,15 +1683,16 @@ func refresh_runes() -> void:
 		return
 	rune_fx = Runes3D.effects_for(list)
 	if is_inside_tree():
-		RuneAura3D.apply(self, Runes3D.resolve(list).active)
+		RuneAura3D.apply(self, list)
 
 
 ## 부대원: 부대장의 룬을 절반 세기로 받는다(옅은 오오라).
 func apply_squad_runes(leader_runes: Array) -> void:
 	set_meta("squad_rune_source", true)
+	leader_runes = leader_runes.filter(func(id): return not id in Runes3D.Config.LEADER_ONLY)
 	rune_fx = Runes3D.effects_for(leader_runes, Runes3D.SQUAD_SHARE)
 	if is_inside_tree():
-		RuneAura3D.apply(self, Runes3D.resolve(leader_runes).active, true)
+		RuneAura3D.apply(self, leader_runes, true)
 
 
 func apply_tactic_buff(speed_mult: float, attack_mult: float, seconds: float) -> void:
@@ -1735,7 +1739,7 @@ func get_morale_multiplier() -> float:
 
 
 func _get_attack_interval() -> float:
-	return (merc_data.attack_interval if merc_data != null else 1.0) * Runes3D.interval_multiplier(rune_fx) / _fatigue()
+	return (merc_data.attack_interval if merc_data != null else 1.0) / _fatigue()
 
 
 ## 2026-11-23 원정 패널티 2: 피로(노드 3개 넘게 탐험하면 그날 밤 공격·이동 속도가 느려진다).
@@ -1749,7 +1753,7 @@ func _get_move_speed() -> float:
 	# MercenaryData.move_speed는 logical px/s(2D 데이터 계약). 3D world에서는
 	# PX_TO_UNIT 환산값만 사용한다(비율 불변 = 밸런스 불변).
 	var residue_speed := 0.75 if has_meta("monster_residue_slow") else 1.0
-	return (merc_data.move_speed if merc_data != null else 0.0) * WorldCoords3D.PX_TO_UNIT * tactic_speed_multiplier * Runes3D.move_multiplier(rune_fx) * _fatigue() * residue_speed
+	return (merc_data.move_speed if merc_data != null else 0.0) * WorldCoords3D.PX_TO_UNIT * tactic_speed_multiplier * Runes3D.Combat.pace(self) * _fatigue() * residue_speed
 
 
 func get_mercenary_id() -> String:

@@ -72,12 +72,9 @@ func _run() -> void:
 	_check(ghosts.size() == 2, "both fallen soldiers return as ghosts on the next wave (%d)" % ghosts.size())
 	_check(fallen.all(func(n): return n in names), "the ghosts carry the fallen soldiers' names %s" % [names])
 	var looks_ok := ghosts.all(func(g):
-		var spr: AnimatedSprite3D = g.find_child("MercSprite", true, false)
-		if spr == null:
-			return false
-		var tex: AtlasTexture = spr.sprite_frames.get_frame_texture(&"idle_south", 0)
-		return g.merc_look.begins_with("militia_") and tex.atlas.resource_path == MercSprite3D.ghost_path(g.merc_look))
-	_check(looks_ok, "ghosts wear the fallen soldiers' look with purple cracks (ghost sheet)")
+		var body: MilitiaDisplay3D = g.find_child("MilitiaDisplay", true, false)
+		return body != null and body.look == g.merc_look and g.find_child("MercSprite", true, false) == null)
+	_check(looks_ok, "ghosts wear the fallen soldiers' 3D look")
 	# 공격 방식은 살아 있을 때와 같다: 궁병 망령은 원거리 역할로 멀리서 쏘고, 창병 망령은 근접.
 	var archer_ghost: Node = ghosts.filter(func(g): return g.merc_look == SquadRoster3D.soldier_look(true)).front() if ghosts.any(func(g): return g.merc_look == SquadRoster3D.soldier_look(true)) else null
 	var spear_ghost: Node = ghosts.filter(func(g): return g.merc_look == SquadRoster3D.soldier_look(false)).front() if ghosts.any(func(g): return g.merc_look == SquadRoster3D.soldier_look(false)) else null

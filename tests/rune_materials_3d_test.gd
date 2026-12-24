@@ -128,28 +128,28 @@ func _run() -> void:
 	supply.visible = false
 
 	# ── 룬 제단: 재료 칸과 합성 소비 ──
-	Runes3D.find_smith(self).set_meta(Runes3D.META_LEVEL, 2)
-	res.add("rune_known_steam", 1)
-	res.add("rune_fire", 1)
-	res.add("rune_water", 1)
+	_check(Runes3D.smith_level(self) == 1, "a new workshop starts at Lv.1, which already holds two runes")
+	res.add("rune_known_fw", 1)
+	res.add("rune_f", 1)
+	res.add("rune_w", 1)
 	var shop: Node = load("res://scripts/shop_interior_ui.gd").open_in(self, "svc_runesmith")  # 클래스 이름으로 부르면 오토로드 전에 카메라 스크립트까지 컴파일된다
 	shop.use_station()
+	(shop.find_child("AltarAdd_f", true, false) as Button).pressed.emit()
+	(shop.find_child("AltarAdd_w", true, false) as Button).pressed.emit()
 	await _frames(2)
-	var mats: Node = shop.find_child("Mats_steam", true, false)
+	var mats: Node = shop.find_child("MatsFuse", true, false)
 	var bloom_chip: Node = mats.get_node_or_null("Mat_runebloom") if mats != null else null
-	_check(mats != null and mats.get_node_or_null("Mat_rune_fire") != null and mats.get_node_or_null("Mat_rune_water") != null and bloom_chip != null,
-			"the fusion row shows its rune and material ingredients")
 	_check(bloom_chip != null and bloom_chip.get_child(0) is TextureRect and (bloom_chip.get_child(1) as Label).text == "룬꽃 ×2 (보유 2)" and (bloom_chip.get_child(1) as Label).tooltip_text == "룬꽃: 필요 2 · 보유 2",
 			"ingredient chips show the icon, needed amount and owned amount (%s)" % ((bloom_chip.get_child(1) as Label).text if bloom_chip else ""))
-	var fuse: Button = shop.find_child("Fuse_steam", true, false)
-	_check(fuse != null and not fuse.disabled, "steam can be fused with the materials in stock")
+	var fuse: Button = shop.find_child("RuneFuse", true, false)
+	_check(fuse != null and not fuse.disabled, "a known rune can be fused with the materials in stock")
 	fuse.pressed.emit()
 	await _frames(2)
-	_check(int(Runes3D.stock(self).get("steam", 0)) == 1 and res.get_amount("runebloom") == 0, "fusing spends the rune blooms")
-	_check(Runes3D.fuse_block(self, "steam").begins_with("불의 룬") or Runes3D.fuse_block(self, "steam").contains("룬꽃"), "without materials fusing is blocked (%s)" % Runes3D.fuse_block(self, "steam"))
-	res.add("rune_fire", 1)
-	res.add("rune_water", 1)
-	_check(Runes3D.fuse_block(self, "steam") == "룬꽃 부족", "the block names the missing rune material (%s)" % Runes3D.fuse_block(self, "steam"))
+	_check(int(Runes3D.stock(self).get("fw", 0)) == 1 and res.get_amount("runebloom") == 0, "fusing spends the rune blooms")
+	_check(Runes3D.fuse_block(self, ["f", "w"]) == "불의 룬이 모자랍니다", "without runes fusing is blocked (%s)" % Runes3D.fuse_block(self, ["f", "w"]))
+	res.add("rune_f", 1)
+	res.add("rune_w", 1)
+	_check(Runes3D.fuse_block(self, ["f", "w"]) == "룬꽃 부족", "the block names the missing rune material (%s)" % Runes3D.fuse_block(self, ["f", "w"]))
 	shop.close()
 
 	# ── 저장·불러오기 ──

@@ -534,11 +534,11 @@ func _sources() -> void:
 	_check(hits.back()[1] == 9 and hero._brace_guard != null and blocks.is_empty(), "실제 룬 화상 틱에 미소모")
 	_check(_hit(foe) == 30 and blocks.size() == 1, "근접 공격으로만 소비")
 	_setup()
-	foe.rune_fx = {"fire":1.0}
-	_check(_hit(foe) == 40 and hero.get_node(^"RuneBurn").per_second == 10, "일반 공격과 불 룬 기존 수치")
+	foe.rune_fx = {"f":1.0}
+	_check(_hit(foe) == 40 and hero.get_node(^"RuneBurn").per_second == 12, "일반 공격과 불 룬 기존 수치")
 	await _arm()
-	foe.rune_fx = {"fire":1.0}
-	_check(_hit(foe) == 30 and hero.get_node(^"RuneBurn").per_second == 10, "막아도 룬의 별도 피해는 원래 공격력 기준")
+	foe.rune_fx = {"f":1.0}
+	_check(_hit(foe) == 30 and hero.get_node(^"RuneBurn").per_second == 12, "막아도 룬의 별도 피해는 원래 공격력 기준")
 	_check(foe.attack_damage == 40 and foe._attack_cd == foe.attack_interval, "적 원본 위력과 공격 주기 보존")
 
 
@@ -546,21 +546,12 @@ func _again(_amount: int) -> void:
 	_hit(foe)
 
 
-func _force_evade() -> void:
-	for n in 100:
-		seed(n)
-		if randf() < Runes3D.evade_chance({"steam":1.0}):
-			seed(n)
-			return
-
-
 func _mitigation() -> void:
 	await _arm()
 	_check(_hit(foe, 0) == 0 and hero._brace_guard != null, "무효 공격 미소모")
-	hero.rune_fx = {"steam":1.0}
-	_force_evade()
+	Runes3D.Combat.status(Runes3D.Combat.state(hero), "veil", 1.0, 1.5)   # 안개 룬에 흐려진 동안
 	_check(_hit(foe) == 0 and hero._brace_guard != null and blocks.is_empty(), "수증기 룬 회피에는 버팀 유지")
-	hero.rune_fx = {}
+	hero.remove_meta("rune_state")
 	_check(_hit(foe) == 30 and hero._brace_guard == null, "회피 직후 첫 유효 근접 피해에 사용")
 	await _arm()
 	hero.apply_tactic_shield(52, 1.0)
@@ -575,14 +566,14 @@ func _mitigation() -> void:
 		_setup(kit)
 		await _swing()
 		hero.potion_damage_taken_multiplier = 0.5
-		hero.rune_fx = {"earth":1.0}
+		Runes3D.Combat.status(Runes3D.Combat.state(hero), "stone", 0.2, 9.0)
 		hero.apply_tactic_shield(4, 1.0)
 		hero.set_meta(ImmortalKnight3D.ALLY_UNTIL_META, Time.get_ticks_msec() + 1000)
 		hero.set_meta(ImmortalKnight3D.SHIELD_META, 4.0)
 		var value := _hit(foe, 100)
-		_check(value == (32 if kit.is_empty() else 24), "물약·대지 룬·방패·기사 갑주를 거친 피해 " + str(value))
+		_check(value == (32 if kit.is_empty() else 24), "물약·반석 룬·방패·기사 갑주를 거친 피해 " + str(value))
 		_check(hero.tactic_shield == 0 and hero.get_meta(ImmortalKnight3D.SHIELD_META) == 0.0, "버팀 여부와 무관하게 보호막 잔량 동일")
-		_check(_hit(foe, 100) == 40, "다음 타격에 물약과 대지 룬만 적용")
+		_check(_hit(foe, 100) == 40, "다음 타격에 물약과 반석 룬만 적용")
 	await _arm()
 	_check(_hit(foe, 1) == 1 and hero._brace_guard != null and blocks.is_empty(), "반올림 후 체력 차이가 없으면 방어 성공 아님")
 	_check(_hit(foe, 10) == 8 and blocks.size() == 1, "피해 7.5는 기존 방어와 같은 반올림")
@@ -594,19 +585,18 @@ func _mitigation() -> void:
 	await _swing()
 	_check(dealt[0][1] == 76 and hero._brace_guard != null, "적 갑주 계산 보존")
 	_setup()
-	foe.rune_fx = {"steam":1.0}
-	hero.attack_performed.connect(func(_target): _force_evade(), CONNECT_ONE_SHOT)
+	Runes3D.Combat.status(Runes3D.Combat.state(foe), "veil", 1.0, 9.0)   # 안개 룬에 흐려진 동안
 	await _swing()
 	_check(dealt.is_empty() and hero._brace_guard != null and hero.fired[0][4] == 6.0, "자루를 회피해도 살아 있는 상대와 버팀 시작")
 
 
 func _rune_actions() -> void:
 	_setup()
-	hero.rune_fx = {"fire":1.0}
+	hero.rune_fx = {"f":1.0}
 	await _swing()
 	_check(dealt.size() == 1 and dealt[0][1] == 95, "불 룬과 함께 써도 자루 피해는 한 번")
 	var burn := foe.get_node_or_null(^"RuneBurn")
-	_check(burn != null and burn.per_second == 12, "자루 피해 95에 기술 불 룬 12.5% 적용")
+	_check(burn != null and burn.per_second == 30, "기술 불 룬은 기본 공격력 100의 30%")
 	var action := Runes3D.Combat.state(hero)
 	_check(action.get("actions", 0) == 1 and not DEF.has("rune_action"), "룬 행동 1회, 기술 정의 원본 유지")
 	var hp := hero.current_hp
@@ -614,13 +604,14 @@ func _rune_actions() -> void:
 	_check(hp - hero.current_hp == 12 and hero._brace_guard != null, "별도 룬 피해는 출처 없는 타격으로 처리")
 	_check(_hit(foe) == 30 and action.get("actions", 0) == 1, "방어 후 시전자 공격 룬 추가 발동 없음")
 	_setup()
-	hero.rune_fx = {"earth":1.0}
+	hero.rune_fx = {"e":1.0}
 	await _swing()
 	var shield := Runes3D.Combat.state(hero)
-	_check(shield.get("earth", 0) == 64, "기술 대지 룬으로 체력 1600의 4% 보호막")
-	_check(_hit(foe) == 0 and shield.get("earth", 0) == 32 and hero._brace_guard != null, "대지 룬 감경 후 보호막 먼저 사용")
-	_check(_hit(foe) == 0 and shield.get("earth", 0) == 0 and blocks.is_empty(), "보호막 마지막 32 소진 시 버팀 유지")
-	_check(_hit(foe) == 24 and blocks.size() == 1 and hero._brace_guard == null, "실제 체력에 닿는 32만 24로 감소")
+	_check(shield.get("shell", 0) == 320, "기술 대지 룬으로 체력 1600의 20% 껍질")
+	_check(_hit(foe) == 0 and shield.get("shell", 0) == 280 and hero._brace_guard != null, "돌 껍질을 먼저 사용")
+	shield.shell = 40
+	_check(_hit(foe) == 0 and not shield.has("shell") and blocks.is_empty(), "껍질 마지막 40 소진 시 버팀 유지")
+	_check(_hit(foe) == 30 and blocks.size() == 1 and hero._brace_guard == null, "실제 체력에 닿는 40만 30으로 감소")
 
 
 func _clocks() -> void:

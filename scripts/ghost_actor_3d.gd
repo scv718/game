@@ -33,7 +33,7 @@ func _ready() -> void:
 	_apply_ghost_visual()
 	_apply_identity_feedback()
 	if not rune_ids.is_empty():
-		RuneAura3D.apply(self, Runes3D.resolve(used).active)
+		RuneAura3D.apply(self, used)
 
 
 ## 사망 시 ghosts_3d 그룹에서도 제거한다(부모 die()는 enemies_3d만 제거).
@@ -42,51 +42,210 @@ func die() -> void:
 		return
 	remove_from_group("ghosts_3d")
 	_drop_runes()
+	_drop_sword()
 	super()
 
 
 ## 2026-11-18 룬: 살아 있을 때 낀 룬을 가지고 돌아온다(같은 효과·오오라). 잡히면 룬을 떨군다(마을 보관함으로).
-## add_child 전에 불린다(능력치 배율은 역할 tick이 기준값을 잡기 전에 곱한다).
+## add_child 전에 불린다.
 var rune_ids: Array = []
 var used: Array = []
 
 
 func apply_runes(raw: String, active := "") -> void:
 	rune_ids = Array(raw.split(",", false)).filter(func(r): return Runes3D.is_rune(r))
-	used = rune_ids if active.is_empty() else Array(active.split(",", false))
-	rune_fx = Runes3D.effects_for(used)
-	if rune_fx.is_empty():
-		return
-	armor *= Runes3D.guard_multiplier(rune_fx)
-	attack_interval *= Runes3D.interval_multiplier(rune_fx)
-	move_speed *= Runes3D.move_multiplier(rune_fx)
+	used = Runes3D.unique(rune_ids) if active.is_empty() else Array(active.split(",", false)).filter(func(r): return Runes3D.is_rune(r))
+	rune_fx = Runes3D.effects_for(used.filter(Runes3D.is_live))
 	if is_inside_tree():
-		RuneAura3D.apply(self, Runes3D.resolve(used).active)
+		RuneAura3D.apply(self, used)
 
 
 func _drop_runes() -> void:
-	if rune_ids.is_empty():
-		return
+	_give_runes(rune_ids, "망령이 룬을 떨궜다: %s")
+
+
+## 아침까지 잡지 못한 망령은 룬에 든 원소의 절반(올림)만 남기고 떠난다. 원소로 나눌 수 없는 룬은 통째로 남긴다.
+func leave_half() -> void:
+	var letters: Array = []
+	var whole: Array = []
+	for id in rune_ids:
+		var inside := Runes3D.elements_of(id)
+		if inside.is_empty():
+			whole.append(id)
+		letters.append_array(inside)
+	letters.shuffle()
+	_give_runes(whole + letters.slice(0, ceili(letters.size() / 2.0)), "망령이 떠나며 룬의 절반을 남겼다: %s")
+
+
+func _give_runes(ids: Array, text: String) -> void:
+	rune_ids = []
 	var res := get_node_or_null("/root/VillageResources")
-	if res != null:
-		for r in rune_ids:
-			res.add(Runes3D.res_key(r), 1)
-	var names := PackedStringArray(rune_ids.map(func(r): return Runes3D.name_of(r)))
+	if ids.is_empty() or res == null:
+		return
+	for r in ids:
+		res.add(Runes3D.res_key(r), 1)
 	var hud := get_tree().get_first_node_in_group("command_hud_3d")
 	if hud != null and hud.has_method("_event"):
-		hud._event("망령이 룬을 떨궜다: %s" % ", ".join(names), false)
-	rune_ids = []
+		hud._event(text % ", ".join(PackedStringArray(ids.map(func(r): return Runes3D.name_of(r)))), false)
 
 
-## 일반 Enemy와 즉시 구분되도록 albedo tint + 발광을 적용한다(가독성을 해치지 않는
-## 정도). headless dummy renderer에서 투명(shader) 전환으로 인한 renderer 경고를 피하기
-## 위해 alpha/transparency 전환은 사용하지 않는다.
+## ── 3D 모습 (2026-12-23 사용자: "망령은 3D로") ──
+## 용병은 MercModel3D(죽을 때 든 무기 그대로), 일반 병사는 MilitiaDisplay3D, 던전 몬스터는 던전 전투창과 같은 MonsterModel3D.
+## 셋 다 ghost_body_3d 셰이더로 보랏빛을 입힌다. 3D 모델이 없는 외형(이브, 예전 저장의 비앙)만 도트 망령 시트를 쓴다.
+const BODY := preload("res://shaders/ghost_body_3d.gdshader")
+const LINE := Vector3(0.5, 0.16, 0.95)
+const LINE_WIDTH := MercModel3D.OUTLINE * MercModel3D.HEIGHT
+const STAGE := "res://scripts/dungeon_battle_stage.gd"
+
+var _merc: MercModel3D = null
+var _militia: MilitiaDisplay3D = null
+var _body_mats: Array[ShaderMaterial] = []
+var _struck := false   # 준비 동작이 닿는 자세까지 왔다
+
+
+func _has_figure() -> bool:
+	return _merc != null or _militia != null
+
+
+## 던전 몬스터 기록의 전투창 외형. 던전 몬스터가 아니면 빈 문자열.
+static func _monster_look(record: DeathRecord) -> String:
+	if record == null or record.source_kind != DeathRecord.SourceKind.ENEMY:
+		return ""
+	var stage: Script = load(STAGE)
+	if record.class_or_type == "warden" and record.source_uid.begins_with("dungeon:ne_crypt:"):
+		return stage.CRYPT_WARDEN
+	return stage.ENEMY_LOOKS.get(record.class_or_type, "")
+
+
+## 이 기록들이 망령으로 나올 때 읽을 모델 파일(GhostSpawnMix가 낮에 미리 읽는다).
+static func model_paths(records: Array) -> Array:
+	if records.is_empty():
+		return []
+	var looks := {}
+	var monsters := {}
+	for record: DeathRecord in records:
+		looks[str(record.metadata.get("sprite_look", ""))] = true
+		looks[MercSwords3D.borrowed_by_id(record.source_uid)] = true
+		monsters[_monster_look(record)] = true
+	var paths: Array = load(STAGE).model_paths(looks.keys()).filter(func(path):
+		return not path.begins_with(MonsterModel3D.DIR) or monsters.has(path.get_base_dir().get_file()))
+	for key in [MilitiaDisplay3D.SPEAR, MilitiaDisplay3D.ARCHER]:
+		if looks.has(key):
+			for part in ["", "_bow", "_quiver", "_arrow", "_pole", "_shield"]:
+				if ResourceLoader.exists(MilitiaDisplay3D.DIR + key + part + ".glb"):
+					paths.append(MilitiaDisplay3D.DIR + key + part + ".glb")
+	return paths
+
+
+func _attach_monster_model() -> MonsterModel3D:
+	var model := MonsterModel3D.attach(_visual, _body_mesh, _monster_look(get_source_record()))
+	if model != null:
+		_haunt(model)
+	return model
+
+
 func _attach_sprite() -> AnimatedSprite3D:
-	if merc_look != "":
-		var sprite := MercSprite3D.attach(_visual, _body_mesh, merc_look, true)
-		if sprite != null:
-			return sprite
-	return super()
+	if merc_look == "":
+		return super()
+	_merc = MercModel3D.attach(_visual, _body_mesh, merc_look, MercSwords3D.borrowed_by_id(source_uid))
+	if _merc == null:
+		_militia = MilitiaDisplay3D.attach(_visual, _body_mesh, merc_look)
+	if _has_figure():
+		_haunt(_merc if _merc != null else _militia)
+		return null
+	var sprite := MercSprite3D.attach(_visual, _body_mesh, merc_look, true)
+	return sprite if sprite != null else super()
+
+
+## 몸과 무기의 재질을 망령 재질로 바꾼다.
+func _haunt(model: Node3D) -> void:
+	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.get_surface_override_material_count():
+			var src := mi.get_active_material(i)
+			var mat := ShaderMaterial.new()
+			mat.shader = BODY
+			if src is ShaderMaterial:
+				mat.set_shader_parameter("tex", src.get_shader_parameter("tex"))
+				mat.set_shader_parameter("tint", src.get_shader_parameter("tint"))
+				mat.next_pass = src.next_pass
+			elif src is StandardMaterial3D:
+				mat.set_shader_parameter("tex", src.albedo_texture)
+				mat.set_shader_parameter("tint", src.albedo_color)
+			if mat.next_pass == null:
+				mat.next_pass = MercModel3D._outline_material(LINE_WIDTH / maxf(0.001, mi.global_basis.get_scale().x))
+			mat.next_pass.set_shader_parameter("line_col", LINE)
+			mi.set_surface_override_material(i, mat)
+			_body_mats.append(mat)
+
+
+func _paint(key: StringName, value: Variant) -> void:
+	for mat in _body_mats:
+		mat.set_shader_parameter(key, value)
+
+
+func _set_visual_tint(tint: Color) -> void:
+	if _body_mats.is_empty():
+		super(tint)
+	else:
+		_paint(&"shade", tint)
+
+
+func _apply_hit_visual() -> void:
+	super()
+	_paint(&"flash", 0.55)
+
+
+func _tick_hit_flash(delta: float) -> void:
+	super(delta)
+	if _hit_flash_left <= 0.0:
+		_paint(&"flash", 0.0)
+
+
+## 지금 때리는 상대(용병, 성문, 거점, 시설).
+func _foe() -> Node3D:
+	var foe: Variant = null
+	match state:
+		EnemyState.ATTACK: foe = _target
+		EnemyState.GATE_ATTACK: foe = _gate_target
+		EnemyState.CORE_ATTACK: foe = _core_target
+		EnemyState.STRUCTURE_ATTACK: foe = _structure_target
+	return foe as Node3D if is_instance_valid(foe) else null
+
+
+## 적의 판단은 몇 틱에 한 번이라(CALM_SLICE) 남은 시간에서 건너뛴 만큼을 뺀다.
+func _wait_left() -> float:
+	return maxf(0.0, _attack_cd - _slice_debt)
+
+
+## 판단을 건너뛰는 틱에도 동작은 매 틱 잇는다. 준비 동작은 다음 공격 시각에 닿는 자세가 되게 미리 시작한다.
+func _physics_process(delta: float) -> void:
+	super(delta)
+	if _merc == null or not alive:
+		return
+	var speed := Vector2(velocity.x, velocity.z).length()
+	_merc.update(speed, delta)
+	var foe := _foe() if speed <= MercModel3D.MOVE_THRESHOLD else null
+	if foe == null:
+		_struck = false
+	elif not _struck:
+		_struck = _merc.ready_to_strike(foe, _wait_left(), attack_interval)
+
+
+func _process(delta: float) -> void:
+	if _militia != null and alive:
+		_militia.advance(Vector2(velocity.x, velocity.z).length(), delta, _wait_left(), attack_interval, _foe(), attack_range)
+		if _militia.arrow != null:   # 쏜 뒤에는 감춘다. 날아가는 화살은 RangedSkills3D.shot이 그린다
+			_militia.arrow.visible = not _militia._recovering
+
+
+func _drop_sword() -> void:
+	var fallen := MercSwords3D.find(source_uid)
+	var keeper := MercSwords3D.find(MercSwords3D.owner_of(fallen)) if fallen != null else null
+	if keeper == null or keeper == fallen or not keeper.alive:
+		return
+	var hud := get_tree().get_first_node_in_group("command_hud_3d")
+	if hud != null and hud.has_method("_event"):
+		hud._event("망령이 %s을 떨궜다. 용병 창의 장비에서 되찾을 수 있습니다" % MercSwords3D.name_of(keeper.id), false)
 
 
 ## 살아 있을 때의 공격 방식(2026-11-17, 사용자: "공격방식은 살아생전과 똑같이").
@@ -104,19 +263,30 @@ func apply_living_attack(meta: Dictionary) -> void:
 		attack_range = float(meta.attack_range)
 
 
-## 아군 시트는 서쪽 줄이 따로 있으므로 몬스터 시트처럼 좌우를 뒤집지 않는다.
+## 도트 망령: 아군 시트는 서쪽 줄이 따로 있으므로 몬스터 시트처럼 좌우를 뒤집지 않는다.
 ## 공격 효과도 살아 있을 때와 같은 것(찌르기·베기 등)을 쓴다.
 func _on_attack_visual(target: Node) -> void:
 	if merc_look == "" or not (is_instance_valid(target) and target is Node3D):
 		super(target)
 		return
-	MercSprite3D.play_attack(_sprite, target.global_position - global_position)
+	if _merc != null:
+		if not _struck:   # 만나자마자 때리는 첫 공격: 준비 동작 없이 닿는 자세부터 보인다
+			_merc.cancel_windup()
+			_merc.play_attack(attack_interval, true)
+		_struck = false
+	elif _militia != null:
+		_militia.strike(target as Node3D, attack_interval)
+	else:
+		MercSprite3D.play_attack(_sprite, target.global_position - global_position)
 	var profiles := preload("res://scripts/mercenary_vfx_profiles_3d.gd")
 	var effect: String = profiles.attack_for(merc_look)
 	var hit: Vector3 = (target as Node3D).global_position + Vector3.UP * profiles.impact_height(effect)
 	VFX.play(effect, hit, get_parent(), 1, (target as Node3D).global_position - global_position)
 
 
+## 일반 Enemy와 즉시 구분되도록 albedo tint + 발광을 적용한다(가독성을 해치지 않는
+## 정도). headless dummy renderer에서 투명(shader) 전환으로 인한 renderer 경고를 피하기
+## 위해 alpha/transparency 전환은 사용하지 않는다.
 func _apply_ghost_visual() -> void:
 	var mat := _body_mesh.get_surface_override_material(0)
 	if mat is StandardMaterial3D:
@@ -183,5 +353,11 @@ func _apply_identity_feedback() -> void:
 		label.visible = false
 		return
 	label.text = info["name"]
+	# 3D 몸의 머리 위로 올리고 게임 거리에서 읽히는 크기로 키운다.
+	var tall := _monster_model.display_height if _monster_model != null else MercModel3D.HEIGHT * 1.25
+	if _monster_model != null or merc_look != "":
+		label.position.y = tall + 0.8
+		label.pixel_size = 0.014
+		label.modulate = Color(0.88, 0.8, 1.0)
 	label.visible = true
 

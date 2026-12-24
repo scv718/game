@@ -64,15 +64,10 @@ class TrialEnemy extends EnemyActor3D:
 			return
 		var before := current_hp
 		if dodge:
-			rune_fx = {"steam": 10.0}
-			for i in range(1, 50):
-				seed(i)
-				if randf() < Runes3D.evade_chance(rune_fx):
-					seed(i)
-					break
+			Runes3D.Combat.status(Runes3D.Combat.state(self), "veil", 1.0, 1.5)
 		super.take_damage(amount)
 		if dodge:
-			rune_fx = {}
+			remove_meta("rune_state")
 		if before != current_hp:
 			hit_log.append([Engine.get_physics_frames(), before - current_hp])
 
@@ -498,10 +493,10 @@ func _stacking() -> void:
 	e.blocked = false
 	_check(e.attempts == [110,165,165] and e.current_hp == 2890 and impacts == 0, "두 보너스의 합산 시도와 회피·피해 0")
 	_check(e.has_node(W.MARK) and _order(a) != null, "실금과 군령 모두 남음")
-	a.rune_fx = {"fire":1.0}
+	a.rune_fx = {"f":1.0}
 	_swing(a)
 	var burn := e.get_node_or_null("RuneBurn")
-	_check(burn != null and burn.per_second == 25, "불 룬 피해는 합산 전 기본 피해의 25%")
+	_check(burn != null and burn.per_second == 30, "불 룬 피해는 합산 전 기본 공격력의 30%")
 	_check(e.hit_log.size() == 2 and e.current_hp == 2725 and e.attempts.back() == 165, "1.65배를 단 한 번 타격")
 	_check(not e.has_node(W.MARK) and _order(a) == null and impacts == 1, "동시 소비와 군령 응답음 한 번")
 	_swing(a)

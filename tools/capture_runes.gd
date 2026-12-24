@@ -1,35 +1,110 @@
 extends SceneTree
 
-## 룬 캡처(2026-11-18): 룬 공방 건물·창, 용병 창 룬 칸, 밤 전투 오오라(불·바람 / 수증기 / 모래폭풍 / 부대원 옅은 고리 / 룬 망령).
+## 룬 전투 캡처(2026-12-23): 룬 24종과 반응 24가지("lightning+f"처럼 적는다. react = 반응 전부). 밤 마을에서 같은 용병이 같은 적 여섯을 실제 평타로 때린다. 룬마다 효과가 가장 잘 보이는 순간과 조금 뒤.
+## godot --path . --position 5000,5000 -s tools/capture_runes.gd -- <출력 폴더> [룬,룬...]
 
-const OUT := "D:/game-art/ui_review_20261118"
+var out := "D:/game-art/rune-first-20261223/battle"
+var world: Node
+var hero: MercenaryActor3D
+var friend: MercenaryActor3D
+var foes: Array = []
+var center: Vector3
+## 룬 → [효과가 나올 때까지 칠 평타 수, 첫 장까지 기다릴 초, 둘째 장까지 더 기다릴 초]
+const PLAN := {
+	"f": [1, 0.35, 0.9], "w": [1, 0.35, 0.5], "a": [3, 0.2, 0.12], "e": [1, 0.4, 0.6],
+	"ff": [5, 0.14, 0.2], "ww": [3, 0.3, 0.8], "aa": [1, 0.14, 0.12], "ee": [1, 2.4, 0.5],
+	"fw": [1, 0.4, 0.5], "af": [1, 0.22, 0.6], "ef": [1, 0.5, 1.0], "aw": [1, 0.16, 0.25],
+	"ew": [1, 0.35, 1.0], "ae": [1, 0.2, 0.7],
+	"spring": [1, 0.35, 0.4], "volt": [1, 0.1, 0.12], "cloud": [1, 0.8, 1.2], "mirage": [1, 0.6, 1.2], "avalanche": [1, 0.35, 0.4],
+	"eruption": [1, 0.2, 0.35], "storm": [1, 1.1, 1.0], "glass": [1, 0.5, 0.15], "blackbolt": [1, 0.12, 0.15], "typhoon": [1, 0.8, 1.2],
+}
+## 반응은 [첫 장까지, 둘째 장까지]. 여기 없으면 [0.2, 0.4].
+const REACT_PLAN := {
+	"lightning+f": [0.3, 0.2], "lightning+a": [0.6, 0.6], "fire+f": [0.6, 1.0], "fire+a": [0.7, 1.0], "fire+e": [0.5, 0.62], "water+f": [0.7, 1.0],
+	"water+w": [0.9, 0.25], "water+a": [0.35, 0.55], "water+e": [0.6, 1.0], "ice+f": [0.4, 1.0], "ice+w": [0.4, 0.4], "ice+a": [0.7, 1.0], "ice+e": [0.7, 1.0],
+	"wind+f": [0.6, 0.8], "wind+e": [0.7, 1.0], "earth+f": [0.7, 0.6], "earth+a": [0.3, 0.6], "earth+e": [0.3, 0.5],
+}
 
 
 func _initialize() -> void:
 	call_deferred("_run")
 
 
-func _shot(name: String, frames := 20) -> void:
-	for i in frames:
-		await process_frame
+func _shot(name: String) -> void:
 	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png("%s/rune_%s.png" % [OUT, name])
+	root.get_texture().get_image().save_png("%s/%s.png" % [out, name])
 
 
-func _merc(id: String, name: String, cls: int, grade: String, look: String, runes: String) -> MercenaryData:
+func _merc(id: String, name: String, cls: int, look: String, runes: String) -> MercenaryActor3D:
 	var m := MercenaryData.new(id, name, cls)
-	m.set_meta("grade", grade)
-	m.max_hp = 400
+	m.set_meta("grade", "legendary")
+	m.set_meta("runes", runes)
+	m.max_hp = 4000
 	m.attack_damage = 30
-	if runes != "":
-		m.set_meta("runes", runes)
-	if look != "":
-		MercSprite3D.assign_look(id, look)
-	return m
+	MercSprite3D.assign_look(id, look)
+	var a: MercenaryActor3D = load("res://scenes/mercenary_3d.tscn").instantiate()
+	a.merc_data = m
+	a.model_look = look
+	world.add_child(a)
+	return a
+
+
+func _stage(rune: String) -> void:
+	for n in foes + [hero, friend]:
+		if is_instance_valid(n):
+			n.remove_from_group("enemies_3d")
+			n.queue_free()
+	foes.clear()
+	await process_frame
+	hero = _merc("cap_" + rune.replace("+", "_"), "카엘", MercenaryData.MercClass.SWORDSMAN, "iron_vanguard", rune.split("+")[-1])
+	hero.global_position = center + Vector3(0, 0, 6)   # 화면 오른쪽 = -Z
+	friend = _merc("cap2_" + rune, "세오", MercenaryData.MercClass.ARCHER, "crossbow_ranger", "")
+	friend.global_position = center + Vector3(-3, 0, 10)
+	for i in 6:
+		var e: EnemyActor3D = load("res://scenes/enemy_3d.tscn").instantiate()
+		e.setup("cap_foe_%d" % i, "적", "east")
+		e.records_death = false
+		e.max_hp = 100000
+		e.sprite_look = ["goblin_warrior", "skeleton_warrior", "corrupted_slime"][i / 2]
+		world.add_child(e)
+		e.current_hp = 100000
+		e.global_position = center + Vector3(3.8 if i % 2 else -0.6, 0, 1.6 - 4.6 * (i / 2))
+		foes.append(e)
+	foes[0].global_position.x = center.x
+	for n in foes + [hero, friend]:
+		n.set_physics_process(false)
+	EnemyGrid3D.invalidate()
+	hero._target = foes[0]
+	for e in foes:   # 신기루는 자기를 노리는 적을 속인다
+		e._target = hero
+		e.state = EnemyActor3D.EnemyState.ATTACK
+	if rune == "spring":   # 온천은 다친 아군이 있어야 나온다
+		hero.current_hp = 2500
+		friend.current_hp = 2500
+	for i in 20:
+		await process_frame
+	for n in get_nodes_in_group("skill_vfx_3d"):   # 앞 룬의 용암·불꽃을 치운다
+		if String(n.name).begins_with("Rune") or n.name.begins_with("Burn"):
+			n.queue_free()
+
+
+## 스킬 자체의 그림 없이 반응만 보이게, 앞의 적 셋을 맞힌 스킬 한 번을 흉내 낸다.
+func _cast(element: String) -> void:
+	var a := Runes3D.Combat.action(hero, true, {"element": element, "kind": "area", "power": 2.0, "radius": 3.0})
+	hero.current_hp = 2500
+	friend.current_hp = 2500
+	var hits := foes.slice(0, 3)
+	Runes3D.Combat.Reactions.aim(a, hits, foes[0].global_position)
+	for e in hits:
+		Runes3D.Combat.direct(a, e, 60)
+	Runes3D.Combat.Reactions.settle(a)
 
 
 func _run() -> void:
-	DirAccess.make_dir_recursive_absolute(OUT)
+	var args := OS.get_cmdline_user_args()
+	if args.size() > 0:
+		out = args[0]
+	DirAccess.make_dir_recursive_absolute(out)
 	root.size = Vector2i(1280, 720)
 	DisplayServer.window_set_size(root.size)
 	var time := root.get_node("GameTime")
@@ -39,69 +114,36 @@ func _run() -> void:
 	current_scene = main
 	for i in 40:
 		await process_frame
-	var res := root.get_node("VillageResources")
-	for id in ["gold", "stone", "wood"]:
-		res.add(id, 1000)
-	res.add("arcane_dust", 10)
-	for id in ["fire", "water", "wind", "earth"]:
-		res.add(Runes3D.res_key(id), 2)
-	res.add("rune_known_steam", 1)
-	var camera := main.get_node("CameraController3D")
-	var hud := get_first_node_in_group("command_hud_3d")
-	var smith := Runes3D.find_smith(self)
-	smith.set_meta(Runes3D.META_LEVEL, 2)
-	camera.focus_area(smith.global_position, Vector2(34, 19))
-	hud._building_selected(smith.find_child("Interact", true, false))
-	await _shot("workshop_day")
-	hud.close_context()
-
-	# 용병 창: 룬 칸
-	var roster := root.get_node("MercenaryRoster")
-	var hero := _merc("cap_rune_hero", "검사 카엘", MercenaryData.MercClass.SWORDSMAN, "legendary", "iron_vanguard", "fire,water")
-	roster.add_mercenary(hero)
-	for i in 3:
-		await process_frame
-	hud.selected_id = hero.id
-	hud._refresh_context()
-	await _shot("merc_window")
-	hud.close_context()
-
-	# 밤: 오오라
 	time.advance(time.get_phase_duration() + 0.1)
 	for i in 10:
 		await process_frame
-	var world := get_first_node_in_group("world3d")
-	var scene: PackedScene = load("res://scenes/mercenary_3d.tscn")
-	var center: Vector3 = smith.global_position + Vector3(16, 0, 6)
-	var setups := [
-		["cap_r1", "불·바람", MercenaryData.MercClass.SWORDSMAN, "fire,wind", Vector3(-8, 0, -5), "crimson_berserker"],
-		["cap_r2", "수증기", MercenaryData.MercClass.MAGE, "steam", Vector3(-1, 0, -5), "greatstaff_mage"],
-		["cap_r3", "모래폭풍", MercenaryData.MercClass.ARCHER, "wind,earth", Vector3(6, 0, -5), "crossbow_ranger"],
-	]
-	for s in setups:
-		var a: MercenaryActor3D = scene.instantiate()
-		a.merc_data = _merc(s[0], s[1], s[2], "epic", s[5], s[3])
-		world.add_child(a)
-		a.global_position = center + s[4]
-		a.set_physics_process(false)
-	for k in 3:
-		var soldier: MercenaryActor3D = scene.instantiate()
-		soldier.merc_data = _merc("cap_sol%d" % k, "창병", MercenaryData.MercClass.SWORDSMAN, "common", SquadRoster3D.soldier_look(false), "")
-		soldier.model_look = SquadRoster3D.soldier_look(false)
-		soldier.add_to_group("squad_actors_3d")
-		world.add_child(soldier)
-		soldier.global_position = center + Vector3(-8 + k * 4.0, 0, 5.0)
-		soldier.set_physics_process(false)
-		soldier.apply_squad_runes(["fire"])
-	var ghost: GhostActor3D = load("res://scenes/ghost_3d.tscn").instantiate()
-	ghost.setup_ghost("cap_ghost", "망령 카엘", "west", "", "cap_ghost_src")
-	ghost.merc_look = MercSprite3D.look_for("cap_rune_hero")
-	ghost.apply_runes("fire,earth")
-	world.add_child(ghost)
-	ghost.global_position = center + Vector3(9, 0, 5.0)
-	ghost.set_physics_process(false)
-	camera.focus_area(center + Vector3(1, 0, 0), Vector2(20, 11))
-	await create_timer(2.2).timeout
-	await _shot("auras_night", 4)
+	world = get_first_node_in_group("world3d")
+	center = Runes3D.find_smith(self).global_position + Vector3(16, 0, 6)
+	main.get_node("CameraController3D").focus_area(center, Vector2(18, 10))
+	await create_timer(1.5).timeout
+	for id in (PLAN.keys() if args.size() < 2 else Runes3D.Config.REACTIONS.keys() if args[1] == "react" else Array(args[1].split(","))):
+		await _stage(id)
+		main.get_node("CameraController3D").focus_area(center, Vector2(18, 10))
+		var plan: Array = PLAN.get(id, [0] + REACT_PLAN.get(id, [0.2, 0.4]))
+		if "+" in id:
+			_cast(id.split("+")[0])
+		for n in plan[0]:
+			hero._attack_cd = 0.0
+			hero._attack_step()
+			await create_timer(0.3 if n < plan[0] - 1 else 0.01).timeout
+		var t := 0.0
+		while t < plan[1]:   # 룬의 시간은 물리 틱이 돌리지만 여기서는 세워 두었으므로 직접 돌린다
+			await process_frame
+			t += root.get_process_delta_time()
+			for u in foes + [hero, friend]:
+				Runes3D.Combat.tick(u, root.get_process_delta_time())
+		await _shot(id + "_1")
+		t = 0.0
+		while t < plan[2]:
+			await process_frame
+			t += root.get_process_delta_time()
+			for u in foes + [hero, friend]:
+				Runes3D.Combat.tick(u, root.get_process_delta_time())
+		await _shot(id + "_2")
 	print("CAPTURE_DONE")
 	quit(0)

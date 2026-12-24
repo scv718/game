@@ -2,7 +2,7 @@ extends SceneTree
 
 ## 룬 ↔ 던전 캡처(2026-12-09): 보스 노드 룬 획득 → 귀환 결과 → 용병 상세 룬 탭(보관·장착) → 다음 원정 전투 로그의 룬 효과 → 룬 공방 제단.
 
-const OUT := "D:/game-art/rune_dungeon_20261209"
+const OUT := "D:/game-art/rune-first-20261223/dungeon-loop"
 
 
 func _initialize() -> void:
@@ -80,12 +80,10 @@ func _run() -> void:
 		got = id
 	print("RUNE_FROM_DUNGEON ", got, " stock=", Runes3D.stock(self))
 	var detail: Node = load("res://scripts/merc_detail_window_3d.gd").open_in(self, hero.id)
-	detail._tabs.current_tab = 2
 	await _shot("3_detail_stock")
 	var result: Dictionary = Runes3D.equip(self, hero, got, false)
 	print("EQUIP ", result, " equipped=", Runes3D.equipped(hero))
 	detail._refresh()
-	detail._tabs.current_tab = 2
 	await _shot("4_detail_equipped")
 	detail.queue_free()
 
@@ -112,8 +110,8 @@ func _run() -> void:
 	res.add("arcane_dust", 5)
 	var smith := Runes3D.find_smith(self)
 	if smith != null:
-		smith.set_meta(Runes3D.META_LEVEL, 2)
-		res.add("rune_known_steam", 1)
+		smith.set_meta(Runes3D.META_LEVEL, 1)
+		res.add("rune_known_fw", 1)
 		var shop: Node = load("res://scripts/shop_interior_ui.gd").open_in(self, Runes3D.SMITH_TYPE)
 		if shop != null:
 			shop._show_rune_altar()

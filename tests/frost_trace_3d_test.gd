@@ -359,14 +359,6 @@ func _filters() -> void:
 	await _ticks(56)
 
 
-func _force_evade() -> void:
-	for i in 100:
-		seed(i)
-		if randf() < Runes3D.evade_chance({"steam": 1.0}):
-			seed(i)
-			return
-
-
 func _contact() -> void:
 	_setup()
 	var shot := await _turn()
@@ -393,21 +385,21 @@ func _contact() -> void:
 	_check(trace != null and trace.global_position.is_equal_approx(point) and _rate(next, 0.82), "처치 자리에서 즉시 후속 적 감속")
 	_setup()
 	shot = await _turn()
-	foe.rune_fx = {"steam": 1.0}
-	_force_evade()
+	Runes3D.Combat.status(Runes3D.Combat.state(foe), "veil", 1.0, 1.5)   # 안개 룬에 흐려진 동안
 	trace = await _land(shot)
 	_check(foe.get_meta(&"rune_missed", false) and hits.is_empty() and trace == null, "회피는 빗나감으로 처리")
 	_setup()
-	Runes3D.Combat.shield(foe, "earth", 0.1)
+	Runes3D.Combat.shell(foe, 0.1)
 	trace = await _land(await _turn())
 	_check(foe.current_hp == HP and trace != null and _rate(next, 0.82), "보호막이 전부 흡수해도 닿은 자리는 결빙")
 	_setup()
-	hero.rune_fx = {"fire": 1.0}
+	hero.rune_fx = {"f": 1.0}
 	foe.armor = 0.75
-	Runes3D.Combat.shield(foe, "earth", 0.05)
+	Runes3D.Combat.shell(foe, 0.05)
 	trace = await _land(await _turn())
 	_check(foe.current_hp == HP - 15 and trace != null and hits.size() == 1, "기존 방어 0.75와 보호막 60 적용 뒤 15 피해")
-	_check(foe.has_node(^"RuneBurn") and foe.get_node(^"RuneBurn").per_second == roundi(100.0 * 0.125), "기술 화상 12.5% 보존")
+	# 2026-12-23 룬 반응: 얼음 스킬의 불 룬은 화상 대신 얼음 + 불(받는 피해 증가)을 일으킨다
+	_check(not foe.has_node(^"RuneBurn") and is_equal_approx(Runes3D.Combat.state(foe).get("crack", 0.0), 0.15), "불 룬을 끼운 얼음 기술은 받는 피해 15% 증가 반응")
 	_check(Runes3D.Combat.state(hero).get("actions", 0) == 1 and not DEF.has("rune_action"), "룬 행동 한 번과 공용 정의 불변")
 	_check(next.current_hp == HP and not next.has_node(^"RuneBurn"), "후속 적은 룬·직접 피해 제외")
 

@@ -31,7 +31,8 @@ static func find(tree: SceneTree) -> Node3D:
 
 
 static func is_smithy(node: Variant) -> bool:
-	return is_instance_valid(node) and node is Node and str((node as Node).get_meta("service_type", "")) == TYPE
+	# 건물 앞 간판도 같은 service_type 메타를 달고 있다. 간판까지 세면 저장할 때 레벨이 1로 덮인다.
+	return is_instance_valid(node) and node is Node and node.is_in_group("service_buildings_3d") and str((node as Node).get_meta("service_type", "")) == TYPE
 
 
 static func level(tree: SceneTree) -> int:
