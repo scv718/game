@@ -32,8 +32,9 @@ func _run() -> void:
 	build_key.physical_keycode = KEY_B
 	build_key.pressed = true
 	placement._unhandled_input(build_key)
-	_check(placement.is_catalog_open(), "B key opens the building catalog")
-	placement._toggle_catalog()
+	var hud := get_first_node_in_group("command_hud_3d")
+	_check(hud.build_open, "B key opens the build board")
+	hud.toggle_build()
 	var entry_found := false
 	var pixel_names := {}
 	for entry in placement.get_building_catalog():

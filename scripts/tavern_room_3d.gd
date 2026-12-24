@@ -30,6 +30,15 @@ const STATIONS := {
 	&"Guest4": Vector3(1.636, 0, 3.272),
 }
 
+## 다른 시설의 방은 이 스크립트를 확장하고 _init에서 아래 값만 바꾼다(market_room_3d.gd).
+var hall := HALL
+var stations := STATIONS
+var board := BOARD_CORNERS
+var board_reach := 4.85   # 작업대를 볼 때 카메라 거리
+var view := Vector3(-2.47415, 5.82, 11.63996)
+var view_angle := Vector3(-24.55, -12.0, 0.0)
+var view_fov := 29.9
+
 var _clock: Node
 var _hearth: OmniLight3D
 var _sun: DirectionalLight3D
@@ -46,9 +55,9 @@ var _elapsed := 0.0
 func _ready() -> void:
 	var camera := Camera3D.new()
 	camera.name = &"Camera"
-	camera.position = Vector3(-2.47415, 5.82, 11.63996)
-	camera.rotation_degrees = Vector3(-24.55, -12.0, 0.0)
-	camera.fov = 29.9
+	camera.position = view
+	camera.rotation_degrees = view_angle
+	camera.fov = view_fov
 	camera.near = 0.15
 	camera.far = 40.0
 	_sky = _environment()
@@ -56,10 +65,10 @@ func _ready() -> void:
 	add_child(camera)
 	camera.current = true
 
-	for key in STATIONS:
+	for key in stations:
 		var marker := Marker3D.new()
 		marker.name = key
-		marker.position = STATIONS[key]
+		marker.position = stations[key]
 		var toward := camera.position - marker.position
 		marker.rotation.y = atan2(toward.x, toward.z)
 		add_child(marker)
@@ -163,17 +172,17 @@ func _process(delta: float) -> void:
 
 
 func _furnish() -> void:
-	var hall := MeshInstance3D.new()
-	hall.name = &"GuildHall"
-	hall.mesh = HALL
-	hall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	for i in HALL.get_surface_count():
+	var body := MeshInstance3D.new()
+	body.name = &"GuildHall"
+	body.mesh = hall
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for i in hall.get_surface_count():
 		var mat := ShaderMaterial.new()
-		var key := HALL.surface_get_name(i)
+		var key := hall.surface_get_name(i)
 		mat.shader = SURFACES[key]
 		if key == "solid":
 			_finish = mat
 		elif key == "contact":
 			_contacts = mat
-		hall.set_surface_override_material(i, mat)
-	add_child(hall)
+		body.set_surface_override_material(i, mat)
+	add_child(body)

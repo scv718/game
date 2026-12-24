@@ -26,14 +26,14 @@ static func asset_paths(key: String) -> Array[String]:
 		var original := MercModel3D.DIR + key + ".glb"
 		if ResourceLoader.exists(original):
 			return [original]
-	var person := HOST if key == HOST else EVE_RIG
+	var person := key if key.begins_with("resident_") else EVE_RIG
 	var paths: Array[String] = [RESIDENTS + person + ".glb", RESIDENTS + "motion/" + person + ".res"]
 	if key == "field_alchemist":
 		paths.append(EVE_MESH)
 	return paths
 
 
-func setup(key: String, seat_index: int) -> void:
+func setup(key: String, seat_index: int, with_mug := true) -> void:
 	look = key
 	var paths := asset_paths(key)
 	model_key = paths[0].get_file().get_basename()
@@ -52,6 +52,9 @@ func setup(key: String, seat_index: int) -> void:
 		var local_box: AABB = (pivot.global_transform.affine_inverse() * mesh.global_transform) * mesh.get_aabb()
 		bounds = local_box if bounds.size == Vector3.ZERO else bounds.merge(local_box)
 		mesh.extra_cull_margin = bounds.size.y
+	if paths[0].begins_with(MercModel3D.DIR):   # 용병은 필드·던전과 같은 색 보정
+		for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			MercModel3D.grade(mesh, null, true)   # 방 조명 음영은 살리고 색만 보정. 외곽선은 원근 카메라에서 비껴 보여 뺐다
 	var factor := HEIGHT / maxf(0.001, bounds.size.y)
 	model.scale *= factor
 	var center := bounds.get_center()
@@ -72,7 +75,7 @@ func setup(key: String, seat_index: int) -> void:
 	player.seek(fposmod(0.618 * (seat_index + 2), 1.0) * idle.length, true)
 	motion.name = "TavernMotion"
 	add_child(motion)
-	motion.setup(model, player, model_key, seat_index)
+	motion.setup(model, player, model_key, seat_index, with_mug)
 	_rest_yaw = (0.16 if seat_index in [0, 2] else -0.16) if seat_index >= 0 else 0.0
 	rotation.y = _rest_yaw
 

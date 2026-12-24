@@ -21,7 +21,7 @@ const SERVICE_INFO := {
 	"svc_memorial": {"ko": ["추모관 · 기록소", "사망 기록부 열람"], "en": ["Memorial Hall", "Read the death ledger"]},
 	"svc_smithy": {"ko": ["대장간", "장비 제작 · 강화"], "en": ["Smithy", "Craft and upgrade gear"]},
 	"svc_warehouse": {"ko": ["창고", "자원 보관"], "en": ["Warehouse", "Resource storage"]},
-	"svc_runesmith": {"ko": ["룬 공방", "룬 새기기 · 합성 · 상위 합성"], "en": ["Rune Workshop", "Carve, fuse and refine runes"]},
+	"svc_runesmith": {"ko": ["룬 공방", "룬 합치기 · 나누기 · 보관함"], "en": ["Rune Workshop", "Fuse, split and store runes"]},
 	"svc_training": {"ko": ["훈련장", "업그레이드하면 일반병 상한 증가"], "en": ["Training Ground", "Upgrade to raise the soldier cap"]},
 	"svc_infirmary": {"ko": ["치료소", "다친 용병을 병상에 눕혀 빨리 낫게"], "en": ["Infirmary", "Treat the wounded"]},
 	"svc_bathhouse": {"ko": ["목욕탕", "원정 피로 풀기"], "en": ["Bathhouse", "Wash off fatigue"]},

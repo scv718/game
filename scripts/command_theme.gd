@@ -1,17 +1,17 @@
 extends RefCounted
 
-## UI 디자인 시스템 v0.2 (docs/design/DESIGN_SYSTEM.md): 저채도 어두운 패널, 1px 테두리, 2px 모서리, 14px 본문.
+## UI 디자인 시스템 v0.2 (docs/design/DESIGN_SYSTEM.md): 나무색 패널(2026-12-23, 방·장부 창과 맞춤), 1px 테두리, 2px 모서리, 14px 본문.
 
-const BG := Color("1b1e1d")        # 배경
-const PANEL := Color("272c29")     # 패널
-const CARD := Color("2f3531")      # 패널 안 카드·버튼
-const EDGE := Color("49504a")      # 테두리
-const TEXT := Color("deded4")      # 기본 텍스트
-const MUTED := Color("a1a99e")     # 보조 텍스트
-const ACCENT := Color("c1af87")    # 선택·강조
-const GOOD := Color("8ea578")      # 정상
-const BAD := Color("cc8a7e")       # 위험
-const DISABLED_TEXT := Color("6c736b")
+const BG := Color("2d241c")        # 배경
+const PANEL := Color("392d22")     # 패널
+const CARD := Color("49382a")      # 패널 안 카드·버튼
+const EDGE := Color("70573e")      # 테두리
+const TEXT := Color("eee4d1")      # 기본 텍스트
+const MUTED := Color("c1ad91")     # 보조 텍스트
+const ACCENT := Color("e7bd80")    # 선택·강조
+const GOOD := Color("a6b47c")      # 정상
+const BAD := Color("eba18b")       # 위험
+const DISABLED_TEXT := Color("928271")
 # 예전 이름 호환
 const GOLD := ACCENT
 const INK := BG
@@ -26,10 +26,10 @@ const DEFAULT_PALETTE := {
 	"ACCENT": ACCENT,
 	"GOOD": GOOD,
 	"DISABLED_TEXT": DISABLED_TEXT,
-	"HOVER": Color("363d38"),
-	"PRESSED": Color("3a3a2f"),
-	"HOVER_PRESSED": Color("403f33"),
-	"TRACK": Color("1f2321"),
+	"HOVER": Color("564330"),
+	"PRESSED": Color("58412d"),
+	"HOVER_PRESSED": Color("634a33"),
+	"TRACK": Color("211912"),
 }
 
 const WOOD_PALETTE := {

@@ -4,6 +4,7 @@ extends Control
 ## 아래에는 기능 아이콘, 정예와 부대, 선택 대상 정보를 배치한다.
 
 const DESIGN := preload("res://scripts/command_theme.gd")
+const SquadYard := preload("res://scripts/squad_yard.gd")
 const ItemIcons := preload("res://scripts/item_icons.gd")
 const STATES := ["대기", "적 탐색", "접근", "교전", "방어선 복귀", "집결", "퇴각", "사망", "자리 지킴", "성벽 위"]
 const CLOCK_DIAL := preload("res://assets/production/ui/clock_dial.png")
@@ -48,7 +49,7 @@ var _squad_row_key := ""
 var resource_panel: PanelContainer
 var resource_labels := {}
 var squad_label: Label
-var squad_window: PanelContainer
+var squad_window: Control   # SquadYard(훈련장 창)
 var squad_list: VBoxContainer
 var squad_summary: Label
 var squad_side: VBoxContainer
@@ -168,6 +169,9 @@ func _frame(bg: Color = Color(PALETTE.PANEL, 0.96), border: Color = PALETTE.EDGE
 
 func _style_windows(node: Node, window_theme: Theme) -> void:
 	if node == null:
+		return
+	if node.has_meta("own_theme"):   # 방·장부 창은 window_kit.gd의 테마를 쓴다
+		node.process_mode = Node.PROCESS_MODE_ALWAYS
 		return
 	if node is Control:
 		node.theme = window_theme
@@ -402,7 +406,6 @@ func _refresh_unit_panel() -> void:
 	flag.tooltip_text = "다음에 클릭한 곳을 퇴각 지점으로 정합니다 · 우클릭 취소"
 	var hint := _label("우클릭 땅 이동 · 드래그 한 줄 · 적 공격 · Ctrl+숫자 부대 저장", unit_panel_box)
 	hint.add_theme_font_size_override("font_size", 11)
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_color_override("font_color", PALETTE.MUTED)
 	_layout()
 
@@ -764,63 +767,21 @@ func _squad_index(squad_id: String) -> int:
 
 # ── 선택 정보 ────────────────────────────────────────────
 
-## 부대 창: 일반병 현황, 부대마다 병력·방어 구역·명령, 정예 부대장 배치.
+## 부대 창은 훈련장 그림 위에 그린다(squad_yard.gd).
 func _build_squad_window() -> void:
-	squad_window = _panel(self)
-	squad_window.name = "SquadWindow"
-	var box := _frame()
-	box.set_content_margin_all(10)
-	squad_window.add_theme_stylebox_override("panel", box)
-	box.set_content_margin_all(16)
-	# 2026-12-03 UI v0.2(04_squad): 가운데 1120×650 창 — 헤더·요약 4칸·부대 목록·오른쪽 정예/대기 열.
-	var column := _column(squad_window)
-	column.add_theme_constant_override("separation", 10)
-	var head := _row(column)
-	_heading(_label("부대 편성", head), 18)
-	squad_phase = _muted(_label("", head), 12)
-	squad_phase.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	squad_phase.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_button("작전판  O", head, func(): toggle_squad_window(); toggle_operations_board()).custom_minimum_size = Vector2(96, 30)
-	var close := _button("닫기  U", head, toggle_squad_window)
-	close.custom_minimum_size = Vector2(96, 30)
-	column.add_child(HSeparator.new())
-	var cards := _row(column)
-	cards.add_theme_constant_override("separation", 8)
-	for entry in [["soldiers", "일반병 현재 / 상한"], ["squads", "부대"], ["elites", "개별 출전 정예"], ["leaders", "부대장 / 부대"]]:
-		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", _card_frame(false))
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cards.add_child(card)
-		var col := _column(card)
-		col.add_theme_constant_override("separation", 0)
-		_muted(_label(entry[1], col), 12)
-		squad_cards[entry[0]] = _heading(_label("", col), 17)
-	squad_summary = _muted(_label("", column), 12)
-	var body := _row(column)
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 12)
-	var scroll := ScrollContainer.new()
-	scroll.name = "SquadScroll"
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	body.add_child(scroll)
-	squad_list = _column(scroll)
-	squad_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	squad_list.add_theme_constant_override("separation", 8)
-	body.add_child(VSeparator.new())
-	var side_scroll := ScrollContainer.new()
-	side_scroll.custom_minimum_size = Vector2(300, 0)
-	side_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	body.add_child(side_scroll)
-	squad_side = _column(side_scroll)
-	squad_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	squad_side.add_theme_constant_override("separation", 8)
-	squad_window.hide()
+	squad_window = SquadYard.new(self)
+	squad_window.z_index = 50
+	add_child(squad_window)
+	squad_phase = squad_window.phase
+	squad_summary = squad_window.summary
+	squad_list = squad_window.list
+	squad_side = squad_window.side
+	squad_cards = squad_window.cards
 
 
 func toggle_squad_window() -> void:
 	squad_window.visible = not squad_window.visible
+	move_child(squad_window, -1)   # 클릭은 z_index가 아니라 노드 순서로 받는다
 	_squad_key = ""
 	_refresh_squads()
 	_layout()
@@ -879,11 +840,10 @@ func _refresh_squads() -> void:
 	var notes := _deployment_notes(roster, bench, led == roster.squads.size(), fighting)
 	squad_summary.text = "%s   |   정예 %d/%d · 부대장 %d/%d · 대기 %d명" % [soldiers, elites.size(), SquadRoster3D.ELITE_SLOTS, led, roster.squads.size(), bench.size()]
 	var night := GameTime.get_phase() == GameTime.Phase.NIGHT
-	squad_phase.text = "밤 · 편성 보기와 집결·퇴각" if night else "낮 · 부대장 변경 가능"
+	squad_phase.text = "밤에는 집결과 퇴각만 내릴 수 있습니다" if night else "부대를 누르고, 부대장을 끌어 세웁니다"
 	if fighting:
-		squad_phase.text = "낮 · 남은 적과 교전 중"
+		squad_phase.text = "남은 적과 교전 중입니다"
 	squad_cards.soldiers.text = squad_label.text
-	squad_cards.squads.text = "%d / %d" % [roster.squads.size(), TrainingGround3D.MAX_SQUADS]
 	squad_cards.elites.text = "%d / %d" % [elites.size(), SquadRoster3D.ELITE_SLOTS]
 	squad_cards.leaders.text = "%d / %d" % [led, roster.squads.size()]
 	var key := str([night, fighting, notes, cap,
@@ -892,155 +852,7 @@ func _refresh_squads() -> void:
 	if key == _squad_key:
 		return
 	_squad_key = key
-	for child in squad_list.get_children():
-		squad_list.remove_child(child)
-		child.queue_free()
-	var info := _label("정예는 개별 출전 · 부대장은 병사를 강화합니다\n부대장이 없어도 부대를 지휘할 수 있습니다", squad_list)
-	info.name = "SquadHelp"
-	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_theme_font_size_override("font_size", 12)
-	var elite_names: Array = elites.map(func(m): return m.display_name)
-	var bench_names: Array = bench.map(func(m): return m.display_name)
-	for child in squad_side.get_children():
-		squad_side.remove_child(child)
-		child.queue_free()
-	if not bench.is_empty():
-		_heading(_label("대기 용병 %d" % bench.size(), squad_side), 14)
-		for m in bench:
-			_side_merc(m, "대기", notes.get(m.id, ""))
-		squad_side.add_child(HSeparator.new())
-	_heading(_label("개별 출전 정예 %d / %d" % [elite_names.size(), SquadRoster3D.ELITE_SLOTS], squad_side), 14)
-	for m in elites:
-		_side_merc(m, "정예", notes.get(m.id, ""))
-	var elite_line := _muted(_label("개별 출전 정예 %d/%d: %s" % [elite_names.size(), SquadRoster3D.ELITE_SLOTS, ", ".join(elite_names) if not elite_names.is_empty() else "없음"], squad_side), 11)
-	elite_line.name = "EliteRoster"
-	elite_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var bench_line := _muted(_label("대기 용병: %s" % [", ".join(bench_names) if not bench_names.is_empty() else "없음"], squad_side), 11)
-	bench_line.name = "BenchRoster"
-	bench_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	squad_side.add_child(HSeparator.new())
-	_muted(_label("성벽 수비대(자동 궁수)는 부대·정예와 따로 움직입니다. 방어 진지 변경은 작전판(O)에서.", squad_side), 11).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var phase_hint := _label("밤에는 편성을 볼 수 있고, 부대장 변경은 낮에 가능합니다." if night else "낮에 각 부대의 부대장을 선택하세요.", squad_list)
-	if fighting:
-		phase_hint.text = "교전 종료 후 부대장을 변경할 수 있습니다. 탑 배치는 즉시 적용됩니다."
-	phase_hint.name = "SquadPhaseHint"
-	phase_hint.add_theme_font_size_override("font_size", 12)
-	for i in roster.squads.size():
-		var s: Dictionary = roster.squads[i]
-		var card := PanelContainer.new()
-		card.name = "SquadCard_" + str(s.id)
-		var squad_color := _squad_color(i)
-		card.add_theme_stylebox_override("panel", _frame(PALETTE.CARD, squad_color))
-		squad_list.add_child(card)
-		var col := _column(card)
-		var line := _row(col)
-		var leader: String = roster.leader_name(s)
-		var name_label := _label(s.name + ("  · 부대장 " + leader if leader != "" else "  · 부대장 없음"), line, true)
-		name_label.text += "  · " + DefensePosts3D.name_of(DefensePosts3D.post_of_squad(s))
-		name_label.add_theme_color_override("font_color", squad_color)
-		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_label("병사 %d / %d" % [s.soldiers, roster.squad_size()], line)
-		if night:
-			_label("출전 %d명" % roster.get_actors(s.id).size(), line)
-		if leader != "":
-			var deployment := str(notes.get(s.elite_id, ""))
-			if not deployment.is_empty():
-				_muted(_label("부대장 " + leader + " · " + deployment, col), 12)
-			var bonus: Dictionary = roster.leader_bonus(s)
-			_label("부대장 효과: 병사 체력 +%d%% · 공격 +%d" % [roundi((float(bonus.hp_mult) - 1.0) * 100.0), int(bonus.attack)], col)
-			var tactic_line := _label(SquadTactics3D.describe(roster._elite_data(s.elite_id)), col)
-			if not deployment.is_empty():
-				tactic_line.text = "지상 합류 시  ·  " + tactic_line.text
-			tactic_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			tactic_line.add_theme_font_size_override("font_size", 12)
-		if night:
-			var orders := _row(col)
-			_button("집결", orders, roster.command_squad.bind(s.id, false))
-			_button("퇴각", orders, roster.command_squad.bind(s.id, true))
-		else:
-			_squad_leader_picker(roster, s, col)
-	if roster.squads.is_empty():
-		_label("훈련장 레벨만큼 일반병이 %d명씩 부대로 모입니다." % roster.squad_size(), squad_list)
-	# 2026-11-18: 부대 상한·훈련장·마을 규모
-	var cap_line := _label("부대 %d / %d · 부대당 %d명 (훈련장 Lv.%d) · 일반병 최대 %d" % [roster.squads.size(), TrainingGround3D.MAX_SQUADS, roster.squad_size(),
-		TrainingGround3D.level_of(TrainingGround3D.find(get_tree())), TrainingGround3D.soldier_limit(get_tree())], squad_list)
-	cap_line.add_theme_font_size_override("font_size", 12)
-	var scale_line := _label(TownScale3D.describe(get_tree()) + " · 규모가 오르면 주점에 고등급 정예가 더 자주 옵니다", squad_list)
-	scale_line.add_theme_font_size_override("font_size", 12)
-
-
-## 낮: 용병을 부대장으로 넣거나 내린다(2026-11-17: 정예 5명 밖 용병이 부대장, 다른 용병으로 바꿀 수도 있다).
-func _side_merc(m: MercenaryData, role: String, deployment: String) -> void:
-	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _card_frame(false))
-	var assigned: Dictionary = _squads().squad_of_elite(m.id) if role == "부대장" else {}
-	if not assigned.is_empty():
-		var squad_color := _squad_color(_squad_index(str(assigned.id)))
-		card.add_theme_stylebox_override("panel", _frame(Color(PALETTE.CARD, 0.8), squad_color))
-	squad_side.add_child(card)
-	var row := _row(card)
-	var look: String = MercSprite3D.look_for(m.id)
-	var actor: Node = roster.get_actor(m.id) if is_instance_valid(roster) else null
-	if is_instance_valid(actor):
-		look = actor._vfx_look
-	var image := TextureRect.new()
-	image.custom_minimum_size = Vector2(32, 32)
-	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	var atlas := AtlasTexture.new()
-	atlas.atlas = load(MercSprite3D.sheet_path(look))
-	atlas.region = MercSprite3D.portrait_region(atlas.atlas)
-	image.texture = atlas
-	row.add_child(image)
-	var col := _column(row)
-	col.add_theme_constant_override("separation", 0)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_label(m.display_name, col).add_theme_font_size_override("font_size", 13)
-	_muted(_label("%s · %s · Lv.%d" % [MercCandidates.GRADE_NAMES.get(str(m.get_meta("grade", "common")), "일반"), m.get_class_name_ko(), m.level], col), 11)
-	var note := _label(deployment, col)
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.add_theme_font_size_override("font_size", 12)
-	var tag := _label(role, row, true)
-	tag.add_theme_font_size_override("font_size", 11)
-	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-
-
-func _squad_leader_picker(roster: Node, s: Dictionary, col: Node) -> void:
-	var row := _row(col)
-	_label("부대장", row)
-	var pick := OptionButton.new()
-	pick.name = "LeaderPick"
-	pick.add_theme_font_size_override("font_size", 12)
-	pick.add_item("없음")
-	pick.set_item_metadata(0, "")
-	var current: String = s.elite_id
-	var choices: Array = roster.available_elites()
-	if current != "":
-		var m: MercenaryData = MercenaryRoster.get_mercenary(current)
-		if m != null:
-			choices.push_front(m)
-	for m in choices:
-		var role: String = roster.role_of(m.id)
-		pick.add_item("%s (%s · %s)%s" % [m.display_name, MercCandidates.GRADE_NAMES.get(str(m.get_meta("grade", "common")), "일반"), m.get_class_name_ko(), {"elite": " · 정예", "bench": " · 대기"}.get(role, "")])
-		pick.set_item_metadata(pick.item_count - 1, m.id)
-		if m.id == current:
-			pick.select(pick.item_count - 1)
-	pick.disabled = choices.is_empty() or _reforming_after_battle(roster)
-	pick.tooltip_text = "용병을 부대장으로 넣으면 부대 병사가 강해집니다(등급이 높을수록, 주점 업그레이드로 더). 정예를 넣으면 대기 용병이 정예 자리로 올라갑니다." if not choices.is_empty() else "넣을 용병이 없습니다"
-	if _reforming_after_battle(roster):
-		pick.tooltip_text = "남은 적을 물리친 뒤 바꿀 수 있습니다"
-	row.add_child(pick)
-	pick.item_selected.connect(func(index: int):
-		if _reforming_after_battle(roster) or GameTime.get_phase() != GameTime.Phase.DAY:
-			return
-		var id: String = pick.get_item_metadata(index)
-		if id == "":
-			roster.clear_elite(s.id)
-		else:
-			roster.assign_elite(s.id, id)
-		_squad_key = ""
-		_refresh_squads())
+	squad_window.fill({"roster": roster, "elites": elites, "bench": bench, "notes": notes, "night": night, "fighting": fighting})
 
 
 func _build_context() -> void:
@@ -1311,10 +1123,7 @@ func _layout() -> void:
 		map.visible = false
 	if gate_panel.visible and gate_panel.position.y + gate_panel.get_combined_minimum_size().y + 6.0 > lowest:
 		gate_panel.visible = false
-	var window_top := maxf(clock_bottom, status_top) + 8.0
-	var window_height := floor_y - window_top
-	squad_window.size = Vector2(minf(1120.0, size.x - 2.0 * margin), minf(650.0, window_height))
-	squad_window.position = Vector2((size.x - squad_window.size.x) / 2.0, window_top + (window_height - squad_window.size.y) / 2.0)
+	squad_window.fit()
 	core_alert.position = Vector2((size.x - 600) / 2, 120)
 	core_alert.size = Vector2(600, 0)
 	for hint in ["InteractLabel", "BuildLabel", "FeedbackLabel"]:
@@ -1743,13 +1552,7 @@ func _training_window(ground: Node3D) -> void:
 	_repair_section()
 
 
-## 2026-11-18 룬: 용병 창의 룬 슬롯. 낀 룬을 누르면 뺀다, 빈 슬롯엔 가진 룬을 고른다. 정예 2칸(에픽·레전더리 3칸), 부대장 1칸.
-
-
-
-
-
-## 룬 공방(2026-11-18): 보관 중인 룬, 새기기(Lv.1), 합성(Lv.2, 도감에 오른 반응), 상위 합성(Lv.3), 업그레이드.
+## 룬 공방: 보관 중인 룬, 도감 진행, 업그레이드. 합치기와 나누기는 공방 안 제단에서 한다.
 func _runesmith_window(smith: Node3D) -> void:
 	var tree := get_tree()
 	var level := Runes3D.smith_level(tree)
@@ -1762,55 +1565,18 @@ func _runesmith_window(smith: Node3D) -> void:
 	have.name = "RuneStockLine"
 	have.add_theme_font_size_override("font_size", 12)
 	have.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var known := Runes3D.known_reactions(tree)
-	var known_names := PackedStringArray(known.map(func(r): return Runes3D.name_of(r)))
-	var codex := _label("룬 도감: " + (", ".join(known_names) if not known.is_empty() else "아직 발견한 반응 없음 (상반되는 룬을 함께 껴 보세요)"), context)
+	var known := Runes3D.live_ids().filter(func(id): return Runes3D.is_known(tree, id)).size()
+	var codex := _label("룬 도감: %d / %d 알아냄" % [known, Runes3D.live_ids().size()], context)
 	codex.name = "RuneCodexLine"
 	codex.add_theme_font_size_override("font_size", 11)
-	codex.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var tiers := [Runes3D.BASE, Runes3D.REACTIONS.map(func(rx): return rx[2]), Runes3D.FUSED.slice(6)]
-	for tier in tiers.size():
-		var names := PackedStringArray()
-		for id in tiers[tier]:
-			names.append(Runes3D.name_of(id).trim_suffix("의 룬") if tier == 0 or Runes3D.is_known(tree, id) else "？")
-		var line := _label(["기본", "중급", "상위"][tier] + "  ·  " + " / ".join(names), context)
-		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_section("룬 새기기  ·  %s" % Runes3D.cost_text(Runes3D.CARVE_COST))
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 4)
-	grid.add_theme_constant_override("v_separation", 4)
-	context.add_child(grid)
-	for id in Runes3D.BASE:
-		var b := _button(Runes3D.name_of(id), grid, _rune_craft.bind("carve", id, [], Runes3D.craft_id()))
-		b.name = "RuneCarve_" + id
-		var block := Runes3D.carve_block(tree, id)
-		b.disabled = block != ""
-		b.tooltip_text = block if block != "" else str(Runes3D.DEFS[id].desc)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_section("룬 합성 (Lv.2)  ·  %s" % Runes3D.cost_text(Runes3D.FUSE_COST))
-	for rx in Runes3D.REACTIONS + Runes3D.UPPER:
-		if rx == Runes3D.UPPER.front():
-			_section("상위 합성 (Lv.3) · 소모할 조합 선택")
-			for cost in [Runes3D.TRI_COST, Runes3D.UPPER_COST]:
-				_label(("3원소  " if cost == Runes3D.TRI_COST else "4원소  ") + Runes3D.cost_text(cost), context)
-		var upper: bool = Runes3D.UPPER.has(rx)
-		var recipe := [rx[0], rx[1]]
-		var block := Runes3D.fuse_block(tree, rx[2], recipe)
-		var short := func(id: String) -> String: return Runes3D.name_of(id).trim_suffix("의 룬")
-		var text := "%s + %s → %s" % [short.call(rx[0]), short.call(rx[1]), short.call(rx[2])]
-		if upper:
-			text += " (Lv.3)"
-			if not Runes3D.is_known(tree, rx[0]) or not Runes3D.is_known(tree, rx[1]):
-				text = "??? · 중급 두 종류 발견 필요"
-		elif not Runes3D.is_known(tree, rx[2]):
-			text = "??? (반응을 발견하세요)"
-		var b := _button(text, context, _rune_craft.bind("fuse", rx[2], recipe, Runes3D.craft_id()))
-		b.name = "RuneFuse_" + rx[2] + ("" if recipe == Runes3D.recipe_of(rx[2]) else "_" + rx[0] + "_" + rx[1])
-		b.disabled = block != ""
-		b.tooltip_text = (block + " · " if block != "" else "") + ("" if text.begins_with("???") else Runes3D.describe([rx[2]])) + " · " + Runes3D.cost_text(Runes3D.price(rx[2]))
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.clip_text = true
+	var source := _label(Runes3D.RUNE_SOURCE_HINT, context)
+	source.name = "RuneSourceHint"
+	source.add_theme_font_size_override("font_size", 11)
+	source.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var enter := _button("룬 제단으로", context, func(): ShopInteriorUI.open_in(tree, Runes3D.SMITH_TYPE).use_station())
+	enter.name = "RuneAltarButton"
+	enter.disabled = SiegeTarget3D.is_destroyed(smith)
+	enter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_section("업그레이드")
 	var cost := Runes3D.next_cost(tree)
 	if not cost.is_empty():
@@ -1820,7 +1586,7 @@ func _runesmith_window(smith: Node3D) -> void:
 	var ublock := Runes3D.upgrade_block(tree)
 	if ublock == "" and GameTime.get_phase() != GameTime.Phase.DAY:
 		ublock = "낮에만 업그레이드"
-	var up := _button("최고 레벨" if cost.is_empty() else "Lv.%d로 올리기" % (level + 1), context, _rune_craft.bind("upgrade", ""))
+	var up := _button("최고 레벨" if cost.is_empty() else "Lv.%d로 올리기" % (level + 1), context, _upgrade_runesmith_selected)
 	up.name = "RunesmithUpgradeButton"
 	up.disabled = ublock != ""
 	up.tooltip_text = ublock
@@ -1828,19 +1594,11 @@ func _runesmith_window(smith: Node3D) -> void:
 	_repair_section()
 
 
-func _rune_craft(action: String, id: String, recipe := [], request := "") -> void:
+func _upgrade_runesmith_selected() -> void:
 	var tree := get_tree()
-	match action:
-		"carve":
-			if Runes3D.carve(tree, id, request):
-				_event("%s을(를) 새겼다" % Runes3D.name_of(id), false)
-		"fuse":
-			if Runes3D.fuse(tree, id, recipe, request):
-				_event("%s 합성 완료" % Runes3D.name_of(id), false)
-		"upgrade":
-			if GameTime.get_phase() == GameTime.Phase.DAY and Runes3D.upgrade(tree):
-				SoundBank.play(self, "ui_confirm")
-				_event("%s Lv.%d · %s" % [Runes3D.SMITH_NAME, Runes3D.smith_level(tree), Runes3D.LEVEL_EFFECTS.get(Runes3D.smith_level(tree), "")], false)
+	if GameTime.get_phase() == GameTime.Phase.DAY and Runes3D.upgrade(tree):
+		SoundBank.play(self, "ui_confirm")
+		_event("%s Lv.%d · %s" % [Runes3D.SMITH_NAME, Runes3D.smith_level(tree), Runes3D.LEVEL_EFFECTS.get(Runes3D.smith_level(tree), "")], false)
 	_refresh_context()
 
 
@@ -2431,6 +2189,7 @@ func restart_game() -> void:
 
 func _core_failed(_core: Node) -> void:
 	_event("거점 붕괴 · 방어 실패", true)
+	squad_window.hide()   # 훈련장 창이 화면을 덮고 있으면 패배 알림이 안 보인다
 	core_alert.show()
 
 

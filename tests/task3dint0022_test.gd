@@ -506,8 +506,7 @@ func _build_lumberyard() -> void:
 		return
 	_resources.add("wood", 60)
 	_pan_for(YARD_SPOT)
-	_push_key(KEY_1)
-	_push_key(KEY_B)
+	_placement._on_catalog_item_pressed("lumberyard")   # 2026-12-23: B는 건설판만 연다
 	_push_left_click(_screen_pos_of(YARD_SPOT))
 	_wait = 0
 	_enter(Phase.BUILD_QUARRY)
@@ -522,8 +521,7 @@ func _build_quarry() -> void:
 	if yards.size() == 1:
 		_lumberyard = yards[0]
 	_pan_for(DEPOSIT_SPOT)
-	_push_key(KEY_2)
-	_push_key(KEY_B)
+	_placement._on_catalog_item_pressed("quarry")   # 2026-12-23: B는 건설판만 연다
 	_push_left_click(_screen_pos_of(DEPOSIT_SPOT))
 	var quarries := get_nodes_in_group("quarries")
 	_check(quarries.size() == 1, "Quarry placed onto the Stone Deposit snap")

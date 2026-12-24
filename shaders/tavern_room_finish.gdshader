@@ -2,6 +2,8 @@ shader_type spatial;
 render_mode specular_schlick_ggx, diffuse_burley;
 
 uniform float night : hint_range(0.0, 1.0) = 0.0;
+// 야외 장면은 주점의 벽·창 위치에 맞춘 음영과 창빛을 쓰지 않는다.
+uniform bool open_air = false;
 
 // 소품 전체가 같은 재질을 쓴다. COLOR의 RGB는 밑색, A는 미리 계산한 차폐율의 역수다.
 // UV는 무늬를 넣을 면의 좌표, UV2는 재료 종류와 색상별 무늬 오프셋이다.
@@ -115,6 +117,9 @@ void fragment() {
 			glow = dye * mix(vec3(.99,1.36,1.56),vec3(.21,.28,.62),night);
 		} else {
 			glow = dye * mix(1.6,2.5,night);
+			if (open_air && night < .5) {
+				glow = vec3(.10,.17,.23) + dye * .10;   // 낮의 창은 하늘을 비춘다
+			}
 		}
 		base *= .028;
 		rough = .97;
@@ -132,8 +137,14 @@ void fragment() {
 	if (style == 10. || style == 14.) {
 		occlusion = mix(vec3(1.), occlusion, .22);
 	}
+	if (open_air) {
+		fade = 1.0;
+		ao = 1.0;
+		backdrop = 1.0;
+		darkness = mix(1.0, 0.8, night);
+	}
 	ALBEDO = base*fade*ao*darkness*backdrop*occlusion;
-	if (room_point.x > .16 && room_point.x < 5.53 && room_point.z > -.98 && room_point.z < 3.62) {
+	if (!open_air && room_point.x > .16 && room_point.x < 5.53 && room_point.z > -.98 && room_point.z < 3.62) {
 		vec3 direction = mat3(INV_VIEW_MATRIX) * NORMAL;
 		vec3 shaft = window_light(room_point, direction);
 		glow += (ALBEDO * .84 + vec3(.048,.043,.037)) * shaft * .86;

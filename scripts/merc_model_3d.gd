@@ -12,16 +12,18 @@ const DIR := "res://assets/production/ai_mercs/models/tripo/"
 const HEIGHT := 6.9 * 1.25 * WorldCoords3D.ACTOR_SCALE   # 캡처와 같은 키(도트 스프라이트 크기에 맞춘 값)
 const OUTLINE := 0.012
 const OUTLINE_PUSH := 0.4
-const RIM := 0.5
+const RIM := 0.15   # 2026-12-21 사용자: 칙칙함 완화(0.5→0.15, 가장자리 어둡게 하는 양)
 const BASE_SPEED := 15.0 * WorldCoords3D.ACTOR_SCALE   # 캡처에서 달리기 재생 속도를 맞춘 이동 속도(unit/s)
 const MOVE_THRESHOLD := 0.05
 const STAFF_TILT := 0.15
 const TILT := deg_to_rad(30.0)   # 카메라 쪽으로 몸을 뒤로 젖힌다(내려다보는 카메라에서도 얼굴·몸이 보이게, 캡처와 같은 값)
 const SAT := 1.1   # 텍스처 채도·대비(캡처와 같은 값)
-const CON := 1.2
+const CON := 1.05   # 1.2는 남색·검정 옷을 검게 눌렀다
+const GAIN := 1.08   # 밝기
 
 static var _rigs := {}
 static var _graded: Shader
+static var _graded_lit: Shader   # 주점용: 같은 색 보정 + 방 조명 음영
 static var _outline_shader: Shader
 
 var _model: Node3D
@@ -183,7 +185,8 @@ static func has_look(look: String) -> bool:
 
 
 ## visual 아래에 3D 모델을 붙이고 body_mesh를 숨긴다. 모델이 없으면 null(호출부는 스프라이트로 간다).
-static func attach(visual: Node3D, body_mesh: MeshInstance3D, look: String) -> MercModel3D:
+## sword는 바꿔 든 검의 외형(MercSwords3D.borrowed). 비우면 자기 무기를 든다.
+static func attach(visual: Node3D, body_mesh: MeshInstance3D, look: String, sword := "") -> MercModel3D:
 	if visual == null or not has_look(look):
 		return null
 	var path := DIR + String(_rigs[look].get("motion_skin", look + ".glb"))
@@ -194,7 +197,7 @@ static func attach(visual: Node3D, body_mesh: MeshInstance3D, look: String) -> M
 		return null
 	var m := MercModel3D.new()
 	m.name = "MercModel3D"
-	m._rig = _rigs[look]
+	m._rig = _rigs[look] if sword == "" else MercSwords3D.fit(_rigs, look, sword)
 	visual.add_child(m)
 	if not m._build(scene.instantiate()):
 		m.queue_free()
@@ -254,6 +257,8 @@ func _build(model: Node3D) -> bool:
 			if key == "weapon_back" and _rig.has("stowed_mesh"):
 				file = _rig.stowed_mesh
 			set(key, _weapon(_rig[key], DIR + "weapons/" + file + ".glb", outline, _dynamic(key)))
+			if group == "weapon" and _rig.has("weapon_fit"):
+				(get(key).get_child(0) as Node3D).transform *= _rig.weapon_fit
 	if _rig.has("motion_set"):
 		var path := DIR + "motions/" + String(_rig.motion_set) + ".res"
 		if ResourceLoader.exists(path):
@@ -1032,25 +1037,33 @@ func _weapon(d: Dictionary, path: String, outline: ShaderMaterial, dynamic: bool
 
 
 func _shade(mi: MeshInstance3D, outline: ShaderMaterial) -> void:
+	_mats.append_array(grade(mi, outline))
+
+
+## 용병 색 보정 셰이더를 입힌다. 주점 손님(tavern_guest_3d)도 써서 필드와 같은 색으로 보인다.
+static func grade(mi: MeshInstance3D, outline: ShaderMaterial, lit := false) -> Array[ShaderMaterial]:
+	var mats: Array[ShaderMaterial] = []
 	if mi.mesh == null:
-		return
+		return mats
 	for si in mi.mesh.get_surface_count():
 		var src := mi.mesh.surface_get_material(si) as StandardMaterial3D
 		if src == null:
 			continue
 		var mat := ShaderMaterial.new()
-		mat.shader = _graded_shader()
+		mat.shader = _graded_shader(lit)
 		mat.set_shader_parameter("tex", src.albedo_texture)
 		mat.set_shader_parameter("tint", src.albedo_color)
 		mat.set_shader_parameter("rim", RIM)
 		mat.set_shader_parameter("sat", SAT)
 		mat.set_shader_parameter("con", CON)
+		mat.set_shader_parameter("gain", GAIN)
 		mat.next_pass = outline
 		mi.set_surface_override_material(si, mat)
-		_mats.append(mat)
+		mats.append(mat)
+	return mats
 
 
-func _outline_material(width: float) -> ShaderMaterial:
+static func _outline_material(width: float) -> ShaderMaterial:
 	if _outline_shader == null:
 		_outline_shader = Shader.new()
 		_outline_shader.code = """
@@ -1074,7 +1087,12 @@ void fragment() { ALBEDO = line_col; }
 	return mat
 
 
-static func _graded_shader() -> Shader:
+static func _graded_shader(lit := false) -> Shader:
+	if lit:
+		if _graded_lit == null:
+			_graded_lit = Shader.new()
+			_graded_lit.code = _graded_shader().code.replace("render_mode unshaded;", "")
+		return _graded_lit
 	if _graded == null:
 		_graded = Shader.new()
 		_graded.code = """
@@ -1087,11 +1105,12 @@ uniform float flash = 0.0;
 uniform float aegis = 0.0;
 uniform float sat = 1.0;
 uniform float con = 1.0;
+uniform float gain = 1.0;
 void fragment() {
 	vec3 c = texture(tex, UV).rgb * tint.rgb;
 	float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
 	c = mix(vec3(l), c, sat);
-	c = (c - 0.18) * con + 0.18;
+	c = ((c - 0.18) * con + 0.18) * gain;
 	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
 	c *= 1.0 - rim * f;
 	c = mix(c, vec3(0.73, 0.88, 1.0), aegis * smoothstep(0.21, 0.74, f));

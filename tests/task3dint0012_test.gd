@@ -401,9 +401,8 @@ func _build_lumberyard() -> void:
 	_wood_baseline = _wood()
 	# 통합(2026-10-27): 초반 나무가 마을 성벽 동문 밖(MapLayout3D)으로 옮겨져 그 사이에 짓는다.
 	_pan_for(LUMBERYARD_SPOT)
-	_push_key(KEY_1)
-	_push_key(KEY_B)
-	_check(_placement.is_active(), "B enters build mode (scenario 11)")
+	_placement._on_catalog_item_pressed("lumberyard")   # 2026-12-23: B는 건설판만 연다
+	_check(_placement.is_active(), "the build list enters build mode (scenario 11)")
 	_push_left_click(_screen_pos_of(LUMBERYARD_SPOT))
 	_check(_placement.is_active() == false,
 		"single-unit buildings exit build mode after placement")
@@ -428,8 +427,7 @@ func _build_quarry() -> void:
 	var deposit: Node3D = deposits[0] if not deposits.is_empty() else null
 	var stone_spot := WorldCoords3D.to_world_xz(MapLayout3D.outer_stone_deposit())
 	_pan_for(stone_spot)
-	_push_key(KEY_2)
-	_push_key(KEY_B)
+	_placement._on_catalog_item_pressed("quarry")   # 2026-12-23: B는 건설판만 연다
 	_push_left_click(_screen_pos_of(stone_spot))
 	var quarries := get_nodes_in_group("quarries")
 	_check(quarries.size() == 1, "Quarry3D placed onto the Stone Deposit")
@@ -553,8 +551,7 @@ func _deplete_regrow_check() -> void:
 func _wall_gate_build() -> void:
 	_resources.add("wood", 40)
 	_pan_for(Vector3(12, 0, -86))
-	_push_key(KEY_3)
-	_push_key(KEY_B)
+	_placement._on_catalog_item_pressed("wall")   # 2026-12-23: B는 건설판만 연다
 	_check(_placement.is_active(), "build mode re-enters for walls")
 	# 클릭/차감 확인은 같은 tick 안에서 수행한다(생산 입금과의 경합 제거).
 	var wood_before_walls := _wood()

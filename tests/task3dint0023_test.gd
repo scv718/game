@@ -285,8 +285,7 @@ func _build_yard() -> void:
 		_resources.add("wood", 60)
 		_wood_before_yard = _wood()
 		_pan_for(YARD_SPOT)
-		_push_key(KEY_1)
-		_push_key(KEY_B)
+		_placement._on_catalog_item_pressed("lumberyard")   # 2026-12-23: B는 건설판만 연다
 		_push_left_click(_screen_pos_of(YARD_SPOT))
 	_wait += 1
 	if _wait < SETTLE_FRAMES:
@@ -308,8 +307,7 @@ func _build_quarry() -> void:
 	if _wait == 0:
 		_wood_after_build = _wood()
 		_pan_for(DEPOSIT_SPOT)
-		_push_key(KEY_2)
-		_push_key(KEY_B)
+		_placement._on_catalog_item_pressed("quarry")   # 2026-12-23: B는 건설판만 연다
 		_push_left_click(_screen_pos_of(DEPOSIT_SPOT))
 	_wait += 1
 	if _wait < SETTLE_FRAMES:

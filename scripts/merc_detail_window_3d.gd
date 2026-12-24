@@ -1,34 +1,35 @@
 extends Control
 class_name MercDetailWindow3D
 
-## 용병 상세창(2026-12-03 UI v0.2, docs/design/screens/03_mercenary).
-## 왼쪽: 살아 있는 보유 용병 목록(검색·역할 필터). 오른쪽: 초상·이름·등급·직업·역할·속성·HP,
-## 탭 [능력치·스킬 / 룬 / 장비]. 수치는 MercenaryData·MercCare3D·실제 Actor에서 읽고, 룬은 Runes3D로 끼우고 뺀다.
-## 새 게임 규칙(스킬 직접 시전·장비 교체 등)은 넣지 않는다. 장비는 읽기 전용 안내.
+## 용병 정보(2026-12-23 지휘관의 장부). 왼쪽 쪽: 전신·등급 도장·체력·능력치·보유 용병 얼굴(검색·역할 거르기).
+## 오른쪽 쪽: 스킬(어디를 때리는지 칸 그림)·룬·장비. 수치는 MercenaryData·MercCare3D·실제 Actor에서 읽고, 룬은 Runes3D로 끼우고 뺀다.
+## 장비는 한손검 맞바꾸기만 된다(MercSwords3D). 다른 장비는 읽기 전용 안내.
 
 const GROUP := "merc_detail_window"
-const DESIGN := preload("res://scripts/command_theme.gd")
-const PALETTE := DESIGN.WOOD_PALETTE
+const Kit := preload("res://scripts/window_kit.gd")
+const Style := preload("res://scripts/board_style.gd")
+const SkillMark := preload("res://scripts/skill_mark.gd")
+const PALETTE := Kit.PAGE
 const ItemIcons := preload("res://scripts/item_icons.gd")
 const SKILL_CONCEPT_ATLAS := preload("res://ui/icons/skills/skill_concepts_atlas.png")
 const ROLE_KO := {"elite": "정예", "leader": "부대장", "bench": "대기"}
 const FILTERS := [["", "전체"], ["elite", "정예"], ["leader", "부대장"], ["bench", "대기"]]
 
 var selected_id := ""
+var k := 1.0
 var _filter := ""
-var _panel: PanelContainer
-var _phase_label: Label
+var _shade: TextureRect
+var _book: Panel
+var _tabs: HBoxContainer
+var _left: VBoxContainer
+var _right: ScrollContainer
+var _who: VBoxContainer
+var _tools: HBoxContainer
+var _count: Label
 var _search: LineEdit
 var _filter_buttons := {}
-var _list: VBoxContainer
-var _head: HBoxContainer
-var _tabs: TabContainer
-var _stats_tab: VBoxContainer
-var _skill_tab: VBoxContainer
-var _rune_tab: VBoxContainer
-var _gear_tab: VBoxContainer
-var _hp_bar: ProgressBar
-var _hp_label: Label
+var _list: HFlowContainer
+var _skills: VBoxContainer
 var _signature := ""
 
 
@@ -50,7 +51,7 @@ static func open_in(tree: SceneTree, merc_id: String = "") -> MercDetailWindow3D
 func _ready() -> void:
 	name = "MercDetailWindow3D"
 	add_to_group(GROUP)
-	theme = DESIGN.create(PALETTE)
+	set_meta("own_theme", true)
 	z_index = 50
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -60,22 +61,17 @@ func _ready() -> void:
 	hide()
 
 
+## 왼쪽 위 시간판은 책 밖에 보이므로 속도 버튼을 그대로 누를 수 있다.
+func _has_point(point: Vector2) -> bool:
+	return not Rect2(0, 0, _book.position.x, 240 * k).has_point(point)
+
+
 func _roster() -> Node:
 	return get_tree().get_first_node_in_group("mercenary_roster_3d")
 
 
 func _squads() -> Node:
 	return get_tree().get_first_node_in_group("squad_roster_3d")
-
-
-func _label(text: String, parent: Node, size: int = 14, color: Color = PALETTE.TEXT) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", color)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(label)
-	return label
 
 
 func _button(text: String, parent: Node, callback: Callable) -> Button:
@@ -88,146 +84,59 @@ func _button(text: String, parent: Node, callback: Callable) -> Button:
 	return button
 
 
-func _card(parent: Node, edge: Color = Color(PALETTE.EDGE, 0.6), margin: int = 8) -> PanelContainer:
-	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", DESIGN.box(PALETTE.CARD, edge, margin))
-	card.set_meta("keep_style", true)
-	parent.add_child(card)
-	return card
-
-
-func _portrait(merc: MercenaryData, size: float) -> TextureRect:
-	var image := TextureRect.new()
-	image.custom_minimum_size = Vector2(size, size)
-	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var actor: Node = _roster().get_actor(merc.id) if _roster() != null else null
-	var look: String = actor._vfx_look if is_instance_valid(actor) else MercSprite3D.look_for(merc.id)
-	var sheet = load(MercSprite3D.sheet_path(look))
-	if sheet is Texture2D:
-		var atlas := AtlasTexture.new()
-		atlas.atlas = sheet
-		atlas.region = MercSprite3D.portrait_region(sheet)
-		image.texture = atlas
-	return image
-
-
 func _build() -> void:
-	var backdrop := ColorRect.new()
-	backdrop.color = Color(0, 0, 0, 0.32)
-	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(backdrop)
-	_panel = PanelContainer.new()
-	_panel.name = "Window"
-	_panel.add_theme_stylebox_override("panel", DESIGN.panel_box(0, PALETTE))
-	_panel.set_meta("keep_style", true)
-	add_child(_panel)
-	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 0)
-	_panel.add_child(root)
-	# 공통 헤더
-	var head_margin := MarginContainer.new()
-	for side in ["left", "right"]:
-		head_margin.add_theme_constant_override("margin_" + side, 16)
-	head_margin.add_theme_constant_override("margin_top", 10)
-	head_margin.add_theme_constant_override("margin_bottom", 10)
-	root.add_child(head_margin)
-	var header := HBoxContainer.new()
-	head_margin.add_child(header)
-	_label("용병 상세", header, 18)
-	_phase_label = _label("", header, 12, PALETTE.MUTED)
-	_phase_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_phase_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var close := _button("닫기  Esc", header, close)
-	close.name = "CloseButton"
-	close.custom_minimum_size = Vector2(96, 30)
-	root.add_child(HSeparator.new())
-	var body := HBoxContainer.new()
-	body.add_theme_constant_override("separation", 0)
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root.add_child(body)
-	# 왼쪽 목록
-	var left_margin := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		left_margin.add_theme_constant_override("margin_" + side, 12)
-	left_margin.custom_minimum_size = Vector2(244, 0)
-	body.add_child(left_margin)
-	var left := VBoxContainer.new()
-	left.add_theme_constant_override("separation", 8)
-	left_margin.add_child(left)
-	var count := _label("", left, 13)
-	count.name = "CountLabel"
-	_search = LineEdit.new()
-	_search.placeholder_text = "이름 또는 직업 검색"
-	_search.text_changed.connect(func(_t: String): _rebuild_list())
-	left.add_child(_search)
-	var filters := HBoxContainer.new()
-	filters.add_theme_constant_override("separation", 4)
-	left.add_child(filters)
+	_shade = Kit.shade(0.1, 0.55)
+	add_child(_shade)
+	_book = Panel.new()
+	_book.name = "Window"
+	_book.set_meta("keep_style", true)
+	add_child(_book)
+	_tabs = Kit.book_tabs(self, "merc", close)
+	_left = VBoxContainer.new()
+	add_child(_left)
+	_who = VBoxContainer.new()
+	_who.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_left.add_child(_who)
+	_tools = HBoxContainer.new()
+	_left.add_child(_tools)
+	_count = Kit.label(_tools, "", "Small")
+	_count.name = "CountLabel"
 	for entry in FILTERS:
-		var b := _button(entry[1], filters, _set_filter.bind(entry[0]))
+		var b := _button(entry[1], _tools, _set_filter.bind(entry[0]))
 		b.toggle_mode = true
-		b.add_theme_font_size_override("font_size", 12)
 		_filter_buttons[entry[0]] = b
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left.add_child(scroll)
-	_list = VBoxContainer.new()
+	_search = LineEdit.new()
+	_search.placeholder_text = "이름, 직업"
+	_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_search.text_changed.connect(func(_t: String): _rebuild_list())
+	_tools.add_child(_search)
+	_list = HFlowContainer.new()
 	_list.name = "MercList"
-	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_list.add_theme_constant_override("separation", 6)
-	scroll.add_child(_list)
-	body.add_child(VSeparator.new())
-	# 오른쪽 상세
-	var right_margin := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		right_margin.add_theme_constant_override("margin_" + side, 16)
-	right_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_child(right_margin)
-	var right := VBoxContainer.new()
-	right.add_theme_constant_override("separation", 12)
-	right_margin.add_child(right)
-	_head = HBoxContainer.new()
-	_head.add_theme_constant_override("separation", 14)
-	right.add_child(_head)
-	_tabs = TabContainer.new()
-	_tabs.name = "DetailTabs"
-	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right.add_child(_tabs)
-	_stats_tab = _tab("능력치")
-	_skill_tab = _tab("스킬")
-	_rune_tab = _tab("룬")
-	_gear_tab = _tab("장비")
-	_fit()
-
-
-func _tab(title: String) -> VBoxContainer:
-	var scroll := ScrollContainer.new()
-	scroll.name = title
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_tabs.add_child(scroll)
-	var margin := MarginContainer.new()
-	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 10)
-	scroll.add_child(margin)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	margin.add_child(box)
-	return box
+	_left.add_child(_list)
+	_right = ScrollContainer.new()
+	_right.name = "RightPage"
+	_right.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(_right)
+	_skills = VBoxContainer.new()
+	_skills.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_right.add_child(_skills)
 
 
 func _fit() -> void:
-	if _panel == null:
-		return
 	var view := get_viewport_rect().size
-	var w := minf(1080.0, view.x - 48.0)
-	var h := minf(620.0, view.y - 52.0 - 57.0 - 24.0)
-	_panel.size = Vector2(w, h)
-	_panel.position = Vector2((view.x - w) / 2.0, 52.0 + (view.y - 52.0 - 57.0 - h) / 2.0)
+	k = Kit.scale_for(view)
+	theme = Kit.theme(PALETTE, k)
+	var book := Kit.book_rect(view, k)
+	_book.position = book.position
+	_book.size = book.size
+	_book.add_theme_stylebox_override("panel", Kit.book_box(k))
+	Kit.place_tabs(_tabs, book, k)
+	for entry in [[_left, 0], [_right, 1]]:
+		var page := Kit.page_rect(book, k, entry[1])
+		entry[0].position = page.position
+		entry[0].size = page.size
+	if visible:
+		_refresh()
 
 
 func open(merc_id: String = "") -> void:
@@ -235,10 +144,8 @@ func open(merc_id: String = "") -> void:
 	if merc_id == "" and not mercs.is_empty():
 		merc_id = mercs[0].id
 	selected_id = merc_id
-	_signature = ""
-	_fit()
 	show()
-	_refresh()
+	_fit()
 
 
 func close() -> void:
@@ -264,10 +171,6 @@ func _hp(merc: MercenaryData) -> int:
 	return actor.current_hp if is_instance_valid(actor) else MercCare3D.hp(merc)
 
 
-func _grade(merc: MercenaryData) -> String:
-	return str(MercCandidates.GRADE_NAMES.get(str(merc.get_meta("grade", "common")), "일반"))
-
-
 func _process(_delta: float) -> void:
 	if not visible:
 		return
@@ -279,7 +182,7 @@ func _process(_delta: float) -> void:
 func _detail_signature(merc: MercenaryData) -> String:
 	var condition: Array = []
 	if merc != null:
-		condition = [MercCare3D.is_wounded(merc), MercCare3D.fatigue(merc), MercCare3D.busy_reason(merc), _equipment(merc)]
+		condition = [MercCare3D.is_wounded(merc), MercCare3D.fatigue(merc), MercCare3D.busy_reason(merc), DefensePosts3D.post_of_merc(merc), _equipment(merc), MercSwords3D.busy_block(merc)]
 	return str([_mercs().map(func(m): return [m.id, m.level, _hp(m), _role(m.id)]),
 		Runes3D.stock(get_tree()), Runes3D.equipped(merc), Runes3D.active(get_tree(), merc), GameTime.get_phase(), selected_id, condition])
 
@@ -287,62 +190,56 @@ func _detail_signature(merc: MercenaryData) -> String:
 func _refresh() -> void:
 	var merc: MercenaryData = MercenaryRoster.get_mercenary(selected_id)
 	_signature = _detail_signature(merc)
-	_phase_label.text = "낮 · 관리" if GameTime.get_phase() == GameTime.Phase.DAY else "밤 · 전투 중 (시간은 흐릅니다)"
 	_rebuild_list()
 	_rebuild_detail()
 
+
+# ── 왼쪽 쪽 ──────────────────────────────────────────────────
 
 func _rebuild_list() -> void:
 	for b in _filter_buttons:
 		_filter_buttons[b].set_pressed_no_signal(b == _filter)
 	var mercs := _mercs()
-	var count: Label = _list.get_parent().get_parent().get_node("CountLabel")
-	count.text = "보유 용병 %d / %d" % [mercs.size(), InnCapacity.get_mercenary_capacity()]
-	for child in _list.get_children():
-		_list.remove_child(child)
-		child.queue_free()
+	_count.text = "용병 %d / %d" % [mercs.size(), InnCapacity.get_mercenary_capacity()]
+	Kit.clear(_list)
 	var query := _search.text.strip_edges().to_lower()
-	var shown := 0
 	for merc in mercs:
 		var m: MercenaryData = merc
 		if _filter != "" and _role(m.id) != _filter:
 			continue
 		if query != "" and not (m.display_name.to_lower().contains(query) or m.get_class_name_ko().contains(query)):
 			continue
-		shown += 1
-		var picked := m.id == selected_id
-		var card := _card(_list, PALETTE.ACCENT if picked else Color(PALETTE.EDGE, 0.6), 6)
-		card.name = "Merc_" + m.id
-		card.mouse_filter = Control.MOUSE_FILTER_STOP
-		card.gui_input.connect(func(event: InputEvent):
-			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-				select(m.id))
-		var row := HBoxContainer.new()
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card.add_child(row)
-		row.add_child(_portrait(m, 36))
-		var names := VBoxContainer.new()
-		names.add_theme_constant_override("separation", 0)
-		names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		names.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(names)
-		var top := HBoxContainer.new()
-		top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		names.add_child(top)
-		_label(m.display_name, top, 13)
-		_label(ROLE_KO.get(_role(m.id), ""), top, 11, PALETTE.ACCENT)
-		_label("Lv.%d · %s · %s" % [m.level, _grade(m), m.get_class_name_ko()], names, 11, PALETTE.MUTED)
-		var bar := ProgressBar.new()
-		bar.show_percentage = false
-		bar.custom_minimum_size = Vector2(0, 4)
-		bar.max_value = m.max_hp
-		bar.value = _hp(m)
-		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		if bar.value < m.max_hp * 0.5:
-			bar.add_theme_stylebox_override("fill", DESIGN.bar_fill(PALETTE.BAD))
-		names.add_child(bar)
-	if shown == 0:
-		_label("조건에 맞는 용병이 없습니다", _list, 12, PALETTE.MUTED)
+		var face := Button.new()
+		face.name = "Merc_" + m.id
+		face.focus_mode = Control.FOCUS_NONE
+		face.custom_minimum_size = Vector2(52, 58) * k
+		face.tooltip_text = "%s  %s, 레벨 %d%s" % [m.display_name, m.get_class_name_ko(), m.level, "\n" + ROLE_KO[_role(m.id)] if ROLE_KO.has(_role(m.id)) else ""]
+		for state in ["normal", "hover", "pressed", "focus"]:
+			face.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+		var grade: Color = Style.GRADES.get(str(m.get_meta("grade", "common")), Style.GRADES.common)
+		var picture := Style.portrait(Kit.look_of(get_tree(), m.id))
+		var ratio := clampf(float(_hp(m)) / maxf(m.max_hp, 1.0), 0.0, 1.0)
+		face.draw.connect(_draw_face.bind(face, picture, grade, ratio, m.id == selected_id))
+		face.pressed.connect(select.bind(m.id))
+		_list.add_child(face)
+	if _list.get_child_count() == 0:
+		Kit.label(_list, "조건에 맞는 용병이 없습니다", "Small")
+
+
+func _draw_face(face: Button, picture: Texture2D, grade: Color, ratio: float, chosen: bool) -> void:
+	var side := 52.0 * k
+	var up := 0.0 if chosen or face.is_hovered() else 4.0 * k
+	var seat := Rect2(0, up, side, side)
+	face.draw_rect(seat, PALETTE.ACCENT if chosen else PALETTE.TEXT)
+	face.draw_rect(seat.grow(-2 * k), grade)
+	face.draw_rect(seat.grow(-4 * k), Color("3a405a"))
+	if picture != null:
+		face.draw_texture_rect(picture, seat.grow(-4 * k), false)
+	if ratio < 1.0:
+		face.draw_rect(Rect2(seat.position + Vector2(4, 43) * k, Vector2(44, 5) * k), Color("1c100a"))
+		face.draw_rect(Rect2(seat.position + Vector2(4, 43) * k, Vector2(44 * ratio, 5) * k), Style.GOOD if ratio >= 0.5 else Style.BAD)
+	if chosen:
+		face.draw_rect(Rect2(0, side + 2 * k, side, 4 * k), PALETTE.ACCENT)
 
 
 func select(merc_id: String) -> void:
@@ -350,43 +247,68 @@ func select(merc_id: String) -> void:
 	_refresh()
 
 
-func _clear(box: Node) -> void:
-	for child in box.get_children():
-		box.remove_child(child)
-		child.queue_free()
+## 등급 도장. 컨테이너가 기울기를 지우므로 빈 칸 안에 넣는다.
+func _stamp(parent: Node, text: String, color: Color) -> void:
+	var seat := Control.new()
+	seat.custom_minimum_size = Vector2(104, 56) * k
+	parent.add_child(seat)
+	var mark := Kit.label(seat, text, "Head")
+	mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mark.add_theme_color_override("font_color", color)
+	mark.add_theme_stylebox_override("normal", Style.flat(Color.TRANSPARENT, 6 * k, color, maxi(2, roundi(3 * k))))
+	mark.size = Vector2(92, 40) * k
+	mark.position = Vector2(6, 12) * k
+	mark.pivot_offset = mark.size / 2
+	mark.rotation = deg_to_rad(-6)
 
 
 func _rebuild_detail() -> void:
-	_clear(_head)
-	_clear(_stats_tab)
-	_clear(_skill_tab)
-	_clear(_rune_tab)
-	_clear(_gear_tab)
+	Kit.clear(_who)
+	Kit.clear(_skills)
 	var merc: MercenaryData = MercenaryRoster.get_mercenary(selected_id)
 	if merc == null or not merc.alive:
-		_label("보유 용병이 없습니다. 주점에서 고용하세요.", _head, 14, PALETTE.MUTED)
-		_tabs.hide()
+		Kit.label(_who, "아직 용병이 없습니다", "Title")
+		Kit.label(_who, "주점에서 용병을 고용하면 이 장부에 적힙니다.", "", true)
 		return
-	_tabs.show()
-	var frame := _card(_head, Color(PALETTE.EDGE, 0.6), 4)
-	frame.add_child(_portrait(merc, 72))
+	var grade_key := str(merc.get_meta("grade", "common"))
+	var head := HBoxContainer.new()
+	_who.add_child(head)
 	var names := VBoxContainer.new()
-	names.add_theme_constant_override("separation", 2)
+	names.add_theme_constant_override("separation", 0)
 	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_head.add_child(names)
+	head.add_child(names)
+	Kit.label(names, merc.display_name, "Title")
 	var line := HBoxContainer.new()
 	names.add_child(line)
-	_label(merc.display_name, line, 20)
-	_label("%s · %s" % [_grade(merc), merc.get_class_name_ko()], line, 12, PALETTE.MUTED).size_flags_vertical = Control.SIZE_SHRINK_END
-	var element := ElementSkills3D.element_of_look(MercSprite3D.look_for(merc.id))
-	var info := HBoxContainer.new()
-	names.add_child(info)
-	_label("Lv.%d / %d" % [merc.level, ElementSkills3D.MAX_LEVEL], info, 13)
+	Kit.label(line, "%s, 레벨 %d" % [merc.get_class_name_ko(), merc.level], "Small")
 	var role := _role(merc.id)
 	if role != "":
-		_label(ROLE_KO[role], info, 13, PALETTE.ACCENT)
+		Kit.label(line, ROLE_KO[role], "Accent")
+	var element := ElementSkills3D.element_of_look(MercSprite3D.look_for(merc.id))
 	if element != "":
-		_label("고유 속성 · %s" % ElementSkills3D.ELEMENT_NAMES[element], info, 13, ElementSkills3D.ELEMENT_COLORS[element])
+		Kit.label(line, "%s 속성" % ElementSkills3D.ELEMENT_NAMES[element], "Accent").add_theme_color_override("font_color", ElementSkills3D.ELEMENT_COLORS[element].darkened(0.6))
+	_stamp(head, str(MercCandidates.GRADE_NAMES.get(grade_key, "일반")), Color(Style.GRADES.get(grade_key, Style.GRADES.common)).darkened(0.4))
+	# 전신
+	var stage := PanelContainer.new()
+	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stage.set_meta("keep_style", true)
+	stage.add_theme_stylebox_override("panel", _stage_box())
+	_who.add_child(stage)
+	Kit.picture(stage, Kit.figure(Kit.look_of(get_tree(), merc.id)), Vector2(0, 120 * k))
+	# 체력
+	var hp := _hp(merc)
+	var life := HBoxContainer.new()
+	_who.add_child(life)
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0, 14 * k)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.max_value = merc.max_hp
+	bar.value = hp
+	bar.add_theme_stylebox_override("fill", Style.flat(PALETTE.BAD if hp < merc.max_hp * 0.35 else PALETTE.GOOD, 0))
+	life.add_child(bar)
+	Kit.label(life, "%d / %d" % [hp, merc.max_hp], "Num")
 	var states: Array[String] = []
 	if MercCare3D.is_wounded(merc):
 		states.append("부상")
@@ -395,92 +317,93 @@ func _rebuild_detail() -> void:
 	var busy := MercCare3D.busy_reason(merc)
 	if busy != "":
 		states.append(busy)
-	var condition := _label("정상" if states.is_empty() else " · ".join(states), names, 12, PALETTE.MUTED if states.is_empty() else PALETTE.BAD)
+	var condition := Kit.label(life, "정상" if states.is_empty() else ", ".join(states), "Good" if states.is_empty() else "Bad")
 	condition.name = "MercCondition"
-	var hp_box := VBoxContainer.new()
-	hp_box.custom_minimum_size = Vector2(240, 0)
-	hp_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_head.add_child(hp_box)
-	_label("현재 체력", hp_box, 12, PALETTE.MUTED)
-	_hp_label = _label("%d / %d" % [_hp(merc), merc.max_hp], hp_box, 18)
-	_hp_bar = ProgressBar.new()
-	_hp_bar.show_percentage = false
-	_hp_bar.custom_minimum_size = Vector2(0, 6)
-	_hp_bar.max_value = merc.max_hp
-	_hp_bar.value = _hp(merc)
-	_hp_bar.add_theme_stylebox_override("fill", DESIGN.bar_fill(PALETTE.BAD if _hp(merc) < merc.max_hp * 0.35 else PALETTE.GOOD))
-	hp_box.add_child(_hp_bar)
-	_build_stats(merc)
+	# 능력치
+	var stats := HBoxContainer.new()
+	stats.name = "Stats"
+	_who.add_child(stats)
+	var reach := RangedSkills3D.range_for(merc.merc_class)
+	Kit.stat(stats, "공격력", str(merc.attack_damage))
+	Kit.stat(stats, "공격 간격", "%.1f초" % merc.attack_interval)
+	Kit.stat(stats, "사거리", str(int(reach)) if reach > 0.0 else "근접")
+	Kit.stat(stats, "피로", "%d%%" % roundi(MercCare3D.fatigue(merc) * 100.0))
+	var post := "미지정" if merc.defense_zone == MercenaryData.DefenseZone.NONE else DefensePosts3D.name_of(DefensePosts3D.post_of_merc(merc))
+	Kit.stat(stats, "자리", post).add_theme_font_size_override("font_size", maxi(12, roundi(17 * k)))
 	_build_skills(merc)
 	_build_runes(merc)
 	_build_gear(merc)
 
 
-func _stat_row(grid: GridContainer, name_text: String, value: String) -> void:
-	var n := _label(name_text, grid, 13, PALETTE.MUTED)
-	n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var v := _label(value, grid, 13)
-	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+func _stage_box() -> StyleBox:
+	var ramp := Gradient.new()
+	ramp.colors = PackedColorArray([Color("a9bac3"), Color("cbbd9f")])
+	var texture := GradientTexture2D.new()
+	texture.gradient = ramp
+	texture.fill_to = Vector2(0, 1)
+	var box := StyleBoxTexture.new()
+	box.texture = texture
+	box.set_content_margin_all(6 * k)
+	return box
 
 
-func _build_stats(merc: MercenaryData) -> void:
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 28)
-	grid.add_theme_constant_override("v_separation", 10)
-	grid.custom_minimum_size.x = 280.0
-	grid.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_stats_tab.add_child(grid)
-	_stat_row(grid, "최대 체력", str(merc.max_hp))
-	_stat_row(grid, "기본 공격력", str(merc.attack_damage))
-	_stat_row(grid, "기본 공격 간격", "%.1f초" % merc.attack_interval)
-	var reach := RangedSkills3D.range_for(merc.merc_class)
-	_stat_row(grid, "지상 기본 사거리", "%d 유닛" % int(reach) if reach > 0.0 else "근접")
-	_stat_row(grid, "피로 배율", "%d%%" % roundi(MercCare3D.fatigue(merc) * 100.0))
+# ── 오른쪽 쪽 ────────────────────────────────────────────────
+
+func _section(title: String, note := "") -> void:
+	var row := HBoxContainer.new()
+	_skills.add_child(row)
+	Kit.label(row, title, "Head").size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if note != "":
+		Kit.label(row, note, "Small").size_flags_vertical = Control.SIZE_SHRINK_END
+	var line := ColorRect.new()
+	line.color = PALETTE.TEXT
+	line.custom_minimum_size.y = maxf(1, roundf(2 * k))
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_skills.add_child(line)
 
 
 func _build_skills(merc: MercenaryData) -> void:
 	var slots := ElementSkills3D.slots_for(merc)
-	if slots.is_empty():
-		_label("보유 스킬 없음", _skill_tab, 13, PALETTE.MUTED)
-		return
 	var open_count := slots.filter(func(slot): return merc.level >= int(slot.unlock)).size()
-	_label("해금 %d / %d · 액티브 스킬은 전투 중 자동 사용" % [open_count, slots.size()], _skill_tab, 13, PALETTE.MUTED)
+	_section("스킬", "%d / %d, 전투 중 스스로 씁니다" % [open_count, slots.size()] if not slots.is_empty() else "")
+	if slots.is_empty():
+		Kit.label(_skills, "가진 스킬이 없습니다", "Small")
 	for i in slots.size():
 		var slot: Dictionary = slots[i]
 		var definition: Dictionary = slot.def
 		var unlocked := merc.level >= int(slot.unlock)
 		var passive := str(definition.get("kind", "")) == "passive"
-		var card := _card(_skill_tab, Color(PALETTE.EDGE, 0.5), 8)
+		var card := PanelContainer.new()
 		card.name = "Skill%d" % i
+		card.set_meta("keep_style", true)
+		var plain := Style.flat(Color.TRANSPARENT, 4 * k, Color(PALETTE.TEXT, 0.25))
+		plain.border_width_bottom = 1
+		card.add_theme_stylebox_override("panel", plain)
+		card.tooltip_text = str(definition.get("note", ""))
 		if not unlocked:
-			card.modulate.a = 0.72
+			card.modulate.a = 0.6
+		_skills.add_child(card)
 		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(row)
+		var mark := SkillMark.new()
+		mark.setup(definition, 58 * k)
+		row.add_child(mark)
 		var icon_texture := _skill_icon(str(slot.get("id", "")))
 		if icon_texture != null:
-			var icon := TextureRect.new()
-			icon.custom_minimum_size = Vector2(48, 48)
-			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-			icon.texture = icon_texture
-			icon.tooltip_text = str(definition.get("name", ""))
-			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			row.add_child(icon)
-		var kind := _label("패시브" if passive else "액티브", row, 12, PALETTE.MUTED)
-		kind.custom_minimum_size.x = 52.0
-		kind.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			Kit.picture(row, icon_texture, Vector2(44, 44) * k)
 		var text := VBoxContainer.new()
-		text.add_theme_constant_override("separation", 2)
+		text.add_theme_constant_override("separation", 0)
 		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(text)
-		_label(str(definition.get("name", "?")), text, 14)
+		Kit.label(text, str(definition.get("name", "?")), "Head").add_theme_font_size_override("font_size", maxi(13, roundi(18 * k)))
 		var details := _skill_details(definition, passive)
 		if not details.is_empty():
-			_label(details, text, 12, PALETTE.MUTED).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		var state := _label("사용 가능" if unlocked else "Lv.%d 해금" % int(slot.unlock), row, 12, PALETTE.GOOD if unlocked else PALETTE.MUTED)
-		state.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			Kit.label(text, details, "Small", true)
+		var state := "레벨 %d" % int(slot.unlock) if not unlocked else "항상" if passive else "%s초" % str(snappedf(float(definition.get("cooldown", 0.0)), 0.1)).trim_suffix(".0")
+		Kit.label(row, state, "Good" if unlocked else "Accent").size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 
 func _skill_icon(skill_id: String) -> Texture2D:
@@ -502,22 +425,31 @@ func _skill_icon(skill_id: String) -> Texture2D:
 	return atlas
 
 
-func _skill_details(definition: Dictionary, passive: bool) -> String:
+## 스킬 자료를 한 줄로. 적을 것이 없으면 자료의 설명글을 쓴다.
+static func _skill_details(definition: Dictionary, passive: bool) -> String:
 	var fields: Array[String] = []
 	if passive:
 		var modifiers: Dictionary = definition.get("mod", {})
 		if modifiers.has("power"):
-			fields.append("스킬 위력 ×%s" % str(modifiers.power))
+			fields.append("스킬 위력 %s배" % str(modifiers.power))
 		if modifiers.has("cooldown"):
-			fields.append("재사용 시간 ×%s" % str(modifiers.cooldown))
-		return " · ".join(fields)
-	if definition.has("power"):
-		fields.append("위력 ×%s" % str(definition.power))
-	if definition.has("radius"):
-		fields.append("범위 %s" % str(definition.radius))
-	if float(definition.get("cooldown", 0.0)) > 0.0:
-		fields.append("재사용 %s초" % str(definition.cooldown))
-	return " · ".join(fields)
+			fields.append("재사용 시간 %s배" % str(modifiers.cooldown))
+	else:
+		if definition.has("power"):
+			fields.append("위력 %s배" % str(definition.power))
+		if definition.get("stun", 0.0) is float and float(definition.get("stun", 0.0)) > 0.0:
+			fields.append("%s초 기절" % str(definition.stun))
+		if definition.get("slow") is Array:
+			fields.append("%s초 느려짐" % str(definition.slow[1]))
+		if definition.get("burn") is Array:
+			fields.append("%s초 화상" % str(definition.burn[1]))
+		if definition.has("push"):
+			fields.append("밀어냄")
+		if definition.has("pull") or definition.has("pull_distance"):
+			fields.append("끌어당김")
+		if definition.has("radius"):
+			fields.append("범위 %s" % str(definition.radius))
+	return ", ".join(fields) if not fields.is_empty() else str(definition.get("note", ""))
 
 
 func _build_runes(merc: MercenaryData) -> void:
@@ -525,73 +457,77 @@ func _build_runes(merc: MercenaryData) -> void:
 	var is_leader := _role(merc.id) == "leader"
 	var slots := Runes3D.slot_count(merc, is_leader)
 	var list := Runes3D.equipped(merc)
-	_label("장착 룬 %d / %d칸%s" % [list.size(), slots, " · 부대장: 부대원에게 절반 세기로 퍼짐" if is_leader else ""], _rune_tab, 14)
+	_section("룬", "%d / %d칸%s" % [list.size(), slots, ", 부대원에게 절반 세기로 퍼짐" if is_leader else ""])
 	var row := HFlowContainer.new()
 	row.name = "RuneSlots"
-	row.add_theme_constant_override("separation", 6)
-	_rune_tab.add_child(row)
+	_skills.add_child(row)
 	for i in maxi(slots, list.size()):
 		var b: Button
 		if i < list.size():
-			var disabled := i != Runes3D.leader_slot(merc) if is_leader else i >= slots
+			var disabled := i != Runes3D.leader_slot(merc) if is_leader else i >= slots or list.find(list[i]) != i or not Runes3D.is_live(list[i])   # 같은 룬은 하나만 켜진다
 			if disabled and is_leader:
-				var activate := _button("%d칸 활성화" % (i + 1), row, func():
+				var activate := _button("%d칸 켜기" % (i + 1), row, func():
 					Runes3D.select_leader(tree, merc, i)
 					_refresh())
 				activate.name = "RuneActivate%d" % i
 				activate.disabled = GameTime.get_phase() != GameTime.Phase.DAY
-			b = _button(("비활성 · " if disabled else "") + Runes3D.name_of(list[i]) + "  · 빼기", row, func():
+			elif i > 0 and not disabled and Runes3D.Config.on:
+				var lead := _button("스킬에 붙이기: " + Runes3D.short_name(list[i]), row, func():
+					Runes3D.to_front(tree, merc, i)
+					_refresh())
+				lead.name = "RuneLead%d" % i
+				lead.tooltip_text = "스킬에는 첫 칸 룬 하나만 붙습니다. 이 룬을 첫 칸으로 옮깁니다."
+			b = _button(("꺼짐, " if disabled else "") + Runes3D.name_of(list[i]) + "  빼기", row, func():
 				Runes3D.unequip(tree, merc, i)
 				_refresh())
-			b.add_theme_color_override("font_color", Runes3D.color_of(list[i]))
-			b.icon = ItemIcons.texture_for(Runes3D.res_key(list[i]))
-			b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-			b.tooltip_text = str(Runes3D.DEFS[list[i]].desc)
+			_rune_face(b, list[i])
+			b.tooltip_text = Runes3D.desc_of(list[i])
 		else:
-			b = _button("빈 칸", row, Callable())
+			b = _button("빈 룬 자리", row, Callable())
 			b.disabled = true
 		b.name = "RuneSlot%d" % i
-		b.custom_minimum_size = Vector2(150, 34)
+		b.custom_minimum_size = Vector2(150, 44) * k
 	if not list.is_empty():
 		var used := Runes3D.active(tree, merc)
-		for pair in Runes3D.resolve(used).pairs:
-			_label("%d칸 + %d칸 → %s" % [pair[0] + 1, pair[1] + 1, Runes3D.name_of(pair[2])], _rune_tab, 12)
 		if WatchTower3D.garrisoned_ids(tree).has(merc.id):
-			_label("탑 배치 중 · 이동과 개인 피격·회피 효과 비활성", _rune_tab, 12)
-		var fx := _label("현재 효과 · " + Runes3D.describe(used), _rune_tab, 12, PALETTE.MUTED)
+			Kit.label(_skills, "탑에 있는 동안 돌 껍질, 반석, 안개, 유리, 신기루는 쉬고 있습니다", "Small", true)
+		var line := Runes3D.skill_line(tree, merc)
+		if line != "":
+			Kit.label(_skills, line, "Accent", true).name = "RuneSkillLine"
+		var fx := Kit.label(_skills, "지금 효과\n" + Runes3D.describe(used), "Small", true)
 		fx.name = "RuneEffects"
-		fx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if list.size() >= slots:
-		_label("칸이 모두 찼습니다 · 칸을 눌러 빼면 다른 룬을 끼울 수 있습니다", _rune_tab, 12, PALETTE.MUTED)
+		Kit.label(_skills, "자리가 모두 찼습니다. 룬을 눌러 빼면 다른 룬을 끼울 수 있습니다.", "Small", true)
 		return
-	_rune_tab.add_child(HSeparator.new())
 	var stock := Runes3D.stock(tree)
-	_label("공용 보관 룬", _rune_tab, 14)
 	if stock.is_empty():
-		_label("가진 룬 없음 (던전 · 룬 공방 · 망령)", _rune_tab, 12, PALETTE.MUTED)
+		Kit.label(_skills, "보관 중인 룬이 없습니다. 던전에서 얻고, 잃은 룬은 망령에게서 되찾습니다.", "Small", true)
 		return
+	Kit.label(_skills, "보관 중인 룬", "Small")
 	var grid := GridContainer.new()
 	grid.name = "RuneStock"
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 6)
-	grid.add_theme_constant_override("v_separation", 6)
-	_rune_tab.add_child(grid)
+	grid.columns = 2
+	_skills.add_child(grid)
 	for id in stock:
 		var block := Runes3D.equip_block(tree, merc, id, is_leader)
-		var b := _button("+ %s ×%d" % [Runes3D.name_of(id), stock[id]], grid, func():
-			var result := Runes3D.equip(tree, merc, id, is_leader)
-			if result.get("ok", false) and str(result.get("discovered", "")) != "":
-				var hud := tree.get_first_node_in_group("command_hud_3d")
-				if hud != null:
-					hud._event("룬 반응 발견! %s — 룬 공방에서 합성할 수 있습니다" % Runes3D.name_of(result.discovered), false)
+		var b := _button("%s ×%d" % [Runes3D.name_of(id), stock[id]], grid, func():
+			Runes3D.equip(tree, merc, id, is_leader)
 			_refresh())
 		b.name = "RuneEquip_" + id
 		b.disabled = block != ""
-		b.tooltip_text = block if block != "" else Runes3D.preview(tree, list, id)
-		b.add_theme_color_override("font_color", Runes3D.color_of(id))
-		b.icon = ItemIcons.texture_for(Runes3D.res_key(id))
-		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		b.tooltip_text = Runes3D.describe([id]) if block == "" else block
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_rune_face(b, id)
+
+
+## 종이 위에서 읽히게 룬 색을 짙게 쓴다.
+func _rune_face(b: Button, id: String) -> void:
+	b.add_theme_color_override("font_color", Runes3D.color_of(id).darkened(0.62))
+	b.icon = ItemIcons.texture_for(Runes3D.res_key(id))
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.expand_icon = true
+	b.add_theme_constant_override("icon_max_width", roundi(32 * k))
+	b.custom_minimum_size.y = 44 * k
 
 
 func _equipment(merc: MercenaryData) -> Dictionary:
@@ -608,14 +544,64 @@ func _equipment(merc: MercenaryData) -> Dictionary:
 
 func _build_gear(merc: MercenaryData) -> void:
 	var gear := _equipment(merc)
-	if gear.is_empty():
-		_label("장착한 장비 없음", _gear_tab, 13, PALETTE.MUTED)
+	_section("장비")
 	for slot in gear:
-		var row := HBoxContainer.new()
-		_gear_tab.add_child(row)
-		_label(str(slot), row, 13, PALETTE.MUTED)
-		_label(str(gear[slot]), row, 14)
-	_label("장비 효과는 전투 연동 준비 중입니다.", _gear_tab, 12, PALETTE.MUTED)
+		Kit.label(_skills, "%s: %s" % [slot, gear[slot]])
+	if not gear.is_empty():
+		Kit.label(_skills, "장비 효과는 아직 전투에 쓰이지 않습니다.", "Small", true)
+	_build_sword(merc)
+
+
+## 한손검 맞바꾸기(MercSwords3D). 새 무기를 얻는 곳이 생기기 전까지는 용병끼리 바꾸고 되돌리는 것만 한다.
+func _build_sword(merc: MercenaryData) -> void:
+	var kind := MercSwords3D.other_kind(merc)
+	if kind != "":
+		Kit.label(_skills, "%s: 바꿔 들 수 없습니다. 지금은 한손검끼리만 맞바꿉니다." % kind, "Small", true)
+		return
+	var own := MercSwords3D.owner_of(merc) == merc.id
+	var row := HBoxContainer.new()
+	_skills.add_child(row)
+	var held := Kit.label(row, "든 검: " + ("자기 검" if own else MercSwords3D.name_of(MercSwords3D.owner_of(merc))))
+	held.name = "SwordHeld"
+	held.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if not own:
+		var back := _button("원래 검으로", row, func():
+			MercSwords3D.restore(merc)
+			_refresh())
+		back.name = "SwordRestore"
+		var stuck := MercSwords3D.restore_block(merc)
+		back.disabled = stuck != ""
+		if stuck != "":
+			Kit.label(_skills, stuck, "Small", true)
+		elif MercSwords3D.holder_of(merc.id) == null:
+			Kit.label(_skills, "되돌리면 지금 든 검은 내려놓습니다. 주인이 죽은 검은 주인과 함께 묻힙니다.", "Small", true)
+		Kit.label(_skills, "장부 그림은 원래 검으로 그려져 있습니다. 전장과 던전에서는 바꾼 검을 듭니다.", "Small", true)
+	var busy := MercSwords3D.busy_block(merc)
+	if busy != "":
+		Kit.label(_skills, busy, "Small", true)
+	var others := _mercs().filter(func(m): return m.id != merc.id)
+	var wrong := others.filter(func(m): return MercSwords3D.other_kind(m) != "")
+	others = others.filter(func(m): return MercSwords3D.other_kind(m) == "")
+	Kit.label(_skills, "맞바꿀 상대 (능력치는 그대로입니다)" if not others.is_empty() else "맞바꿀 한손검 용병이 더 없습니다.", "Small")
+	var grid := GridContainer.new()
+	grid.name = "SwordSwap"
+	grid.columns = 2
+	_skills.add_child(grid)
+	for other: MercenaryData in others:
+		var block := MercSwords3D.swap_block(merc, other)
+		var text := other.display_name if MercSwords3D.owner_of(other) == other.id else "%s, 든 것은 %s" % [other.display_name, MercSwords3D.name_of(MercSwords3D.owner_of(other))]
+		var b := _button(text if block == "" or block == busy else "%s\n%s" % [text, block], grid, func():
+			MercSwords3D.swap(merc, other)
+			_refresh())
+		b.name = "SwordSwap_" + other.id
+		b.disabled = block != ""
+		b.icon = Style.portrait(Kit.look_of(get_tree(), other.id))
+		b.expand_icon = true
+		b.add_theme_constant_override("icon_max_width", roundi(32 * k))
+		b.custom_minimum_size.y = 44 * k
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if not wrong.is_empty():
+		Kit.label(_skills, "맞바꿀 수 없음: " + ", ".join(wrong.map(func(m): return "%s(%s)" % [m.display_name, MercSwords3D.other_kind(m)])), "Small", true)
 
 
 func _unhandled_input(event: InputEvent) -> void:

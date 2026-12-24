@@ -143,7 +143,7 @@ func _apply_design() -> void:
 			continue
 		var primary: bool = button.name == "NewGame"
 		var normal := DESIGN.box(Color(DESIGN.PANEL, 0.94), DESIGN.ACCENT if primary else DESIGN.EDGE, 12)
-		var hover := DESIGN.box(Color("363d38"), DESIGN.ACCENT, 12)
+		var hover := DESIGN.box(Color("564330"), DESIGN.ACCENT, 12)
 		var focus := DESIGN.box(Color.TRANSPARENT, DESIGN.ACCENT, 12)
 		var disabled := DESIGN.box(Color(DESIGN.PANEL, 0.6), Color(DESIGN.EDGE, 0.4), 12)
 		button.add_theme_stylebox_override("normal", normal)

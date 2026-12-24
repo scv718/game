@@ -129,6 +129,11 @@ const RADIUS_DISC_HEIGHT_UNITS := 0.04
 const RADIUS_RING_THICKNESS_UNITS := 0.2
 const RADIUS_RING_Y_UNITS := 0.08
 
+## 건설 목록의 항목별 한 줄 설명(옛 목록과 HUD 건설판이 같이 쓴다).
+const CATALOG_HINTS := {"quarry": "광맥 위에 짓기 · 광부 2명", "wall": "연속 배치", "house": "원하는 곳에 짓기 · 일반병 +2 · R 회전",
+	"road_dirt": "두 번 클릭해 깔기", "road_stone": "두 번 클릭해 깔기", "town_wall": "R로 회전 · 체력 200", "stone_wall": "건축 길드 Lv.3 · 채석장 광부 · 체력 400", "watchtower": "일반병 1 또는 궁수·마법사 1 올리기", "torch": "밤에 둘레 10칸을 밝힘 · 어둠 속 적은 궁수 사거리 60%", "ballista": "돌 성벽 위에만 · 밤에 자동으로 꿰뚫는 큰 화살", "mage_tower": "마법사 1명 올리기 · 밤에 마력 구슬 범위 공격",
+	"move": "성 포함 모든 건물"}
+
 signal mode_changed(active: bool)
 signal feedback(text: String)
 signal building_type_changed(building_type: String)
@@ -216,8 +221,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				else:
 					_set_remove_mode(not _remove_mode)
 			return
-	if event.is_action_pressed("build"):
-		_toggle_catalog()
+	if event.is_action_pressed("build", false, true):
+		# PC 화면에서는 나무 건설판이 목록을 맡는다. HUD가 없는 장면만 아래 옛 목록을 쓴다.
+		var command_hud := get_tree().get_first_node_in_group("command_hud_3d")
+		if command_hud != null and command_hud.has_method("toggle_build"):
+			command_hud.toggle_build()
+		else:
+			_toggle_catalog()
 		get_viewport().set_input_as_handled()
 		return
 	elif event.is_action_pressed("ui_cancel"):
@@ -1095,9 +1105,7 @@ func _add_catalog_button(grid: GridContainer, asset_name: String, category: Stri
 		button.pressed.connect(_on_catalog_item_pressed.bind(asset_name))
 		column.add_child(button)
 		var hint := Label.new()
-		hint.text = {"quarry": "광맥 위에 짓기 · 광부 2명", "wall": "연속 배치", "house": "원하는 곳에 짓기 · 일반병 +2 · R 회전",
-			"road_dirt": "두 번 클릭해 깔기", "road_stone": "두 번 클릭해 깔기", "town_wall": "R로 회전 · 체력 200", "stone_wall": "건축 길드 Lv.3 · 채석장 광부 · 체력 400", "watchtower": "일반병 1 또는 궁수·마법사 1 올리기", "torch": "밤에 둘레 10칸을 밝힘 · 어둠 속 적은 궁수 사거리 60%", "ballista": "돌 성벽 위에만 · 밤에 자동으로 꿰뚫는 큰 화살", "mage_tower": "마법사 1명 올리기 · 밤에 마력 구슬 범위 공격",
-			"move": "성 포함 모든 건물"}.get(asset_name, "위치 선택 후 배치")
+		hint.text = CATALOG_HINTS.get(asset_name, "위치 선택 후 배치")
 		hint.add_theme_font_size_override("font_size", 12)
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		hint.set_meta("catalog_hint_for", asset_name)

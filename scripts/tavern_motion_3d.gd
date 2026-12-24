@@ -80,7 +80,7 @@ var _return_tip := 0.0
 var _rest_until := -INF
 
 
-func setup(model: Node3D, player: AnimationPlayer, model_key: String, seat_index: int) -> void:
+func setup(model: Node3D, player: AnimationPlayer, model_key: String, seat_index: int, with_mug := true) -> void:
 	var skeletons := model.find_children("*", "Skeleton3D", true, false)
 	if skeletons.is_empty() or not _rest.is_empty():
 		return
@@ -110,7 +110,7 @@ func setup(model: Node3D, player: AnimationPlayer, model_key: String, seat_index
 	_phase = float(model_key.hash() % 47) * 0.071 + (_seat + 1) * 1.5
 	_period = PERIODS[_seat + 1] + 0.39 * sin(_phase)
 	_time = OFFSETS[_seat + 1]
-	if _seat in [-1, 0, 1, 4]:
+	if with_mug and _seat in [-1, 0, 1, 4]:
 		_mug = MeshInstance3D.new()
 		_mug.name = "TavernTankard"
 		_mug.mesh = _tankard()

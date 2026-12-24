@@ -8,12 +8,27 @@ class_name ShopInteriorUI
 ## - 작업대(가운데)를 누르면 만드는 창, 점원(카운터 뒤, 상점 NPC 그림)을 누르면 업그레이드·구매 창.
 ##   연금술 길드: 플라스크 = 포션 제조 / 점원 = 물약 판매·길드 성장 (기존 물자 창 village_supply_ui를 그 부분만 열어 쓴다)
 ##   대장간: 모루 = 용병 무기·방어구 강화(Smithy3D) / 점원 = 대장간 업그레이드
-##   룬 공방: 룬 제단 = 룬 새기기·합성(Runes3D) / 점원 = 업그레이드·보관 룬·룬 도감
+##   룬 공방: 룬 제단 = 룬 합치기·나누기·룬 도감(Runes3D) / 점원 = 업그레이드·보관 룬
 ##   주방: 스튜 솥·점원 = 요리 / 시장: 점원 = 자원 사고팔기 / 식료품점: 점원 = 식재료 사고팔기
 ## - 낮에는 가게 안에 있는 동안 시간이 멈춘다. Esc·나가기로 마을로 돌아간다.
 
 const GROUP := "shop_interior_ui"
 const ItemIcons := preload("res://scripts/item_icons.gd")
+## 2026-12-23 방 안으로: 그림이 화면을 채우고, 간판·돈주머니·창은 매단 나무판이다.
+const Kit := preload("res://scripts/window_kit.gd")
+const Style := preload("res://scripts/board_style.gd")
+## 점원과 거래하는 일밖에 없는 가게는 들어가면 바로 그 판을 편다.
+## 그림 대신 3D 방을 쓰는 가게(주점과 같은 무대). 방 스크립트와 점원 모델만 적으면 된다.
+const Stage := preload("res://scripts/tavern_stage_3d.gd")
+const ROOMS := {
+	"svc_trading": [preload("res://scripts/market_room_3d.gd"), "resident_housewife", "coin"],
+	"svc_smithy": [preload("res://scripts/smithy_room_3d.gd"), "resident_porter", "blade"],
+	"svc_alchemy": [preload("res://scripts/alchemy_room_3d.gd"), "resident_granny", "herb"],
+	"svc_runesmith": [preload("res://scripts/runesmith_room_3d.gd"), "resident_elder", "magic"],
+	"svc_kitchen": [preload("res://scripts/kitchen_room_3d.gd"), "resident_redhair", "mug"],
+	"grocery": [preload("res://scripts/grocery_room_3d.gd"), "resident_farmer", "coin"],
+}
+const COUNTER_ONLY := ["svc_kitchen", "svc_trading", "grocery"]
 const DIR := "res://assets/production/shop_interiors/"
 ## 점원 그림: 정면을 보는 그림(2026-11-20, PixelLab rotate south-east → south). 마을 바깥 NPC는 없애고 안에만 둔다.
 const KEEPER_DIR := "res://assets/production/npcs/shop_front/"
@@ -23,7 +38,7 @@ const WARM := Color(1.0, 0.9, 0.78)
 const SHOPS := {
 	"svc_alchemy": ["alchemy", "연금술 길드", "svc_alchemy", "조합 플라스크", "포션 조합", "물약 판매 · 길드 성장"],
 	"svc_smithy": ["smithy", "대장간", "svc_smithy", "모루", "무기 · 방어구 강화", "대장간 업그레이드"],
-	"svc_runesmith": ["runesmith", "룬 공방", "svc_runesmith", "룬 제단", "룬 새기기 · 합성", "업그레이드 · 룬 보관함"],
+	"svc_runesmith": ["runesmith", "룬 공방", "svc_runesmith", "룬 제단", "룬 합치기 · 나누기", "업그레이드 · 룬 보관함"],
 	"svc_kitchen": ["kitchen", "주방", "svc_kitchen", "스튜 솥", "요리하기", "요리하기"],
 	"svc_trading": ["market", "시장", "svc_trading", "", "", "자원 사고팔기"],
 	"grocery": ["grocery", "식료품점", "svc_farm", "", "", "식재료 사고팔기"],
@@ -31,9 +46,14 @@ const SHOPS := {
 
 var kind := ""
 var _bg: TextureRect
+var _stage := Stage.new()
+var _shade: TextureRect
 var _keeper: Control
 var _keeper_sprite: TextureRect
 var _keeper_tag: Label
+var k := 1.0
+var _sign: Array
+var _purse: PanelContainer
 var _station: Control
 var _station_tag: Label
 var _title: Label
@@ -42,6 +62,7 @@ var _note: Label
 var _panel: PanelContainer
 var _panel_title: Label
 var _body: VBoxContainer
+var _scroll: ScrollContainer
 var _info := {}
 var _panel_mode := ""  # "station" / "keeper" / ""
 var _saved_scale := -1.0
@@ -66,7 +87,7 @@ static func is_open(tree: SceneTree) -> bool:
 
 
 static func has_shop(shop_kind: String) -> bool:
-	return SHOPS.has(shop_kind) and ResourceLoader.exists(DIR + str(SHOPS[shop_kind][0]) + ".png")
+	return ROOMS.has(shop_kind) or SHOPS.has(shop_kind) and ResourceLoader.exists(DIR + str(SHOPS[shop_kind][0]) + ".png")
 
 
 ## 가게 안으로 들어간다. 화면이 없으면 고용 게시판과 같은 HUD에 만든다.
@@ -84,17 +105,12 @@ static func open_in(tree: SceneTree, shop_kind: String) -> ShopInteriorUI:
 
 func _ready() -> void:
 	add_to_group(GROUP)
-	theme = preload("res://scripts/command_theme.gd").create()
+	set_meta("own_theme", true)
 	z_index = 60
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var shade := ColorRect.new()
-	shade.color = Color(0.05, 0.04, 0.04, 0.83)
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(shade)
 	_bg = TextureRect.new()
 	var ambience := ShaderMaterial.new()
 	ambience.shader = preload("res://shaders/interior_ambience.gdshader")
@@ -105,6 +121,13 @@ func _ready() -> void:
 	_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bg.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	add_child(_bg)
+	_stage.name = "ShopStage"
+	_stage.board_requested.connect(func(id: String): _use("station" if id == Stage.BOARD else "keeper"))
+	_stage.picked.connect(close_panel.unbind(1))   # 판이 펴진 채 빈 곳을 누름
+	_stage.hide()
+	add_child(_stage)
+	_shade = Kit.shade(0.5, 0.5)
+	add_child(_shade)
 	# 작업대: 그림 위 투명 영역(마우스를 올리면 금빛 테두리)
 	_station = Control.new()
 	_station.name = "Station"
@@ -154,38 +177,20 @@ func _ready() -> void:
 	_keeper.add_child(_keeper_sprite)
 	_keeper_tag = _tag()
 	add_child(_keeper_tag)
-	# 위 띠
+	_sign = Kit.signboard(self, "", "")
+	_title = _sign[1]
+	_note = _sign[2]
+	_purse = Kit.board(self, "Sign")
 	var bar := HBoxContainer.new()
-	bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	bar.offset_left = 16
-	bar.offset_right = -16
-	bar.offset_top = 10
-	bar.add_theme_constant_override("separation", 12)
-	add_child(bar)
-	_title = Label.new()
-	_title.add_theme_font_size_override("font_size", 26)
-	_title.add_theme_color_override("font_outline_color", Color.BLACK)
-	_title.add_theme_constant_override("outline_size", 6)
-	bar.add_child(_title)
-	_status = Label.new()
-	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_status.add_theme_color_override("font_color", GOLD)
-	_status.add_theme_color_override("font_outline_color", Color.BLACK)
-	_status.add_theme_constant_override("outline_size", 5)
-	bar.add_child(_status)
+	_purse.add_child(bar)
+	_status = Kit.label(bar, "", "Head")
 	var leave := Button.new()
 	leave.name = "LeaveButton"
-	leave.text = "나가기  [Esc]"
+	leave.text = "나가기"
+	leave.tooltip_text = "마을로 나가기 (Esc)"
 	leave.focus_mode = Control.FOCUS_NONE
 	leave.pressed.connect(close)
 	bar.add_child(leave)
-	_note = Label.new()
-	_note.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_note.offset_top = -40
-	_note.offset_left = 16
-	_note.add_theme_color_override("font_outline_color", Color.BLACK)
-	_note.add_theme_constant_override("outline_size", 5)
-	add_child(_note)
 	_build_panel()
 	resized.connect(_layout)
 
@@ -202,42 +207,21 @@ func _tag() -> Label:
 
 
 func _build_panel() -> void:
-	_panel = PanelContainer.new()
+	_panel = Kit.board(self)
 	_panel.name = "ShopPanel"
-	_panel.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
-	_panel.offset_left = -420
-	_panel.offset_right = -16
-	_panel.offset_top = 60
-	_panel.offset_bottom = -52
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.09, 0.08, 0.07, 0.94)
-	style.border_color = Color("#998157")
-	style.set_border_width_all(2)
-	style.set_content_margin_all(16)
-	_panel.add_theme_stylebox_override("panel", style)
-	add_child(_panel)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
 	_panel.add_child(box)
 	var head := HBoxContainer.new()
 	box.add_child(head)
-	_panel_title = Label.new()
-	_panel_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_panel_title.add_theme_font_size_override("font_size", 21)
-	head.add_child(_panel_title)
-	var x := Button.new()
-	x.text = "×"
-	x.focus_mode = Control.FOCUS_NONE
-	x.pressed.connect(close_panel)
-	head.add_child(x)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	box.add_child(scroll)
+	_panel_title = Kit.label(head, "", "Head", true)
+	Kit.close_button(head, "Esc", close_panel)
+	_scroll = ScrollContainer.new()
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(_scroll)
 	_body = VBoxContainer.new()
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_body.add_theme_constant_override("separation", 8)
-	scroll.add_child(_body)
+	_scroll.add_child(_body)
 	_panel.visible = false
 
 
@@ -246,16 +230,34 @@ func _build_panel() -> void:
 func open_shop(shop_kind: String) -> void:
 	kind = shop_kind
 	var def: Array = SHOPS[kind]
-	(_bg.material as ShaderMaterial).set_shader_parameter("room", AMBIENCE[def[0]])
-	_bg.texture = load(DIR + str(def[0]) + ".png")
-	_info = JSON.parse_string(FileAccess.get_file_as_string(DIR + str(def[0]) + ".json"))
-	var keeper_path := KEEPER_DIR + str(def[2]) + ".png"
-	_keeper_sprite.texture = load(keeper_path) if ResourceLoader.exists(keeper_path) else null
+	_leave_room()
+	var solid := ROOMS.has(kind)
+	_stage.visible = solid
+	_bg.visible = not solid
+	_shade.visible = not solid
+	_keeper.visible = not solid
+	_keeper_tag.visible = not solid
+	_info = {}
+	if solid:
+		_stage.scene = ROOMS[kind][0]
+		_stage.host = {
+			"name": "점원 (%s)" % def[5], "look": ROOMS[kind][1], "icon": ROOMS[kind][2], "mug": false,
+			"bench": "%s (%s)" % [def[3], def[4]] if def[3] != "" and kind not in COUNTER_ONLY else "",
+		}
+		_stage.enter()
+	else:
+		(_bg.material as ShaderMaterial).set_shader_parameter("room", AMBIENCE[def[0]])
+		_bg.texture = load(DIR + str(def[0]) + ".png")
+		_info = JSON.parse_string(FileAccess.get_file_as_string(DIR + str(def[0]) + ".json"))
+		var keeper_path := KEEPER_DIR + str(def[2]) + ".png"
+		_keeper_sprite.texture = load(keeper_path) if ResourceLoader.exists(keeper_path) else null
 	_title.text = str(def[1])
 	_station.visible = str(def[3]) != "" and _info.has("station")
 	_station_tag.text = "%s\n%s" % [def[3], def[4]]
 	_keeper_tag.text = "점원\n%s" % def[5]
-	_note.text = ("%s이나 점원을 눌러 보세요." % def[3]) if _station.visible else "점원을 눌러 보세요."
+	_note.text = ("%s 또는 점원을 누르세요" % def[3]) if _station.visible or solid and def[3] != "" else "점원을 누르세요"
+	if kind in COUNTER_ONLY:
+		_note.text = str(def[5])
 	visible = true
 	close_panel()
 	var time := _time()
@@ -264,12 +266,15 @@ func open_shop(shop_kind: String) -> void:
 		time.set_time_scale(0.0)
 	_refresh_status()
 	_layout.call_deferred()
+	if kind in COUNTER_ONLY:
+		talk_to_keeper()
 
 
 func close() -> void:
 	if not visible:
 		return
 	visible = false
+	_leave_room()
 	var supply := get_tree().get_first_node_in_group("village_supply_ui")
 	if supply != null and supply.visible:
 		supply.close()
@@ -279,9 +284,26 @@ func close() -> void:
 	_saved_scale = -1.0
 
 
+func _leave_room() -> void:
+	if _stage.room != null:
+		_stage.leave()
+
+
 func close_panel() -> void:
 	_panel_mode = ""
 	_panel.visible = false
+	_look()
+
+
+## 3D 방: 펴진 판이 다루는 작업대나 점원 쪽으로 카메라를 옮긴다. 비우면 방 전체를 본다.
+func _look(id := "", instant := false) -> void:
+	if _stage.room == null:
+		return
+	var span := 0.0
+	if id != "":   # 물자 판은 왼쪽 목록과 오른쪽 상세로 나뉘어 가운데가 빈다
+		span = size.x - _panel.position.x if _panel.visible else 40.0 * k
+	if id != _stage._chosen or not is_equal_approx(span, _stage._focus_width):
+		_stage.focus(id, span, instant)
 
 
 func _input(event: InputEvent) -> void:
@@ -310,37 +332,41 @@ func bg_rect() -> Rect2:
 	if _bg.texture == null:
 		return Rect2(Vector2.ZERO, size)
 	var tex_size := _bg.texture.get_size()
-	var s := minf(2.0, minf(size.x / tex_size.x, size.y / tex_size.y))
+	var s := maxf(size.x / tex_size.x, size.y / tex_size.y)
 	var draw := tex_size * s
 	return Rect2((size - draw) * 0.5, draw)
 
 
 func _layout() -> void:
-	if _bg.texture == null:
+	if kind == "":
+		return
+	k = Kit.scale_for(size)
+	theme = Kit.theme(Kit.ROOM, k)
+	_sign[0].position = Vector2(28, 26) * k
+	_sign[0].size = Vector2.ZERO
+	_place_purse.call_deferred()
+	var wide := minf(500 * k, size.x * 0.46)
+	_panel.position = Vector2(size.x - wide - 28 * k, 108 * k)
+	_panel.size = Vector2(wide, size.y - 136 * k)
+	Kit.hang(_panel, k, 14 * k)
+	for tag in [_station_tag, _keeper_tag]:
+		tag.add_theme_font_size_override("font_size", roundi(16 * k))
+	if ROOMS.has(kind):
+		_look(_stage._chosen, true)
 		return
 	var r := bg_rect()
 	_bg.position = r.position
 	_bg.size = r.size
-	var bar := _title.get_parent() as HBoxContainer
-	bar.offset_left = r.position.x + 12
-	bar.offset_right = r.end.x - size.x - 12
-	bar.offset_top = maxf(4, r.position.y - 44)
-	_note.offset_left = r.position.x + 12
-	_note.offset_top = minf(-36, r.end.y - size.y + 2)
-	_panel.offset_right = r.end.x - size.x - 8
-	_panel.offset_left = _panel.offset_right - minf(404, r.size.x - 16)
-	_panel.offset_top = r.position.y + 40
-	_panel.offset_bottom = r.end.y - size.y - 10
 	var px := r.size.y / float(_bg.texture.get_height())
 	if _info.has("station"):
 		var st: Dictionary = _info.station
 		_station.position = r.position + Vector2(float(st.x), float(st.y)) * r.size - Vector2(8, 8)
 		_station.size = Vector2(float(st.w), float(st.h)) * r.size + Vector2(16, 16)
-		_station_tag.size = Vector2(_station.size.x + 120, 44)
-		_station_tag.position = Vector2(-60, -48)
+		_station_tag.size = Vector2(_station.size.x + 120, 0)
+		_station_tag.position = Vector2(-60, -54 * k)
 	var tex := _keeper_sprite.texture
 	if tex != null and _info.has("keeper"):
-		var k: Dictionary = _info.keeper
+		var spot: Dictionary = _info.keeper
 		# 가게 배경은 주점보다 가구가 약 2배 크게(도트도 2배 굵게) 그려져 있어 점원 그림 1px = 배경 2px로 그린다
 		# (2026-11-20 사용자: "캐릭터만 고화질"). 정수 배율이라 도트가 고르게 커진다.
 		var kp := px * KEEPER_SCALE
@@ -349,16 +375,16 @@ func _layout() -> void:
 		# (예전엔 발 위치에 세우고 허리에서 잘라 카운터와 사이가 떠 보였다).
 		var used := _keeper_used(tex)
 		var body_h := used.size.y * kp
-		var cx := r.position.x + float(k.x) * r.size.x
-		var counter := r.position.y + float(k.counter_y) * r.size.y
+		var cx := r.position.x + float(spot.x) * r.size.x
+		var counter := r.position.y + float(spot.counter_y) * r.size.y
 		var top := counter - body_h * KEEPER_SHOW
 		var bottom := counter
 		# stand: 카운터 뒤 공간이 안 보이는 가게(시장 노점: 위에서 본 차양이 뒤를 덮는다)는
 		# 점원을 가판대 옆 바닥(y = 발)에 온몸으로 세운다.
-		var standing := bool(k.get("stand", false))
+		var standing := bool(spot.get("stand", false))
 		_keeper_shadow.visible = standing
 		if standing:
-			bottom = r.position.y + float(k.y) * r.size.y
+			bottom = r.position.y + float(spot.y) * r.size.y
 			top = bottom - body_h
 		# 누르는 칸은 그림의 투명 여백을 빼고 몸 폭만큼(몸 가운데 = cx).
 		var body_w := used.size.x * kp
@@ -371,8 +397,23 @@ func _layout() -> void:
 		_keeper_sprite.position = Vector2(-used.position.x * kp, _keeper_base_y)
 		var feet := Vector2(cx, counter)
 		_keeper_sprite.size = draw
-		_keeper_tag.size = Vector2(draw.x + 160, 44)
-		_keeper_tag.position = Vector2(feet.x - _keeper_tag.size.x * 0.5, top - 46)
+		_keeper_tag.size = Vector2(draw.x + 160, 0)
+		_keeper_tag.position = Vector2(feet.x - _keeper_tag.size.x * 0.5, top - 52 * k)
+
+
+## 글자 크기가 바뀐 뒤의 폭으로 오른쪽 끝에 맞춘다.
+func _place_purse() -> void:
+	_sign[0].size = Vector2.ZERO
+	_purse.size = Vector2.ZERO
+	_purse.position = Vector2(size.x - _purse.get_combined_minimum_size().x - 28 * k, 14 * k)
+
+
+## 물자 판이 펴져 있는 동안은 가게 안의 말풍선을 감춘다.
+func show_tags(on: bool) -> void:
+	_station_tag.visible = on
+	_keeper_tag.visible = on and not ROOMS.has(kind)
+	if on:
+		_look()
 
 
 static var _used_cache := {}
@@ -397,10 +438,14 @@ func _hover(node: Control, on: bool) -> void:
 
 func _hot_input(event: InputEvent, which: String) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if which == "station":
-			use_station()
-		else:
-			talk_to_keeper()
+		_use(which)
+
+
+func _use(which: String) -> void:
+	if which == "station":
+		use_station()
+	else:
+		talk_to_keeper()
 
 
 func _refresh_status() -> void:
@@ -409,12 +454,13 @@ func _refresh_status() -> void:
 	match kind:
 		"svc_alchemy":
 			var g := AlchemyGuild3D.find(get_tree())
-			level = "Lv.%d  ·  " % AlchemyGuild3D.level_of(g) if g != null else ""
+			level = "레벨 %d   " % AlchemyGuild3D.level_of(g) if g != null else ""
 		"svc_smithy":
-			level = "Lv.%d  ·  " % Smithy3D.level(get_tree())
+			level = "레벨 %d   " % Smithy3D.level(get_tree())
 		"svc_runesmith":
-			level = "Lv.%d  ·  " % Runes3D.smith_level(get_tree())
-	_status.text = "%s골드 %d  ·  석재 %d" % [level, res.get_amount("gold") if res != null else 0, res.get_amount("stone") if res != null else 0]
+			level = "레벨 %d   " % Runes3D.smith_level(get_tree())
+	_status.text = "%s골드 %d   석재 %d" % [level, res.get_amount("gold") if res != null else 0, res.get_amount("stone") if res != null else 0]
+	_layout.call_deferred()
 
 
 # ── 작업대 · 점원 ────────────────────────────────────────────
@@ -423,12 +469,13 @@ func _refresh_status() -> void:
 func use_station() -> void:
 	match kind:
 		"svc_alchemy":
-			_open_supply("alchemy", ["제조"])
+			_open_supply("alchemy", ["제조"], Stage.BOARD)
 		"svc_kitchen":
 			_open_supply("cooking")
 		"svc_smithy":
 			_show_forge()
 		"svc_runesmith":
+			_altar_made = ""
 			_show_rune_altar()
 
 
@@ -436,7 +483,7 @@ func use_station() -> void:
 func talk_to_keeper() -> void:
 	match kind:
 		"svc_alchemy":
-			_open_supply("alchemy", ["물약 판매", "길드 성장"])
+			_open_supply("alchemy", ["물약 판매", "길드 성장"], Stage.KEEP)
 		"svc_kitchen":
 			_open_supply("cooking")
 		"svc_trading":
@@ -449,8 +496,9 @@ func talk_to_keeper() -> void:
 			_show_rune_counter()
 
 
-func _open_supply(section: String, modes: Array = []) -> void:
+func _open_supply(section: String, modes: Array = [], at := "") -> void:
 	close_panel()
+	_look(at)
 	var supply := get_tree().get_first_node_in_group("village_supply_ui")
 	if supply != null:
 		supply.open_section(section, modes)
@@ -463,16 +511,11 @@ func _open_panel(mode: String, title: String) -> void:
 		_body.remove_child(c)
 		c.queue_free()
 	_panel.visible = true
+	_look(Stage.BOARD if mode in ["forge", "rune_altar", "rune_codex"] else Stage.KEEP)
 
 
-func _line(text: String, size := 14, color := Color("#e6dabe")) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	_body.add_child(l)
-	return l
+func _line(text: String, variation := "") -> Label:
+	return Kit.label(_body, text, variation, true)
 
 
 ## 재료 칸 한 줄: [아이콘 이름 ×필요 (보유 n)] … (룬 제단). 필요 0이면 보유만. 아이콘이 없는 재료는 이름만.
@@ -485,15 +528,14 @@ func _materials(cost: Dictionary, node_name := "") -> HFlowContainer:
 	for id in cost:
 		var chip := HBoxContainer.new()
 		chip.name = "Mat_" + str(id)
-		ItemIcons.add_icon(chip, id, 20)
+		ItemIcons.add_icon(chip, id, roundi(24 * k))
 		var have: int = res.get_amount(id) if res != null else 0
 		var l := Label.new()
 		var need := int(cost[id])
 		l.text = "%s ×%d (보유 %d)" % [Runes3D.label_of(id), need, have] if need > 0 else "%s 보유 %d" % [Runes3D.label_of(id), have]
 		l.tooltip_text = "%s: 필요 %d · 보유 %d" % [Runes3D.label_of(id), need, have] if need > 0 else ""
 		l.mouse_filter = Control.MOUSE_FILTER_PASS  # 툴팁이 뜨게
-		l.add_theme_font_size_override("font_size", 12)
-		l.add_theme_color_override("font_color", Color("#e6dabe") if have >= need else Color("#e0705a"))
+		l.theme_type_variation = "Small" if have >= need else "Bad"
 		chip.add_child(l)
 		row.add_child(chip)
 	_body.add_child(row)
@@ -505,7 +547,8 @@ func _button(text: String, block: String, action: Callable, node_name := "") -> 
 	b.text = text if block == "" else "%s  ·  %s" % [text, block]
 	b.disabled = block != ""
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 38)
+	b.custom_minimum_size = Vector2(0, 42 * k)
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if node_name != "":
 		b.name = node_name
 	b.pressed.connect(action)
@@ -538,14 +581,21 @@ func _after_action(message: String) -> void:
 func _show_forge() -> void:
 	var tree := get_tree()
 	_open_panel("forge", "모루 · 무기·방어구 강화")
-	_line("강화 단계 상한: 대장간 Lv.%d → %d단계" % [Smithy3D.level(tree), Smithy3D.level(tree)], 13, Color("#9aa39a"))
+	_line("강화 단계 상한: 대장간 Lv.%d → %d단계" % [Smithy3D.level(tree), Smithy3D.level(tree)], "Small")
 	var roster := get_node_or_null("/root/MercenaryRoster")
 	var mercs: Array = roster.get_mercenaries().filter(func(m): return m.alive) if roster != null else []
 	if mercs.is_empty():
 		_line("강화할 용병이 없습니다. 주점에서 용병을 고용하세요.")
 		return
 	for m: MercenaryData in mercs:
-		_line("%s  ·  %s  (공격 %d · 체력 %d)" % [m.display_name, m.get_class_name_ko(), m.attack_damage, m.max_hp], 15, GOLD)
+		var who := HBoxContainer.new()
+		_body.add_child(who)
+		Kit.picture(who, Style.portrait(Kit.look_of(tree, m.id)), Vector2.ONE * 52 * k)
+		var names := VBoxContainer.new()
+		names.add_theme_constant_override("separation", 0)
+		who.add_child(names)
+		Kit.label(names, m.display_name, "Head")
+		Kit.label(names, "%s, 공격 %d, 체력 %d" % [m.get_class_name_ko(), m.attack_damage, m.max_hp], "Small")
 		for part in Smithy3D.PARTS:
 			var def: Dictionary = Smithy3D.PARTS[part]
 			var stage := Smithy3D.stage_of(m, part)
@@ -560,88 +610,238 @@ func _show_smith_counter() -> void:
 	var tree := get_tree()
 	_open_panel("smith_counter", "대장간 점원")
 	var lv := Smithy3D.level(tree)
-	_line("%s Lv.%d  ·  %s" % [Smithy3D.NAME, lv, Smithy3D.LEVEL_EFFECTS.get(lv, "")], 15, GOLD)
+	_line("%s Lv.%d  ·  %s" % [Smithy3D.NAME, lv, Smithy3D.LEVEL_EFFECTS.get(lv, "")], "Head")
 	var cost := Smithy3D.next_cost(tree)
 	if cost.is_empty():
 		_line("최고 레벨입니다.")
 		return
 	_line("다음 Lv.%d: %s" % [lv + 1, Smithy3D.LEVEL_EFFECTS.get(lv + 1, "")])
-	_line("비용: " + TownBuilder3D.cost_text(cost), 13, Color("#9aa39a"))
+	_line("비용: " + TownBuilder3D.cost_text(cost), "Small")
 	var block := _day_block()
 	if block == "":
 		block = Smithy3D.upgrade_block(tree)
-	_button("Lv.%d로 올리기" % (lv + 1), block, func(): if Smithy3D.upgrade(tree): _after_action("대장간 Lv.%d" % Smithy3D.level(tree)), "SmithyUpgrade")
+	_button("Lv.%d로 올리기" % (lv + 1), block, func(): if Smithy3D.upgrade(tree): _after_action("대장간 Lv.%d" % Smithy3D.level(tree)), "SmithyUpgrade").theme_type_variation = "Primary"
 
 
 # ── 룬 공방 ───────────────────────────────────────────────────
 
+## 제단에 올린 룬들과 방금 만든 룬. 기본 룬이든 합성 룬이든 한 칸이다.
+var _altar: Array = []
+var _altar_made := ""
+var _altar_asked := ""   # 큰 룬이 풀린다고 알린 조합
+var _codex_page := "f"
+
+
 func _show_rune_altar() -> void:
 	var tree := get_tree()
-	_open_panel("rune_altar", "룬 제단 · 새기기·합성")
-	_line("룬 새기기", 15, GOLD)
-	_materials(Runes3D.CARVE_COST)
-	for id in Runes3D.BASE:
-		var request := Runes3D.craft_id()
-		var b := _button(Runes3D.name_of(id), Runes3D.carve_block(tree, id), func(): if Runes3D.carve(tree, id, request): _after_action("%s을(를) 새겼다" % Runes3D.name_of(id)), "Carve_" + id)
+	var stock := Runes3D.stock(tree)
+	_altar = _altar.filter(func(id): return stock.has(id))
+	_open_panel("rune_altar", "룬 제단")
+	var row := HBoxContainer.new()
+	row.name = "AltarSlots"
+	_body.add_child(row)
+	var open := Runes3D.altar_slots(tree)
+	for i in _altar.size():
+		var id: String = _altar[i]
+		_altar_slot(row, Runes3D.short_name(id), "누르면 내려놓습니다", func():
+			_altar.remove_at(i)
+			_show_rune_altar(), id).name = "AltarRune%d" % i
+	for i in range(_altar.size(), open):
+		_altar_slot(row, "빈 칸", "아래에서 룬을 고르세요")
+	for i in range(open, Runes3D.MAX_LEVEL + 1):
+		_altar_slot(row, "Lv.%d" % i, Runes3D.LOCK_REASON % (i + 1)).name = "AltarLocked%d" % (i + 1)
+	_altar_result(tree)
+	_line("가진 룬", "Head")
+	var grid := GridContainer.new()
+	grid.name = "AltarStock"
+	grid.columns = 3
+	_body.add_child(grid)
+	for id in stock:
+		var left: int = stock[id] - _altar.count(id)
+		var b := _button("%s ×%d" % [Runes3D.short_name(id), left], "", func():
+			_altar.append(id)
+			_altar_made = ""
+			_show_rune_altar(), "AltarAdd_" + id)
+		b.disabled = left <= 0 or _altar.size() >= open
 		b.tooltip_text = Runes3D.describe([id])
-		b.add_theme_color_override("font_color", Runes3D.color_of(id))
-		b.icon = ItemIcons.texture_for(Runes3D.res_key(id))
-		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_line("룬 합성 (Lv.2)", 15, GOLD)
-	for rx in Runes3D.REACTIONS + Runes3D.UPPER:
-		var short := func(id: String) -> String: return Runes3D.name_of(id).trim_suffix("의 룬")
-		var text := "%s + %s → %s" % [short.call(rx[0]), short.call(rx[1]), short.call(rx[2])]
-		if rx == Runes3D.UPPER.front():
-			_line("상위 합성 (Lv.3) · 사용할 재료를 선택하세요", 15, GOLD)
-		var recipe := [rx[0], rx[1]]
-		var suffix: String = rx[2] if recipe == Runes3D.recipe_of(rx[2]) else "_".join([rx[2], rx[0], rx[1]])
-		if Runes3D.UPPER.has(rx):
-			if not Runes3D.is_known(tree, rx[0]) or not Runes3D.is_known(tree, rx[1]):
-				text = "??? · 중급 두 종류 발견 필요"
-		elif not Runes3D.is_known(tree, rx[2]):
-			text = "??? (반응을 발견하세요)"
-		var block := Runes3D.fuse_block(tree, rx[2], recipe)
-		var request := Runes3D.craft_id()
-		var b := _button(text, block, func(): if Runes3D.fuse(tree, rx[2], recipe, request): _after_action("%s 합성 완료" % Runes3D.name_of(rx[2])), "Fuse_" + suffix)
-		b.tooltip_text = block if text.begins_with("???") else Runes3D.describe([rx[2]]) + "\n" + block
-		if not text.begins_with("???"):
-			b.icon = ItemIcons.texture_for(Runes3D.res_key(rx[2]))
-			b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		# 재료 줄: 재료 룬(미발견 반응은 숨김) + 비용. 모자란 재료는 붉게.
-		var need := {} if text.begins_with("???") else {Runes3D.res_key(rx[0]): 1, Runes3D.res_key(rx[1]): 1}
-		_materials(need.merged(Runes3D.price(rx[2])), "Mats_" + suffix)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.reparent(grid)
+		_rune_icon(b, id)
+	if stock.is_empty():
+		_line("가진 룬이 없습니다.")
+	_line(Runes3D.RUNE_SOURCE_HINT, "Small").name = "RuneSourceHint"
+	_button("룬 도감", "", _show_rune_codex, "OpenRuneCodex")
+
+
+func _altar_slot(row: Control, text: String, tip: String, action := Callable(), id := "") -> Button:
+	var b := Button.new()
+	b.text = text
+	b.tooltip_text = tip
+	b.disabled = not action.is_valid()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 64 * k)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.clip_text = true
+	if action.is_valid():
+		b.pressed.connect(action)
+		_rune_icon(b, id)
+	row.add_child(b)
+	return b
+
+
+func _rune_icon(b: Button, id: String) -> void:
+	b.icon = ItemIcons.texture_for(Runes3D.res_key(id))
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.expand_icon = true
+	b.add_theme_constant_override("icon_max_width", roundi(32 * k))
+
+
+## 룬 그림 옆에 이름과 설명. 모르는 룬은 이름 대신 ???와 성격만 보인다.
+func _rune_card(id: String, known: bool) -> Control:
+	var card := HBoxContainer.new()
+	_body.add_child(card)
+	if known:
+		Kit.picture(card, ItemIcons.texture_for(Runes3D.res_key(id)), Vector2.ONE * 48 * k)
+	var words := VBoxContainer.new()
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.add_theme_constant_override("separation", 0)
+	card.add_child(words)
+	if known:
+		Kit.label(words, "%s   (%s)" % [Runes3D.name_of(id), Runes3D.DEFS[id].use], "Accent").add_theme_color_override("font_color", Runes3D.color_of(id))
+		Kit.label(words, Runes3D.desc_of(id), "", true)
+		Kit.label(words, "스킬을 쓰면 " + Runes3D.skill_of(id), "Small", true)
+	else:
+		Kit.label(words, "???", "Accent")
+		Kit.label(words, Runes3D.hint(id), "Small", true)
+	return card
+
+
+func _altar_result(tree: SceneTree) -> void:
+	if _altar.is_empty():
+		if _altar_made != "":
+			_line("완성했습니다", "Head")
+			_rune_card(_altar_made, true).name = "AltarMade"
+		else:
+			_line("룬을 올려 하나로 합칩니다. 합쳐 만든 룬도 다시 재료가 됩니다. 올리는 순서는 상관없습니다.", "Small")
+		return
+	var request := Runes3D.craft_id()
+	if _altar.size() == 1:
+		var id: String = _altar[0]
+		_rune_card(id, true)
+		if Runes3D.elements_of(id).size() > 1:
+			_materials(Runes3D.SPLIT_COST, "MatsSplit")
+			_button("나누기 (%s)" % _names(Runes3D.recipe_of(id)), Runes3D.split_block(tree, id), func():
+				if Runes3D.split(tree, id, request):
+					_altar.clear()
+					_after_action("%s을 나눴습니다" % Runes3D.name_of(id)), "RuneSplit")
+		return
+	var letters: Array = []
+	for part in _altar:
+		letters.append_array(Runes3D.elements_of(part))
+	_orbs("든 원소", letters).name = "AltarElements"
+	var made := Runes3D.mix(_altar)
+	if made.is_empty():
+		_line(Runes3D.NOT_READY, "Head").name = "AltarNotReady"
+		_line("룬과 골드는 쓰지 않습니다.", "Small")
+		return
+	var id: String = made.id
+	var known := Runes3D.is_known(tree, id)
+	_rune_card(id, Runes3D.is_seen(tree, _altar)).name = "AltarResult"
+	_orbs("돌려받는 원소", made.left).name = "AltarLeft"
+	var cost := Runes3D.fuse_cost(tree, _altar)
+	if cost.is_empty():
+		_line("처음 해 보는 조합은 재료가 들지 않습니다.", "Good")
+	else:
+		_materials(cost, "MatsFuse")
+	var warn: bool = not made.opened.is_empty()
+	var asked := _altar_asked == Runes3D.mix_key(_altar)
+	if warn:
+		_line("%s이 풀립니다. 원소는 돌려받지만 다시 만들어야 합니다." % ", ".join(PackedStringArray(made.opened.map(func(p): return Runes3D.name_of(p)))), "Bad").name = "AltarOpens"
+	_button("그래도 합치기" if warn and asked else "합치기", Runes3D.fuse_block(tree, _altar), func():
+		if warn and not asked:   # 큰 룬이 풀리는 조합은 한 번 더 묻는다
+			_altar_asked = Runes3D.mix_key(_altar)
+			_show_rune_altar()
+			return
+		if Runes3D.fuse(tree, _altar, request) != "":
+			_altar.clear()
+			_altar_asked = ""
+			_altar_made = id
+			_after_action("%s 완성%s" % [Runes3D.name_of(id), "" if known else " · 새 룬을 알아냈습니다"]), "RuneFuse").theme_type_variation = "Primary"
+
+
+static func _names(ids: Array) -> String:
+	return " + ".join(PackedStringArray(ids.map(func(part): return Runes3D.short_name(part))))
+
+
+## 원소 구슬 한 줄: 이름표와 기본 룬 그림 ×개수.
+func _orbs(title: String, letters: Array) -> Control:
+	var row := HBoxContainer.new()
+	_body.add_child(row)
+	Kit.label(row, title + (": 없음" if letters.is_empty() else ""), "Small")
+	for c in Runes3D.BASE:
+		if letters.has(c):
+			Kit.picture(row, ItemIcons.texture_for(Runes3D.res_key(c)), Vector2.ONE * 26 * k)
+			Kit.label(row, "%s %d" % [Runes3D.ELEMENTS[c].name, letters.count(c)], "Small")
+	return row
+
+
+## 도감: 가장 많은 원소로 나눈 다섯 쪽. 아는 룬을 누르면 필요한 룬이 제단에 올라간다.
+func _show_rune_codex() -> void:
+	var tree := get_tree()
+	_open_panel("rune_codex", "룬 도감")
+	var known := Runes3D.live_ids().filter(func(id): return Runes3D.is_known(tree, id))
+	_line("%d / %d 알아냄" % [known.size(), Runes3D.live_ids().size()], "Small").name = "RuneCodexCount"
+	var tabs := HBoxContainer.new()
+	_body.add_child(tabs)
+	for page in Runes3D.BASE + ["="]:
+		var b := _button("균형" if page == "=" else Runes3D.ELEMENTS[page].name, "", func():
+			_codex_page = page
+			_show_rune_codex(), "CodexPage_" + ("even" if page == "=" else page))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.theme_type_variation = "Primary" if page == _codex_page else ""
+		b.reparent(tabs)
+	for id in Runes3D.live_ids():
+		if Runes3D.page_of(id) != _codex_page:
+			continue
+		_rune_card(id, id in known).name = "Codex_" + id
+		var need := Runes3D.recipe_of(id).duplicate()
+		if id in known and need.size() > 1:
+			var short := need.any(func(part): return Runes3D.stock(tree).get(part, 0) < need.count(part))
+			_button("제단에 올리기 (%s)" % _names(need),
+				"제단 칸이 모자랍니다" if need.size() > Runes3D.altar_slots(tree) else ("룬이 모자랍니다" if short else ""), func():
+					_altar = need
+					_altar_made = ""
+					_show_rune_altar(), "CodexLoad_" + id)
+			var found := Runes3D.found_mixes(tree, id)
+			if not found.is_empty():
+				_line("내가 찾은 다른 조합: " + ", ".join(PackedStringArray(found.map(_names))), "Small").name = "CodexFound_" + id
+	_button("제단으로", "", _show_rune_altar, "OpenRuneAltar")
 
 
 func _show_rune_counter() -> void:
 	var tree := get_tree()
 	_open_panel("rune_counter", "룬 공방 점원")
 	var lv := Runes3D.smith_level(tree)
-	_line("%s Lv.%d  ·  %s" % [Runes3D.SMITH_NAME, lv, Runes3D.LEVEL_EFFECTS.get(lv, "")], 15, GOLD)
+	_line("%s Lv.%d  ·  %s" % [Runes3D.SMITH_NAME, lv, Runes3D.LEVEL_EFFECTS.get(lv, "")], "Head")
+	if lv > Runes3D.ready_level():
+		_line("지금은 제단 %d칸만 쓸 수 있습니다. 남은 칸은 그 룬이 준비되면 열립니다." % Runes3D.altar_slots(tree), "Small")
 	var stock := Runes3D.stock(tree)
 	var parts := PackedStringArray()
 	for id in stock:
 		parts.append("%s ×%d" % [Runes3D.name_of(id), stock[id]])
 	_line("보관 룬: " + (", ".join(parts) if not parts.is_empty() else "없음"))
 	_materials({"runebloom": 0, "mana_crystal": 0}, "RuneMaterialStock")
-	_line("룬 도감", 15, GOLD)
-	var tiers := [Runes3D.BASE, Runes3D.FUSED.slice(0, 6), Runes3D.FUSED.slice(6)]
-	for tier in tiers.size():
-		_line(["기본", "중급", "상위"][tier], 14, GOLD)
-		for id in tiers[tier]:
-			if tier == 0 or Runes3D.is_known(tree, id):
-				_line(Runes3D.describe([id]), 13, Runes3D.color_of(id))
-			else:
-				_line("미발견 · " + ("기본 룬 두 개 장착" if tier == 1 else "제단에서 중급 두 종류 합성"), 13)
+	_button("룬 도감", "", _show_rune_codex, "OpenRuneCodex")
 	var cost := Runes3D.next_cost(tree)
 	if cost.is_empty():
 		_line("최고 레벨입니다.")
 		return
 	_line("다음 Lv.%d: %s" % [lv + 1, Runes3D.LEVEL_EFFECTS.get(lv + 1, "")])
-	_line("비용: " + TownBuilder3D.cost_text(cost), 13, Color("#9aa39a"))
+	_line("비용: " + TownBuilder3D.cost_text(cost), "Small")
 	var block := _day_block()
 	if block == "":
 		block = Runes3D.upgrade_block(tree)
-	_button("Lv.%d로 올리기" % (lv + 1), block, func(): if Runes3D.upgrade(tree): _after_action("룬 공방 Lv.%d" % Runes3D.smith_level(tree)), "RunesmithUpgrade")
+	_button("Lv.%d로 올리기" % (lv + 1), block, func(): if Runes3D.upgrade(tree): _after_action("룬 공방 Lv.%d" % Runes3D.smith_level(tree)), "RunesmithUpgrade").theme_type_variation = "Primary"
 
 
 func _time() -> Node:

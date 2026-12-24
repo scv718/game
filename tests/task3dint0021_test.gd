@@ -462,9 +462,8 @@ func _build_lumberyard() -> void:
 	_resources.add("wood", 60)
 	_wood_baseline = _wood()
 	_pan_for(YARD_SPOT)
-	_push_key(KEY_1)
-	_push_key(KEY_B)
-	_check(_placement.is_active(), "B enters build mode with KEY_1 selected type")
+	_placement._on_catalog_item_pressed("lumberyard")   # 2026-12-23: B는 건설판만 연다
+	_check(_placement.is_active(), "the build list enters build mode with the lumberyard")
 	_push_left_click(_screen_pos_of(YARD_SPOT))
 	_check(_placement.is_active() == false,
 		"single-unit buildings exit build mode after placement")
@@ -486,9 +485,8 @@ func _build_quarry() -> void:
 	_check(_wood() == _wood_baseline - 10,
 		"lumberyard cost deducts Wood exactly once (%d -> %d)" % [_wood_baseline, _wood()])
 	_pan_for(DEPOSIT_SPOT)
-	_push_key(KEY_2)
-	_push_key(KEY_B)
-	_check(_placement.is_active(), "KEY_2 + B re-enters build mode for the quarry")
+	_placement._on_catalog_item_pressed("quarry")   # 2026-12-23: B는 건설판만 연다
+	_check(_placement.is_active(), "the build list re-enters build mode for the quarry")
 	_push_left_click(_screen_pos_of(DEPOSIT_SPOT))
 	var quarries := get_nodes_in_group("quarries")
 	_check(quarries.size() == 1, "Quarry placed onto the Stone Deposit snap")
@@ -508,8 +506,7 @@ func _build_quarry() -> void:
 func _wall_gate_build() -> void:
 	_resources.add("wood", 40)
 	_pan_for(Vector3(0, 0, -57))
-	_push_key(KEY_3)
-	_push_key(KEY_B)
+	_placement._on_catalog_item_pressed("wall")   # 2026-12-23: B는 건설판만 연다
 	_check(_placement.is_active(), "build mode re-enters for walls")
 	var wood_before_walls := _wood()
 	_push_left_click(_screen_pos_of(Vector3(0, 0, -57)))

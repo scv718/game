@@ -94,21 +94,21 @@ func _run() -> void:
 	ui.toggle_elites()
 	ui._layout()
 	_check(not ui.elite_panel.visible and ui.map.visible == root.get_node("GameSettings").show_minimap and not ui.gate_summary.visible, "day keeps the configured minimap without combat controls")
-	_check(ui.strip.size.x == root.size.x and ui.dock.position.y < 45, "PC menu bar spans the viewport with commands at the top")
+	_check(ui.top.position.y == 0 and ui.dock.get_rect().end.y > root.size.y - 40 and ui.dock.get_rect().end.x > root.size.x - 40, "clock hangs from the top and commands sit in the bottom right corner")
 	_check(ui.resource_labels.gold.text == str(resources.get_amount("gold")), "PC resource strip reads the live balance")
-	_check(ui.report.visible and ui.garrison.visible, "day checklist includes the forecast and deployment")
+	_check(ui.report.is_visible_in_tree() and ui.report.text.begins_with("오늘 밤"), "day checklist ends with the raid forecast")
 	var fold_key := InputEventKey.new()
 	fold_key.keycode = KEY_V
 	fold_key.pressed = true
 	Input.parse_input_event(fold_key)
 	await _frames(3)
-	_check(not ui.report.visible and ui.fold.visible, "V collapses the checklist without hiding its toggle")
+	_check(not ui.report.is_visible_in_tree() and ui.fold.is_visible_in_tree(), "V collapses the checklist without hiding its toggle")
 	fold_key = fold_key.duplicate()
 	fold_key.pressed = false
 	Input.parse_input_event(fold_key)
 	ui.fold.pressed.emit()
 	await _frames(2)
-	_check(ui.report.visible, "checklist expands from its heading")
+	_check(ui.report.is_visible_in_tree(), "checklist expands from its heading")
 	_check(ui.time_label.tooltip_text.begins_with("오늘 밤"), "day clock tooltip retains the raid forecast")
 	_check(not ui.has_node("BattleBanner"), "central raid banner is absent")
 	_check(ui.cycle_progress() < 0.5, "clock hand stays in the day half")
@@ -253,10 +253,10 @@ func _run() -> void:
 		root.get_texture().get_image().save_png(OUTPUT + "/production_1280x720.png")
 	supply.close()
 	var placement := main.get_node("BuildingPlacement3D")
-	ui.dock.get_child(0).get_child(0).pressed.emit()
+	ui.build_button.pressed.emit()
 	await _frames(3)
-	_check(placement.is_catalog_open(), "dock build button opens actual construction catalog")
-	placement._toggle_catalog()
+	_check(ui.tray.visible and ui.tray.find_child("Build_lumberyard", true, false) != null, "build button opens the construction board")
+	ui.toggle_build()
 	placement._set_building_type("lumberyard")
 	var found := false
 	var site := Vector3.ZERO
@@ -306,7 +306,7 @@ func _run() -> void:
 
 func _check_layout(resolution: Vector2i) -> void:
 	var bounds := Rect2(Vector2.ZERO, Vector2(resolution))
-	var shown := [ui.top, ui.resource_panel, ui.dock, ui.checklist, ui.elite_panel, ui.context_panel, ui.unit_panel, ui.gate_summary, ui.map].filter(func(panel): return panel.visible)
+	var shown := [ui.top, ui.resource_panel, ui.dock, ui.checklist, ui.elite_panel, ui.context_panel, ui.unit_panel, ui.gate_summary, ui.map, ui.plaque, ui.squad_row, ui.tray, ui.build_button, ui.command_tray, ui.shelf, ui.flip].filter(func(panel): return panel.visible)
 	for panel in shown:
 		_check(bounds.encloses(panel.get_global_rect()), "panel inside %s: %s" % [resolution, panel.name])
 	for a in shown.size():

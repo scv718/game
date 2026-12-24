@@ -12,7 +12,7 @@ class_name SaveGame3D
 ## 담는 것
 ## - 시간(일차·낮 경과), 자원·창고 한도, 여관 레벨, 위협도·웨이브
 ## - 용병(정예·기본 병사) / 일꾼(배치한 생산 건물 포함) / 부대
-## - 사망 기록부(망령 대기 포함), 던전 상태·원정 준비, 지역 탐험
+## - 사망 기록부(망령 대기 포함), 던전 상태·원정 준비, 지역 탐험, 대륙의 길과 나가 있는 상단
 ## - 월드: 처음부터 있던 건물의 위치·체력·업그레이드(옮긴 성·성벽 포함),
 ##   플레이어가 지은 건물(민가·성벽 구간·생산 시설·벽·성문)과 길
 ##
@@ -23,6 +23,7 @@ class_name SaveGame3D
 const DIR := "user://saves"
 const PENDING_PATH := "user://saves/pending_load.txt"
 const VERSION := 1
+const WorldRoads := preload("res://scripts/world_roads.gd")
 const ROOT_GROUPS := ["core_buildings_3d", "movable_3d", "buildings_3d", "walls_3d", "houses_3d", "gates_3d", "torch_posts_3d"]
 const SIEGE_GROUPS := ["buildings_3d", "service_buildings_3d", "walls_3d", "houses_3d", "town_wall_segments_3d", "torch_posts_3d"]
 
@@ -201,6 +202,7 @@ func capture() -> Dictionary:
 		"ledger": _capture_ledger(),
 		"dungeons": _capture_dungeons(),
 		"exploration": _capture_exploration(),
+		"world_roads": WorldRoads.service(get_tree()).to_snapshot(),
 	}
 	var world := _capture_world()
 	data["world"] = world
@@ -460,6 +462,10 @@ static func _is_siege_node(node: Node) -> bool:
 # ── 복원 ─────────────────────────────────────────────────────
 
 func apply(data: Dictionary) -> void:
+	var runes := Runes3D.migrate_save(data)   # 옛 룬 이름표(2026-12-23 재기획 전)를 바꾼다
+	var hud := get_tree().get_first_node_in_group("command_hud_3d")
+	if runes.changed and hud != null:
+		hud._event("룬이 새 규칙으로 바뀌었습니다" + (". 룬 %d개는 기본 룬으로 나눠 보관함에 넣었습니다" % runes.split if runes.split > 0 else ""), false)
 	var time := _time()
 	time._day_number = int(data.get("day", 1))
 	time._phase = time.Phase.DAY
@@ -485,6 +491,7 @@ func apply(data: Dictionary) -> void:
 	_apply_ledger(data.get("ledger", {}))
 	_apply_dungeons(data.get("dungeons", {}))
 	_apply_exploration(data.get("exploration", {}))
+	WorldRoads.service(get_tree()).from_snapshot(data.get("world_roads", {}))
 	var built_nodes := _apply_world(data.get("world", {}))
 	var site_quarry := get_tree().get_first_node_in_group("site_quarry_3d")
 	if site_quarry != null:

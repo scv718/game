@@ -88,30 +88,20 @@ func run() -> void:
 	await mouse(start + delta, MOUSE_BUTTON_MIDDLE, false)
 	check((cam.position - p).length() > 0.5, "middle mouse world pan")
 	await click(ui.fold.get_global_rect().get_center())
-	check(ui.folded and not ui.report.visible, "click folds report")
+	check(ui.folded and not ui.report.is_visible_in_tree(), "click folds report")
 	await click(ui.fold.get_global_rect().get_center())
 	var parent = ui.dock.get_child(0)
-	await click(parent.get_child(1).get_global_rect().get_center())
-	check(ui.open_menu != null and ui.open_menu.visible, "village menu")
-	if ui.open_menu != null:
-		await click(ui.find_child("Dock_production", true, false).get_global_rect().get_center())
-		var supply = get_first_node_in_group("village_supply_ui")
-		check(supply.visible, "production window from dropdown")
-		supply.close()
-	await frames(4)
-	await click(parent.get_child(2).get_global_rect().get_center())
+	await click(parent.get_child(0).get_global_rect().get_center())
+	check(ui.open_menu != null and ui.open_menu.visible, "army menu")
 	if ui.open_menu != null:
 		await click(ui.find_child("Dock_squad", true, false).get_global_rect().get_center())
 	check(ui.squad_window.visible, "army dropdown opens squad screen")
 	if ui.squad_window.visible:
-		var head = ui.squad_window.get_child(0).get_child(0)
-		var point = head.get_global_rect().get_center()
-		var old = ui.squad_window.position
-		await move(point, Vector2.ZERO, 0)
-		await mouse(point, MOUSE_BUTTON_LEFT, true)
-		await move(point + Vector2(34, 1), Vector2(34, 1), MOUSE_BUTTON_MASK_LEFT)
-		await mouse(point + Vector2(34, 1), MOUSE_BUTTON_LEFT, false)
-		check(ui.squad_window.position.x > old.x + 20, "floating window drag")
+		for i in 3:
+			await process_frame
+		var second = ui.squad_list.get_child(1)
+		await click(second.get_global_rect().position + Vector2(14, 90) * ui.squad_window.k)
+		check(second.name == "SquadCard_" + ui.squad_window.chosen, "clicking a lane in the training yard chooses that squad")
 		ui.toggle_squad_window()
 	var towers := WatchTower3D.towers(self)
 	check(not towers.is_empty(), "actual scene contains watch towers")

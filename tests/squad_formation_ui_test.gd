@@ -28,7 +28,21 @@ func _run() -> void:
 	var squad: Dictionary = roster.squads[0]
 	hud.toggle_squad_window()
 	await process_frame
-	_check(hud.squad_window.visible and hud.squad_window.find_child("SquadScroll", true, false) != null, "formation window opens with scrollable squads")
+	var yard: Control = hud.squad_window
+	_check(yard.visible and yard._stage.room != null and yard._stage.world.world_3d != root.world_3d, "formation window opens on the 3D training yard")
+	var standing := 0
+	for q in roster.squads:
+		standing += int(q.soldiers)
+	for i in 90:
+		if yard._waiting.is_empty():
+			break
+		await process_frame
+	_check(standing > 0 and yard._people.size() == standing, "every squad soldier stands in the yard (%d/%d)" % [yard._people.size(), standing])
+	_check(yard.list.get_children().all(func(c): return Rect2(Vector2.ZERO, yard.size).grow(1).encloses(c.get_rect())), "every squad place and plate fits on screen")
+	hud.toggle_squad_window()
+	_check(yard._stage.room == null and yard._people.is_empty(), "closing the window frees the yard")
+	hud.toggle_squad_window()
+	await process_frame
 	_check(hud.squad_window.find_child("EliteRoster", true, false).text.contains("편성 검사"), "unassigned elite is listed separately")
 	var card: Node = hud.squad_window.find_child("SquadCard_" + str(squad.id), true, false)
 	_check(not card.find_children("*", "Button", true, false).any(func(b): return b.text in ["북", "동", "남", "서"]), "squad cards have no directional defense buttons")
@@ -51,6 +65,9 @@ func _run() -> void:
 		pick.item_selected.emit(index)
 	await process_frame
 	_check(roster.get_squad(squad.id).elite_id == merc.id and roster.role_of(merc.id) == "leader", "selecting a leader updates the actual squad")
+	await process_frame
+	await process_frame
+	_check(yard._people.keys().any(func(key): return key.begins_with("0/-1/")), "the new leader joins his squad in the yard")
 	card = hud.squad_window.find_child("SquadCard_" + str(squad.id), true, false)
 	pick = card.find_child("LeaderPick", true, false)
 	pick.select(0)
@@ -65,7 +82,7 @@ func _run() -> void:
 	# HUD 부대 줄(2026-12-03): 정예 카드와 따로, 부대장 없는 부대도 눌러서 지휘 선택. 방향 대신 진지 이름.
 	hud._refresh_cards()
 	var squad_button: Button = hud.squad_row.find_child("SquadButton_" + str(squad.id), true, false)
-	_check(squad_button != null and squad_button.text.contains(DefensePosts3D.name_of(DefensePosts3D.post_of_squad(roster.get_squad(squad.id)))), "HUD squad row shows the squad with its post (%s)" % (squad_button.text if squad_button != null else "none"))
+	_check(squad_button != null and squad_button.tooltip_text.contains(DefensePosts3D.name_of(DefensePosts3D.post_of_squad(roster.get_squad(squad.id)))), "HUD squad row shows the squad with its post (%s)" % (squad_button.tooltip_text if squad_button != null else "none"))
 	_check(not hud.squad_row.find_children("*", "Button", true, false).any(func(b): return b.text in ["북", "동", "남", "서"]), "HUD squad row has no directional buttons")
 	_check(hud.cards.all(func(c): return not hud.squad_row.is_ancestor_of(c.button)), "squad row is separate from elite cards")
 	if squad_button != null:

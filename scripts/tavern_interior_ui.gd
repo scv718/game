@@ -85,7 +85,7 @@ func _ready() -> void:
 		SoundBank.play(self, "ui_click")
 		select(id)
 	)
-	_stage.board_requested.connect(_open_board)
+	_stage.board_requested.connect(_open_board.unbind(1))
 	_stage.hovered.connect(_preview)
 	_page.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_page)
