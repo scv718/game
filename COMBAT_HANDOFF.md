@@ -1,8 +1,10 @@
 ## 2026-12-20 룬 조합과 전투 연계
 
+> 2026-12-23: 이 절의 룬 규칙은 옛것이다. 지금 규칙은 맨 아래 "룬 재기획 첫 버전 14종".
+
 룬 17종과 조합식 21개를 통합했다. 공방·부대장·망령 회수는 tests/rune_workshop_3d_test.gd, 실시간 전투는 tests/rune_actions_3d_test.gd, 던전은 tests/dungeon_rune_test.gd와 tests/rune_panel_effects_test.gd에서 검증한다.
 
-- Runes3D.combination, resolve의 pairs, active, select_leader, preview, price로 조합·활성 슬롯·미리보기를 공유한다. fuse는 선택 재료 배열과 거래 ID, carve는 거래 ID를 선택 인자로 받는다. 같은 거래 재시도에는 같은 ID를 전달한다.
+- Runes3D.combination, resolve의 pairs, active, select_leader, preview, price로 조합·활성 슬롯·미리보기를 공유한다. fuse는 선택 재료 배열과 거래 ID를 선택 인자로 받는다(carve는 2026-12-23에 삭제). 같은 거래 재시도에는 같은 ID를 전달한다.
 - Runes3D.Combat.action으로 시전마다 딕셔너리 하나를 만들고 유효 타격마다 direct에 같은 객체를 전달한다. 파생 피해는 derived를 사용한다. ElementSkills3D.try_cast의 마지막 인자는 지상 개체가 없는 탑이다. 시전별 def는 복사본이다.
 - 기존 runes 문자열은 유지한다. 용병 메타 leader_rune은 0부터 시작하며 없으면 첫 칸이다. 사망 기록의 active_runes는 전투 효과만 결정하고 회수는 runes 전량이다. 옛 기록은 runes로 복원한다.
 - 룬 탭과 공방 제단·점원·기존 건물 정보 창은 같은 조합 데이터를 사용한다. 새 자동 로드나 저장 기반 변경은 없다. 새 효과 수치는 플레이 검사용이며 밸런스 확정값이 아니다.
@@ -245,3 +247,111 @@ Godot 4.7.1에서 저장 경로를 분리해 실행했다. 검증 PC 로그는 `
 - 같은 명령에 `--fixed-fps 60` 대신 `--max-fps 90`으로 baseline_3d_health 31, deferred_combat_3d 17, merc_attack_direction_3d 47, vfx_integration_3d 51, skill_vfx_3d 368개 PASS. 연속 일제사격은 실시간 잠금 때문에 가속 모드 결과와 차이가 있다.
 - `--max-fps 60 --verbose`로 advanced_vfx_3d 408개 PASS. 물약 음향을 정리한 뒤 종료한다.
 - `D:/game-art/tripo-attacks-20261219/`의 combat.gd와 skills.gd를 같은 헤드리스 환경에서 고정 표적으로 검증했다. 13인 52회 기본 공격과 13개 기술 PASS. 전경 진입, 픽셀 전환, 원래 카메라와 일시정지 복구를 두 번 확인했다. 새 게임 전체 캠페인과 모든 지형의 렌더링은 검증하지 않았다.
+
+## 2026-12-21 던전 전투창: 스킬 · 3D 무대 · 방 분리 (던전세션)
+- 스킬: `DungeonPanelBattle.skills_of(merc)`가 `ElementSkills3D.unlocked()`를 읽는다(스킬 배정이 바뀌면 자동 반영). 공격 차례에 준비된 스킬이 있으면 평타 대신 쓴다(높은 칸부터). 범위(radius·width·cone·self_aoe·area)=적 전원, count=그 수, 나머지=한 명. 기절·둔화·화상 적용. 노드 화면에 용병별 "스킬 바로 쓰기" 버튼(`use_skill`). 신호 `skill_cast`.
+- 무대: `dungeon_battle_stage.gd`가 MercModel3D·MonsterModel3D를 세운다(없으면 도트). 돌진·깜빡임+밀림·쓰러짐(임시, 정식 모션은 `_hurt`/`_fall` 교체). 캐릭터는 마을 크기 그대로 두고 방을 `DungeonRoom3D.UNIT = ACTOR_SCALE / 0.32`배 키운다(MercModel3D가 매 프레임 월드 크기를 다시 정해서 캐릭터를 줄일 수 없음). 큰 몬스터는 키 제한.
+- 방: `dungeon_room_3d.gd`(카메라·조명·자리 + 임시 돌방). `assets/production/dungeon_rooms/ne_ruins.glb` / `ne_crypt.glb`(또는 .res 메시)를 넣으면 그것을 쓴다. 좌표: 바닥 y=0, 아군 -X, 적 +X, 뒷벽 z≈-4.8.
+- 적 외형: 망령=wandering_wraith, 수호자=funeral_bellkeeper, 해골 궁수=skeleton_warrior(해골 궁수 모델 없음 — 필요).
+- 남은 문제(이번 범위 아님): 난이도 — 일반 등급 원정대는 거의 전멸, 유니크 이상은 거의 무손실. 스킬 추가로 상위 등급이 더 강해졌을 수 있다.
+- 테스트: `dungeon_expedition_test` 93/93, `dungeon_rune_test` 43/43(스킬 6개 추가).
+
+## 던전 전용 몬스터 7종 (2026-12-23, 던전세션, 미커밋)
+
+- 고대 유적 석상 테마. 던전에만 나오고 게이트 웨이브에는 나오지 않는다. 도트 시트는 없다(3D만).
+- `scripts/dungeon_battle_stage.gd` `ENEMY_LOOKS`: skeleton→석상 파수병 `statue_sentinel`, shield→태양 방패지기 `sun_shieldbearer`, archer→빛의 눈 `light_eye`, wraith→가면 사제 `masked_priest`, knight→짐승머리 처형자 `lion_executioner`, warden→폐허 `sun_colossus` / 묘실 `bell_high_priest`.
+- 묘실(`ne_crypt`)은 `MonsterModel3D.set_glow()`로 눈·균열 빛을 청록으로 바꾼다.
+- 이름만 바뀌었고 체력·공격력·내부 kind 값은 그대로다. 특수 행동(부서짐, 대신 맞기, 화상, 흡혈, 기절, 전체 공격, 느려짐)은 아직 없다.
+- 원본: `D:/game-art/dungeon-monsters-20261223/models/source/<id>.py`(공통 `temple.py`). 다시 만들기: `models/b.sh <id> save` → GLB를 `assets/production/ai_monsters/models/<id>/`로 복사 → `--import`.
+
+## 레전더리 후보 4명 새 기술 16개 (2026-12-23, 캐릭터제작_클로드, 미커밋·미배정)
+
+- 정의는 `ElementSkills3D.SKILLS`의 `axe_legend_*`, `dagger_legend_{footfall,cross,ankle,turned}`, `bow_legend_{read,heel,guide,survey}`, `s_moon_needle`·`s_tack`·`s_knot`·`s_dark_seam`(모두 `candidate: true`).
+- 규칙 `scripts/legendary_kits_3d.gd`, 지속 효과 `scripts/legendary_fields_3d.gd`, 그림 `scripts/vfx/skill_legendary.gd`. `cast()`는 kind가 `legend_`로 시작하면 넘긴다. `mercenary_actor_3d.gd`는 평타 배수(`might`)와 평타 적중(`basic_landed`)만 부른다.
+- 테스트 `legendary_kits_3d_test` 173/173, `skill_vfx_3d_test` 585/585, `baseline_3d_health_test` PASS. `weakness_fracture_3d`, `advanced_vfx_3d`, `squad_tactics_3d`, `vfx_integration_3d`의 실패는 이 연결을 뺀 사본에서도 같다.
+- 남은 일: 모델 등록 뒤 무기 끝·박자 확인, 배정, 던전 전투창(`skills_of`) 처리. 지금은 `radius`가 있으면 적 전원 공격으로 읽어서, 배정하면 `bow_legend_heel` 같은 단일 대상 기술도 전원을 때린다.
+- 구성표와 캡처: `D:/game-art/legendary-chars-20261223/skills/README.md`.
+
+
+## 2026-12-23 던전 기술 대상 수 · 몬스터 특수 행동 · 전투창 끊김 (던전세션, 미커밋)
+
+- 대상 수: `DungeonPanelBattle.target_count(def)`가 `kind`로 정한다. `radius`/`width`만으로 전원 판정하지 않는다. 반경 3 이하 폭발은 3명, 그보다 크면 전원. `power`가 없는 지원 기술 4개(철의 군기·낮은 연막·후퇴 쐐기·그림자 미끼)는 던전에서 쓰지 않는다(전에는 전원 1배 공격으로 잘못 나갔다).
+- 새 액티브 기술을 추가하면 `tests/dungeon_rune_test.gd`의 `TARGETS` 표에도 넣어야 통과한다(현재 94개).
+- 특수 행동: `DungeonExpedition.ENEMY_TYPES`의 `special`/`guard`, 묘실 보스는 `CRYPT_WARDEN`. 예고 중에는 `unit.charge`에 노리는 용병이 들어 있고 전투창이 이것과 `cd`를 읽어 붉은 원을 채운다. 기절·둔화를 걸면 늦어진다. 집중 지정한 적은 방패지기가 대신 맞지 못한다.
+- 끊김: 창을 열 때마다 용병 모델을 다시 읽던 것이 원인. 출발하면 `ExpeditionUI3D._warm_models`가 뒤에서 읽고 원정이 끝날 때까지 들고 있다. 게임 하나만 켠 실측: 첫 열기 1140→119ms, 다시 열기 약 800→30ms.
+- 난이도(등급·레벨별 250회, 물약·룬 없음, 유적 완주율 전→후): 일반1 32→39%, 일반5 72→76%, 레어1 83→89%, 레어5 이상 100→100%. 끝난 뒤 남은 체력은 0~7%p 감소.
+- 테스트: dungeon_rune 60, dungeon_expedition 93, rune_panel_effects 24, dungeon_prep_ui_3d 27, baseline 31, monster_models_3d 121, monster_attack_3d 85, monster_specials_3d 98, legendary_kits_3d 173, sound_expedition 14, dungeon_runtime_integration PASS. `dungeon_village_actor`는 FAIL 6(테스트는 밤에 출발하는데 게임 규칙은 "낮에만 출발"이라 거부됨. 이번 변경과 무관, 테스트를 고쳐야 함).
+- 던전에 아직 없는 효과: 이동 불가, 표식·약점, 대기 단축·환급, 밀기·끌기, 방어 감소, 군기·연막·쐐기·미끼, 피해 나눔·매듭 폭발, 연속 타격, 처형, 불씨 옮김, 조건부 추가 피해, 역할·체력 기준 표적 고르기.
+
+
+## 2026-12-23 던전 상태 그림 · 이름표 다듬기 (던전세션, 미커밋, 보이는 것만)
+
+- `scripts/dungeon_battle_fx.gd`(신규): 화상=등 뒤 불꽃과 불티, 기절=머리 위 별, 느려짐=얼음 결정·가라앉는 고리·처진 몸짓, 태양 심판=뒤쪽 빛기둥과 바닥 균열, 흡혈=사제에게 흐르는 줄기, 대신 맞기=휜 방패 막. `scripts/vfx`의 Fire·Frost·Contact·Currents·Geometry를 재사용한다.
+- 화상·느려짐은 전투 값(`burn_left`·`slow_left`)이 남아 있는 동안만 붙는다. 기절은 전투에 상태값이 없어 전투창이 `cd` 증가로 확인한다.
+- `scripts/dungeon_battle_labels.gd`(신규): 글자를 무대 위 2D로 그리고, 캐릭터와 다른 글자를 피해 가장 가까운 빈자리에 둔다. 여럿이 걸리면 "모두 느려짐"처럼 한 번만 쓴다.
+- 적이 서는 자리는 전투창의 `SPOTS`/`BOSS_SPOTS`(보이는 자리만, 적 번호와 공격 순서는 그대로).
+- 전투 규칙 파일(`dungeon_panel_battle.gd`, `dungeon_expedition.gd`)은 이번에 바꾸지 않았다.
+
+## 스킬 단계 시험판: 네브·녹시아 (2026-12-23, 캐릭터제작_클로드, 미커밋)
+
+- `scripts/skill_ranks_3d.gd`의 `KITS`에 있는 외형(`legend_neb`, `legend_noxia`)만 다섯 기술을 1레벨부터 쓰고 레벨마다 1점으로 3단계까지 올린다. 두 외형은 `rigs.json`과 고용 목록에 없다. 나머지 용병은 `UNLOCK_LEVELS` 그대로다.
+- `ElementSkills3D.slots_for()`가 이 외형이면 단계가 적용된 `def`와 `rank`를 돌려준다. 2단계 = `SKILLS`의 수치. 단계는 용병 meta `skill_ranks`("13121")라 저장 코드는 그대로다.
+- 장부(`merc_detail_window_3d.gd`)는 이 외형일 때만 점수·올리기·자동 배분·초기화를 보인다.
+- `dungeon_panel_battle.gd`는 건드리지 않았다. 3단계 새 효과(`leap`, `wound`, `burst`, `hops`, `again`, `echo` 등)는 던전에서 나오지 않는다.
+- 테스트 `skill_ranks_3d_test` 109/109, `baseline_3d_health_test` PASS. 시험 실행과 비교표: `D:/game-art/legendary-chars-20261223/skills/LEVELS.md`.
+
+## 2026-12-23 룬 공방 새기기 제거 · 공방 레벨 저장 (던전세션, 미커밋)
+
+- `Runes3D.carve`, `carve_block`, `CARVE_COST`를 지웠다. 기본 룬은 던전 전리품으로만 새로 생긴다(망령은 되찾기).
+- 공방 레벨 1/2/3 = 두/세/네 원소 합성. 기준은 `Runes3D.fuse_level(result)`, 화면 목록은 `recipes_at(level)`. 비용·효과·조합식·발견 규칙은 그대로.
+- 저장 버그: 간판(`shop_signs_3d`)도 `service_type` 메타가 있어 저장 때 공방·대장간 레벨이 1로 덮였다. `Runes3D.is_smith`, `Smithy3D.is_smithy`, `EngineerWorks3D.is_engineer`가 `service_buildings_3d` 그룹만 인정하게 고쳤다. engineer_stone_wall_3d_test의 저장 확인이 수정 전 실패(30/31), 수정 뒤 통과(31/31).
+- 테스트: rune_workshop_3d 116, rune_system_3d 40, rune_materials_3d 27, shop_interior 53, baseline_3d_health 31, save_game_3d 30, command_hud_3d 372, village_facility_service 26, dungeon_rune 63, dungeon_expedition 93, rune_panel_effects 24 모두 통과. rune_actions_3d는 32 통과 1 실패("Seo piercing arrow…")이며 수정 전에도 같다.
+- 룬은 새 기획 세션이 다시 설계한다. 획득량 계산과 조사 결과: D:/game-art/rune-workshop-20261223/NOTES.md
+
+## 2026-12-23 한손검 맞바꾸기 (캐릭터제작_클로드, 미커밋)
+- 규칙과 무기 기준표: `scripts/merc_swords_3d.gd`. 한손검 용병 9명(세릭·리아·다온·가렛·카일·시아·레나·발테르·바르크)끼리만 맞바꾼다. 다른 무기는 이유를 보여 주고 막는다. 능력치는 그대로다.
+- 누구 검을 들었는지는 용병 메타 `sword_owner`(검 주인 id)에 둔다. 저장 형식은 바꾸지 않았다. `EquipmentInventory`는 저장되지 않고 용병 창이 다른 경로를 봐서 쓰지 않았다.
+- 용병 창 장비 칸에서 바꾸고 되돌린다. 밤, 원정 중, 전장에 있을 때는 막는다. 남의 검을 들고 죽으면 망령이 그 검을 들고 나오고, 쓰러뜨리면 주인이 되찾는다.
+- 한계: 장부·고용 그림과 감시탑 2D 그림은 원래 검이다. 주점 손님과 훈련장은 무기를 들지 않는다.
+- 검사: `tests/merc_swords_3d_test.gd` 46개 통과. 화면: `D:/game-art/weapon-swap-20261223/ingame/`(`capture.gd`로 다시 찍는다).
+
+## 2026-12-23 룬 재기획 첫 버전 14종 (던전세션, 미커밋)
+
+- 룬 id는 원소 글자(f 불, w 물, a 바람, e 대지)를 정렬한 것: f w a e ff ww aa ee fw af ef aw ew ae. 자원 이름은 `rune_<id>`, 도감은 `rune_known_<id>`. 원소로 표현되지 않는 룬은 DEFS에 `elements`를 적으면 되고, 읽을 때는 `Runes3D.elements_of`만 쓴다.
+- 합치기 결과는 `Runes3D.combine` 한 곳에서만 정한다. 제단 칸은 넣은 룬의 수이고 합성 룬도 재료 하나다. 결과가 없는 조합은 "아직 준비되지 않은 조합"이고 룬과 골드를 쓰지 않는다. 원소 합이 4를 넘을 때의 규칙은 사용자가 아직 정하지 않았다.
+- 공방 2·3레벨은 잠겨 있다(`READY_LEVEL`). 이미 올린 레벨은 저장에 남는다. 나누면 원소를 모두 돌려준다. 장착만으로 생기던 반응은 없어졌다.
+- 전투 효과는 `rune_combat_3d.gd` 한 곳이 밤 전투와 던전 패널 전투를 함께 맡는다. 룬 피해는 다른 룬을 부르지 않고, 공격 한 번에 룬마다 한 번, 적 8명까지, 용병 기본 공격력만 쓴다. 묶임·얼림 뒤 4초 면역, 정예 절반, 보스 4분의 1.
+- 그림: `rune_vfx_3d.gd`(한 번 나오는 것), `rune_marks_3d.gd`(걸려 있는 동안). 화면 오른쪽이 -Z라서 납작한 그림은 카메라 방향(Geo.view)으로 돌려야 보인다.
+- 옛 저장은 `SaveGame3D.apply` 첫머리의 `Runes3D.migrate_save`가 보관함, 장착, 도감, 돌아오지 않은 망령까지 옮긴다.
+- 던전 룬 양은 `dungeon_expedition.gd` 위쪽 상수(보스 2, 정예 100%, 늦은 귀환에도 유지).
+- 검사: rune_actions_3d, rune_panel_effects, rune_system_3d, rune_workshop_3d, rune_materials_3d, dungeon_rune, dungeon_expedition, save_game_3d. 세기 표와 손볼 후보: D:/game-art/rune-first-20261223/NOTES.md
+- 남은 실패: weakness_fracture 1, weight_break 1(룬 작업 전부터). element_skills "ice spikes slow once they land"는 되었다 안 되었다 한다(세 번 중 두 번 실패). 0.5초 뒤 떨어지는 기술을 0.6초에 검사해서다. 사본에서 1.2초로 늘리면 네 번 모두 통과한다. 원본 테스트는 고치지 않았다.
+
+## 2026-12-23 망령 3D 통일 (캐릭터제작_클로드, 미커밋)
+- `ghost_actor_3d.gd`: 용병 망령은 `MercModel3D`(죽을 때 든 무기), 병사 망령은 `MilitiaDisplay3D`, 던전 몬스터 망령은 전투창과 같은 `MonsterModel3D`. 모두 `shaders/ghost_body_3d.gdshader` 한 가지로 보라를 입힌다. `ghost_figure.gdshader`는 추모관 2D 그림용이라 쓰지 않았다.
+- 능력치, 행동, 되찾기, 저장 형식은 그대로다. 공격 준비 동작만 다음 공격 시각에 맞춰 미리 보인다.
+- 2D로 남는 외형: 이브(`field_alchemist`), 예전 저장의 비앙(`beastkin_archer`). 전투용 3D 모델이 없다.
+- `ghost_spawn_mix.gd`: 돌아올 망령의 모델을 낮에 하나씩 미리 읽는다. 없으면 해 질 때 10명 약 1.2초, 30명 약 2.6초 더 멈춘다.
+- 성능(1600x900, 망령 30명): 평균 7.1ms에서 9~11ms, 그래픽 메모리 0.76GB에서 1.56GB. 10명은 프레임 시간이 같다.
+- 검사: `tests/ghost_figure_3d_test.gd` 50개. 화면과 측정: `D:/game-art/ghost-3d-20261223/`(`capture.gd`).
+
+## 2026-12-23 룬 24종과 스킬 반응 24가지 (던전세션, 미커밋)
+
+- 스위치와 모든 수치: `scripts/rune_config_3d.gd`(`on`, `RUNES`, `REACTIONS`, `HEALING`, 화면 제한). 끄면 14종만 있던 때처럼 돌고, 저장된 새 룬은 남는다. 첫 버전 14종의 수치는 바꾸지 않았다.
+- 스킬에는 첫 칸 룬 하나만 붙는다. 스킬에 속성이 있으면 `속성+원소` 반응(`rune_reactions_3d.gd`), 없으면 그 룬의 스킬 효과. 여럿을 한꺼번에 때리는 스킬은 때리기 전 `Reactions.aim`, 다 때린 뒤 `settle`을 부른다. 부르지 않으면 처음 맞은 적이 반응 자리가 된다. 새 스킬의 `def`에는 `element`, `kind`, `power`, `radius`가 있어야 한다.
+- 땅에 남는 효과: 밤은 `rune_ground_3d.gd`(화면에 6개, 용병마다 반응 하나), 던전은 `battle.rune_zones`. 같은 적은 같은 종류의 땅 효과에 한 박자에 한 번만 다친다.
+- 룬과 반응 피해는 다른 룬이나 반응을 부르지 않는다. 특수 행동 중인 보스는 룬으로 멈추거나 밀리지 않는다(`RuneCombat.steady`).
+- 조합은 `Runes3D.mix`: 조합식 → 없으면 닮은 룬과 남는 원소. 같은 룬만 올린 조합은 조합식이 있을 때만. `runes.py`와 20,450개 조합을 모두 견주어 같다.
+- `EnemyActor3D._receive_hp(amount)`의 모양은 그대로다. 때린 쪽은 `_damage_source`로 넘긴다.
+- 시험장(개발용): `tools/rune_lab.gd`, 실행은 `D:/game-art/rune-full-20261223/룬시험장.bat`. 보통 게임에는 나오지 않는다.
+- 검사: rune_react_3d 92, rune_mix_3d 32, rune_panel_effects 85, rune_actions_3d 63, rune_system_3d 72, rune_workshop_3d 83, dungeon_rune 57, baseline_3d_health 31 모두 통과. frost_trace_3d는 얼음 스킬 + 불 룬이 화상 대신 반응을 일으키게 되어 기대값 하나를 바꿨다.
+- 남은 실패: weakness_fracture 1, weight_break 1, dungeon_village_actor 6(모두 전부터). `skill_ranks_3d` 2: 용병 창의 단계 올리기 단추(`RankUp`)가 사라져서다. 2026-12-23 10:07에 들어갔고 12:16 사본에는 이미 없다. 룬 작업이 아니라서 고치지 않았다.
+- 세기 표, 그림, 성능: `D:/game-art/rune-full-20261223/NOTES.md`
+
+## 2026-12-24 대륙 지도, 길 잇기, 특산품 상단 (교역 지도 세션, 미커밋)
+
+- 숫자와 지도 데이터는 `scripts/world_roads_data.gd`, 상태는 `scripts/world_roads.gd`(`service(tree)`로 얻음), 화면은 `scripts/continent_map.gd`. 지도 창의 '대륙' 단추로 연다.
+- 특산품은 이름만 있고 `VillageResources`에 넣지 않는다. 골드와 자재는 `apply_transaction`으로만 오간다. 상단 돈은 아침 `phase_changed`에서 들어오고, 자동 저장은 그 뒤에 돈다.
+- 저장 키는 `world_roads`. 없으면 이은 길도 상단도 없음. 길목 id를 바꾸면 예전 저장에서 그 길이 사라지므로 이름만 바꾼다.
+- 이웃 나라 네 곳(`Data.NEIGHBOR`: 붉은 문, 하르벤, 갈매기항, 물새섬)은 처음에 잠겨 있다. 휴전 규칙이 생기면 `WorldRoads.service(tree).neighbor_open = true` 한 줄로 연다. 저장에 `neighbor_open`으로 남고, 없으면 잠김. 잠겨도 이미 이은 길은 그대로 쓴다.
+- 검사: world_roads_3d 71, save_game_3d 30, baseline_3d_health 31 통과. 화면, 균형 계산, 약점: `D:/game-art/world-map-20261224/README_v2.md`(1차는 `README.md`).
