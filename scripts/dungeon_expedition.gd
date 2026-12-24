@@ -127,9 +127,11 @@ func party_ids() -> Array:
 	return party.map(func(p): return str(p.id))
 
 
-## 마을에 없는 용병 id → "expedition". 밤 방어·감시탑·부대 편성에서 뺀다.
+## 마을에 없는 용병 id → "expedition"(던전) 또는 "road"(길 위). 밤 방어·감시탑·부대 편성에서 뺀다.
 func away_ids() -> Dictionary:
 	var out := {}
+	for roads in get_tree().get_nodes_in_group("world_roads"):   # 길 잇는 일행의 호위(WorldRoads)
+		out.merge(roads.away_ids())
 	if state == State.IDLE:
 		return out
 	for p in party:

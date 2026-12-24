@@ -367,3 +367,20 @@ Godot 4.7.1에서 저장 경로를 분리해 실행했다. 검증 PC 로그는 `
 - `night_prep_3d.gd`는 `SaveGame3D`가 preload한다. 자동 로드 이름을 직접 쓰면 `--script` 테스트에서 저장까지 함께 깨진다. `/root/이름`으로 찾는다.
 - 저장 키 `night_prep`, `market`. 없으면 안 넣음, 안 팔았음으로 읽는다. 낸 자원은 저장된 자원에서 이미 빠져 있어 불러올 때 더하거나 빼지 않는다.
 - "오늘 할 일"의 줄은 `pc_command_hud_3d.gd`의 `_day_slats`. 앞 네 줄, 밤 준비, 오늘 밤 적까지 여섯 줄이고 한 줄 더 들어갈 자리가 있다.
+
+## 2026-12-24 길 위의 일행, 도적, 이벤트 (교역 지도 세션, 미커밋)
+
+- 기획 `D:/game-art/road-travel-20261224/PLAN.md`, 결과와 잰 값 `BUILD.md`(같은 폴더). 단추를 누르면 바로 이어지던 `link()`는 없어졌다. 이제 `send_party(갈 곳, 호위 id들)`이다.
+- 숫자(속도, 위험, 도적, 졌을 때 잃는 양)는 `world_roads_data.gd` 위쪽, 이벤트 10개의 글과 숫자는 `road_events.gd`, 상태와 규칙은 `world_roads.gd`, 화면은 `continent_map.gd`.
+- 일행은 해 질 때(`_commit`) 여행 번호를 받고, 도적과 이벤트가 그 자리에서 정해진다. 운은 `game_seed`, 여행 번호, 떠난 날로만 정하므로 다시 불러와도 같다. 새로 우연을 넣을 때도 `_seed_of`를 쓴다.
+- 길 위의 용병은 `DungeonExpedition.away_ids()`에 "road"로 들어간다. 밤 출전, 감시탑, 병상, 목욕, 던전 편성, 검 맞바꾸기가 모두 이 함수로 거르므로 따로 고치지 않았다. **새로 용병을 고르는 화면을 만들면 이 함수로 거른다.**
+- 도적 싸움은 `DungeonPanelBattle`을 화면 없이 끝까지 돌린다. 도적은 기록부에 남지 않고, 호위는 체력 20%까지만 떨어진다.
+- 저장 키는 그대로 `world_roads`이고 안에 `parties`, `serial`, `trips`, `caravans`, `seen`이 늘었다. 없으면 빈 값이다. `risk`가 없는 예전 상단은 약속한 돈을 그대로 받는다.
+- 검사: `tests/road_parties_3d_test.gd` 120개, `tests/world_roads_3d_test.gd` 72개.
+
+**공용 HUD 담당에 요청**: `pc_command_hud_3d.gd`의 `_day_slats()` 첫 줄 `var out := []` 바로 아래에 두 줄을 넣어 주세요. 앞 네 줄만 보이므로 꼭 맨 앞이어야 합니다. 넣지 않아도 지도 단추의 느낌표와 아침 알림으로 이벤트가 온 것을 알 수 있습니다.
+
+```gdscript
+	for p in load("res://scripts/world_roads.gd").service(get_tree()).asking():   # 길 위의 이벤트(2026-12-24)
+		out.append(["road%d" % p.id, _icon("dock_map"), "길 위의 일행이 묻는다", "보기", func(): get_tree().get_first_node_in_group("world_map_overlay").open_party(p.id), false])
+```

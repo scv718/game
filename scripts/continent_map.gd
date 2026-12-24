@@ -8,6 +8,8 @@ const Roads := preload("res://scripts/world_roads.gd")
 const Kit := preload("res://scripts/window_kit.gd")
 const Style := preload("res://scripts/board_style.gd")
 const Icons := preload("res://scripts/item_icons.gd")
+const Events := preload("res://scripts/road_events.gd")
+const PARTY_ICON := preload("res://ui/icons/dock_mercenary.png")
 const ART := "res://ui/maps/continent.webp"
 const ART_SIZE := Vector2(3200, 2300)
 ## 바탕 그림에 없는 마을 두 종류. 데이터에 길목으로 더하기만 하면 여기서 그린다.
@@ -20,10 +22,13 @@ const PAPER := Color("f0e2c2")
 const LINKED := Color("ffd76a")
 const OPEN := Color("e0451c")
 const UNKNOWN := Color(0.38, 0.27, 0.18, 0.78)
+## 일행이 갈 길(고른 곳까지의 길과 이미 떠난 일행의 남은 길)
+const WAY := Color("96c4ff")
+const WAY_EDGE := Color("24345c")
+const LAND_KO := {"plain": "들길", "snow": "눈길", "sea": "바닷길", "forest": "숲길", "mountain": "산길", "marsh": "늪길", "desert": "사막길"}
 const STATE_KO := {"linked": "이어짐", "open": "이을 수 있음", "unknown": "아직 모름"}
 const ICON_RADIUS := {"capital": 56.0, "home": 34.0, "city": 32.0, "port": 26.0, "fort": 26.0, "tower": 20.0, "village": 22.0, "north": 22.0, "ruin": 25.0, "hamlet": 22.0, "town": 26.0}
 const LABEL_SIZE := {"capital": 40.0, "home": 32.0, "city": 26.0}
-const SAME_LINE := "길을 이으면 다음 길목을 이을 수 있습니다."
 
 var k := 1.0
 var selected := ""
@@ -45,6 +50,12 @@ var _panel: PanelContainer
 var _info: VBoxContainer
 var _zoom_box: VBoxContainer
 var _caravan_line := PackedVector2Array()
+var _party_list: VBoxContainer
+var _escorts: Array = []      # 보내기 쪽지에서 고른 호위
+var _escort_scroll := 0
+var _plan := {}               # 고른 곳까지 일행을 보낸다면
+var _ways := {}               # 파랗게 그릴 길의 번호
+var _pins: Array = []         # 지도 위 일행 표시 {id, at 그림 좌표, ask}
 var _live: Array[Callable] = []   # 자원이 바뀔 때 다시 적을 글자와 단추
 
 
@@ -74,6 +85,10 @@ func _ready() -> void:
 	Kit.label(column, "휠로 확대, 끌어서 이동", "Small")
 	_count = Kit.label(column, "", "Accent")
 	_caravan_note = Kit.label(column, "", "Good")
+	_party_list = VBoxContainer.new()
+	_party_list.name = "PartyList"
+	_party_list.add_theme_constant_override("separation", 1)
+	column.add_child(_party_list)
 	_panel = Kit.board(self)
 	_panel.name = "SitePanel"
 	_info = VBoxContainer.new()
@@ -178,8 +193,11 @@ func _set_hover(id: String) -> void:
 	queue_redraw()
 
 
-## 화면 자리에서 가장 가까운 길목이나 보이는 게이트("" = 없음).
+## 화면 자리에 있는 일행("party:번호"), 길목이나 보이는 게이트("" = 없음).
 func site_at(at: Vector2) -> String:
+	for pin in _pins:
+		if at.distance_to(_pin_at(pin)) <= 20 * k:
+			return "party:%d" % pin.id
 	var best := ""
 	var reach := INF
 	for id in Data.SITES.keys() + Data.GATES.keys():
@@ -194,6 +212,9 @@ func site_at(at: Vector2) -> String:
 
 
 func select(id: String) -> void:
+	if id != selected:
+		_escorts.clear()
+		_escort_scroll = 0
 	selected = id
 	_refresh()
 
@@ -219,19 +240,27 @@ func _refresh() -> void:
 	if not is_visible_in_tree() or _roads == null:
 		return
 	var open := Data.SITES.keys().filter(_roads.can_reach).size()
-	_count.text = "지금 이을 수 있는 길목 %d곳" % open if open > 0 \
+	_count.text = "이을 수 있는 길목 %d곳" % open if open > 0 \
 		else "이웃 나라만 남았습니다" if Data.NEIGHBOR.any(_roads.is_locked) else "모든 길목이 이어졌습니다"
 	var out: Dictionary = _roads.caravan
 	_caravan_note.visible = not out.is_empty()
 	if not out.is_empty():
 		_caravan_note.text = "상단 귀환  %d일차 아침" % out.back
 	_caravan_line = PackedVector2Array() if out.is_empty() else Data.path(out.from, out.to, _roads.is_linked)
+	_fill_party_list()
 	_card.reset_size()
 	_live.clear()
 	Kit.clear(_info)
+	var chosen := _party_of(selected)
+	if chosen.is_empty() and selected.begins_with("party:"):   # 보고 있던 일행이 돌아왔다
+		selected = ""
+	_plan = _roads.plan(selected) if chosen.is_empty() else {}
+	_trace_ways()
 	_panel.visible = selected != ""
 	_info.custom_minimum_size.x = 292 * k
-	if Data.GATES.has(selected):
+	if not chosen.is_empty():
+		_fill_party(chosen)
+	elif Data.GATES.has(selected):
 		Kit.label(_info, Data.GATES[selected][0], "Title")
 		Kit.label(_info, Data.GATES[selected][3], "", true)
 	elif selected != "":
@@ -271,29 +300,249 @@ func _fill_site() -> void:
 			Kit.label(_info, "이웃한 길목을 이을 수 있습니다.", "", true)
 		return
 	if locked:
-		Kit.label(_info, _roads.link_block(selected) + ".", "", true)
+		Kit.label(_info, _roads.party_block(selected) + ".", "", true)
 		return
-	Kit.label(_info, SAME_LINE, "", true)
-	_info.add_child(HSeparator.new())
-	Kit.label(_info, "길 잇는 값", "Head")
-	var cost := Data.cost(selected)
-	for id in cost:
-		var row := _row(id)
-		Kit.label(row, Roads.RESOURCE_KO[id]).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var need := Kit.label(row, "")
-		_live.append(func():
-			var have: int = _roads._res().get_amount(id)
-			need.text = "%d / 가진 것 %d" % [cost[id], have]
-			need.theme_type_variation = "" if have >= cost[id] else "Bad")
-	var target := selected
-	_add_primary("LinkButton", "길 잇기", func(): return _roads.link_block(target), func(): _roads.link(target))
+	_fill_send()
 
 
-func _row(id: String) -> HBoxContainer:
+# ── 길 잇는 일행 ─────────────────────────────────────────────
+
+## 고른 것이 일행이거나 일행이 잇고 있는 길목이면 그 일행. 아니면 {}.
+func _party_of(id: String) -> Dictionary:
+	return _roads.party(int(id.trim_prefix("party:"))) if id.begins_with("party:") else _roads.party_on(id)
+
+
+func _fill_party_list() -> void:
+	Kit.clear(_party_list)
+	Kit.label(_party_list, "길 일행 %d / %d" % [_roads.parties.size(), Data.PARTY_MAX], "Good")
+	for p in _roads.parties:
+		var b := Button.new()
+		b.name = "Party_%d" % p.id
+		b.text = "%s  대답하기" % _site_name(p.to) if p.ask != "" else "%s  %d일차 귀환" % [_site_name(p.to), _roads.back_day(p)]
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.focus_mode = Control.FOCUS_NONE
+		b.pressed.connect(select.bind("party:%d" % p.id))
+		_party_list.add_child(b)
+
+
+## 값이 오른쪽 끝에 붙는 한 줄.
+func _pair(title: String, value: String, title_look := "", value_look := "") -> void:
 	var row := HBoxContainer.new()
 	_info.add_child(row)
-	Icons.add_icon(row, id, roundi(26 * k))
-	return row
+	Kit.label(row, title, title_look).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	Kit.label(row, value, value_look).size_flags_vertical = Control.SIZE_SHRINK_END
+
+
+## 떠나기 전 쪽지: 이어질 길목, 돌아올 날, 짐, 도적 위험, 호위.
+func _fill_send() -> void:
+	if _plan.is_empty():
+		Kit.label(_info, _roads.party_block(selected) + ".", "", true)
+		return
+	_info.add_child(HSeparator.new())
+	Kit.label(_info, "길 이을 일행", "Head")
+	Kit.label(_info, "지나는 길목 %d곳이 모두 이어집니다." % _plan.new.size() if _plan.new.size() > 1 else "이 길목이 이어집니다.")
+	Kit.label(_info, "%d일차 아침에 돌아옵니다." % (_roads._today() + _plan.nights), "Good")
+	var load_row := HBoxContainer.new()
+	load_row.name = "Load"
+	_info.add_child(load_row)
+	for id in _plan.cost:
+		Icons.add_icon(load_row, id, roundi(26 * k))
+		var need := Kit.label(load_row, str(_plan.cost[id]), "Num")
+		need.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_live.append(func(): need.add_theme_color_override("font_color", Kit.PAGE.TEXT if _roads._res().get_amount(id) >= _plan.get("cost", {}).get(id, 0) else Kit.PAGE.BAD))
+	_info.add_child(HSeparator.new())
+	if _plan.risk > 0.0:
+		_pair("도적을 만날 위험", "%d%%,  %d명" % [maxi(1, roundi(_plan.risk * 100)), _plan.foes], "", "Bad")
+	else:
+		Kit.label(_info, "처음 보내는 일행은 도적을 만나지 않습니다.", "Good", true)
+	_escorts = _escorts.filter(func(id): return _roads.escort_block(id, _escorts.slice(0, _escorts.find(id))) == "")
+	_pair("호위", "%d / %d명" % [_escorts.size(), Data.ESCORT_MAX], "Head", "Small")
+	_fill_escorts()
+	if _escorts.is_empty():
+		if _plan.risk > 0.0:
+			Kit.label(_info, "호위가 없으면 도적에게 집니다. 하루 늦어지고 %d골드를 더 씁니다." % int(_plan.cost.gold * Data.LOSE_GOLD), "Small", true)
+	else:
+		var end: Dictionary = _roads.forecast(_escorts, _plan.foes)
+		var hp := "체력 약 %d%%가 남습니다." % roundi(end.hp * 100)
+		if end.sure and end.hp >= 0.35:
+			Kit.label(_info, "도적을 만나면 이기고 " + hp, "Good", true)
+		else:
+			Kit.label(_info, "도적을 만나면 집니다." if end.never else "도적을 만나면 아슬아슬합니다.", "Bad", true)
+		var share := roundi(_roads.night_share(_escorts) * 100)
+		Kit.label(_info, "밤 전투력이 약 %d%% 줄어듭니다." % share if share > 0 else "쉬던 용병이라 밤 전투력은 그대로입니다.", "Bad" if share > 0 else "Good", true)
+	var to := selected
+	_add_primary("LinkButton", "일행 보내기", func(): return _roads.party_block(to, _escorts), func(): _roads.send_party(to, _escorts))
+	Kit.label(_info, "해 지기 전에는 취소할 수 있습니다.", "Small")
+
+
+func _fill_escorts() -> void:
+	var mercs: Array = get_node("/root/MercenaryRoster").get_alive()
+	if mercs.is_empty():
+		Kit.label(_info, "함께 갈 용병이 없습니다.", "Small")
+		return
+	var why := {}
+	for m in mercs:
+		why[m.id] = "" if m.id in _escorts else _roads.escort_block(m.id, _escorts)
+	mercs.sort_custom(func(a, b): return (why[a.id] == "") and (why[b.id] != ""))
+	var scroll := ScrollContainer.new()
+	scroll.name = "Escorts"
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size.y = (minf(mercs.size(), 3.5) * 43 - 3) * k
+	_info.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", roundi(3 * k))
+	scroll.add_child(list)
+	for m in mercs:
+		var b := _choice(list, "", m.id in _escorts)
+		b.name = "Escort_" + m.id
+		b.custom_minimum_size.y = 40 * k
+		b.disabled = why[m.id] != ""
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, roundi(4 * k))
+		b.add_child(row)
+		var face := Kit.picture(row, Style.portrait(Kit.look_of(get_tree(), m.id)), Vector2(34, 32) * k)
+		face.modulate.a = 0.5 if b.disabled else 1.0
+		Kit.label(row, m.display_name, "Small" if b.disabled else "").size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var hurt := roundi(MercCare3D.hp_ratio(m) * 100)
+		Kit.label(row, why[m.id] if b.disabled else "%s%s" % [m.get_class_name_ko(), ", 체력 %d%%" % hurt if hurt < 100 else ""], "Small")
+		b.pressed.connect(func():
+			if m.id in _escorts:
+				_escorts.erase(m.id)
+			else:
+				_escorts.append(m.id)
+			_escort_scroll = scroll.scroll_vertical
+			_refresh.call_deferred())
+	(func():
+		if is_instance_valid(scroll):
+			scroll.scroll_vertical = _escort_scroll).call_deferred()
+
+
+## 떠난 일행의 쪽지. 이벤트가 있으면 여기서 고른다.
+func _fill_party(p: Dictionary) -> void:
+	Kit.label(_info, "%s 일행" % _site_name(p.to), "Title")
+	var names: Array = _roads.escorts_of(p).map(func(m): return m.display_name)
+	Kit.label(_info, "호위 없음" if names.is_empty() else "호위  " + ", ".join(names))
+	Kit.label(_info, "%d일차 아침에 돌아옵니다." % _roads.back_day(p), "Good")
+	if not p.new.is_empty():
+		Kit.label(_info, "앞으로 이을 길목 %d곳" % p.new.size(), "Small")
+	if p.news != "":
+		Kit.label(_info, p.news + ".", "Accent", true)
+	if not p.bag.is_empty():
+		Kit.label(_info, "돌아올 때 받을 것  " + Events.goods(p.bag), "Small", true)
+	if _roads.can_cancel(p):
+		_info.add_child(HSeparator.new())
+		Kit.label(_info, "해가 지면 떠납니다. 그 전에 취소하면 실은 것을 모두 돌려받습니다.", "Small", true)
+		_add_primary("CancelButton", "취소하고 돌려받기", func(): return "", func(): _roads.cancel_party(p.id))
+	if p.ask == "":
+		return
+	var event: Dictionary = Events.LIST[p.ask]
+	_info.add_child(HSeparator.new())
+	Kit.label(_info, event.name, "Head")
+	Kit.label(_info, event.text, "", true)
+	for i in event.choices.size():
+		var choice: Dictionary = event.choices[i]
+		var b := _answer(p, i, choice.text, "")
+		_live.append(func():
+			var why: String = _roads.choice_block(p, choice)
+			b.disabled = why != ""
+			b.text = "%s\n%s" % [choice.text, Events.result_line(choice)] + ("" if why == "" else "\n" + why))
+	_answer(p, -1, "그냥 지나간다", "얻는 것도 잃는 것도 없음")
+	Kit.label(_info, "해 질 때까지 고르지 않으면 그냥 지나갑니다.", "Small", true)
+
+
+func _answer(p: Dictionary, index: int, text: String, result: String) -> Button:
+	var b := Button.new()
+	b.name = "Answer_%d" % (index + 1)
+	b.text = "%s\n%s" % [text, result]
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(func(): _roads.choose(p.id, index))
+	_info.add_child(b)
+	return b
+
+
+## 파랗게 그릴 길과 일행 표시 자리를 다시 셈한다.
+func _trace_ways() -> void:
+	_ways.clear()
+	_pins.clear()
+	for route in _roads.parties.map(func(p): return p.route) + ([_plan.route] if not _plan.is_empty() else []):
+		for i in route.size() - 1:
+			if not (_roads.is_linked(route[i]) and _roads.is_linked(route[i + 1])):
+				_ways[Data.roads().find(Data.road_between(route[i], route[i + 1]))] = true
+	for p in _roads.parties:
+		var at: Dictionary = _roads.where_is(p, _roads._today())
+		var line: PackedVector2Array = Data.leg_points(at)
+		_pins.append({"id": p.id, "at": line[roundi(at.part * (line.size() - 1))], "ask": p.ask != ""})
+
+
+## 표시가 서로 겹치면 옆으로 비켜 세운다.
+func _pin_at(pin: Dictionary) -> Vector2:
+	var at := to_screen(pin.at) - Vector2(0, 24 * k)
+	for other in _pins:
+		if other.id == pin.id:
+			break
+		if other.at.distance_to(pin.at) * _zoom < 36 * k:
+			at.x += 38 * k
+	return at
+
+
+func _draw_parties() -> void:
+	for pin in _pins:
+		var at := _pin_at(pin)
+		draw_colored_polygon([at + Vector2(-8, 15) * k, at + Vector2(8, 15) * k, at + Vector2(0, 27) * k], WAY_EDGE)
+		draw_circle(at, 18 * k, WAY_EDGE)
+		draw_circle(at, 15 * k, PAPER)
+		draw_texture_rect(PARTY_ICON, Rect2(at - Vector2.ONE * 11 * k, Vector2.ONE * 22 * k), false)
+		if pin.ask:
+			var dot := at + Vector2(15, -14) * k
+			draw_circle(dot, 11 * k, PAPER)
+			draw_circle(dot, 9 * k, Color("a3301f"))
+			var font := Style.head()
+			var points := roundi(15 * k)
+			draw_string(font, dot + Vector2(-font.get_string_size("!", HORIZONTAL_ALIGNMENT_LEFT, -1, points).x / 2, points * 0.36), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, points, PAPER)
+
+
+## 길 옆의 작은 표: 언제 이어지는지, 어디가 험한지. 다른 글자와 겹치지 않는 첫 자리에 놓는다.
+func _draw_tag(point: Vector2, text: String, color: Color, taken: Array[Rect2]) -> void:
+	var font: Font = Style.BODY
+	var points := maxi(11, roundi(14 * k))
+	var box := Vector2(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, points).x + 14 * k, points + 12 * k)
+	for step in [44, 70, 96, 122]:
+		for way in [Vector2.DOWN, Vector2.UP]:
+			var area := Rect2((to_screen(point) + way * step * k - box / 2).round(), box)
+			if Rect2(Vector2.ZERO, size).encloses(area) and not taken.any(func(other): return other.intersects(area)):
+				taken.append(area)
+				draw_style_box(Style.flat(color, 0), area)
+				draw_string(font, area.position + Vector2(7 * k, 6 * k + points * 0.86), text, HORIZONTAL_ALIGNMENT_LEFT, -1, points, Color("fff3dc"))
+				return
+
+
+func _draw_tags(taken: Array[Rect2]) -> void:
+	for box in [_card, _panel, _zoom_box]:
+		if box.visible:
+			taken.append(box.get_rect())
+	for pin in _pins:
+		taken.append(Rect2(_pin_at(pin) - Vector2(26, 25) * k, Vector2(52, 52) * k))
+	for p in _roads.parties:
+		if p.to in p.new:
+			_draw_tag(_spot(p.to), "%d일차 도착" % _roads.arrive_day(p, p.to), WAY_EDGE, taken)
+	if _plan.is_empty():
+		return
+	_draw_tag(_spot(selected), "%d일차 도착" % (_roads._today() + ceili(_plan.clock[-1])), WAY_EDGE, taken)
+	if _plan.risk < 0.05:
+		return
+	var worst: String = _plan.lands.keys().reduce(func(a, b): return a if _plan.lands[a] >= _plan.lands[b] else b)
+	var most := 0.0
+	var spot := Vector2.ZERO
+	for i in _plan.route.size() - 1:
+		var road := Data.road_between(_plan.route[i], _plan.route[i + 1])
+		if Data.land(road) == worst and road.length > most:
+			most = road.length
+			spot = road.points[road.points.size() / 2]
+	_draw_tag(spot, "%s %s 주의" % [LAND_KO[worst], "해적" if worst == "sea" else "도적"], Color("8f2f28"), taken)
 
 
 ## 특산품이 있는 곳: 여기서 산 물건을 어디에 팔지 고르고 상단을 보낸다.
@@ -305,6 +554,8 @@ func _fill_trade() -> void:
 		var out: Dictionary = _roads.caravan
 		Kit.label(_info, "%s에서 %s까지 가는 중입니다." % [_site_name(out.from), _site_name(out.to)], "", true)
 		Kit.label(_info, "%d일차 아침에 %d골드를 가지고 돌아옵니다." % [out.back, out.payout], "Good", true)
+		if out.has("risk") or out.has("robbed"):
+			Kit.label(_info, "도적을 만나면 %d골드만 돌아옵니다." % int(out.stake * Data.CARAVAN_KEEP), "Small", true)
 		return
 	var markets: Array = _roads.markets(selected)
 	if markets.is_empty():
@@ -344,6 +595,7 @@ func _fill_trade() -> void:
 	var deal: Dictionary = _roads.quote(selected, _sell_to, _stake)
 	Kit.label(_info, "%d일 뒤 아침에 %d골드를 가지고 돌아옵니다." % [deal.days, deal.payout], "Good", true)
 	Kit.label(_info, "맡기는 돈 %d, 이익 %d" % [_stake, deal.payout - _stake], "Small")
+	Kit.label(_info, "도적을 만날 위험 %d%%. 만나면 %d골드만 돌아옵니다." % [maxi(1, roundi(deal.risk * 100)), deal.robbed], "Small", true)
 	var from := selected
 	_add_primary("SendButton", "상단 보내기", func(): return _roads.send_block(from, _sell_to, _stake), func(): _roads.send(from, _sell_to, _stake))
 
@@ -423,6 +675,8 @@ func _draw() -> void:
 		for i in _trimmed.size():
 			if road_state(Data.roads()[i]) == pass_state:
 				_draw_road(self, _trimmed[i], _dashes[i], pass_state, _zoom)
+	for i in _ways:
+		_draw_road(self, _trimmed[i], _dashes[i], "way", _zoom)
 	for id in Data.SITES:
 		if ADDED.has(Data.SITES[id][2]):
 			draw_texture_rect(ADDED[Data.SITES[id][2]], Rect2(_spot(id) - Vector2(36, 40), Vector2(72, 72)), false)
@@ -432,7 +686,9 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	for id in Data.SITES:
 		var at := to_screen(_spot(id))
-		if state_of(id) == "open":
+		if id in _plan.get("new", []) or not _roads.party_on(id).is_empty():
+			_draw_ring(at, maxf(_radius(id) * _zoom, 12 * k), WAY, 3 * k)
+		elif state_of(id) == "open":
 			_draw_ring(at, maxf(_radius(id) * _zoom, 12 * k), OPEN, 3 * k)
 		if id == selected or id == _hover:
 			_draw_ring(at, maxf(_radius(id) * _zoom, 12 * k) + 5 * k, Color.WHITE, 2.5 * k)
@@ -440,8 +696,9 @@ func _draw() -> void:
 		_draw_ring(to_screen(_spot(selected)), maxf(28 * _zoom, 12 * k) + 5 * k, Color.WHITE, 2.5 * k)
 	if state_of(selected) == "linked" and _roads.caravan.is_empty() and not _roads.quote(selected, _sell_to, _stake).is_empty():
 		_draw_ring(to_screen(_spot(_sell_to)), maxf(_radius(_sell_to) * _zoom, 12 * k) + 5 * k, LINKED, 3 * k)
-	_draw_labels()
+	_draw_tags(_draw_labels())
 	_draw_caravan()
+	_draw_parties()
 	draw_rect(Rect2(Vector2.ZERO, size), Color("4a2f1c"), false, 3 * k)
 
 
@@ -450,6 +707,9 @@ static func _draw_road(canvas: Control, line: PackedVector2Array, dashes: Packed
 		"linked":
 			canvas.draw_polyline(line, Color("5c3416"), maxf(10.0, 5.5 / zoom), true)
 			canvas.draw_polyline(line, LINKED, maxf(6.0, 3.0 / zoom), true)
+		"way":
+			canvas.draw_polyline(line, WAY_EDGE, maxf(10.0, 5.5 / zoom), true)
+			canvas.draw_polyline(line, WAY, maxf(6.0, 3.0 / zoom), true)
 		"open":
 			canvas.draw_multiline(dashes, Color(PAPER, 0.85), maxf(9.0, 5.0 / zoom))
 			canvas.draw_multiline(dashes, OPEN, maxf(5.5, 3.0 / zoom))
@@ -499,7 +759,8 @@ func _draw_caravan() -> void:
 
 
 ## 이름은 화면 크기로 그린다. 중요한 곳부터 놓고, 이미 놓은 이름과 겹치면 뺀다(확대하면 나온다).
-func _draw_labels() -> void:
+## 놓은 이름들의 자리를 돌려준다.
+func _draw_labels() -> Array[Rect2]:
 	var font := Style.head()
 	var order := Data.SITES.keys() + Data.GATES.keys().filter(gate_shown)
 	var ranks := {}
@@ -563,3 +824,4 @@ func _draw_labels() -> void:
 		else:
 			draw_string_outline(font, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, roundi(5 * k), Color(PAPER, 0.9))
 		draw_string(font, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, ink)
+	return taken

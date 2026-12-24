@@ -15,6 +15,35 @@ const STAKES := [50, 100, 200, 300]
 const PROFIT_PER_100 := 0.03
 const TRAVEL_PER_DAY := 500.0
 
+## 길 잇는 일행(2026-12-24 승인): 한 번에 보내는 팀 수, 이은 길과 새 길에서 하루에 가는 거리. 돌아오는 길은 절반이고 하루를 넘지 않는다.
+const PARTY_MAX := 2
+const LINKED_PER_DAY := 1500.0
+const NEW_PER_DAY := 750.0
+const ESCORT_MAX := 2
+## 도적: 길 100칸마다 더하는 위험, 새 길의 배수, 여행 한 번의 한도.
+const RISK_PER_100 := {"plain": 0.01, "snow": 0.015, "sea": 0.015, "forest": 0.02, "mountain": 0.02, "marsh": 0.02, "desert": 0.02}
+const NEW_RISK := 1.5
+const RISK_MAX := 0.4
+const BANDIT := {"name": "도적", "hp": 50, "dmg": 6, "interval": 1.4, "ranged": false}
+const BANDIT_COUNTS := [[600.0, 2], [1200.0, 3], [INF, 4]]   # 마을에서 이 거리 안이면 몇 명
+const WIN_GOLD := 15
+const LOSE_GOLD := 0.5          # 일행이 지면 실은 골드의 이만큼을 더 낸다
+const CARAVAN_KEEP := 0.9       # 상단이 만나면 맡긴 돈의 이만큼만 돌아온다
+const DOWN_HP := 0.2            # 쓰러진 호위의 체력. 죽지는 않는다
+const TIRED_NIGHTS := 3         # 이만큼 밤을 넘기면 원정 피로를 받는다
+const TIRED := 0.1
+## 이벤트가 생길 가능성(이틀 밤 이상 걸리는 일행만). 글과 숫자는 road_events.gd.
+const EVENT_CHANCE := 0.5
+
+## 땅 종류. 적지 않은 길목은 평지다. 길은 양 끝 가운데 더 험한 쪽을 따른다.
+const LANDS := {
+	"mountain": ["wind_gate", "laden", "herb_pass", "red_gate", "pine_pass", "pine_foot", "dunkel", "iron_fort", "sealed_mine", "ne_port", "north_cape"],
+	"forest": ["oak_fort", "oak_top", "bernha", "pinewind"],
+	"snow": ["north_village", "frost_fort", "ice_ferry", "blind_light", "snow_foot", "ice_field", "grey_tower"],
+	"desert": ["sarhan", "sand_fort", "three_wells", "glass_spire", "red_sail", "salt_flat", "dune_foot"],
+	"marsh": ["reed_fort", "sunken_temple", "mist_edge", "mist_ferry", "marsh_top"],
+}
+
 ## 특산품: 여기 적힌 곳끼리 상단이 오간다. 무역에만 쓰는 이름이고 마을 자원이 아니다.
 const SPECIALTY := {
 	"home": "변경 벌꿀", "capital": "왕실 비단", "laden": "산양 모직", "clam_bay": "자개 빗", "harben": "붉은 도자기",
@@ -204,46 +233,92 @@ static func neighbors(id: String) -> Array:
 
 ## from에서 길을 따라 잰 가장 짧은 거리 {id: 거리}. allowed(id)가 참인 곳만 지난다.
 static func distances(from: String, allowed: Callable) -> Dictionary:
+	return _spread(from, func(road, to): return road.length if allowed.call(to) else INF)
+
+
+## weight(길, 들어갈 길목) = 그 길의 무게. INF면 지나지 않는다.
+static func _spread(from: String, weight: Callable) -> Dictionary:
 	var out := {from: 0.0}
 	var again := true
 	while again:
 		again = false
 		for r in roads():
 			for way in [[r.a, r.b], [r.b, r.a]]:
-				if out.has(way[0]) and allowed.call(way[1]) and out[way[0]] + r.length < out.get(way[1], INF) - 0.01:
-					out[way[1]] = out[way[0]] + r.length
-					again = true
+				if out.has(way[0]):
+					var far: float = out[way[0]] + weight.call(r, way[1])
+					if far < out.get(way[1], INF) - 0.0001:
+						out[way[1]] = far
+						again = true
 	return out
 
 
-## from에서 to까지 가장 짧은 길의 점들. 이어져 있지 않으면 빈 줄.
-static func path(from: String, to: String, allowed: Callable) -> PackedVector2Array:
-	var far := distances(from, allowed)
-	var line := PackedVector2Array()
+## from에서 to까지 가장 가벼운 길을 차례로 [{a: 떠나는 곳, b: 닿는 곳, road}]. 갈 수 없으면 [].
+static func legs(from: String, to: String, weight: Callable) -> Array:
+	var far := _spread(from, weight)
+	var out := []
 	var at := to
 	while at != from and far.has(at):
 		for r in roads():
 			var before: String = r.a if r.b == at else r.b if r.a == at else ""
-			if far.has(before) and absf(far[before] + r.length - far[at]) < 0.02:
-				var points: PackedVector2Array = r.points.duplicate()
-				if r.b == at:
-					points.reverse()
-				line.append_array(points)
+			if far.has(before) and absf(far[before] + weight.call(r, at) - far[at]) < 0.001:
+				out.push_front({"a": before, "b": at, "road": r})
 				at = before
 				break
-	line.reverse()
+	return out
+
+
+static func leg_points(leg: Dictionary) -> PackedVector2Array:
+	var points: PackedVector2Array = leg.road.points.duplicate()
+	if leg.road.a != leg.a:
+		points.reverse()
+	return points
+
+
+## from에서 to까지 가장 짧은 길의 점들. 이어져 있지 않으면 빈 줄.
+static func path(from: String, to: String, allowed: Callable) -> PackedVector2Array:
+	var line := PackedVector2Array()
+	for leg in legs(from, to, func(road, next): return road.length if allowed.call(next) else INF):
+		line.append_array(leg_points(leg))
 	return line
+
+
+## 두 길목을 바로 잇는 길.
+static func road_between(a: String, b: String) -> Dictionary:
+	for r in roads():
+		if r.a == a and r.b == b or r.a == b and r.b == a:
+			return r
+	return {}
+
+
+static func land(road: Dictionary) -> String:
+	if road.sea:
+		return "sea"
+	var worst := "plain"
+	for id in [road.a, road.b]:
+		for kind in LANDS:
+			if id in LANDS[kind] and RISK_PER_100[kind] > RISK_PER_100[worst]:
+				worst = kind
+	return worst
+
+
+## 길 하나를 지날 때 도적을 만날 가능성.
+static func road_risk(road: Dictionary, is_new: bool) -> float:
+	return RISK_PER_100[land(road)] * road.length / 100.0 * (NEW_RISK if is_new else 1.0)
 
 
 ## 우리 쪽 길목의 값은 이웃 나라를 지름길로 치지 않고 잰다. 휴전 뒤에도 값은 그대로다.
 static func cost(id: String) -> Dictionary:
+	var out := {}
+	for resource in COST_BASE:
+		out[resource] = maxi(5, snappedi(COST_BASE[resource] + COST_PER_100[resource] * home_distance(id) / 100.0, 5))
+	return out
+
+
+static func home_distance(id: String) -> float:
 	if _distance.is_empty():
 		_distance = distances(HOME, func(_id): return true)
 		_distance.merge(distances(HOME, func(other): return not other in NEIGHBOR), true)
-	var out := {}
-	for resource in COST_BASE:
-		out[resource] = maxi(5, snappedi(COST_BASE[resource] + COST_PER_100[resource] * _distance[id] / 100.0, 5))
-	return out
+	return _distance[id]
 
 
 static func is_special(id: String) -> bool:

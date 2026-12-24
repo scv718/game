@@ -21,6 +21,7 @@ class_name WorldMapOverlay
 const Kit := preload("res://scripts/window_kit.gd")
 const Style := preload("res://scripts/board_style.gd")
 const ContinentMap := preload("res://scripts/continent_map.gd")
+const Roads := preload("res://scripts/world_roads.gd")
 const STATE_KO := {ExplorationRegion.DiscoveryState.UNKNOWN: "미발견", ExplorationRegion.DiscoveryState.EXPLORING: "탐험 중", ExplorationRegion.DiscoveryState.DISCOVERED: "발견 완료"}
 const WORLD_SIZE := 3072
 const WORLD_HALF := 1536
@@ -122,6 +123,9 @@ func _build_window() -> void:
 		row.add_child(b)
 	get_viewport().size_changed.connect(_layout_window)
 	_layout_window()
+	(func():
+		if is_inside_tree():
+			Roads.service(get_tree()).changed.connect(_mark_asking)).call_deferred()
 
 
 func _layout_window() -> void:
@@ -150,7 +154,7 @@ func _layout_window() -> void:
 	_region_panel.size = right.size
 	_view_switch.add_theme_stylebox_override("panel", Style.flat(Kit.PAGE.BG, 3 * k, Color("6b4a2c"), maxi(1, roundi(2 * k))))
 	_view_switch.reset_size()
-	_view_switch.position = left.position + Vector2(196 * k, 0)
+	_view_switch.position = left.position + Vector2(240 * k, 0)
 	for b in _view_switch.get_child(0).get_children():
 		b.set_pressed_no_signal(b.get_meta("continent") == _continent.visible)
 	for node in [_title_label, _hint_label, _legend, _map_container, _region_panel]:
@@ -166,6 +170,36 @@ func show_continent(on: bool) -> void:
 	_continent.visible = on
 	_layout_window()
 	_refresh_region_panel()
+
+
+## 이 일행의 쪽지를 펴고 지도를 연다. "오늘 할 일" 같은 다른 화면에서 부른다.
+func open_party(id: int) -> void:
+	open()
+	show_continent(true)
+	_continent.select("party:%d" % id)
+
+
+## 길 위의 일행이 묻고 있으면 화면 아래 지도 단추와 '대륙' 단추에 느낌표를 붙인다.
+func _mark_asking() -> void:
+	var on: bool = not Roads.service(get_tree()).asking().is_empty()
+	var row := _view_switch.get_child(0)
+	(row.get_child(1) as Button).text = "대륙 !" if on else "대륙"
+	_view_switch.reset_size()
+	var hud := get_tree().get_first_node_in_group("command_hud_3d")
+	var button: Control = hud.find_child("Dock_map", true, false) if hud != null else null
+	if button == null:
+		return
+	var badge: Label = button.get_node_or_null("RoadAsk")
+	if badge == null and on:
+		badge = Kit.label(button, "!")
+		badge.name = "RoadAsk"
+		badge.add_theme_font_override("font", Style.head())
+		badge.add_theme_color_override("font_color", Color("fff3dc"))
+		badge.add_theme_font_size_override("font_size", roundi(14 * k))
+		badge.add_theme_stylebox_override("normal", Style.flat(Color("a3301f"), 5 * k))
+		badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	if badge != null:
+		badge.visible = on
 
 
 func _resolve_exploration() -> void:

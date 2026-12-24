@@ -278,10 +278,10 @@ func _fill_leaders(skip_squad := "", skip_merc := "") -> void:
 		m.set_defense_zone(s.zone)
 
 
-## 부대장 효과(부대장이 없거나 죽었으면 효과 없음). 등급별 기본값 + 주점 레벨.
+## 부대장 효과(부대장이 없거나 죽었거나 길 잇는 일행을 따라갔으면 효과 없음). 등급별 기본값 + 주점 레벨.
 func leader_bonus(squad: Dictionary) -> Dictionary:
 	var elite := _elite_data(String(squad.get("elite_id", "")))
-	if elite == null or not elite.alive:
+	if elite == null or not elite.alive or get_tree().get_nodes_in_group("world_roads").any(func(roads): return roads.away_ids().has(elite.id)):
 		return {"hp_mult": 1.0, "attack": 0}
 	var base: Array = GRADE_BONUS.get(str(elite.get_meta("grade", "common")), GRADE_BONUS["common"])
 	var steps := _core_level(get_tree(), "tavern") - 1

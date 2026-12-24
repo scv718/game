@@ -36,6 +36,15 @@ func _boot() -> Node:
 	return main
 
 
+## 길을 바로 잇는다. 값과 날짜는 road_parties_3d_test가 본다.
+func _link(roads: Node, id: String) -> bool:
+	if not roads.can_reach(id):
+		return false
+	roads._linked[id] = true
+	roads.changed.emit()
+	return true
+
+
 ## 아침 세금(기존 규칙)은 상단 돈과 함께 들어온다.
 func _tax() -> int:
 	return SquadCapacity.house_count(self) * load("res://scripts/squad_roster_3d.gd").TAX_PER_HOUSE
@@ -97,9 +106,9 @@ func _check_neighbor(roads: Node, service: Node, time: Node, res: Node) -> void:
 	var wood: int = res.get_amount("wood")
 	for way in [["home", "red_gate"], ["west_shore", "gull_port"], ["blind_light", "gull_port"], ["snow_foot", "harben"], ["herb_pass", "red_gate"]]:
 		roads.from_snapshot({"linked": [way[0]]})
-		_check(way[1] in Data.neighbors(way[0]) and not roads.can_reach(way[1]) and not roads.link(way[1]) and roads.link_block(way[1]).contains("휴전") and res.get_amount("wood") == wood, "%s does not lead into %s before the truce" % way)
+		_check(way[1] in Data.neighbors(way[0]) and not roads.can_reach(way[1]) and not roads.send_party(way[1]) and roads.party_block(way[1]).contains("휴전") and res.get_amount("wood") == wood, "%s does not lead into %s before the truce" % way)
 	roads.from_snapshot({})
-	_check(roads.can_reach("west_shore") and roads.link("west_shore"), "the west shore itself can be linked")
+	_check(roads.can_reach("west_shore") and _link(roads, "west_shore"), "the west shore itself can be linked")
 	roads.from_snapshot({"linked": ["north_village"]})
 	_check(roads.can_reach("snow_foot"), "the snow foot village itself can be linked")
 	roads.from_snapshot({"linked": _own()})
@@ -113,7 +122,7 @@ func _check_neighbor(roads: Node, service: Node, time: Node, res: Node) -> void:
 	_check(service.save_slot(SLOT), "saved with the country open")
 	roads.from_snapshot({})
 	_check(not roads.neighbor_open, "a new state is locked")
-	_check(service.load_slot_now(SLOT) and roads.neighbor_open and roads.link("red_gate"), "an open save stays open")
+	_check(service.load_slot_now(SLOT) and roads.neighbor_open and _link(roads, "red_gate"), "an open save stays open")
 	# 잠금이 없던 때의 저장: 이웃 나라 길을 잇고 상단까지 나가 있다
 	var day: int = time.get_day_number()
 	var old_save: Dictionary = SaveGame3D.read_slot(SLOT)
@@ -121,7 +130,7 @@ func _check_neighbor(roads: Node, service: Node, time: Node, res: Node) -> void:
 	old_save["world_roads"] = {"linked": ["home", "red_gate", "harben"], "caravan": out}
 	service.apply(old_save)
 	_check(roads.is_linked("red_gate") and roads.is_linked("harben") and roads.caravan == out and not roads.neighbor_open, "an older save keeps its roads and caravan in the neighbour country")
-	_check(roads.link_block("gull_port").contains("휴전") and roads.can_reach("snow_foot") and roads.can_reach("herb_pass"), "from there only our own side can be linked")
+	_check(roads.party_block("gull_port").contains("휴전") and roads.can_reach("snow_foot") and roads.can_reach("herb_pass"), "from there only our own side can be linked")
 	var gold: int = res.get_amount("gold")
 	time._day_number = day + 1
 	time.phase_changed.emit(time.Phase.DAY, day + 1)
@@ -163,21 +172,22 @@ func _run() -> void:
 		res.spend(id, res.get_amount(id))
 	# 순서와 비용
 	_check(Data.SITES.keys().filter(roads.can_reach) == ["old_beacon", "west_shore"], "only the village's neighbours can be linked first")
-	_check(not roads.link("old_beacon") and not roads.is_linked("old_beacon") and roads.link_block("old_beacon").contains("목재"), "a poor village cannot link and is told what is missing")
+	_check(not roads.send_party("old_beacon") and roads.parties.is_empty() and roads.party_block("old_beacon").contains("목재"), "a poor village cannot send a party and is told what is missing")
 	var cost: Dictionary = Data.cost("old_beacon")
 	res.add("wood", cost.wood)
 	res.add("stone", cost.stone)
 	res.add("gold", cost.gold - 1)
-	_check(not roads.link("old_beacon") and res.get_amount("wood") == cost.wood, "one gold short takes nothing")
+	_check(not roads.send_party("old_beacon") and res.get_amount("wood") == cost.wood, "one gold short takes nothing")
 	res.add("gold", 1)
-	_check(roads.link("old_beacon") and res.get_amount("wood") == 0 and res.get_amount("stone") == 0 and res.get_amount("gold") == 0, "linking takes exactly the price")
+	_check(roads.send_party("old_beacon") and res.get_amount("wood") == 0 and res.get_amount("stone") == 0 and res.get_amount("gold") == 0, "the party carries exactly the price")
+	_check(roads.cancel_party(roads.parties[0].id) and _link(roads, "old_beacon"), "the first place is linked")
 	for id in ["wood", "stone", "gold"]:
 		res.add(id, 1000)
 	var before: int = res.get_amount("wood")
-	_check(not roads.link("old_beacon") and not roads.link("capital") and not roads.link("no_such_place") and res.get_amount("wood") == before, "linked, distant and unknown places are refused for free")
+	_check(not roads.send_party("old_beacon") and not roads.send_party("no_such_place") and res.get_amount("wood") == before, "linked and unknown places are refused for free")
 	_check(roads.markets("home").is_empty() and not roads.send("home", "clam_bay", 50), "no caravan before a road reaches a city")
 	for id in WAY.slice(1):
-		_check(roads.link(id), "linked %s in order" % id)
+		_check(_link(roads, id), "linked %s in order" % id)
 	# 상단
 	res.spend("gold", res.get_amount("gold"))
 	res.add("gold", 349)
@@ -191,6 +201,7 @@ func _run() -> void:
 	_check(not roads.send("clam_bay", "home", 50) and roads.send_block("clam_bay", "home", 50).contains("이미") and res.get_amount("gold") == 49, "only one caravan at a time")
 	var sent_day: int = time.get_day_number()
 	time.phase_changed.emit(time.Phase.NIGHT, sent_day)
+	roads.caravan.robbed = false   # 도적은 road_parties_3d_test가 본다
 	time._day_number = sent_day + 1
 	time.phase_changed.emit(time.Phase.DAY, sent_day + 1)
 	_check(res.get_amount("gold") == 49 + _tax() and not roads.caravan.is_empty(), "nothing comes back early")
@@ -207,7 +218,7 @@ func _run() -> void:
 	service = get_first_node_in_group("save_game_3d")
 	for turn in 2:   # 같은 저장을 두 번 불러와도 돈은 한 번만 들어온다
 		_check(service.load_slot_now(SLOT) and WAY.all(roads.is_linked) and not roads.is_linked("capital"), "loaded, roads come back")
-		_check(roads.caravan == {"from": "home", "to": "clam_bay", "stake": 300, "payout": deal.payout, "sent": sent_day, "back": sent_day + 2} and res.get_amount("gold") == gold, "the caravan is still out and the stake is still spent")
+		_check(roads.caravan == {"from": "home", "to": "clam_bay", "stake": 300, "payout": deal.payout, "sent": sent_day, "back": sent_day + 2, "robbed": false} and res.get_amount("gold") == gold, "the caravan is still out and the stake is still spent")
 		time._day_number = sent_day + 2
 		var before_tax: int = res.get_amount("gold")
 		time.phase_changed.emit(time.Phase.DAY, sent_day + 2)
@@ -235,7 +246,7 @@ func _run() -> void:
 	var map: Control = overlay._continent
 	_check(not overlay._map_container.visible and not overlay._region_panel.visible and overlay._frame.get_rect().encloses(map.get_rect()), "the continent covers the pages and stays inside the book")
 	_check(Data.GATES.keys().filter(map.gate_shown) == ["gate_w"], "only our own gate is shown at first")
-	_check(map._count.text == "지금 이을 수 있는 길목 2곳", "the count leaves out the locked country")
+	_check(map._count.text == "이을 수 있는 길목 2곳", "the count leaves out the locked country")
 	_click(map, map.to_screen(Data.SITES.red_gate[1]))
 	_check(map.selected == "red_gate" and map._info.get_children().any(func(n): return n is Label and n.text.contains("휴전")) and not map._info.has_node("LinkButton"), "clicking a locked place says why and offers no button")
 	_check(Data.roads().all(func(r): return map.road_state(r) != "open" or not (r.a in NEIGHBOR or r.b in NEIGHBOR)), "no road into the locked country looks open")
@@ -244,9 +255,10 @@ func _run() -> void:
 	var button: Button = map._info.get_node("LinkButton")
 	_check(not button.disabled, "the link button is ready when the village can pay")
 	button.pressed.emit()
-	_check(roads.is_linked("old_beacon") and map.state_of("river_store") == "open", "the button links the road and opens the next place")
-	for id in WAY.slice(1):
-		roads.link(id)
+	_check(roads.party_on("old_beacon").get("to") == "old_beacon" and map._info.has_node("CancelButton") and not map._info.has_node("LinkButton"), "the button sends a party and the note offers to call it off")
+	map._info.get_node("CancelButton").pressed.emit()
+	for id in WAY:
+		_link(roads, id)
 	map.select("clam_bay")
 	_check(map._info.get_node("SendButton").text == "상단 보내기" and map._info.find_child("Sell_home", true, false).button_pressed, "a linked city offers the caravan to our village")
 	map._info.get_node("SendButton").pressed.emit()
