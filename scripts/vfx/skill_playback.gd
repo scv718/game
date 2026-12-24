@@ -87,7 +87,7 @@ static func release(def: Dictionary, parent: Node, origin: Vector3, caster: Node
 		return
 	if not Contact.COLORS.has(element):
 		return
-	if caster != null:
+	if caster != null and (kind != "chain" or ElementSkills3D.PRO.legacy):  # 라이트닝 체인은 skill_chain.gd가 지팡이 끝까지 그린다
 		_charge(parent, source, caster, dir, element, 0.64 if def.get("tier") == "high" else 0.43)
 	if def.has("proj"):
 		# 폭발은 시전 시점에 확정된 지점, 단일탄은 움직이는 표적을 따른다.
@@ -101,7 +101,7 @@ static func release(def: Dictionary, parent: Node, origin: Vector3, caster: Node
 		if not ElementSkills3D.PRO.legacy and kind in ["single", "proj_aoe"]:  # 2026-12-24 5묶음: 밝은 심·속성색 몸통·꼬리(경로와 시점은 그대로)
 			ElementSkills3D.PRO.comet(parent, flight, element, delay, kind == "proj_aoe")
 	elif kind == "chain":
-		Lightning.chain(parent, source, hits)
+		Lightning.chain(parent, source, hits, caster)
 	elif element == "lightning" and kind in ["single", "self_aoe"]:
 		for i in hits.size():
 			Lightning.arc(parent, source, Contact.impact(hits[i]), i, 0.0, 1.0 if kind == "single" else 0.62)

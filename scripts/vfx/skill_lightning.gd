@@ -3,6 +3,7 @@ extends RefCounted
 ## 번개 채널은 길이만 늘리고 두께는 유지한다. 본줄기와 갈라지는 잔가지가 한 메시다.
 const Geo := preload("res://scripts/vfx/skill_geometry.gd")
 const Contact := preload("res://scripts/vfx/skill_contact.gd")
+const Chain := preload("res://scripts/vfx/skill_chain.gd")
 const X := Vector3.RIGHT
 const Y := Vector3.UP
 const Z := Vector3.BACK
@@ -64,7 +65,10 @@ static func _shape(variant: int) -> ArrayMesh:
 const HOP := 0.06
 
 
-static func chain(parent: Node, from: Vector3, targets: Array) -> void:
+static func chain(parent: Node, from: Vector3, targets: Array, caster: Node3D = null) -> void:
+	if not ElementSkills3D.PRO.legacy:  # 2026-12-25 한 명씩 튀는 굵은 번개(skill_chain.gd)
+		Chain.play(parent, from, targets, caster)
+		return
 	# 인접한 두 적이 겹쳐도 잇는 줄기를 볼 수 있도록 몸통 표면에서 조금 띄운다.
 	for i in targets.size():
 		var at := Contact.impact(targets[i], 3.0, 1.38)
@@ -77,8 +81,6 @@ static func chain(parent: Node, from: Vector3, targets: Array) -> void:
 		_crackle(parent, at, i, delay + 0.1)
 		if i > 0:  # 첫 적은 스킬 정의의 light가 이미 밝힌다.
 			_flash(parent, at, delay)
-		if not ElementSkills3D.PRO.legacy:  # 2026-12-24 2묶음: 맞은 자리 불티·자국(줄기 모양은 그대로)
-			ElementSkills3D.PRO.chain_hit(parent, at, (targets[i] as Node3D).global_position, i == 0, delay, from)
 		from = at
 
 

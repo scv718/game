@@ -591,6 +591,9 @@ func _prepare_attack_vfx(turn_slots: Array) -> void:
 			turn_slots = IRON_STANDARD.usable_slots(self, _ground_skill_slots())
 		if WEIGHT_BREAK.preferred(self, turn_slots, lead) != null or BRACE.prepare(self, turn_slots, lead):
 			return
+	if merc_data != null and merc_data.merc_class == MercenaryData.MercClass.MAGE \
+			and SKILL_FX.Lightning.Chain.gather(self, lead):
+		return  # 라이트닝 체인만의 모으기(2026-12-25)
 	if lead > 0.16:
 		return
 	if merc_data and merc_data.is_ranged():
