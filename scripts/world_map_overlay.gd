@@ -17,13 +17,14 @@ class_name WorldMapOverlay
 @onready var _region_status_label: Label = %RegionStatusLabel
 @onready var _explore_button: Button = %ExploreButton
 
-## 2026-12-03 UI v0.2(docs/design/screens/18_worldmap): HUD 위·아래 바 사이 1160×705 창, 왼쪽 정사각 지도,
-## 오른쪽 지역 상태·발견물·정찰 버튼·지역 목록·범례. 지도 좌표 변환은 지도 칸의 위치(_map_origin)를 더해 클릭과 그림을 맞춘다.
-const DESIGN := preload("res://scripts/command_theme.gd")
+## 2026-12-23 장부: 왼쪽 쪽에 지도, 오른쪽 쪽에 고른 지역·지역 목록·범례. 지도 좌표 변환은 지도 칸의 위치(_map_origin)를 더해 클릭과 그림을 맞춘다.
+const Kit := preload("res://scripts/window_kit.gd")
+const Style := preload("res://scripts/board_style.gd")
+const ContinentMap := preload("res://scripts/continent_map.gd")
 const STATE_KO := {ExplorationRegion.DiscoveryState.UNKNOWN: "미발견", ExplorationRegion.DiscoveryState.EXPLORING: "탐험 중", ExplorationRegion.DiscoveryState.DISCOVERED: "발견 완료"}
 const WORLD_SIZE := 3072
 const WORLD_HALF := 1536
-const MAP_PADDING := 16.0
+const MAP_PADDING := 2.0
 
 var _is_open := false
 var _camera_controller: Node = null
@@ -36,10 +37,16 @@ var _selected_region_id := ""
 var _frame: Panel
 var _region_list: VBoxContainer
 var _legend: Label
+var _book_tabs: HBoxContainer
+## 2026-12-24: 마을 주변(기존 지도) / 대륙(길 잇기) 두 화면. 두 단추로 바꾸고, 창을 닫아도 보던 쪽이 남는다.
+var _continent: Control
+var _view_switch: PanelContainer
+var k := 1.0
 
 
 func _ready() -> void:
 	add_to_group("world_map_overlay")
+	set_meta("own_theme", true)
 	visible = false
 	_close_button.pressed.connect(close)
 	_explore_button.pressed.connect(_on_explore_pressed)
@@ -58,81 +65,107 @@ func _on_language_changed(_locale: String) -> void:
 
 func _refresh_language() -> void:
 	_title_label.text = GameSettings.text("world_map")
-	_hint_label.text = "지도의 지역 표식이나 오른쪽 목록을 눌러 선택 · 노란 사각형 = 지금 화면 · M / Esc 닫기" if GameSettings.locale == "ko" else GameSettings.text("map_hint")
+	_hint_label.text = "지역 표식을 누르면 오른쪽에 나옵니다. 노란 사각형이 지금 화면입니다." if GameSettings.locale == "ko" else GameSettings.text("map_hint")
 	_close_button.text = "닫기  M" if GameSettings.locale == "ko" else GameSettings.text("close_m")
 
 
 func _build_window() -> void:
-	theme = DESIGN.create()
 	_frame = Panel.new()
 	_frame.name = "Frame"
-	_frame.set_meta("keep_style", true)
 	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_frame.add_theme_stylebox_override("panel", DESIGN.panel_box(0))
 	add_child(_frame)
 	move_child(_frame, 1)
 	# 지도는 이 Control의 _draw로 그리므로 바탕(어둡게·창 틀)은 부모 그림 뒤로 보낸다.
 	_frame.show_behind_parent = true
 	get_node("Backdrop").show_behind_parent = true
+	_book_tabs = Kit.book_tabs(self, "map", close)
+	_close_button.hide()
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_title_label.add_theme_color_override("font_color", DESIGN.TEXT)
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_hint_label.add_theme_color_override("font_color", DESIGN.MUTED)
-	_hint_label.add_theme_font_size_override("font_size", 12)
-	_region_panel.set_meta("keep_style", true)
-	_region_panel.add_theme_stylebox_override("panel", DESIGN.box(DESIGN.CARD, Color(DESIGN.EDGE, 0.6), 12))
-	_region_title_label.add_theme_color_override("font_color", DESIGN.TEXT)
-	_region_title_label.add_theme_font_size_override("font_size", 16)
+	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for entry in [[_title_label, "Title"], [_hint_label, "Small"], [_region_title_label, "Title"], [_region_status_label, ""]]:
+		entry[0].remove_theme_font_size_override("font_size")
+		entry[0].remove_theme_color_override("font_color")
+		entry[0].theme_type_variation = entry[1]
+	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+		_explore_button.remove_theme_stylebox_override(state)
+	for color in ["font_color", "font_hover_color", "font_pressed_color", "font_disabled_color"]:
+		_explore_button.remove_theme_color_override(color)
+	_explore_button.remove_theme_font_size_override("font_size")
+	_explore_button.theme_type_variation = "Primary"
+	_region_panel.theme_type_variation = "Bare"
+	_region_panel.remove_theme_stylebox_override("panel")
+	%Panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())   # 지도 그림을 가리지 않게
 	_region_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_region_status_label.add_theme_font_size_override("font_size", 13)
-	_explore_button.custom_minimum_size = Vector2(0, 34)
 	var info: VBoxContainer = _explore_button.get_parent()
-	info.add_theme_constant_override("separation", 8)
 	info.add_child(HSeparator.new())
-	var list_title := Label.new()
-	list_title.text = "탐사 지역"
-	list_title.add_theme_color_override("font_color", DESIGN.MUTED)
-	list_title.add_theme_font_size_override("font_size", 12)
-	info.add_child(list_title)
+	Kit.label(info, "탐사 지역", "Head")
 	_region_list = VBoxContainer.new()
 	_region_list.name = "RegionList"
-	_region_list.add_theme_constant_override("separation", 4)
 	info.add_child(_region_list)
-	info.add_child(HSeparator.new())
-	_legend = Label.new()
+	_legend = Kit.label(self, "초록 점은 정착지, 보라 점은 포탈, 파란 줄은 개울입니다.\n탐사 지역은 회색이 미발견, 주황이 탐험 중, 초록이 발견 완료입니다.\n발견한 던전은 원정 준비(P)에서 출발합니다.", "Small", true)
 	_legend.name = "Legend"
-	_legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_legend.add_theme_color_override("font_color", DESIGN.MUTED)
-	_legend.add_theme_font_size_override("font_size", 12)
-	_legend.text = "범례 · 초록 = 정착지 · 보라 = 포탈 · 파랑 = 개울 · 노란 사각형 = 지금 화면\n탐사 지역: 회색 = 미발견 · 주황 = 탐험 중 · 초록 = 발견 완료\n발견한 던전은 원정 준비(P)에서 출발합니다."
-	info.add_child(_legend)
+	_continent = ContinentMap.new()
+	_continent.hide()
+	add_child(_continent)
+	_view_switch = Kit.board(self)
+	_view_switch.name = "ViewSwitch"
+	var row := HBoxContainer.new()
+	_view_switch.add_child(row)
+	for entry in [["마을 주변", false], ["대륙", true]]:
+		var b := Button.new()
+		b.text = entry[0]
+		b.toggle_mode = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.set_meta("continent", entry[1])
+		b.pressed.connect(show_continent.bind(entry[1]))
+		row.add_child(b)
 	get_viewport().size_changed.connect(_layout_window)
 	_layout_window()
 
 
 func _layout_window() -> void:
 	var view := get_viewport_rect().size
-	var top := 52.0
-	var bottom := 57.0
-	var w := minf(1160.0, view.x - 48.0)
-	var h := minf(705.0, view.y - top - bottom - 24.0)
-	var origin := Vector2((view.x - w) / 2.0, top + (view.y - top - bottom - h) / 2.0)
-	_frame.position = origin
-	_frame.size = Vector2(w, h)
-	for node in [_title_label, _hint_label, _close_button, _map_container, _region_panel]:
+	k = Kit.scale_for(view)
+	theme = Kit.theme(Kit.PAGE, k)
+	var book := Kit.book_rect(view, k)
+	_frame.add_theme_stylebox_override("panel", Kit.book_box(k))
+	_frame.position = book.position
+	_frame.size = book.size
+	Kit.place_tabs(_book_tabs, book, k)
+	for node in [_title_label, _hint_label, _map_container, _region_panel]:
 		node.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_title_label.position = origin + Vector2(16, 12)
-	_title_label.size = Vector2(300, 28)
-	_close_button.size = Vector2(96, 30)
-	_close_button.position = origin + Vector2(w - 96 - 16, 10)
-	var side := minf(h - 56.0 - 40.0, w * 0.6)
-	_map_container.position = origin + Vector2(16, 52)
+	var left := Kit.page_rect(book, k, 0)
+	var side := minf(left.size.x, left.size.y - 116 * k)
+	_title_label.position = left.position
+	_title_label.size = Vector2(left.size.x, 42 * k)
+	_map_container.position = left.position + Vector2((left.size.x - side) / 2, 52 * k)
 	_map_container.size = Vector2(side, side)
-	_hint_label.position = origin + Vector2(16, h - 32)
-	_hint_label.size = Vector2(w - 32, 22)
-	_region_panel.position = origin + Vector2(16 + side + 16, 52)
-	_region_panel.size = Vector2(w - side - 48, side)
+	_hint_label.position = _map_container.position + Vector2(0, side + 8 * k)
+	_hint_label.size = Vector2(side, 0)
+	_legend.position = _hint_label.position + Vector2(0, 32 * k)
+	_legend.size = Vector2(side, 0)
+	var right := Kit.page_rect(book, k, 1)
+	_region_panel.position = right.position
+	_region_panel.size = right.size
+	_view_switch.add_theme_stylebox_override("panel", Style.flat(Kit.PAGE.BG, 3 * k, Color("6b4a2c"), maxi(1, roundi(2 * k))))
+	_view_switch.reset_size()
+	_view_switch.position = left.position + Vector2(196 * k, 0)
+	for b in _view_switch.get_child(0).get_children():
+		b.set_pressed_no_signal(b.get_meta("continent") == _continent.visible)
+	for node in [_title_label, _hint_label, _legend, _map_container, _region_panel]:
+		node.visible = not _continent.visible
+	if _continent.visible and _is_open:
+		var paper: Rect2 = Kit.Book.pages(book, k).grow(-8 * k)
+		var sheet := ContinentMap.ART_SIZE * minf(paper.size.x / ContinentMap.ART_SIZE.x, paper.size.y / ContinentMap.ART_SIZE.y)
+		_continent.show_at(Rect2((paper.get_center() - sheet / 2).round(), sheet.round()), k)
 	queue_redraw()
+
+
+func show_continent(on: bool) -> void:
+	_continent.visible = on
+	_layout_window()
+	_refresh_region_panel()
 
 
 func _resolve_exploration() -> void:
@@ -203,7 +236,7 @@ func _gui_input(event: InputEvent) -> void:
 ## Map 좌표 클릭을 region hit-test로 변환한다. 그리기와 동일한 world_to_map/
 ## map_to_world 변환을 사용해 marker 클릭이 어긋나지 않게 한다.
 func _handle_map_click(click_pos: Vector2) -> void:
-	if not _is_open or _exploration == null:
+	if not _is_open or _exploration == null or _continent.visible:
 		return
 	var world_pos := map_to_world(click_pos)
 	if _is_3d_runtime():
@@ -252,7 +285,7 @@ func _refresh_region_panel() -> void:
 	if _exploration == null:
 		_region_panel.visible = false
 		return
-	_region_panel.visible = true
+	_region_panel.visible = not _continent.visible
 	_refresh_region_list()
 	if _selected_region_id == "":
 		_region_title_label.text = GameSettings.text("region_none")
@@ -268,18 +301,18 @@ func _refresh_region_panel() -> void:
 	_region_title_label.text = region.display_name
 	match region.get_discovery_state():
 		ExplorationRegion.DiscoveryState.UNKNOWN:
-			_region_status_label.text = ("미발견 · 위험도 %d (참고 값) · 조사 %d초\n정찰을 보내면 시간이 흐르는 동안 조사합니다." if GameSettings.locale == "ko" \
+			_region_status_label.text = ("미발견, 위험도 %d (참고 값), 조사 %d초\n정찰을 보내면 시간이 흐르는 동안 조사합니다." if GameSettings.locale == "ko" \
 				else "UNKNOWN | Risk %d | %ds survey") % [region.base_risk, int(region.exploration_duration)]
 			_explore_button.disabled = false
 			_explore_button.text = GameSettings.text("explore")
 		ExplorationRegion.DiscoveryState.EXPLORING:
-			_region_status_label.text = ("탐험 중 | %d%%" if GameSettings.locale == "ko" else "EXPLORING | %d%%") \
+			_region_status_label.text = ("탐험 중 %d%%" if GameSettings.locale == "ko" else "EXPLORING | %d%%") \
 				% int(round(_exploration.get_progress(region.region_id) * 100.0))
 			_explore_button.disabled = true
 			_explore_button.text = GameSettings.text("exploring")
 		ExplorationRegion.DiscoveryState.DISCOVERED:
 			var features := ", ".join(PackedStringArray(region.get_discovered_features()))
-			_region_status_label.text = ("발견 완료 · 발견물: %s\n원정 준비(P)에서 던전으로 출발할 수 있습니다." if GameSettings.locale == "ko" \
+			_region_status_label.text = ("발견 완료, 발견물: %s\n원정 준비(P)에서 던전으로 출발할 수 있습니다." if GameSettings.locale == "ko" \
 				else "DISCOVERED | Found: %s") % features
 			_explore_button.disabled = true
 			_explore_button.text = GameSettings.text("discovered")
@@ -293,7 +326,7 @@ func _refresh_region_list() -> void:
 		child.queue_free()
 	for region in _exploration.get_regions():
 		var state: int = region.get_discovery_state()
-		var text: String = "%s  ·  %s" % [region.display_name, STATE_KO.get(state, "?")]
+		var text: String = "%s, %s" % [region.display_name, STATE_KO.get(state, "?")]
 		if state == ExplorationRegion.DiscoveryState.EXPLORING:
 			text += " %d%%" % int(round(_exploration.get_progress(region.region_id) * 100.0))
 		var b := Button.new()
@@ -450,7 +483,7 @@ func _get_camera_ground_rect_3d() -> Rect2:
 
 
 func _draw() -> void:
-	if not _is_open or _map_container == null:
+	if not _is_open or _map_container == null or _continent.visible:
 		return
 	var draw_size := _map_container.size
 	if draw_size.x <= MAP_PADDING * 2.0 or draw_size.y <= MAP_PADDING * 2.0:
@@ -465,7 +498,7 @@ func _draw() -> void:
 	var bounds_rect := Rect2(_map_origin() + offset, scaled_size)
 
 	draw_rect(bounds_rect, Color(0.16, 0.23, 0.11, 0.96))
-	draw_rect(bounds_rect, Color(0.4, 0.5, 0.45, 0.8), false, 2.0)
+	draw_rect(bounds_rect, Color("4a2f1c"), false, 3.0 * k)
 	if _is_3d_runtime():
 		_draw_natural_world_map()
 
@@ -515,10 +548,8 @@ func _draw_natural_world_map() -> void:
 func _draw_landmarks(scale_f: float) -> void:
 	if _world_map == null:
 		return
-	var font := ThemeDB.fallback_font
-	var font_size := int(10.0 * scale_f)
-	if font_size < 8:
-		font_size = 8
+	var font: Font = Style.BODY
+	var font_size := maxi(10, roundi(12 * k))
 	var label_offset := Vector2(6.0, -6.0)
 	
 	# Central Settlement
@@ -604,7 +635,7 @@ func _draw_landmark_marker(pos: Vector2, color: Color, radius: float, label: Str
 func _draw_exploration_regions() -> void:
 	if _exploration == null or not _exploration.is_inside_tree():
 		return
-	var font := ThemeDB.fallback_font
+	var font: Font = Style.BODY
 	for region in _exploration.get_regions():
 		var pos := world_to_map(_layout_point(region.world_position))
 		var state: int = region.get_discovery_state()
@@ -615,7 +646,7 @@ func _draw_exploration_regions() -> void:
 			label_suffix = " %d%%" % int(round(_exploration.get_progress(region.region_id) * 100.0))
 		elif state == ExplorationRegion.DiscoveryState.DISCOVERED:
 			col = Color(0.4, 0.85, 0.45, 0.95)
-			label_suffix = " (Discovered)"
+			label_suffix = " (발견)" if GameSettings.locale == "ko" else " (Discovered)"
 		if region.region_id == _selected_region_id:
 			draw_circle(pos, 11.0, Color(1.0, 1.0, 1.0, 0.35), false, 1.5)
 		if state == ExplorationRegion.DiscoveryState.DISCOVERED \
@@ -627,8 +658,8 @@ func _draw_exploration_regions() -> void:
 			var progress: float = _exploration.get_progress(region.region_id)
 			draw_arc(pos, 9.0, -PI / 2.0, -PI / 2.0 + TAU * progress, 24,
 				Color(0.95, 0.75, 0.3, 0.8), 2.0)
-		draw_string(font, pos + Vector2(-30.0, 22.0), region.display_name + label_suffix,
-			HORIZONTAL_ALIGNMENT_CENTER, 60, 10, Color(1.0, 1.0, 1.0, 0.9))
+		draw_string(font, pos + Vector2(-90, 22) * k, region.display_name + label_suffix,
+			HORIZONTAL_ALIGNMENT_CENTER, 180 * k, maxi(10, roundi(12 * k)), Color(1.0, 1.0, 1.0, 0.9))
 
 
 func _draw_road_line(road: Array, scale_f: float) -> void:
