@@ -137,6 +137,10 @@ static func low_cut(parent: Node, tp: Vector3, d: Vector3, hit: float) -> void:
 
 
 ## 무늬 없는 단색 빛 띠(가산 혼합). 짧게 늘어나며 나타났다 life초에 사라진다.
+## 같은 조합의 재질이 하나도 없으면 엔진이 셰이더를 버려, 베기가 다 사라진 뒤 쓸 때마다 12~16ms씩 다시 컴파일했다(HITCH.md). 하나를 계속 잡아 둔다.
+static var _keep: StandardMaterial3D
+
+
 static func _slash(parent: Node, mesh: Mesh, xf: Transform3D, col: Color, life: float, delay: float) -> void:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -145,6 +149,8 @@ static func _slash(parent: Node, mesh: Mesh, xf: Transform3D, col: Color, life: 
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.no_depth_test = false
 	m.albedo_color = Color(col, 0.0)
+	if _keep == null:
+		_keep = m   # 실제로 붙어 셰이더가 만들어진 재질이어야 한다(붙지 않은 복사본은 셰이더를 만들지 않아 소용없었다)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = m

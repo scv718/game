@@ -1308,10 +1308,14 @@ static func comet(parent: Node, flight_mesh: Node3D, element: String, flight: fl
 	light.shadow_enabled = false
 	head.add_child(light)
 	var last := [head.global_position]
+	# 탄·꼬리 입자는 약하게 잡는다: 먼저 지워지면 직접 잡은 lambda가 부를 때마다 오류를 찍는다(HITCH.md)
+	var mesh_ref: WeakRef = weakref(flight_mesh)
+	var trail_refs := [weakref(trail), weakref(trail2)]
 	var step := func(v: float):
-		if not is_instance_valid(flight_mesh) or not is_instance_valid(head):
+		var fm := mesh_ref.get_ref() as Node3D
+		if fm == null or not is_instance_valid(head):
 			return
-		var p: Vector3 = flight_mesh.global_position
+		var p: Vector3 = fm.global_position
 		var d: Vector3 = p - last[0]
 		if d.length() > 0.01:
 			# 관의 Y축 = 진행 반대(꼬리가 뒤로 늘어진다)
@@ -1322,8 +1326,9 @@ static func comet(parent: Node, flight_mesh: Node3D, element: String, flight: fl
 			parts[1].global_transform = Transform3D(b.scaled_local(Vector3(1.4, 4.6, 1.4) * s), p)
 		last[0] = p
 		head.global_position = p
-		for q in [trail, trail2]:
-			if is_instance_valid(q):
+		for r: WeakRef in trail_refs:
+			var q := r.get_ref() as Node3D
+			if q != null:
 				q.global_position = p
 		for m in parts:
 			m.set_instance_shader_parameter(&"t", v * flight * 3.0)

@@ -119,18 +119,23 @@ static func arrow_trail(parent: Node, arrow: Node3D, flight: float, s := 1.0, lo
 	tail.global_position = arrow.global_position
 	var sparks := PRO.emitter(parent, sparks_kind, Transform3D(Basis.IDENTITY, arrow.global_position), 0.08, 12, 0.25, Vector2(0.08, 0.14) * s, Vector2(0.2, 0.8), 0.0, 180.0, flight)
 	var last := [arrow.global_position]
+	# 화살·불티는 약하게 잡는다: 화살이 먼저 지워지면(사선 고정은 꽂힐 때 지움) 직접 잡은 lambda가 틱마다 오류를 찍어 0.1~0.2초 멈췄다(HITCH.md)
+	var arrow_ref: WeakRef = weakref(arrow)
+	var sparks_ref: WeakRef = weakref(sparks)
 	var step := func(v: float):
-		if not is_instance_valid(arrow) or not is_instance_valid(tail):
+		var a := arrow_ref.get_ref() as Node3D
+		if a == null or not is_instance_valid(tail):
 			return
-		var p: Vector3 = arrow.global_position
+		var p: Vector3 = a.global_position
 		var dd: Vector3 = p - last[0]
 		if dd.length() > 0.01:
 			var back := -dd.normalized()
 			var side := back.cross(Vector3.UP if absf(back.y) < 0.95 else Vector3.RIGHT).normalized()
 			tail.global_transform = Transform3D(Basis(side, back, side.cross(back)).scaled_local(Vector3(0.55 * s, 5.0, 0.55 * s)), p)
 		last[0] = p
-		if is_instance_valid(sparks):
-			sparks.global_position = p
+		var sp := sparks_ref.get_ref() as Node3D
+		if sp != null:
+			sp.global_position = p
 		tail.set_instance_shader_parameter(&"t", v * flight * 3.0)
 		tail.set_instance_shader_parameter(&"fade", 1.0)
 	var tw := tail.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)

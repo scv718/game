@@ -83,6 +83,7 @@ const LOOKS := {
 	"frost": {"dark": Color(0.2, 0.42, 0.62), "body": Color(0.55, 0.82, 0.98), "core": Color(0.95, 1.0, 1.0), "opacity": 0.75, "tile": Vector2(5, 1), "scroll": Vector2(-0.4, -0.8), "twist": 0.3},
 }
 static var _mats := {}
+static var _shaders := {}
 static var _meshes := {}
 
 
@@ -91,9 +92,13 @@ static func material(look: String) -> ShaderMaterial:
 		return _mats[look]
 	var lk: Dictionary = LOOKS[look]
 	var add := str(lk.get("blend", "mix")) == "add"
-	var sh := Shader.new()
 	var mode := ("blend_add" if add else "blend_mix") + (", depth_test_disabled" if lk.get("over", false) else "")
-	sh.code = SHADER % mode
+	# 같은 그리기 방식이면 셰이더 하나를 같이 쓴다: 겉모습마다 새로 만들면 처음 쓸 때 하나당 약 16ms씩 메인 스레드에서 컴파일했다(HITCH.md)
+	var sh: Shader = _shaders.get(mode)
+	if sh == null:
+		sh = Shader.new()
+		sh.code = SHADER % mode
+		_shaders[mode] = sh
 	var m := ShaderMaterial.new()
 	m.shader = sh
 	m.render_priority = 10   # 적 공격 예고(11) 아래
