@@ -6,6 +6,7 @@ class_name KardinBlade3D
 ## 처치 판정: 때리기 전 살아 있고 때린 뒤 죽었으면 카르딘의 처치(on_kill).
 
 const FX := preload("res://scripts/vfx/skill_playback.gd")
+const LEG := preload("res://scripts/vfx/skill_pro_legend.gd")   # 6묶음 새 그림(PRO.legacy면 안 씀)
 const LOOK := "kardin_blade"
 const BONUS_META := "kd_next_bonus"     # 살육 본능: 다음 평타 강화
 const BOSS_TIERS := ["boss", "elite"]   # 처형은 이 적을 즉사시키지 않고 추가 피해
@@ -122,7 +123,10 @@ static func wave(def: Dictionary, origin: Vector3, dmg: int, reach: float, paren
 	var from := origin + cb.y * 3.2 + cb.z * 1.48
 	var flight := length / float(def.speed)
 	FX.Blade.trace(caster, 0.48)
-	FX.Projectile.fly(parent, from, from + dir * length, flight, "iron", float(def.width) / 1.8)
+	if ElementSkills3D.PRO.legacy:
+		FX.Projectile.fly(parent, from, from + dir * length, flight, "iron", float(def.width) / 1.8)
+	else:
+		LEG.wave(parent, origin + Vector3.UP * 1.6, dir, length, float(def.width), flight)
 	var d := maxi(1, roundi(dmg * float(def.power)))
 	var action: Dictionary = def.get("rune_action", Runes3D.Combat.action(caster))
 	for e in hits:   # 검기가 지나가는 때에 맞춰 벤다
@@ -135,7 +139,10 @@ static func _wave_hit(caster_ref: WeakRef, enemy_ref: WeakRef, damage: int, acti
 	var enemy: Node3D = enemy_ref.get_ref()
 	if not enemy or not enemy.is_inside_tree() or not enemy.get("alive"):
 		return
-	FX.Contact.burst(enemy.get_parent(), FX.Contact.impact(enemy), "iron", 0.73)
+	if ElementSkills3D.PRO.legacy:
+		FX.Contact.burst(enemy.get_parent(), FX.Contact.impact(enemy), "iron", 0.73)
+	else:
+		LEG.cut_hit(enemy.get_parent(), enemy.global_position, FX.Contact.impact(enemy))
 	if caster_ref == null or caster_ref.get_ref() != null:
 		strike(caster_ref.get_ref() if caster_ref else null, enemy, damage, action)
 
@@ -157,9 +164,12 @@ static func execute(def: Dictionary, origin: Vector3, dmg: int, reach: float, pa
 	if caster is MercenaryActor3D and caster._model3d != null:
 		caster._model3d.face_contact(best.global_position)
 	var point := FX.Contact.impact(best)
-	FX.Blade.cut(parent, point, "iron", -1.12, 1.56)
-	FX.Blade.cut(parent, point, "iron", 0.11, 1.08, 0.05)
-	FX.Contact.burst(parent, point, "iron", 1.18, 0.0, -1.13)
+	if ElementSkills3D.PRO.legacy:
+		FX.Blade.cut(parent, point, "iron", -1.12, 1.56)
+		FX.Blade.cut(parent, point, "iron", 0.11, 1.08, 0.05)
+		FX.Contact.burst(parent, point, "iron", 1.18, 0.0, -1.13)
+	else:
+		LEG.execute(parent, best.global_position, point, not big and best_ratio <= float(def.threshold))
 	if not big and best_ratio <= float(def.threshold):
 		strike(caster, best, int(best.current_hp) + 1, Runes3D.Combat.action(caster))   # 즉사
 	else:
@@ -192,8 +202,11 @@ static func _behead_step(caster_ref: WeakRef, parent_ref: WeakRef, state: Dictio
 	state.done += 1
 	var point := FX.Contact.impact(e, 3.3)
 	FX.Blade.trace(caster, 0.23)
-	FX.Blade.cut(parent, point, "iron", 0.32 if state.done % 2 else -0.63, 1.22)
-	FX.Contact.burst(parent, point, "iron", 0.79)
+	if ElementSkills3D.PRO.legacy:
+		FX.Blade.cut(parent, point, "iron", 0.32 if state.done % 2 else -0.63, 1.22)
+		FX.Contact.burst(parent, point, "iron", 0.79)
+	else:
+		LEG.behead_hit(parent, e.global_position, FX.Contact.impact(e), int(state.done))
 	caster.attack_performed.emit(e)
 	var model := (caster as MercenaryActor3D)._model3d if caster is MercenaryActor3D else null
 	if model != null:

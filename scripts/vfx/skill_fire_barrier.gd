@@ -1,6 +1,7 @@
 extends MeshInstance3D
 
 const BARRIER := preload("res://shaders/skill_fire_barrier.gdshader")
+const PRO := preload("res://scripts/vfx/skill_pro.gd")
 const QUAD := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
 const GROUND_HEIGHT := 0.16
 
@@ -38,6 +39,10 @@ static func play(parent: Node, center: Vector3, normal: Vector3, span: float, de
 	barrier._timer = parent.get_tree().create_timer(duration, false, true)
 	barrier._timer.timeout.connect(barrier._expire)
 	barrier.set_instance_shader_parameter(&"remaining", duration)
+	if not PRO.legacy:
+		# 2026-12-23 상용 게임식: 네모난 셰이더 판 대신 갈라진 땅 + 연속 그림 불길·연기·불티. 노드와 타이머(판정·정지)는 그대로.
+		barrier.mesh = null
+		PRO.fire_strip(parent, center, outward, span, depth, duration)
 
 
 func _process(_delta: float) -> void:

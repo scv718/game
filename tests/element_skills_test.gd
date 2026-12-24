@@ -107,7 +107,7 @@ func _run() -> void:
 	_check(E.cast(E.SKILLS.l_discharge, origin + Vector3(5.5, 0, 0), 100, 15.0, main) >= 2 and b.current_hp < hp_b, "discharge hits around the caster")
 	var spiked := E.cast(E.SKILLS.i_spikes, origin, 100, 15.0, main)
 	_check(float(a.get_meta("slow_factor", 1.0)) >= 1.0, "ice spikes wait until they land")
-	await create_timer(0.6).timeout
+	await create_timer(0.8).timeout  # 2026-12-23 적중 0.5초에 0.6초 대기는 여유가 부족했다(검토 세션 0.1초 간격 측정)
 	_check(spiked >= 1 and float(a.get_meta("slow_factor", 1.0)) < 1.0, "ice spikes slow once they land")
 	var hp_a: int = a.current_hp
 	E.cast(E.SKILLS.f_ignite, origin, 100, 15.0, main)
@@ -193,8 +193,8 @@ func _run() -> void:
 	_check(E.try_cast(sel, {}, origin, 100, 15.0, main) == "전기 충격", "Selena opens with the highest unique lightning slot")
 	holder.remove_from_group("mercenaries_3d")
 	# 룬 연계: 합성 룬은 재료로도 센다. 대지 = 감옥 +50%, 물 = 압축 둔화, 불 = 붕괴 뒤 화염
-	sel.set_meta("runes", "steam,earth")
-	_check(VoidSpace3D.rune_power(sel, "fire") == 1.0 and VoidSpace3D.rune_power(sel, "water") == 1.0 and VoidSpace3D.rune_power(sel, "wind") == 0.0, "steam counts as fire and water")
+	sel.set_meta("runes", "fw,e")
+	_check(VoidSpace3D.rune_power(sel, "f") == 1.0 and VoidSpace3D.rune_power(sel, "w") == 1.0 and VoidSpace3D.rune_power(sel, "a") == 0.0, "mist counts as fire and water")
 	for e in [a, b]:
 		e.set_meta("stun_until", 0)
 		e.global_position = origin + Vector3(5, 0, 0)

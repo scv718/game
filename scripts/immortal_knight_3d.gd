@@ -8,6 +8,7 @@ class_name ImmortalKnight3D
 
 const FX := preload("res://scripts/vfx/skill_playback.gd")
 const Guard := preload("res://scripts/vfx/skill_guard.gd")
+const LEG := preload("res://scripts/vfx/skill_pro_legend.gd")   # 6묶음 새 그림(PRO.legacy면 안 씀)
 const LOOK := "immortal_knight"
 const SHIELD_RATIO := 0.3        # 불멸의 갑주: 최대 체력의 30%
 const SHIELD_REGEN_DELAY := 3.0  # 맞지 않은 지 3초부터
@@ -43,8 +44,7 @@ static func shield_max(actor: Node) -> int:
 	var m: MercenaryData = actor.get("merc_data")
 	if not ElementSkills3D.has_unlocked(m, "k_aegis"):
 		return 0
-	var fx: Dictionary = actor.rune_fx if actor.get("rune_fx") is Dictionary else {}
-	return roundi(m.max_hp * SHIELD_RATIO * (1.0 + 0.15 * float(fx.get("earth", 0))) + 0.000001)
+	return roundi(m.max_hp * SHIELD_RATIO + 0.000001)
 
 
 static func shield(actor: Node) -> float:
@@ -62,15 +62,11 @@ static func tick(actor: Node3D, delta: float) -> void:
 	var mx := shield_max(actor)
 	if mx <= 0:
 		return
-	var created := not actor.has_meta(SHIELD_META)
 	var s := shield(actor)
-	var before := s
 	var since := (Time.get_ticks_msec() - int(actor.get_meta(LAST_HIT_META, 0))) / 1000.0
 	if since >= SHIELD_REGEN_DELAY and s < mx:
 		s = minf(float(mx), s + mx * SHIELD_REGEN * delta)
 	actor.set_meta(SHIELD_META, s)
-	if (created or before < 1.0) and s >= 1.0 and actor.get("rune_fx") is Dictionary and actor.rune_fx.has("obsidian"):
-		Runes3D.Combat.shield(actor, "obsidian", 0.08 * actor.rune_fx.obsidian)
 	_keep_aura(actor, AURA_NAME, "knight_aegis", s >= 1.0, clampf(s / mx, 0.35, 1.0))
 	_tick_allies(actor, delta)
 	_keep_aura(actor, UNDYING_AURA_NAME, "knight_undying", undying_active(actor), 0.75)   # 안의 발테르가 비치게
@@ -213,7 +209,10 @@ static func _counter(actor: Node3D) -> void:
 static func _sweep(actor: Node3D, radius: float, dmg: int, undying: bool) -> int:
 	var action := Runes3D.Combat.action(actor, not undying)
 	FX.Blade.trace(actor, 0.41)
-	Guard.shock(actor.get_parent(), actor.global_position, Vector3.RIGHT, radius, 360.0, undying)
+	if ElementSkills3D.PRO.legacy:
+		Guard.shock(actor.get_parent(), actor.global_position, Vector3.RIGHT, radius, 360.0, undying)
+	else:
+		LEG.sweep(actor.get_parent(), actor.global_position, radius, undying)
 	var n := 0
 	for e in EnemyGrid3D.near(actor.get_tree(), actor.global_position, radius):
 		if is_instance_valid(e) and e.get("alive") and e.has_method("take_damage"):
@@ -239,7 +238,10 @@ static func _undying_floor(actor: Node, amount: int) -> int:
 	ElementSkills3D._play_sound(def, (actor as Node3D).global_position, actor.get_tree())
 	actor.last_skill = str(def.name)
 	actor.set_meta(UNDYING_META, Time.get_ticks_msec() + int(float(def.seconds) * 1000.0))
-	FX.Contact.burst(actor.get_parent(), body_center(actor), "sun", 1.77, 0.0, 1.32)
+	if ElementSkills3D.PRO.legacy:
+		FX.Contact.burst(actor.get_parent(), body_center(actor), "sun", 1.77, 0.0, 1.32)
+	else:
+		LEG.undying(actor.get_parent(), (actor as Node3D).global_position)
 	return maxi(0, hp - 1)
 
 
@@ -289,7 +291,10 @@ static func smash(def: Dictionary, merc: MercenaryData, origin: Vector3, dmg: in
 	var hits := ElementSkills3D.cast(plain, origin, dmg, maxf(reach, 3.0), parent)
 	if hits > 0:
 		FX.Blade.trace(caster, 0.52)
-		Guard.shock(parent, origin, dir, float(def.reach), float(def.angle))
-		if is_instance_valid(first) and first.is_inside_tree():
-			FX.Contact.burst(parent, FX.Contact.impact(first, 2.2), "silver", 1.35)
+		if not ElementSkills3D.PRO.legacy:
+			LEG.smash(parent, origin, dir, float(def.reach), float(def.angle))
+		else:
+			Guard.shock(parent, origin, dir, float(def.reach), float(def.angle))
+			if is_instance_valid(first) and first.is_inside_tree():
+				FX.Contact.burst(parent, FX.Contact.impact(first, 2.2), "silver", 1.35)
 	return hits

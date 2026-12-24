@@ -35,6 +35,8 @@ static func stab(parent: Node, caster: MercenaryActor3D, enemy: Node3D) -> void:
 	if camera != null and camera.projection == Camera3D.PROJECTION_ORTHOGONAL:
 		tip += view.z * 3.2
 	Geo.play(parent, _point, &"DaggerGlint", tip, Geo.along(dir.slide(view.z), view), 0.145, 0.0, 0.28)
+	if not ElementSkills3D.PRO.legacy:   # 8묶음 검토: 짧고 날카로운 찌르기 빛 하나(기본기라 작게)
+		preload("res://scripts/vfx/skill_pro_arms.gd").stab_glint(parent, caster.global_position + Y * 1.1, Contact.impact(enemy) + dir * 0.6)
 
 
 static func trail(parent: Node, foot: Vector3, dir: Vector3) -> MeshInstance3D:

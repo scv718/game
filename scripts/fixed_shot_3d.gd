@@ -1,4 +1,5 @@
 extends RefCounted
+const KITS := preload("res://scripts/vfx/skill_pro_kits.gd")   # 8묶음 새 그림(PRO.legacy면 안 씀)
 
 ## 사선 고정. 조준 중에는 현재 적을 바라보고, 발사 이후에는 표적 참조를 보관하지 않는다.
 const FX := preload("res://scripts/vfx/skill_playback.gd")
@@ -87,6 +88,8 @@ static func release(def: Dictionary, origin: Vector3, base_damage: int, reach: f
 	var end: Vector3 = shot._start + shot._dir * shot._length
 	shot._arrow = FX.Projectile.fly(parent, shot._start, end, shot._length / RangedSkills3D.SHOT_SPEED,
 		"fixed_shot", 1.0, null, 0.0, 3.0, null, func(t: float): shot._advance(t))
+	if not ElementSkills3D.PRO.legacy:   # 8묶음: 금빛 꼬리
+		KITS.arrow_trail(parent, shot._arrow, shot._length / RangedSkills3D.SHOT_SPEED, 1.3)
 	return true
 
 
@@ -142,7 +145,10 @@ func _advance(t: float) -> void:
 	_arrow.hide()
 	_arrow.queue_free()
 	if first != null:
-		FX.Contact.burst(parent, tip + FX.Geo.view(parent).z * 1.6, "sun", 0.47)
+		if not ElementSkills3D.PRO.legacy:   # 8묶음: 활 명중 그림
+			KITS.arrow_hit(parent, FX.Contact.impact(first), first.global_position, _dir, 1.4, "single")
+		else:
+			FX.Contact.burst(parent, tip + FX.Geo.view(parent).z * 1.6, "sun", 0.47)
 		if first.has_method("take_damage"):
 			Runes3D.Combat.direct(_rune_action, first, _damage)
 	else:

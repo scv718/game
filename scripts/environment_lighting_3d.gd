@@ -9,7 +9,7 @@ class_name EnvironmentLighting3D
 ##
 ## - WorldEnvironment + DirectionalLight3D(sun/moon 1등)만 사용한다.
 ##   과도한 bloom/fog/post-processing 금지(태스크 요구)를 코드로 고정한다:
-##   glow/fog/volumetric_fog/ssil/sdfgi/adjustment는 항상 off,
+##   fog/volumetric_fog/ssil/sdfgi/adjustment는 항상 off, glow는 2026-12-23부터 이펙트 전용 약한 번짐(문턱 1.0),
 ##   tonemap은 LINEAR(stylized 저채도 억제 없음)다.
 ##   통합(2026-10-27): SSAO만 약하게 켠다. 건물·나무·절벽 밑에 접지 그림자가 없어 물체가 바닥에
 ##   떠 보이던 문제(참고작 비교)를 해결하는 최소한의 처리다. 색감은 바꾸지 않는다.
@@ -144,7 +144,16 @@ func _apply_postfx_budget() -> void:
 	var env := get_environment()
 	env.background_mode = Environment.BG_COLOR
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	env.glow_enabled = false
+	# 2026-12-23 사용자 선택(비교안 "약"): 밝기 1을 넘는 스킬 이펙트만 번지게 한다. 건물·풀·UI는 문턱 아래라 그대로다.
+	env.glow_enabled = true
+	env.glow_hdr_threshold = 1.0
+	env.glow_hdr_scale = 2.0
+	env.glow_bloom = 0.0
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	for i in 7:
+		env.set_glow_level(i, 1.0 if i in [2, 3, 4] else 0.0)
+	env.glow_intensity = 0.45
+	env.glow_strength = 0.9
 	env.fog_enabled = false
 	env.volumetric_fog_enabled = false
 	env.ssao_enabled = true

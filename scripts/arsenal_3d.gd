@@ -8,6 +8,7 @@ extends RefCounted
 ## 그림은 ArcaneVolley3D.
 
 const FX := preload("res://scripts/vfx/skill_playback.gd")
+const LEG := preload("res://scripts/vfx/skill_pro_legend.gd")   # 6묶음 새 그림(PRO.legacy면 안 씀)
 const MARK_META := "arcane_mark_until"
 const MARK_BONUS_META := "arcane_mark_bonus"
 
@@ -114,10 +115,15 @@ static func cast(def: Dictionary, merc: MercenaryData, origin: Vector3, dmg: int
 			var until := Time.get_ticks_msec() + int(float(def.mark[1]) * 1000.0)
 			mark.set_meta(MARK_META, until)
 			mark.set_meta(MARK_BONUS_META, float(def.mark[0]))
+			if not ElementSkills3D.PRO.legacy:
+				LEG.sentence_mark(parent, mark, float(def.mark[1]))
 			var t: Array = []
 			for i in n:
 				t.append(mark)
-			ArcaneVolley3D.play(origin, t, parent, func(e, _i): _hit(e, per, [], action), caster, {"gap": 0.06})
+			ArcaneVolley3D.play(origin, t, parent, func(e, _i):
+				if not ElementSkills3D.PRO.legacy and is_instance_valid(e):
+					LEG.mark_hit(e.get_parent(), e.global_position, FX.Contact.impact(e))
+				_hit(e, per, [], action), caster, {"gap": 0.06})
 			return 1
 		"barrage":
 			# 머리 위 일렬, 차례로 관통탄: 총마다 첫 적 방향 직선 위 적 모두를 맞힌다
@@ -135,9 +141,14 @@ static func cast(def: Dictionary, merc: MercenaryData, origin: Vector3, dmg: int
 			var t: Array = []
 			for i in n:
 				t.append(line[mini(i, line.size() - 1)])
+			var far: float = Vector2(line[-1].global_position.x - origin.x, line[-1].global_position.z - origin.z).length() + 2.0
 			ArcaneVolley3D.play(origin, t, parent, func(_e, _i):
+				if not ElementSkills3D.PRO.legacy and is_instance_valid(parent):
+					LEG.pierce(parent, origin + Vector3.UP * 2.6, Vector3(d2.x, 0.0, d2.y), far)
 				for e in line:
 					if is_instance_valid(e) and e.get("alive"):
+						if not ElementSkills3D.PRO.legacy:
+							LEG.pierce_hit(e.get_parent(), FX.Contact.impact(e))
 						_hit(e, per, [], action), caster, {"layout": "line", "gap": 0.12})
 			return line.size()
 		"judgment":
@@ -171,7 +182,10 @@ static func _judgment_followup(parent_ref: WeakRef, caster_ref: WeakRef, origin:
 	var targets: Array = []
 	for i in n:
 		targets.append(now[i % now.size()])
-	ArcaneVolley3D.play(origin, targets, parent, func(e, _i): _hit(e, per, [], action), caster, {"circle": 1.8, "gap": 0.0, "flash": 0.5})
+	ArcaneVolley3D.play(origin, targets, parent, func(e, _i):
+		if not ElementSkills3D.PRO.legacy and is_instance_valid(e):
+			LEG.pierce_hit(e.get_parent(), FX.Contact.impact(e))   # 최종 검토: 일제 사격도 맞는 순간이 보이게
+		_hit(e, per, [], action), caster, {"circle": 1.8, "gap": 0.0, "flash": 0.5})
 
 
 ## 무기고 탄 한 발: 표식 받은 적은 더 아프다. slow = [배율, 초].
@@ -184,12 +198,17 @@ static func _hit(e: Node, dmg: int, slow: Array, action := {}) -> void:
 	Runes3D.Combat.direct(action, e, maxi(1, roundi(dmg * bonus)))
 	if not slow.is_empty():
 		RangedSkills3D._slow(e, float(slow[0]), float(slow[1]))
+		if not ElementSkills3D.PRO.legacy:
+			LEG.zone_mark(e)   # 8묶음: 절대 사수구역 표식
 
 
 static func _explode(at: Vector3, dmg: int, radius: float, parent: Node, action: Dictionary) -> void:
 	if not is_instance_valid(parent):
 		return
-	FX.Contact.burst(parent, at + FX.Geo.view(parent).y * 1.2, "sun", clampf(radius * 0.54, 0.75, 1.6))
+	if ElementSkills3D.PRO.legacy:
+		FX.Contact.burst(parent, at + FX.Geo.view(parent).y * 1.2, "sun", clampf(radius * 0.54, 0.75, 1.6))
+	else:
+		LEG.judgment_blast(parent, at, radius)
 	for e in EnemyGrid3D.near(parent.get_tree(), at, radius):
 		_hit(e, dmg, [], action)
 

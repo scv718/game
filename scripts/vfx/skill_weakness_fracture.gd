@@ -3,6 +3,7 @@ extends RefCounted
 const Geo := preload("res://scripts/vfx/skill_geometry.gd")
 const Contact := preload("res://scripts/vfx/skill_contact.gd")
 const Blade := preload("res://scripts/vfx/skill_blade.gd")
+const KITS := preload("res://scripts/vfx/skill_pro_kits.gd")   # 8묶음 새 그림(PRO.legacy면 안 씀)
 const X := Vector3.RIGHT
 const Y := Vector3.UP
 const Z := Vector3.BACK
@@ -20,6 +21,8 @@ static func stab(caster: Node3D, enemy: Node3D) -> void:
 		sprite.set_frame_and_progress(SwordArts3D.THRUST_FRAME, 0.0)
 	Blade.trace(caster, 0.21)
 	Blade.thrust(enemy.get_parent(), Contact.impact(enemy, 2.65, 1.9), "rose", dir, 0.69)
+	if not ElementSkills3D.PRO.legacy:   # 8묶음: 작은 주황 불티 → 붉은 찌르기 + 불티
+		KITS.fracture_stab(enemy.get_parent(), caster.global_position, Contact.impact(enemy), dir)
 
 
 static func _scar(g: Geo, offset: Vector3, width: float, shade: Color, center: Color) -> void:
@@ -80,6 +83,8 @@ static func break_mark(enemy: Node3D, direction: Vector3) -> void:
 				g.shard(p - dir * 0.39, p + dir * 0.54, Z.cross(dir) * 0.103, Color("fd462f"), Color("ffffd4"))
 		_split = g.bake()
 	Geo.play(enemy.get_parent(), _split, &"FractureSplit", _center(enemy), _basis(enemy, direction), 0.29)
+	if not ElementSkills3D.PRO.legacy:   # 8묶음: 실금이 깨질 때 붉은 갈라짐·파편 불티·번쩍임
+		KITS.fracture_break(enemy.get_parent(), Contact.impact(enemy))
 	var audio := enemy.get_node_or_null("/root/AudioManager")
 	if audio != null and not enemy.get_tree().paused:
 		audio.play_sfx(chime(), -8.0)

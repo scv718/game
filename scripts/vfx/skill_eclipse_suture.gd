@@ -1,4 +1,5 @@
 extends Node3D
+const KITS := preload("res://scripts/vfx/skill_pro_kits.gd")   # 8묶음 새 그림(PRO.legacy면 안 씀)
 
 const Geo := preload("res://scripts/vfx/skill_geometry.gd")
 const MOON := preload("res://shaders/skill_eclipse_suture.gdshader")
@@ -135,6 +136,9 @@ func start(point: Vector3, gates: Array, def: Dictionary) -> void:
 		_silk.append(Geo.make(self, _filament(p), &"MoonThread", p, Basis.IDENTITY))
 		_pins.append(Geo.make(self, _spark, &"Needle", p, Geo.flat(_center - p)))
 	advance(0.0, 0, 0, 0.0)
+	if not ElementSkills3D.PRO.legacy:
+		for p in _gates:
+			KITS.eclipse_gate(_world(), p)
 	_sound(0)
 
 
@@ -202,6 +206,8 @@ func seal(enemies: Array[EnemyActor3D]) -> void:
 	_strike = Geo.make(self, _flash, &"MoonStrike", _center + view.z * 6.2, view)
 	for foe in enemies:
 		_cuffs[foe.get_instance_id()] = Geo.make(self, _bind, &"CrescentBind", foe.global_position, _axis)
+	if not ElementSkills3D.PRO.legacy:
+		KITS.eclipse_seal(_world(), _center, _radius, enemies)
 	after(0.0)
 	_sound(3)
 
@@ -211,7 +217,7 @@ func after(seconds: float) -> void:
 	var view := Geo.view(self)
 	_strike.global_transform = Transform3D(view, _center + view.z * 6.2)
 	_strike.set_instance_shader_parameter(&"phase", minf(1.0, seconds / 0.33))
-	_strike.visible = seconds < 0.33
+	_strike.visible = seconds < 0.33 and ElementSkills3D.PRO.legacy   # 새 방식은 KITS.eclipse_seal의 달빛 줄기가 맡는다
 	_cracks.set_instance_shader_parameter(&"opacity", (0.84 + 0.16 * exp(-seconds * 10.0)) * opacity)
 	for id: int in _cuffs:
 		var foe := instance_from_id(id) as EnemyActor3D
@@ -255,3 +261,12 @@ static func sound(index: int) -> AudioStreamWAV:
 	sample.data = pcm
 	_notes[index] = sample
 	return sample
+
+
+## 새 그림은 봉합 노드가 아니라 전장에 붙인다(노드가 먼저 사라져도 끝까지 보이게).
+func _world() -> Node:
+	var w: Node = self
+	for k in 3:   # 그림 → 봉합 → 시전자 → 전장
+		if w.get_parent() != null:
+			w = w.get_parent()
+	return w

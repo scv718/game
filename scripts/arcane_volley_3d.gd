@@ -357,6 +357,8 @@ static func _fire(gun: Sprite3D, target_ref: WeakRef, parent: Node, on_hit: Call
 	var k := gun.create_tween()   # 쏠 때 번쩍
 	k.tween_property(gun, "modulate", Color(2.0, 1.7, 1.2, gun.modulate.a), 0.04)
 	k.tween_property(gun, "modulate", Color(1, 1, 1, gun.modulate.a), 0.15)
+	if not ElementSkills3D.PRO.legacy:   # 8묶음 검토: 총구 빛 강조
+		preload("res://scripts/vfx/skill_pro_kits.gd").muzzle(parent, muzzle, dir)
 	_bang(muzzle, dir, target, parent, on_hit, flight, index, flash_size)
 
 

@@ -174,7 +174,9 @@ func _structure() -> void:
 ## -- POSTFX_BUDGET --
 func _postfx() -> void:
 	var env_res: Environment = _env.get_environment()
-	_check(not env_res.glow_enabled, "glow/bloom is disabled (post-processing budget)")
+	# 2026-12-23 사용자 선택: 이펙트 전용 약한 번짐. 문턱 1.0 아래(건물·풀·UI)는 번지지 않는다.
+	_check(env_res.glow_enabled and env_res.glow_hdr_threshold >= 1.0 and env_res.glow_intensity <= 0.5 and env_res.glow_bloom == 0.0,
+		"glow is the weak effects-only bloom (threshold 1.0, no bloom)")
 	_check(not env_res.fog_enabled, "depth fog is disabled")
 	_check(not env_res.volumetric_fog_enabled, "volumetric fog is disabled")
 	# 통합(2026-10-27): SSAO는 접지 그림자 용도로만 약하게 켠다(색감 변경 없음).

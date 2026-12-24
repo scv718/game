@@ -306,7 +306,7 @@ func _skill_table() -> void:
 		if def.kind == "ember_transfer":
 			_target(arena, target.global_position + Vector3.FORWARD * 3.0)
 		cases[id] = [from, target]
-	_check(cases.size() == 60 and cases.has("e_split_ridge"), "35 elemental spells, 12 sword arts and 13 archer skills")
+	_check(cases.size() == 62 and cases.has("e_split_ridge"), "35 elemental spells, 12 sword arts and 15 archer skills")
 	await physics_frame
 	await physics_frame
 	for id in cases:
@@ -327,6 +327,9 @@ func _skill_table() -> void:
 		elif def.kind == "return_fire":
 			# 실제 피격 후 발사·지연은 return_fire_3d_test에서 확인한다.
 			_check(hits == 0, "no return fire without a recent direct ranged hit")
+		elif def.kind.begins_with("legend_"):
+			# 실제 궁수와 방어 지점은 legendary_kits_3d_test에서 확인한다.
+			_check(hits == 0, "no legendary archer skill without an archer")
 		else:
 			_check(hits == 1, "one target in range, " + id)
 		var delayed: bool = def.has("proj") or def.get("arrows", false) or def.kind in ["fire_barrier", "ember_transfer", "frost_trace"] or float(def.get("delay", 0.0)) > 0.0
@@ -347,6 +350,9 @@ func _skill_table() -> void:
 			continue
 		if E.SKILLS[id].kind == "return_fire":
 			_check(target.hits.is_empty(), "no delayed countershot damage without a shooter")
+			continue
+		if E.SKILLS[id].kind.begins_with("legend_"):
+			_check(target.hits.is_empty(), "no delayed legendary damage without an archer")
 			continue
 		var expected := maxi(1, roundi(20.0 * float(E.SKILLS[id].get("power", 1.0))))
 		_check(not target.hits.is_empty() and target.hits.front() == expected, "unchanged first hit damage, " + id)

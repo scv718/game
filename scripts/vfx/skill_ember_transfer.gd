@@ -6,6 +6,7 @@ const Geo := preload("res://scripts/vfx/skill_geometry.gd")
 const X := Vector3.RIGHT
 const Y := Vector3.UP
 const HEIGHT := 3.65
+const KITS := preload("res://scripts/vfx/skill_pro_kits.gd")   # 8묶음 새 그림(PRO.legacy면 안 씀)
 static var _bridge: ArrayMesh
 static var _spark: ArrayMesh
 static var _landing: ArrayMesh
@@ -23,6 +24,8 @@ static func launch(parent: Node, caster: Node3D, origin: Vector3, source: Node3D
 	flight._seed = FX.Projectile.fly(parent, from, FX.Contact.body(source, HEIGHT), seconds, "ember", 1.0,
 			source, 0.12, HEIGHT, caster, func(t: float): flight._finish(t, on_hit))
 	flight._seed.name = "EmberSeed"
+	if not ElementSkills3D.PRO.legacy:
+		KITS.ember_hop(parent, flight._seed, seconds)
 
 
 func _finish(t: float, on_hit: Callable) -> void:
@@ -37,6 +40,9 @@ func _finish(t: float, on_hit: Callable) -> void:
 
 static func touch(parent: Node, source: Node3D) -> Vector3:
 	var at := FX.Contact.impact(source, HEIGHT, 1.8)
+	if not ElementSkills3D.PRO.legacy:
+		KITS.ember_touch(parent, source.global_position, FX.Contact.impact(source))
+		return at
 	FX.Contact.burst(parent, at, "fire", 0.43)
 	return at
 
@@ -80,6 +86,8 @@ static func transfer(parent: Node, from: Vector3, receiver: Node3D, seconds: flo
 	var side := 1.0 if (FX.Contact.body(receiver, HEIGHT) - from).dot(cb.x) >= 0.0 else -1.0
 	var step := _hop.bind(bridge, spark, from, target, cb, side)
 	step.call(0.0)
+	if not ElementSkills3D.PRO.legacy:
+		KITS.ember_hop(parent, spark, seconds)
 	var tw := bridge.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	tw.tween_method(step, 0.0, 1.0, seconds)
 	tw.tween_callback(spark.hide)
@@ -131,6 +139,10 @@ static func ignite(receiver: Node3D, seconds: float) -> void:
 			g.motion((i % 8) * 0.104 - 0.02, 0.26, X * (x * 0.48) + Y * (1.4 + 0.51 * (i % 4)), 0.45)
 			g.shard(p, p + Y * 0.44 + X * 0.08, X * 0.13, Color("ff541f"), Color("ffe693"))
 		_embers = g.bake()
+	if not ElementSkills3D.PRO.legacy:
+		KITS.ember_catch(receiver.get_parent(), receiver.global_position)
+		FX.Fire.flames(receiver, receiver.global_position + Geo.view(receiver).y * 1.2, 0.82, seconds)   # 화상 동안 몸에 남는 불(판정 시간과 같음)
+		return
 	var cb := Geo.view(receiver)
 	var at := receiver.global_position + cb.y * 1.2
 	Geo.play(receiver, _landing, &"EmberCatch", FX.Contact.body(receiver, HEIGHT) + cb.z * 1.8, cb, 0.30)

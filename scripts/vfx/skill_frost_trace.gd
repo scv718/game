@@ -1,4 +1,5 @@
 extends Node3D
+const KITS := preload("res://scripts/vfx/skill_pro_kits.gd")   # 8묶음 새 그림(PRO.legacy면 안 씀)
 
 ## 지팡이의 작은 얼음촉, 접점의 얇은 비늘, 지면 결정과 두세 걸음의 서리 발자국.
 const Geo := preload("res://scripts/vfx/skill_geometry.gd")
@@ -77,6 +78,8 @@ static func _mesh(kind: StringName) -> ArrayMesh:
 
 static func shoot(bolt: Node3D) -> void:
 	Geo.make(bolt, _mesh(&"bolt"), &"FrostTip", bolt.global_position, bolt.global_basis)
+	if not ElementSkills3D.PRO.legacy and bolt.get_parent() != null and bolt.get_parent().get_parent() != null:
+		KITS.frost_bolt(bolt.get_parent().get_parent(), bolt, float(bolt.get("travel")))
 
 
 static func block(caster: Node, at: Vector3) -> void:
@@ -96,6 +99,12 @@ func plant(radius: float, impact: Vector3) -> void:
 	_sheet = Geo.make(self, plane, &"FrozenGround", at, Basis.IDENTITY)
 	_rim = Geo.make(self, _mesh(&"rime"), &"EdgeCrystals", at, Basis.IDENTITY)
 	Geo.play(self, _mesh(&"chip"), &"FrostChips", impact, Geo.view(self), 0.26)
+	if not ElementSkills3D.PRO.legacy:
+		var world: Node = self
+		for k in 3:
+			if world.get_parent() != null:
+				world = world.get_parent()   # 결정은 땅판(서리 자국 노드)이 아니라 전장에 붙인다
+		KITS.frost_plant(world, global_position, radius)
 	_sound = AudioStreamPlayer.new()
 	_sound.bus = &"SFX"
 	_sound.stream = chime()

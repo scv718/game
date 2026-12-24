@@ -1,4 +1,5 @@
 extends RefCounted
+const KITS := preload("res://scripts/vfx/skill_pro_kits.gd")   # 8묶음 새 그림(PRO.legacy면 안 씀)
 
 ## 전투가 확정한 표적·피해 시점을 받아 연출만 재생한다. 표적 선택과 피해 적용은 호출자가 담당한다.
 const Geo := preload("res://scripts/vfx/skill_geometry.gd")
@@ -96,14 +97,20 @@ static func release(def: Dictionary, parent: Node, origin: Vector3, caster: Node
 		if kind == "proj_aoe":
 			end = center + Geo.view(parent).y * 2.35
 		var lift := 0.0 if kind == "line" else 0.38
-		Projectile.fly(parent, source, end, delay, element, 1.22 if kind == "proj_aoe" else 1.0, follow, lift, 3.0, caster)
+		var flight := Projectile.fly(parent, source, end, delay, element, 1.22 if kind == "proj_aoe" else 1.0, follow, lift, 3.0, caster)
+		if not ElementSkills3D.PRO.legacy and kind in ["single", "proj_aoe"]:  # 2026-12-24 5묶음: 밝은 심·속성색 몸통·꼬리(경로와 시점은 그대로)
+			ElementSkills3D.PRO.comet(parent, flight, element, delay, kind == "proj_aoe")
 	elif kind == "chain":
 		Lightning.chain(parent, source, hits)
 	elif element == "lightning" and kind in ["single", "self_aoe"]:
 		for i in hits.size():
 			Lightning.arc(parent, source, Contact.impact(hits[i]), i, 0.0, 1.0 if kind == "single" else 0.62)
+		if kind == "single" and not ElementSkills3D.PRO.legacy:  # 2026-12-24 5묶음 전기 충격: 체인과 같은 흐르는 줄기·몸에 감기는 전기
+			ElementSkills3D.PRO.chain_hit(parent, Contact.impact(first), first.global_position, false, 0.0, source)
 	elif str(def.get("hit", "")) in ["fire_lance_rare", "frost_lance_rare"]:
 		lance(parent, source, Contact.impact(first), element, caster)
+		if not ElementSkills3D.PRO.legacy:  # 2026-12-24 5묶음: 꿰뚫는 속성색 창 두 겹
+			ElementSkills3D.PRO.spear(parent, source, Contact.impact(first), element)
 
 
 ## 손이 올라올 때까지 짧게 모이는 빛. 발사 뒤에는 손을 따라 잔광이 끌려가지 않는다.
@@ -129,7 +136,11 @@ static func _arrows(def: Dictionary, parent: Node, source: Vector3, hits: Array,
 		var enemy: Node3D = targets[i]
 		var arc := 0.0 if pierce or snipe else 0.56 + 0.38 * (i % 3)
 		var end := Contact.body(enemy, height)
-		Projectile.fly(parent, source, end, delay, style, 1.14 if snipe else 1.0, enemy, arc, height, caster)
+		var arrow = Projectile.fly(parent, source, end, delay, style, 1.14 if snipe else 1.0, enemy, arc, height, caster)
+		if not ElementSkills3D.PRO.legacy and arrow is Node3D:
+			KITS.arrow_trail(parent, arrow, delay, 2.2 if snipe else (1.4 if pierce else 1.0))   # 8묶음: 금빛 꼬리
+			if snipe:   # 8묶음 검토: 저격은 가장 굵은 빛줄기(발사점→표적)
+				KITS.beam_late(parent, source, end, 1.1, 0.32, delay)
 
 
 static func land(def: Dictionary, parent: Node, target: Node3D, dir: Vector3, ink: String) -> void:
@@ -143,7 +154,11 @@ static func land(def: Dictionary, parent: Node, target: Node3D, dir: Vector3, in
 		var leg := def.has("slow") or def.has("stun")
 		var point := Contact.impact(target, 1.15 if leg else 2.85)
 		var snipe: bool = def.get("hit") == "critical_burst"
-		Contact.burst(parent, point, "sun", 1.25 if snipe else (0.8 if kind == "single" else 0.55))
+		if not ElementSkills3D.PRO.legacy:   # 8묶음: 작은 불티 하나 → 금빛 불티·고리·번쩍임(다리·발묶음은 발밑까지)
+			var mode := "snipe" if snipe else ("low" if leg else ("pierce" if def.get("kind") == "line" else "single"))
+			KITS.arrow_hit(parent, point, target.global_position, dir, 1.6 if snipe else (1.0 if kind == "single" else 0.8), mode)
+		else:
+			Contact.burst(parent, point, "sun", 1.25 if snipe else (0.8 if kind == "single" else 0.55))
 		if snipe:
 			Blade.cut(parent, point, "sun", 1.23, 0.98)
 		if def.has("stun"):
@@ -154,8 +169,16 @@ static func land(def: Dictionary, parent: Node, target: Node3D, dir: Vector3, in
 		return
 	if kind == "single":
 		if def.get("hit") == "water_geyser":
-			Currents.geyser(parent, target.global_position)
-		Contact.burst(parent, Contact.impact(target), element, 1.08)
+			if ElementSkills3D.PRO.legacy:  # 4묶음 검토: 새 방식에서는 예전 물보라를 같이 그리지 않는다
+				Currents.geyser(parent, target.global_position)
+			else:  # 2026-12-24 4묶음: 솟구치는 물기둥 입자·물방울·젖은 자국
+				ElementSkills3D.PRO.geyser(parent, target.global_position)
+		if ElementSkills3D.PRO.legacy:  # 5묶음 v3: 예전 별 모양 터짐이 새 터짐을 덮어 전후가 같아 보였다
+			Contact.burst(parent, Contact.impact(target), element, 1.08)
+		if not ElementSkills3D.PRO.legacy and def.get("hit") != "water_geyser":  # 2026-12-24 5묶음: 속성색 터짐
+			ElementSkills3D.PRO.impact(parent, target.global_position, Contact.impact(target), element)
+			if def.has("burn"):
+				ElementSkills3D.PRO.ignite(parent, target.global_position)
 	elif def.get("ground3d") == "slam":
 		# 부채꼴 안에 적이 겹쳐 있어도 각자 맞은 지점의 돌가루가 보이게 한다.
 		Contact.burst(parent, Contact.impact(target, 1.7, 1.45), element, 0.88)

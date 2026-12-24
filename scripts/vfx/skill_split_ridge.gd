@@ -14,6 +14,7 @@ const OCHRE := Color("da732c")
 const GOLD := Color("ffbd50")
 const HOT := Color(1.28, 1.12, 0.70)
 const FADE := 0.32
+const PRO := preload("res://scripts/vfx/skill_pro.gd")   # 4묶음 검토: 새 방식 층(PRO.legacy면 예전 그대로)
 
 static var _line: ArrayMesh
 static var _edge: ArrayMesh
@@ -32,6 +33,8 @@ var _seams: Array[MeshInstance3D] = []
 var _rims: Array[MeshInstance3D] = []
 var _plates: Array[MeshInstance3D] = []
 var _trail := PackedFloat32Array([0.0, 0.0])
+var _world: Node   # 새 층은 둔덕 노드가 먼저 사라져도 끝까지 보이게 전장에 붙인다
+var _spike := PackedFloat32Array([0.0, 0.0])
 
 
 static func _prepare_meshes() -> void:
@@ -180,6 +183,12 @@ func prepare(caster: Node3D, start: Vector3, dirs: PackedVector3Array, limits: P
 		_plates.append(Geo.make(self, _rock, &"RidgePlate", start, pose))
 		_rims.append(Geo.make(self, _edge, &"RidgeLip", start, pose))
 		seek(i, 0.0, 0.0, limits[i], false)
+	_world = caster.get_parent()
+	if not PRO.legacy and _world != null:
+		for i in 2:
+			var d := dirs[i]
+			PRO.ground(_world, "crack", start + d * limits[i] * 0.5 + Y * 0.03, Basis(Y.cross(d) * width * 1.6, Y, d * limits[i] * 1.1), 1.6, 0.4, 0.5, 0.0,
+					Color(0.06, 0.04, 0.02, 0.9), Color("ff9a3a"), Color("fff0c0"))
 
 
 func seek(i: int, progress: float, to: float, limit: float, done: bool) -> void:
@@ -210,6 +219,16 @@ func seek(i: int, progress: float, to: float, limit: float, done: bool) -> void:
 		var lower := bed.create_tween()
 		lower.tween_property(bed, "scale:y", 0.02, 0.30).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		lower.tween_callback(bed.queue_free)
+	# 적 앞에서 일찍 멈춰 길이가 1~2m뿐인 경우가 많아, 짧은 간격으로 내고 멈출 때도 하나 더 낸다.
+	if not PRO.legacy and _world != null and to > 0.05 and (to - _spike[i] >= 0.4 or (done and to - _spike[i] >= 0.15)):
+		# 새 층: 앞날이 지나가는 자리마다 돌 가시가 바깥으로 기울어 솟고, 밑동 용암빛·돌 조각·흙먼지
+		_spike[i] = to
+		var side := Y.cross(dir).normalized() * (1.0 if i == 0 else -1.0)
+		var lean := Basis(dir, deg_to_rad(18.0) * (1.0 if i == 0 else -1.0)) * Basis(Y, to * 2.3)
+		ElementSkills3D._crystal(_world, point + side * _width * 0.15, lean, _width * 1.1, 2.2 + 1.0 * minf(to / 2.5, 1.0), 0.0, 0.6, "stone")
+		PRO.VOL.shell(_world, PRO.VOL.tube(0.5, 0.2, 1.0), "magma", Transform3D(Basis.IDENTITY.scaled(Vector3(1.3, 2.4, 1.3)), point), 0.5, 0.0, 0.5, Vector3(0.4, 0.2, 0.4), 0.05, 0.4)
+		PRO.emitter(_world, "rock", Transform3D(Basis.IDENTITY, point + Y * 0.3), 0.4, 6, 0.6, Vector2(0.25, 0.5), Vector2(4.0, 7.0), 22.0, 30.0, 0.0, 0.0, 1.0)
+		PRO.emitter(_world, "quake_dust", Transform3D(Basis.IDENTITY, point + Y * 0.4), 0.5, 2, 0.8, Vector2(1.6, 2.4), Vector2(1.0, 2.0), 0.0, 40.0, 0.0, 0.0, 1.0)
 	if done:
 		if limit < _length - 0.001:
 			Geo.play(self, _dust, &"RidgeStop", point, Geo.flat(dir), 0.21)
@@ -224,6 +243,9 @@ func seek(i: int, progress: float, to: float, limit: float, done: bool) -> void:
 
 func chips(at: Vector3, dir: Vector3) -> void:
 	Geo.play(self, _chips, &"RidgeHit", at, Geo.flat(dir), FADE, 0.0, 0.52)
+	if not PRO.legacy and _world != null:
+		PRO.emitter(_world, "rock", Transform3D(PRO._dir_basis(Y.cross(dir), Y + dir * 0.5), at), 0.3, 10, 0.6, Vector2(0.25, 0.5), Vector2(5.0, 8.0), 22.0, 35.0, 0.0, 0.0, 1.0)
+		PRO.flash(_world, at + Y, Color("ffb46a"), 1.5, 3.0, 0.04, 0.25)
 
 
 func scrape(at: Vector3, dir: Vector3, distance: float, dust: bool) -> void:

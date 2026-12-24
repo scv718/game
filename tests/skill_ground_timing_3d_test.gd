@@ -38,18 +38,20 @@ func _run() -> void:
 	var anchor := _target(field, Vector3(8, 0, 0))
 	var entrant := _target(field, Vector3(28, 0, 2))
 	var escape := _target(field, Vector3(8, 0, -1))
-	var outside := _target(field, Vector3(8, 0, 6.1))
+	var wave_def: Dictionary = ElementSkills3D.SKILLS.w_wave
+	# 2026-12-23 해일 범위·시간이 커져(20x16, 0.55+1.1초) 박아 둔 숫자 대신 정의에서 읽는다.
+	var outside := _target(field, Vector3(8, 0, float(wave_def.width) * 0.5 + 0.6))
 	await physics_frame
 	_check(ElementSkills3D.cast(ElementSkills3D.SKILLS.w_wave, wave_origin, 100, 18.0, field) > 0, "wave casts at a distant ground group")
 	await create_timer(0.10).timeout
 	_check(anchor.hp == 1000, "the ground warning does not deal damage")
 	entrant.position = Vector3(10, 0, 2)
-	escape.position = Vector3(8, 0, -12)
+	escape.position = Vector3(8, 0, -(float(wave_def.width) * 0.5 + 2.0))  # v3 폭 28: 예전 -12는 범위 안이 됐다
 	paused = true
 	await create_timer(0.40, true).timeout
 	_check(anchor.hp == 1000, "the wave travel pauses with tactical time")
 	paused = false
-	await create_timer(0.62).timeout
+	await create_timer(float(wave_def.delay) + float(wave_def.travel) - 0.10 + 0.02).timeout
 	_check(anchor.hp == 860 and entrant.hp == 860, "the wave hits both the anchor and the later entrant once")
 	_check(escape.hp == 1000 and outside.hp == 1000, "the wave leaves targets outside its marked strip unharmed")
 	await create_timer(0.40).timeout

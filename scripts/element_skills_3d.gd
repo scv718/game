@@ -14,6 +14,7 @@ const VFX := preload("res://scripts/vfx_player_3d.gd")
 const FX := preload("res://scripts/vfx/skill_playback.gd")
 const METEOR := preload("res://scripts/vfx/skill_meteor.gd")
 const FIRE_BARRIER := preload("res://scripts/vfx/skill_fire_barrier.gd")
+const PRO := preload("res://scripts/vfx/skill_pro.gd")
 const SHADOW_DECOY := preload("res://scripts/shadow_decoy_3d.gd")
 const FRACTURE := preload("res://scripts/weakness_fracture_3d.gd")
 const LOW_SMOKE := preload("res://scripts/low_smoke_3d.gd")
@@ -29,6 +30,8 @@ const BURN_TICKS := preload("res://scripts/burn_ticks_3d.gd")
 const EMBER_TRANSFER := preload("res://scripts/ember_transfer_3d.gd")
 const ECLIPSE_SUTURE := preload("res://scripts/eclipse_suture_3d.gd")
 const FROST_BOLT := preload("res://scripts/frost_trace_bolt_3d.gd")
+const LEGEND := preload("res://scripts/legendary_kits_3d.gd")
+const RANKS := preload("res://scripts/skill_ranks_3d.gd")
 
 const LOOK_ELEMENTS := {
 	"greatstaff_mage": "water", "mothbound_scholar": "water", "w2_spark_girl": "water",
@@ -103,7 +106,7 @@ const SKILLS := {
 	"l_bolt": {"name": "전격탄", "element": "lightning", "tier": "basic", "kind": "single", "power": 1.7, "cooldown": 5.0, "proj": "bolt_lightning", "hit": "fx_spark_hit", "light": [0.75, 0.5, 1.0, 5.0, 5.0, 0.0, 0.3]},
 	"l_shock": {"name": "전기 충격", "element": "lightning", "tier": "basic", "kind": "single", "power": 1.2, "stun": 0.8, "cooldown": 7.0, "hit": "chain_hit", "light": [0.75, 0.5, 1.0, 6.0, 5.0, 0.0, 0.3]},
 	"l_discharge": {"name": "방전", "element": "lightning", "tier": "basic", "kind": "self_aoe", "power": 1.0, "radius": 4.0, "cooldown": 8.0, "vfx": "fx_discharge", "hit": "chain_hit", "light": [0.75, 0.5, 1.0, 10.0, 9.0, 0.08, 0.5]},
-	"l_chain": {"name": "라이트닝 체인", "element": "lightning", "tier": "mid", "kind": "chain", "power": 1.6, "count": 6, "cooldown": 10.0, "vfx": "chain_strike", "hit": "chain_hit", "light": [0.75, 0.5, 1.0, 8.0, 7.0, 0.06, 0.4]},
+	"l_chain": {"name": "라이트닝 체인", "element": "lightning", "tier": "mid", "kind": "chain", "power": 1.6, "count": 6, "cooldown": 10.0, "vfx": "chain_strike", "hit": "chain_hit", "light": [0.75, 0.5, 1.0, 3.0, 4.0, 0.0, 0.3]},  # 2026-12-23 번개 줄기가 먼저 보이게 광채판·화면 물듦 없이 작게
 	"l_storm": {"name": "보라 낙뢰", "element": "lightning", "tier": "high", "kind": "area", "power": 2.6, "radius": 5.5, "stun": 0.5, "delay": 0.3, "cooldown": 15.0, "vfx": "aoe_lightning", "sfx": "skill_storm", "ground3d": "storm"},
 	# 불 — 폭발·화상·지속 범위
 	"f_lance": {"name": "화염창", "element": "fire", "tier": "basic", "kind": "single", "power": 2.0, "cooldown": 6.0, "hit": "fire_lance_rare", "light": [1.0, 0.55, 0.2, 6.0, 5.0, 0.0, 0.4]},
@@ -120,7 +123,7 @@ const SKILLS := {
 	"w_spray": {"name": "물보라", "element": "water", "tier": "basic", "kind": "cone", "power": 1.0, "reach": 9.0, "angle": 70.0, "cooldown": 7.0, "vfx": "water_spray", "hit": "fx_water_splash_small"},
 	"w_jet": {"name": "물줄기", "element": "water", "tier": "basic", "kind": "line", "power": 1.2, "count": 6, "width": 1.4, "cooldown": 7.0, "proj": "bolt_water_jet", "hit": "fx_water_splash_small"},
 	"w_geyser": {"name": "물기둥", "element": "water", "tier": "mid", "kind": "single", "power": 1.8, "stun": 1.5, "cooldown": 9.0, "hit": "water_geyser", "mark": [0.1, 0.2, 0.35, 1.4, 2.0]},
-	"w_wave": {"name": "해일", "element": "water", "tier": "mid", "kind": "wave_zone", "sfx": "skill_tide", "power": 1.4, "reach": 11.0, "width": 10.8, "depth": 7.5, "push": 5.0, "delay": 0.24, "travel": 0.50, "cooldown": 11.0},
+	"w_wave": {"name": "해일", "element": "water", "tier": "mid", "kind": "wave_zone", "sfx": "skill_tide", "power": 1.4, "reach": 11.0, "width": 28.0, "depth": 22.0, "push": 5.0, "delay": 0.4, "travel": 0.88, "cooldown": 13.0},  # 2026-12-24 쿨 11→13(사용자 승인). 2026-12-23 범위 10.8x7.5→20x16→28x22(v3, 사용자 "더 커도 괜찮아"), 솟음 0.4초·달림 0.88초(평균 초속 25m, 가속)
 	"w_vortex": {"name": "소용돌이", "element": "water", "tier": "high", "kind": "area", "power": 2.2, "radius": 5.5, "pull": true, "cooldown": 15.0, "vfx": "water_vortex", "sfx": "skill_tide", "mark": [0.1, 0.2, 0.35, 4.5, 2.5]},
 	# 얼음 — 감속·빙결(진격 저지)
 	"i_lance": {"name": "서리창", "element": "ice", "tier": "basic", "kind": "single", "power": 1.8, "slow": [0.6, 2.0], "cooldown": 6.0, "hit": "frost_lance_rare", "light": [0.55, 0.8, 1.0, 5.0, 5.0, 0.0, 0.35]},
@@ -222,6 +225,39 @@ const SKILLS := {
 	"bow_snipe": {"name": "저격", "tier": "high", "kind": "single", "power": 3.0, "cooldown": 13.0, "arrows": true, "hit": "critical_burst", "sfx": "skill_execute", "target_roles": [MonsterRoles3D.Role.SIEGE, MonsterRoles3D.Role.SUPPORT, MonsterRoles3D.Role.COMMANDER], "role_passive": "bow_watch"},
 	"bow_barrage": {"name": "일제 사격", "tier": "high", "kind": "multi", "power": 1.3, "count": 6, "cooldown": 13.0, "arrows": true, "sfx": "skill_arrow_volley"},
 	"bow_legend_cordon": {"name": "삼중 화살막", "tier": "unique", "kind": "volley_cordon", "power": 2.15, "radius": 3.6, "spacing": 4.3, "delay": 0.58, "gap": 0.24, "slow": [0.45, 2.2], "cooldown": 20.0, "ground3d": "volley", "sfx": "skill_arrow_volley", "note": "길목을 따라 세 차례 황금 화살이 이동하며 진입을 막는다. 겹친 범위에 있는 적도 한 번만 맞는다."},
+	# 2026-12-23 미배정 레전더리 네 명의 새 기술 16개(규칙 LegendaryKits). 5번 칸은 철기 군령·그림자 미끼·삼중 화살막·월식 봉합.
+	"axe_legend_ranks": {"name": "전열의 선두", "tier": "unique", "kind": "passive", "candidate": true, "radius": 8.0, "limit": 3, "bonus": 0.06, "cooldown": 0.0,
+		"note": "가까이서 싸우는 근접 동료 한 명마다 평타와 새 기술 피해 +6%(최대 +18%)."},
+	"axe_legend_lead": {"name": "선두의 일격", "tier": "unique", "kind": "legend_harna_lead", "candidate": true, "power": 1.6, "joint": 2.1, "stun": 0.5, "cooldown": 6.0, "sfx": "skill_axe",
+		"note": "군기 창으로 찌른다. 다른 근접 동료도 노리는 적이면 더 아프고 0.5초 경직시킨다."},
+	"axe_legend_beat": {"name": "박자 맞추기", "tier": "unique", "kind": "legend_harna_beat", "candidate": true, "power": 0.9, "radius": 10.0, "limit": 2, "advance": 0.6, "floor": 0.5, "cooldown": 11.0, "sfx": "skill_shield",
+		"note": "표적을 치며 신호를 보낸다. 가장 오래 기다릴 근접 동료 둘의 공격 대기를 0.6초 줄인다."},
+	"axe_legend_reply": {"name": "응답하는 전열", "tier": "unique", "kind": "passive", "candidate": true, "window": 4.0, "refund": 1.5, "cooldown": 0.0,
+		"note": "박자 맞추기나 철기 군령을 받은 동료가 4초 안에 공격하면 선두의 일격 대기가 1.5초 줄어든다."},
+	"dagger_legend_footfall": {"name": "발소리 듣기", "tier": "unique", "kind": "passive", "candidate": true, "bonus": 0.25, "cooldown": 0.0,
+		"note": "우리 원거리 용병을 노리는 적에게 주는 평타와 새 기술 피해 +25%."},
+	"dagger_legend_cross": {"name": "엇갈린 칼끝", "tier": "unique", "kind": "legend_neb_cross", "candidate": true, "power": 1.1, "power_back": 0.6, "back": 1.1, "echo": 0.34, "cooldown": 5.0, "sfx": "skill_dagger",
+		"note": "앞에서 찌르고 그림자가 등 뒤에서 한 번 더 벤다. 적이 다른 아군을 노리면 뒤쪽 칼이 강해진다."},
+	"dagger_legend_ankle": {"name": "발목 그림자", "tier": "unique", "kind": "legend_neb_ankle", "candidate": true, "power": 0.8, "radius": 14.0, "travel": 0.16, "bind": 0.9, "cooldown": 10.0, "sfx": "skill_shadow_decoy",
+		"note": "후열을 쫓는 일반 근접 적 하나의 발목을 그림자로 물어 0.9초 동안 이동을 막는다."},
+	"dagger_legend_turned": {"name": "돌아선 등", "tier": "unique", "kind": "passive", "candidate": true, "window": 3.0, "bonus": 0.4, "cooldown": 0.0,
+		"note": "미끼나 발목 그림자에 걸린 적은 3초 동안 등을 보인다. 엇갈린 칼끝의 뒤쪽 칼이 한 번 40% 강해진다."},
+	"bow_legend_read": {"name": "진격 읽기", "tier": "unique", "kind": "passive", "candidate": true, "bonus": 0.20, "cooldown": 0.0,
+		"note": "방어 지점으로 다가오는 적에게 주는 평타와 새 기술 피해 +20%."},
+	"bow_legend_heel": {"name": "발치 꿰기", "tier": "unique", "kind": "legend_orbin_heel", "candidate": true, "power": 2.0, "radius": 1.3, "delay": 0.35, "cooldown": 6.0, "sfx": "merc_bow_shot",
+		"note": "방어 지점에 가장 가까운 적의 다음 발밑을 쏜다. 그사이 멈추거나 방향을 바꾸면 빗나간다."},
+	"bow_legend_guide": {"name": "길잡이 살", "tier": "unique", "kind": "legend_orbin_guide", "candidate": true, "power": 0.6, "radius": 3.0, "limit": 5, "min_targets": 2, "ahead": 0.9, "delay": 0.3, "duration": 4.0, "slow": [0.65, 1.5], "cooldown": 12.0, "sfx": "skill_arrow_volley",
+		"note": "길목에 금색 깃을 4초 세운다. 처음 지나는 적 다섯까지 피해를 주고 1.5초 동안 늦춘다."},
+	"bow_legend_survey": {"name": "측량한 길", "tier": "unique", "kind": "passive", "candidate": true, "window": 4.0, "bonus": 0.30, "refund": 2.0, "cooldown": 0.0,
+		"note": "길잡이 살에 닿은 적에게는 발치 꿰기가 빗나가지 않고 30% 강하다. 맞히면 삼중 화살막 대기 2초 감소."},
+	"s_moon_needle": {"name": "달그늘 바늘", "element": "void", "tier": "unique", "kind": "passive", "candidate": true, "radius": 4.0, "power": 0.35, "cooldown": 0.0,
+		"note": "평타가 맞으면 바늘이 곁의 다른 적 하나를 더 꿰어 35% 피해를 준다."},
+	"s_tack": {"name": "시침질", "element": "void", "tier": "unique", "kind": "legend_noxia_tack", "candidate": true, "power": 1.1, "radius": 8.0, "leash": 14.0, "duration": 5.0, "share": 0.30, "cooldown": 9.0, "sfx": "skill_void",
+		"note": "가까운 두 적을 실로 5초 묶는다. 한쪽이 받은 피해의 30%가 다른 쪽에도 들어간다."},
+	"s_knot": {"name": "조여드는 매듭", "element": "void", "tier": "unique", "kind": "legend_noxia_knot", "candidate": true, "power": 1.6, "duration": 2.5, "slow_factor": 0.6, "gather": 0.25, "cap": 2.0, "radius": 3.0, "cooldown": 13.0, "sfx": "skill_arcane_mark",
+		"note": "체력이 가장 많은 적에게 매듭을 건다. 2.5초 동안 받은 피해가 쌓였다가 매듭과 함께 터진다."},
+	"s_dark_seam": {"name": "어두운 솔기", "element": "void", "tier": "unique", "kind": "passive", "candidate": true, "radius": 6.0, "limit": 2, "cooldown": 0.0,
+		"note": "실로 묶인 적이 쓰러지면 남은 실이 가까운 적에게 옮겨 간다(시침질마다 두 번)."},
 	# 란(navy_musketeer) 고유 — 마총술사: 등 뒤 황금 무기고(총 2~6정)를 스킬마다 다른 형태로 운용한다.
 	"r_arsenal": {"name": "황금 무기고", "element": "arcane", "tier": "unique", "kind": "passive", "cooldown": 0.0,
 		"note": "등 뒤 마법진과 머스킷 상시 소환. 평타 대신 총들이 각자 적을 쏜다. 칸이 열릴수록 총 +1(2~6정)", "power": 0.55},
@@ -312,6 +348,9 @@ static func slot_ids(element: String, grade: String, look: String = "") -> Array
 static func slots_for(merc: MercenaryData) -> Array:
 	if merc == null:
 		return []
+	var ranked := RANKS.slots(merc)   # 스킬 단계 시험판(네브·녹시아)
+	if not ranked.is_empty():
+		return ranked
 	var look := MercSprite3D.look_for(merc.id)
 	var ids := _fixed_slots(look, merc.merc_class)
 	if ids.is_empty():
@@ -359,7 +398,7 @@ static func casts_on_ground(merc: MercenaryData) -> bool:
 	if merc == null:
 		return false
 	var look := MercSprite3D.look_for(merc.id)
-	return merc.merc_class == MercenaryData.MercClass.MAGE or LOOK_SKILLS.has(look) \
+	return merc.merc_class == MercenaryData.MercClass.MAGE or LOOK_SKILLS.has(look) or RANKS.KITS.has(look) \
 		or not _fixed_slots(look, merc.merc_class).is_empty()
 
 
@@ -380,7 +419,7 @@ static func _try_cast_slots(slots: Array, merc: MercenaryData, cds: Dictionary, 
 		if remaining > 0.0 and not (s.id in ["i_frost_trace", "axe_weight_break", "dagger_retreat_wedge", "bow_legend_cordon", "dagger_sidestep", "e_split_ridge", "dagger_low_smoke"] and is_zero_approx(remaining)):
 			continue
 		var def: Dictionary = s.def.duplicate()
-		def.rune_action = Runes3D.Combat.action(tower if tower != null else caster)
+		def.rune_action = Runes3D.Combat.action(tower if tower != null else caster, true, def, passive_mod(merc, "power"))
 		if def.get("kind") in ["fixed_shot", "path_snare", "return_fire"] and weapon_target == null:
 			continue  # 조준을 마친 공격 차례에서만 발사한다.
 		if tower != null and def.get("kind") == "split_ridge":
@@ -416,6 +455,8 @@ static func _try_cast_slots(slots: Array, merc: MercenaryData, cds: Dictionary, 
 			return str(def.name)  # 회피는 한 차례만 사용한다. 대기나 두 번째 평타는 없다.
 		if hits > 0:
 			cds[s.id] = float(def.cooldown) * passive_mod(merc, "cooldown")
+			if s.id in ["axe_iron_standard", "dagger_legend_decoy"] and is_instance_valid(caster):
+				LEGEND.after_cast(caster, s.id)
 			if def.has("sfx") and not cast_plays_sound:
 				_play_sound(def, origin, parent.get_tree())   # 고유 스킬(cast()를 거치지 않음)
 			return str(def.name)
@@ -454,7 +495,7 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 		return 0
 	if not def.has("rune_action"):
 		def = def.duplicate()
-		def.rune_action = Runes3D.Combat.action(caster)
+		def.rune_action = Runes3D.Combat.action(caster, true, def)
 	var tree := parent.get_tree()
 	if def.get("kind") == "frost_trace":
 		# 장착한 지상 마법사의 발사 표식에서만 허용한다.
@@ -463,6 +504,11 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 		return ECLIPSE_SUTURE.cast(def, caster, reach, base_damage)
 	if def.get("kind") == "split_ridge":
 		return SPLIT_RIDGE.fire(def, caster, reach, base_damage)
+	if str(def.get("kind", "")).begins_with(LEGEND.PREFIX):
+		var landed := LEGEND.cast(def, caster, weapon_target, base_damage, reach)
+		if landed > 0:
+			_play_sound(def, origin, tree)
+		return landed
 	if def.get("kind") == "iron_standard":
 		return IRON_STANDARD.plant(def, caster)
 	if def.get("kind") == "weight_break":
@@ -612,25 +658,46 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 				match str(def.get("ground3d", "")):
 					"frost_burst":
 						_frost_crystals(center, r, parent)
-						_frost_ground(center, r, parent)
-						_circle_fx(center, r, 0.18, str(def.get("element", "")), parent, false, true)
+						if PRO.legacy:
+							_frost_ground(center, r, parent)
+							_circle_fx(center, r, 0.18, str(def.get("element", "")), parent, false, true)
+						else:  # 2026-12-24 4묶음: 몸에서 확 퍼지는 냉기 고리와 얼어붙은 원판
+							PRO.frost_burst(parent, center, r)
 					"storm":
-						_lightning_storm(center, r, delay0, parent)
+						if PRO.legacy:
+							_lightning_storm(center, r, delay0, parent)
+						else:  # 2026-12-24 4묶음: 마법진 없이 바닥 전기 금(예고)·낙뢰 다섯 줄기(공용 _bolt 그대로)·불티·전기 고리
+							PRO.storm_field(parent, center, r, delay0)
+							_storm_bolts(center, r, delay0, parent)
 					"spikes":
 						_ice_spikes(center, r, delay0, parent)
-						_circle_fx(center, r, delay0, str(def.get("element", "")), parent, false, true)
+						if PRO.legacy:
+							_circle_fx(center, r, delay0, str(def.get("element", "")), parent, false, true)
+						else:  # 2026-12-24 4묶음: 서리 금(예고)·얼음 조각·냉기
+							PRO.ice_spikes(parent, center, r, delay0)
 					"prison":
-						_frost_prison(center, r, float(def.get("stun", 1.0)), parent)
+						_frost_prison(center, r, float(def.get("stun", 1.0)), parent, PRO.legacy)
+						if not PRO.legacy:  # 2026-12-24 4묶음: 얼어붙는 바닥 금·얼음 충격 고리·냉기
+							PRO.frost_prison(parent, center, r, float(def.get("stun", 1.0)))
 					"earth_spikes":
 						_earth_spikes(center, r, delay0, parent)
-						_circle_fx(center, r, delay0, str(def.get("element", "")), parent, false, true)
+						if PRO.legacy:
+							_circle_fx(center, r, delay0, str(def.get("element", "")), parent, false, true)
+						else:  # 2026-12-24 4묶음: 갈라지는 땅(예고)·튀는 돌·흙먼지
+							PRO.earth_spikes(parent, center, r, delay0)
 					"quake":
-						_earthquake(center, r, delay0, parent)
+						if PRO.legacy:
+							_earthquake(center, r, delay0, parent)
+						else:  # 2026-12-24 1묶음: 갈라지는 땅과 흙먼지 충격파(skill_pro.gd)
+							PRO.earthquake(parent, center, r, delay0)
 					"volley":  # 화살비: 마법진 없이 쏟아지는 화살만
 						FX.Projectile.rain(parent, center, r, delay0)
 					"gale":
-						_wind_gale(center, r, parent)
-						_circle_fx(center, r, delay0, str(def.get("element", "")), parent, true, true)
+						if PRO.legacy:
+							_wind_gale(center, r, parent)
+							_circle_fx(center, r, delay0, str(def.get("element", "")), parent, true, true)
+						else:  # 2026-12-24 3묶음: 판 전체를 쓰는 바람 띠 + 깔때기 넷
+							PRO.gale(parent, center, r, delay0)
 					"meteor":
 						if SmoothVfx3D.enabled:  # 2026-12-14 시험: 도트 없는 화면용 매끈한 3D 메테오
 							SmoothVfx3D.meteor(center, r, delay0, parent)
@@ -638,24 +705,54 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 							METEOR.play(parent, center, r, delay0)
 					_:
 						match vfx:
-							"aoe_fire_wall":
-								FX.Fire.flames(parent, center, r, 1.85, true)
+							"aoe_fire_wall":  # 2026-12-23 상용 게임식(연속 그림 입자·바닥 자국)으로 다시 만듦
+								if PRO.legacy:
+									FX.Fire.flames(parent, center, r, 1.85, true)
+								else:
+									PRO.fire_curtain(parent, center, r)
 							"water_vortex":
-								FX.Currents.spiral(parent, center, r, "pool")
+								if PRO.legacy:
+									FX.Currents.spiral(parent, center, r, "pool")
+								else:  # 2026-12-24 1묶음: 가운데로 감겨 꺼지는 물 나선
+									PRO.vortex(parent, center, r)
 							"fx_wind_swirl":
-								FX.Currents.spiral(parent, center, r, "swirl")
+								if PRO.legacy:
+									FX.Currents.spiral(parent, center, r, "swirl")
+								else:  # 2026-12-24 1묶음: 몸 둘레를 도는 바람 날
+									PRO.swirl(parent, center, r)
 							"aoe_tornado":
-								FX.Currents.spiral(parent, center, r, "funnel")
+								if PRO.legacy:
+									FX.Currents.spiral(parent, center, r, "funnel")
+								else:  # 2026-12-24 3묶음: 서서 도는 깔때기 바람 기둥
+									PRO.tornado(parent, center, r, delay0)
 							"fx_rock_impact":
-								FX.Fire.fall(parent, center, r, delay0, false)
+								if PRO.legacy:
+									FX.Fire.fall(parent, center, r, delay0, false)
+								else:  # 2026-12-24 4묶음 낙석(검토 2차: 납작한 별 모양 바위·돔·불빛이 주인공이었다): 굴러 떨어지는 3D 바위와 파편
+									PRO.rockfall(parent, center, r, delay0)
 							"fx_discharge":
-								pass  # release에서 맞은 적에게만 연결한다.
+								if not PRO.legacy:  # 2026-12-24 1묶음: 퍼지는 전기 고리(맞은 적 연결 번개는 release 그대로)
+									PRO.discharge(parent, center, r)
 							_:
 								_fx(vfx, center + Vector3.UP * 0.05, parent)
-						_circle_fx(center, r, delay0, str(def.get("element", "")), parent, false, true)
+						if PRO.legacy or not vfx in ["aoe_fire_wall", "water_vortex", "fx_wind_swirl", "fx_discharge", "aoe_tornado", "fx_rock_impact"]:  # 새 모양은 이펙트 자체가 범위를 그린다
+							_circle_fx(center, r, delay0, str(def.get("element", "")), parent, false, true)
 			"cone":
-				FX.Currents.sector(parent, origin, dir, float(def.get("reach", reach)), float(def.get("angle", 60.0)), float(def.get("delay", 0.15)), str(def.get("element", "")))
-				if str(def.get("ground3d", "")) == "slam":  # 지면 충격: 맞은 자리 바닥이 갈라지고 돌이 튄다
+				var pro_cone: bool = not PRO.legacy and (str(def.get("ground3d", "")) == "slam" or vfx in ["water_spray", "wind_gust"])
+				if pro_cone:  # 2026-12-24 3묶음: 새 모양이 부채꼴 범위를 스스로 그린다(갈라지는 땅 / 몰아치는 바람 / 흩뿌리는 물)
+					var cone_reach := float(def.get("reach", reach))
+					var cone_angle := float(def.get("angle", 60.0))
+					if str(def.get("ground3d", "")) == "slam":
+						PRO.earth_slam(parent, origin, dir, cone_reach, cone_angle)
+					elif vfx == "water_spray":
+						PRO.spray_cone(parent, origin, dir, cone_reach, cone_angle)
+					else:
+						PRO.gust(parent, origin, dir, cone_reach, cone_angle)
+				else:
+					FX.Currents.sector(parent, origin, dir, float(def.get("reach", reach)), float(def.get("angle", 60.0)), float(def.get("delay", 0.15)), str(def.get("element", "")))
+				if pro_cone:
+					pass
+				elif str(def.get("ground3d", "")) == "slam":  # 지면 충격: 맞은 자리 바닥이 갈라지고 돌이 튄다
 					_earth_slam(first.global_position, parent)
 				elif vfx in ["water_spray", "wind_gust"]:
 					FX.Currents.fan(parent, origin, dir, float(def.reach), float(def.angle), vfx == "water_spray", 0.18)
@@ -670,9 +767,11 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 		for e in hits:
 			delay = maxf(delay, clampf(from.distance_to(e.global_position + Vector3.UP) / RangedSkills3D.SHOT_SPEED, 0.12, 0.8))
 	FX.release(def, parent, origin, caster, hits, center, dir, delay)
-	if str(def.get("kind", "")) == "proj_aoe":
+	if str(def.get("kind", "")) == "proj_aoe" and PRO.legacy:   # 2026-12-24 5묶음: 새 방식은 마법진 원판 없이 터짐만
 		_circle_fx(center, float(def.get("radius", 2.5)), delay, str(def.get("element", "")), parent, false, true)
-	if str(def.get("kind", "")) == "line" and not def.has("art") and not def.has("arrows"):
+	if str(def.get("kind", "")) == "line" and not def.has("art") and not def.has("arrows") and not PRO.legacy and str(def.get("proj", "")) == "bolt_water_jet":
+		PRO.jet(parent, origin, dir, reach, float(def.get("width", 1.4)))   # 2026-12-24 3묶음: 고압 물줄기
+	elif str(def.get("kind", "")) == "line" and not def.has("art") and not def.has("arrows"):
 		FX.Currents.channel(parent, origin, dir, reach, float(def.get("width", 1.4)) * 2.0, str(def.get("element", "")))
 	if delay > 0.0:
 		# 전술 일시정지 중에는 날아가는 메시와 피해 예약이 함께 멈춰야 한다.
@@ -705,7 +804,8 @@ static func _land_in_area(def: Dictionary, center: Vector3, dmg: int, dir: Vecto
 	if not is_instance_valid(parent) or not parent.is_inside_tree() or parent.is_queued_for_deletion():
 		return
 	if def.get("ground3d") == "meteor":
-		_play_sound({"sfx": "skill_earth"}, center, parent.get_tree())
+		# shortcut: 전용 충돌음이 없어 가장 묵직한 기존 음(발테르 대지 분쇄와 공유)을 쓴다. 전용 음이 생기면 바꾼다.
+		_play_sound({"sfx": "skill_knight_smash"}, center, parent.get_tree())
 	var hits := EnemyGrid3D.near(parent.get_tree(), center, float(def.get("radius", 4.0)))
 	_land(def, hits, center, dmg, dir, parent, ink)
 
@@ -745,6 +845,9 @@ static func _land(def: Dictionary, hits: Array, center: Vector3, dmg: int, dir: 
 			_ground_patch(at, float(m[3]), parent, _patch_tex(), Color(m[0], m[1], m[2]), 1.0, 0.15, float(m[4]), 1.0)
 	if str(def.get("kind", "")) == "proj_aoe":
 		FX.Contact.burst(parent, center + FX.Geo.view(parent).y * 2.35, str(def.element), 1.38)
+		if not PRO.legacy:  # 2026-12-24 5묶음: 화염구 터짐(속성색 관 벽·불기둥·불씨)
+			PRO.impact(parent, center, center + Vector3.UP, str(def.element), float(def.get("radius", 2.5)) * 0.8)
+	Runes3D.Combat.Reactions.aim(def.get("rune_action", {}), hits, center)
 	for e in hits:
 		if not is_instance_valid(e) or not e.get("alive"):
 			continue
@@ -770,6 +873,7 @@ static func _land(def: Dictionary, hits: Array, center: Vector3, dmg: int, dir: 
 		if def.get("pull", false):   # true = 0.6, 숫자면 그만큼(공간 압축 0.9)
 			var pull = def.pull
 			_shove(e, e.global_position.lerp(Vector3(center.x, e.global_position.y, center.z), 0.6 if pull is bool else float(pull)), 0.6)
+	Runes3D.Combat.Reactions.settle(def.get("rune_action", {}))
 
 
 ## 경직: 그동안 움직이지도 공격하지도 않는다(EnemyActor3D._physics_process가 stun_until을 본다).
@@ -903,7 +1007,8 @@ static func _cast_wave_zone(def: Dictionary, origin: Vector3, base_damage: int, 
 	var damage := maxi(1, roundi(base_damage * float(def.power)))
 	var state := {"front": -0.001, "hit": {}}
 	var size := Vector2(depth, half_width)
-	FX.Currents.wave_zone(parent, start, forward, depth, half_width * 2.0, wait + travel)
+	if PRO.legacy:  # 2026-12-23 새 해일은 유리 상자 같은 바닥 테두리 없이 파도 자체가 범위를 그린다
+		FX.Currents.wave_zone(parent, start, forward, depth, half_width * 2.0, wait + travel)
 	_wave_front(parent, start, forward, size, wait, travel,
 		_hit_swept_strip.bind(def, parent, start, forward, size, damage, state))
 	_play_sound(def, origin, tree)
@@ -957,7 +1062,18 @@ static func _hit_swept_strip(front: float, def: Dictionary, parent: Node, start:
 	if limit > 0 and hit.size() >= limit:
 		return
 	var band_start := start + forward * back
-	var targets := _strip_targets(parent.get_tree(), band_start, forward, Vector2(front - back, size.y))
+	var band := Vector2(front - back, size.y)
+	# 2026-12-23 해일 v3: 초승달 앞선. 양 끝은 뒤처진 만큼 늦게 맞고, 마지막(무너짐)에 범위 안 남은 적을 모두 덮친다.
+	var crescent: bool = def.get("kind") == "wave_zone" and not PRO.legacy
+	if crescent:
+		band_start = start
+		band = Vector2(front, size.y)
+	var targets := _strip_targets(parent.get_tree(), band_start, forward, band)
+	if crescent and front < size.x - 0.001:
+		var side := forward.cross(Vector3.UP)
+		targets = targets.filter(func(e):
+			var o: Vector3 = e.global_position - start
+			return o.dot(forward) <= front - PRO.wave_lag(absf(o.dot(side)) / size.y, size.x))
 	if limit > 0:
 		targets.sort_custom(func(a, b):
 			return (a.global_position - start).dot(forward) < (b.global_position - start).dot(forward))
@@ -975,6 +1091,9 @@ static func _hit_swept_strip(front: float, def: Dictionary, parent: Node, start:
 
 static func _wave_front(parent: Node, start: Vector3, forward: Vector3, size: Vector2, wait: float,
 		travel: float, on_step: Callable = Callable()) -> void:
+	if not PRO.legacy:  # 2026-12-23 해일 다시 만듦: 말린 파도 몸통·물 셰이더·찢긴 물보라(skill_pro.gd)
+		PRO.tidal_wave(parent, start, forward, size, wait, travel, on_step)
+		return
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var segments := 24
@@ -1079,6 +1198,20 @@ static func _ground_patch(center: Vector3, radius: float, parent: Node, tex: Tex
 const _STORM_VIOLET := Color(0.42, 0.12, 1.0)
 const _STORM_LAV := Color(0.72, 0.42, 1.0)
 const _STORM_WHITE := Color(1.0, 0.97, 1.0)
+
+
+## 2026-12-24 4묶음: 마법진 없이 낙뢰 줄기만(_lightning_storm과 같은 자리·간격).
+static func _storm_bolts(center: Vector3, radius: float, delay: float, parent: Node) -> void:
+	var rng := RandomNumberGenerator.new()
+	var count := 5
+	for i in count:
+		var at := center
+		if i > 0:
+			var a := TAU * (i + rng.randf_range(-0.25, 0.25)) / (count - 1)
+			at = center + Vector3(cos(a), 0, sin(a)) * radius * rng.randf_range(0.35, 0.8)
+		parent.get_tree().create_timer(delay + i * 0.06, false).timeout.connect(func():
+			if is_instance_valid(parent) and parent.is_inside_tree():
+				_bolt(at, parent))
 
 
 static func _lightning_storm(center: Vector3, radius: float, delay: float, parent: Node) -> void:
@@ -1186,6 +1319,8 @@ static func _storm_set_alpha(mult: float, mats: Array) -> void:
 static func _storm_set_shader_alpha(value: float, mi: MeshInstance3D) -> void:
 	if is_instance_valid(mi):
 		(mi.material_override as ShaderMaterial).set_shader_parameter("alpha", value)
+		# 2026-12-23 다 사라진 빛기둥이 남아 있으면 빛 번짐(glow)에 흰 공으로 번졌다. 0이면 그리지 않는다.
+		mi.visible = value > 0.001
 
 
 ## 마법진 계열 재질. render_priority 10 필수: PixelView3D 외곽선 패스(화면 텍스처를
@@ -1371,7 +1506,7 @@ void vertex() {
 	u = UV.x;
 }
 void fragment() {
-	float vertical = smoothstep(0.0, 0.12, h) * pow(1.0 - h, 1.35);
+	float vertical = smoothstep(0.0, 0.12, h) * pow(max(1.0 - h, 1e-4), 1.35);
 	float streak = 0.75 + 0.25 * sin(u * 113.0);
 	ALBEDO = col.rgb;
 	ALPHA = alpha * vertical * streak;
@@ -1676,13 +1811,24 @@ static func _ice_spikes(center: Vector3, radius: float, delay: float, parent: No
 			spot = center + Vector3(cos(a), 0, sin(a)) * radius * rng.randf_range(0.35, 0.85)
 		var h := rng.randf_range(2.2, 3.0)
 		var lag := rng.randf_range(0.0, 0.12)
-		var ice := _crystal(parent, spot + Vector3.UP * 10.0, Basis(Vector3.RIGHT, PI), 1.1, h, 0.0, delay + lag + 0.45)
+		var ice := _crystal(parent, spot + Vector3.UP * 10.0, Basis(Vector3.RIGHT, PI), 1.1 if PRO.legacy else 0.3, h if PRO.legacy else h * 2.0, 0.0, delay + lag + 0.45)   # 새것(검토 2차): 마름모 보석 → 길고 뾰족한 고드름
 		var tw := ice.create_tween()  # 거꾸로 선 고드름이 떨어져 끝이 땅에 박힌다
-		tw.tween_interval(lag)
-		tw.tween_property(ice, "global_position", spot + Vector3.UP * h * 0.75, maxf(delay, 0.1)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		var wait := lag
+		var fall := maxf(delay, 0.1)
+		if not PRO.legacy:  # 2026-12-24: 위에서 보면 공중에 뜬 오각형 아이콘 → 마지막 0.18초에 빛 꼬리를 끌며 내리꽂힌다(박히는 시점 그대로)
+			wait = lag + maxf(fall - 0.18, 0.0)
+			fall = minf(fall, 0.18)
+			ice.visible = false
+			# 검토 2차: 빛 꼬리가 막대처럼 보였다 → 꼬리 없음
+		tw.tween_interval(wait)
+		tw.tween_callback(ice.show)
+		tw.tween_property(ice, "global_position", spot + Vector3.UP * h * 0.75, fall).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		for k in 3:
 			var out := Vector3(cos(k * TAU / 3.0 + i), 0, sin(k * TAU / 3.0 + i))
-			_crystal(parent, spot + out * 0.45, Basis(out.cross(Vector3.UP).normalized(), -0.5) , 0.7, rng.randf_range(0.8, 1.3), delay + lag, 0.6)
+			if PRO.legacy:
+				_crystal(parent, spot + out * 0.45, Basis(out.cross(Vector3.UP).normalized(), -0.5) , 0.7, rng.randf_range(0.8, 1.3), delay + lag, 0.6)
+			else:  # 새것: 둥근 컵 무더기로 보였다 → 가늘고 길게 바깥으로 누운 깨진 조각
+				_crystal(parent, spot + out * 0.5, Basis(out.cross(Vector3.UP).normalized(), -0.95), 0.42, rng.randf_range(1.3, 1.9), delay + lag, 0.6)
 
 
 ## 2026-12-15 서리 감옥 애니풍 마법진(보라 낙뢰·메테오와 같은 기법, 얼음 팔레트):
@@ -1760,9 +1906,10 @@ static func _frost_prison_circle(center: Vector3, radius: float, hold: float, pa
 
 
 ## 2026-12-07 서리 감옥 3D: 범위 가장자리를 따라 높은 결정 벽이 안쪽으로 기울어 솟아 가두고(경직 동안), 깨지듯 꺼진다.
-static func _frost_prison(center: Vector3, radius: float, hold: float, parent: Node) -> void:
+static func _frost_prison(center: Vector3, radius: float, hold: float, parent: Node, circle := true) -> void:
 	_ensure_crystal()
-	_frost_prison_circle(center, radius, hold, parent)
+	if circle:  # 2026-12-24 4묶음: 새 방식(PRO)은 마법진 대신 얼어붙는 바닥 금을 쓴다
+		_frost_prison_circle(center, radius, hold, parent)
 	var rng := RandomNumberGenerator.new()
 	var n := 18
 	for i in n:
@@ -1939,6 +2086,8 @@ static func _shake(parent: Node, strength: float, seconds: float, after: float =
 	if cam == null:
 		return
 	var tw := cam.create_tween()
+	# 카메라는 정지 중에도 도는 노드라, 흔들림만 정지를 따르게 한다(2026-12-23).
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_STOP)
 	tw.tween_interval(after)
 	var steps := int(seconds / 0.05)
 	for i in steps:
@@ -2170,6 +2319,7 @@ static func warm_up(tree: SceneTree) -> void:
 		func(): FX.Currents.spiral(vp, c, 5.5, "pool"),
 		func(): FX.Currents.spiral(vp, c, 4.0, "funnel"),
 		func(): FX.Fire.flames(vp, c, 4.5, 1.85, true),
+		func(): PRO.fire_curtain(vp, c, 4.5); PRO.fire_strip(vp, c, Vector3.FORWARD, 10.0, 3.2, 0.6),  # 상용식 불 재료
 		func(): _effect_light(c, Color.WHITE, 9.0, 8.0, 0.03, 0.3, vp); _glow_card(c, Color.WHITE, 6.0, 0.3, vp),
 		func(): SwordArts3D._swoosh(c, Vector3.RIGHT, 3.0, 0.0, 90.0, 0.1, vp); SwordArts3D._ring(c, 1.0, 2.0, vp, 0.0, 0.2); _glow_card(c, SwordArts3D.EDGE, 3.0, 0.2, vp),
 	]  # ArcaneVolley3D(마탄)는 총소리를 내서 뺐다

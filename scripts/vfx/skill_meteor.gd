@@ -10,9 +10,23 @@ const FIRE := Color("ff5518")
 const GOLD := Color("ffb832")
 const HOT := Color("fffbd1")
 const COAL := Color("522237")
-const AFTERMATH := 1.6
-const FLASH_TIME := 0.32
-const FLASH_ENERGY := 5.2
+## 2026-12-23 화려함 보강: 떨어지는 동안 바닥이 달아오르고, 충돌에 바깥 충격파·불씨·연기·짧은 흔들림.
+## 시험판(SmoothVfx3D)의 충격파·광원·입자 구성을 이 파일의 Geo 메시로 옮겼다. 화면 전체를 덮는 색은 쓰지 않는다.
+## 2026-12-23 2차(레퍼런스: 디아블로 3·4 메테오 프레임 분석): 충돌 순간 크기를 판정 범위의 1.5~1.7배로 키우고,
+## 불기둥·바위 파편·짙은 연기·불빛 남은 균열(약 3초)·맞은 적이 바깥으로 젖혀지는 반응을 더했다. 피해·범위·시점은 그대로다.
+const AFTERMATH := 3.0
+const FLASH_TIME := 0.6
+const PILLAR_TIME := 0.6
+const ROCKS := 10
+const LEAN := 0.34
+const EMBER_ENERGY := 2.6
+const FLASH_ENERGY := 9.0
+const OMEN_ENERGY := 2.4
+const RING_TIME := 0.45
+const SHAKE := 0.3
+const SHAKE_TIME := 0.3
+## 운석 여러 개가 겹쳐 떨어져도 흔들림은 하나만: 앞의 흔들림이 끝나기 전 충돌은 흔들지 않는다.
+static var _shake_until_ms := 0
 
 static var _meshes: Dictionary
 var _radius: float
@@ -28,6 +42,11 @@ var _timer: SceneTreeTimer
 var _elapsed := 0.0
 var _flash: OmniLight3D
 var _wave: MeshInstance3D
+var _ring: MeshInstance3D
+var _heat: MeshInstance3D
+var _omen: OmniLight3D
+var _pillar: MeshInstance3D
+var _ember: OmniLight3D
 
 
 static func play(parent: Node, center: Vector3, radius: float, delay: float) -> void:
@@ -38,6 +57,8 @@ static func play(parent: Node, center: Vector3, radius: float, delay: float) -> 
 			"stone": _stone_mesh(), "wake": _wake_mesh(), "sparks": _embers(),
 			"warning": _circle(false), "wave": _circle(true),
 			"impact": _burst(), "debris": _fragments(), "ash": _ash(), "scorch": _scorch(),
+			"heat": _heat_disk(), "ring": _outer_ring(), "cinders": _cinders(), "smoke": _smoke(),
+			"pillar": _pillar_mesh(), "fireball": _fireball(), "dome": _dome(), "cracks": _crack_glow(),
 		}
 	var fx := new()
 	fx.name = &"SkillMeteor"
@@ -56,6 +77,13 @@ func _start(radius: float, delay: float) -> void:
 		return
 	_warning = Geo.make(self, _meshes.warning, &"MeteorTelegraph", global_position + Y * 0.16,
 			Basis.IDENTITY.scaled(Vector3.ONE * radius))
+	_heat = Geo.make(self, _meshes.heat, &"MeteorHeat", global_position + Y * 0.12, Basis.IDENTITY.scaled(Vector3.ONE * radius))
+	_omen = OmniLight3D.new()
+	_omen.light_color = Color("ff6a2a")
+	_omen.light_energy = 0.0
+	_omen.omni_range = radius * 1.25
+	add_child(_omen)
+	_omen.position = Y * 1.0
 	_flight = Node3D.new()
 	add_child(_flight)
 	_path = Y * 25.0 + _view.x * 10.4
@@ -77,16 +105,30 @@ func _process(delta: float) -> void:
 	if _elapsed >= AFTERMATH:
 		queue_free()
 		return
+	if is_instance_valid(_ember):
+		_ember.light_energy = EMBER_ENERGY * (1.0 - smoothstep(0.4, AFTERMATH, _elapsed))
+	if is_instance_valid(_pillar):
+		# 불기둥: 0.08초 만에 솟고, 가늘어지며 사라진다.
+		var p := _elapsed / PILLAR_TIME
+		var h := _radius * (0.3 + 0.7 * smoothstep(0.0, 0.14, p))
+		var w := _radius * lerpf(1.0, 0.4, smoothstep(0.1, 1.0, p))
+		_pillar.basis = Basis(_view.x * w, _view.y * h, _view.z * _radius)
 	if _elapsed >= FLASH_TIME:
 		if is_instance_valid(_flash):
 			_flash.queue_free()
 			_wave.queue_free()
+			_ring.queue_free()
 		return
 	var t := minf(_elapsed / 0.29, 1.0)
 	_wave.scale = Vector3.ONE * _radius * (1.0 - 0.88 * (1.0 - t) * (1.0 - t))
 	_wave.set_instance_shader_parameter(&"opacity", 1.0 - smoothstep(0.41, 1.0, t))
 	_wave.visible = t < 1.0
-	_flash.light_energy = FLASH_ENERGY * (1.0 - smoothstep(0.025, FLASH_TIME, _elapsed))
+	# 바깥 충격파: 판정 범위를 지나 1.35배까지 빠르게 퍼지고 옅어진다.
+	var r := minf(_elapsed / RING_TIME, 1.0)
+	_ring.scale = Vector3.ONE * _radius * (0.35 + 1.0 * (1.0 - pow(1.0 - r, 3.0)))
+	_ring.set_instance_shader_parameter(&"opacity", 1.0 - smoothstep(0.25, 1.0, r))
+	_ring.visible = r < 1.0 and ElementSkills3D.PRO.legacy   # v2(검토: 끝에 남는 큰 회색 고리가 어색함) → 새 방식은 굴러 나가는 흙먼지 덩어리(skill_pro.meteor_impact)
+	_flash.light_energy = FLASH_ENERGY * pow(1.0 - smoothstep(0.02, FLASH_TIME, _elapsed), 1.6)
 
 
 func _descend(t: float) -> void:
@@ -97,6 +139,9 @@ func _descend(t: float) -> void:
 	_sparks.set_instance_shader_parameter(&"phase", t)
 	_warning.set_instance_shader_parameter(&"phase", t)
 	_warning.set_instance_shader_parameter(&"opacity", lerpf(0.48, 1.0, smoothstep(0.0, 0.74, t)))
+	# 바위가 가까워질수록 떨어질 자리가 달아오른다.
+	_heat.set_instance_shader_parameter(&"opacity", 0.75 * t * t)
+	_omen.light_energy = OMEN_ENERGY * t * t
 
 
 func _strike() -> void:
@@ -109,20 +154,45 @@ func _strike() -> void:
 		_flight.queue_free()
 		_warning.hide()
 		_warning.queue_free()
+		_heat.queue_free()
+		_omen.queue_free()
+	# 마을 바닥은 0.16~0.2로 고르지 않아, 바닥 자국은 0.23 위에 둔다(이전 0.11은 땅에 묻혀 안 보였다).
 	var ground := global_position + Y * 0.17
 	var axes := Basis.IDENTITY.scaled(Vector3.ONE * _radius)
 	_wave = Geo.make(self, _meshes.wave, &"MeteorShockwave", ground, axes.scaled(Vector3.ONE * 0.12))
-	Geo.play(self, _meshes.scorch, &"MeteorScorch", ground - Y * 0.06, axes, AFTERMATH - 0.05, 0.0, 0.42)
-	Geo.play(self, _meshes.ash, &"MeteorDust", ground, axes, 1.14, 0.02)
+	Geo.play(self, _meshes.scorch, &"MeteorScorch", ground + Y * 0.06, axes, AFTERMATH - 0.05, 0.0, 0.6)
+	if ElementSkills3D.PRO.legacy:
+		Geo.play(self, _meshes.ash, &"MeteorDust", ground, axes, 1.14, 0.02)
 	Geo.play(self, _meshes.debris, &"MeteorDebris", ground + _view.z * (_radius * 0.23), axes, 0.81)
 	var focus := ground + (Y * 0.31 + _view.z * 0.53) * _radius
-	Geo.play(self, _meshes.impact, &"MeteorImpact", focus, _view.scaled(Vector3.ONE * _radius), 0.26, 0.0, 0.15)
+	Geo.play(self, _meshes.impact, &"MeteorImpact", focus, _view.scaled(Vector3.ONE * _radius * 1.45), 0.32, 0.0, 0.18)
 	_flash = OmniLight3D.new()
 	_flash.light_color = Color("ff913f")
 	_flash.light_energy = FLASH_ENERGY
-	_flash.omni_range = _radius * 1.32
+	_flash.omni_range = _radius * 1.6
 	add_child(_flash)
 	_flash.position = Y * _radius * 0.45
+	_ring = Geo.make(self, _meshes.ring, &"MeteorOuterWave", ground + Y * 0.02, axes.scaled(Vector3.ONE * 0.35))
+	Geo.play(self, _meshes.cinders, &"MeteorCinders", ground + Y * 0.1, axes, 1.5)
+	Geo.play(self, _meshes.smoke, &"MeteorSmoke", ground + Y * 0.3, _view.scaled(Vector3.ONE * _radius), 1.35, 0.04, 0.42)
+	Geo.play(self, _meshes.dome, &"MeteorFlashDome", ground + Y * 0.05, axes, 0.26, 0.0, 0.0)
+	Geo.play(self, _meshes.fireball, &"MeteorFireball", focus, _view.scaled(Vector3.ONE * _radius), 0.55, 0.0, 0.3)
+	Geo.play(self, _meshes.cracks, &"MeteorCrackGlow", ground + Y * 0.075, axes, AFTERMATH - 0.05, 0.0, 0.55)
+	_pillar = Geo.play(self, _meshes.pillar, &"MeteorPillar", ground, _view.scaled(Vector3.ONE * _radius), PILLAR_TIME, 0.0, 0.35)
+	_ember = OmniLight3D.new()
+	_ember.light_color = Color("ff5a1e")
+	_ember.light_energy = EMBER_ENERGY
+	_ember.omni_range = _radius * 1.5
+	add_child(_ember)
+	_ember.position = Y * 0.7
+	_throw_rocks(ground)
+	_lean_hit(ground)
+	if not ElementSkills3D.PRO.legacy:  # 2026-12-24 2묶음: 그림 입자 불덩이·연기·흙먼지·식어 가는 구덩이(부모에 붙여 3초 뒤에도 마저 사라짐)
+		ElementSkills3D.PRO.meteor_impact(get_parent(), global_position, _radius)
+	# 짧고 묵직하게: 겹쳐도 각 흔들림이 카메라 오프셋을 절대값으로 정해 커지지 않는다.
+	if Time.get_ticks_msec() >= _shake_until_ms:
+		_shake_until_ms = Time.get_ticks_msec() + int((SHAKE_TIME + 0.05) * 1000)
+		ElementSkills3D._shake(self, SHAKE, SHAKE_TIME)
 
 
 static func _vertex(st: SurfaceTool, p: Vector3, heat: float, tone: float) -> void:
@@ -312,16 +382,186 @@ static func _ash() -> ArrayMesh:
 
 static func _scorch() -> ArrayMesh:
 	var g := Geo.new()
-	g.glow(Vector3.ZERO, X * 0.82, Z * 0.71, Color("291522ed"))
-	g.glow(Vector3.ZERO, X * 0.49, Z * 0.46, Color("280f15d9"))
-	for i in 9:
-		var a := TAU * i / 9.0 + 0.19 * sin(i * 5.4)
+	# 적이 몰린 가운데는 몸에 가리므로, 그을음은 판정 범위 바깥까지 번지게 한다.
+	g.glow(Vector3.ZERO, X * 2.0, Z * 1.85, Color("120709"))
+	g.glow(Vector3.ZERO, X * 1.1, Z * 1.0, Color("160608"))
+	for i in 11:
+		var a := TAU * i / 11.0 + 0.19 * sin(i * 5.4)
 		var d := Vector3(cos(a), 0.0, sin(a))
 		var b := d.cross(Y)
-		g.motion(0.0, 0.74)
+		g.motion(0.0, 0.92)
 		for j in 5:
 			var f := j * 0.25
-			var p := d * (0.069 + f * (0.41 + 0.14 * cos(i * 2.1))) + b * 0.038 * sin(9.55 * i + 3.91 * j)
-			var w := b * (0.029 * (1.0 - f))
+			var p := d * (0.1 + f * (1.0 + 0.2 * cos(i * 2.1))) + b * 0.06 * sin(9.55 * i + 3.91 * j)
+			var w := b * (0.055 * (1.0 - f * 0.7))
 			g.rail(p - w, p + w, COAL, GOLD.lerp(FIRE, f), COAL, j == 0)
 	return g.bake()
+
+
+## 떨어질 자리의 열기: 낮은 원판 두 겹. 불투명도는 낙하 진행도로 올린다.
+static func _heat_disk() -> ArrayMesh:
+	var g := Geo.new()
+	g.glow(Vector3.ZERO, X * 1.0, Z * 1.0, Color(FIRE, 0.5))
+	g.glow(Vector3.ZERO, X * 0.55, Z * 0.55, Color(GOLD, 0.42))
+	return g.bake()
+
+
+## 바깥 충격파: 얇은 금빛 고리.
+static func _outer_ring() -> ArrayMesh:
+	var g := Geo.new()
+	g.arc(1.0, 0.05, 0.0, TAU, Color(FIRE, 0.55), HOT, 0.0, -1.0, 0.0, false)
+	g.arc(0.94, 0.12, 0.0, TAU, Color(FIRE, 0.0), Color(GOLD, 0.35), 0.0, -1.0, 0.0, false)
+	return g.bake()
+
+
+## 사방으로 튀었다 떨어지는 불씨: 범위 밖까지 날아가 떨어진다.
+static func _cinders() -> ArrayMesh:
+	var g := Geo.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 51731
+	for i in 72:
+		var a := i * 2.399 + rng.randf_range(-0.2, 0.2)
+		var d := Vector3(cos(a), 0.0, sin(a))
+		var up := rng.randf_range(0.7, 2.1)
+		var vel := d * rng.randf_range(0.8, 1.9) + Y * up
+		g.motion(rng.randf_range(0.0, 0.1), rng.randf_range(0.45, 0.9), vel, up * 1.1)
+		var p := d * 0.1 + Y * 0.08
+		g.shard(p - vel.normalized() * rng.randf_range(0.07, 0.17), p, d.cross(Y) * 0.018, FIRE, HOT, 0.8)
+		if i % 3 == 0:
+			g.glow(p, X * 0.07, Y * 0.07, GOLD)
+	return g.bake()
+
+
+## 짙은 연기: 카메라를 향한 덩어리가 1초쯤 솟으며 바깥으로 흩어진다. 아랫부분은 불빛을 받아 붉다.
+static func _smoke() -> ArrayMesh:
+	var g := Geo.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7741
+	for i in 24:
+		var a := i * 2.4
+		var d := Vector3(cos(a), sin(a) * 0.45, 0.0)
+		var p := d * rng.randf_range(0.1, 0.55)
+		var w := rng.randf_range(0.5, 0.8)
+		var lit := 1.0 if i < 8 else 0.0
+		var tone := Color("1d1719").lerp(Color("3b302f"), rng.randf()).lerp(Color("8a3a20"), lit * 0.55)
+		g.motion(i * 0.01, rng.randf_range(0.75, 1.0), Y * rng.randf_range(0.7, 1.3) + d * rng.randf_range(0.4, 0.8))
+		g.glow(p, X * w * 1.25, Y * w, tone)
+	return g.bake()
+
+
+## 불기둥: 카메라를 향한 판. 노드 크기를 _process에서 세로로 늘였다 가늘게 줄인다.
+static func _pillar_mesh() -> ArrayMesh:
+	var g := Geo.new()
+	g.glow(Y * 1.0, X * 0.7, Y * 1.3, Color(FIRE, 0.9))
+	g.glow(Y * 0.95, X * 0.38, Y * 1.2, GOLD)
+	g.glow(Y * 0.8, X * 0.17, Y * 1.0, HOT)
+	g.glow(Y * 0.05, X * 1.0, Y * 0.4, Color(GOLD, 0.95))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4401
+	for i in 16:
+		var x := rng.randf_range(-0.3, 0.3)
+		var h := rng.randf_range(1.3, 2.4)
+		g.motion(rng.randf_range(0.0, 0.25), rng.randf_range(0.45, 0.75), Y * h + X * x * 0.8)
+		var p := X * x + Y * rng.randf_range(0.1, 0.6)
+		g.shard(p - Y * rng.randf_range(0.3, 0.6), p, X * rng.randf_range(0.07, 0.14), FIRE, GOLD if i % 2 else HOT, 0.7)
+	return g.bake()
+
+
+## 충돌 순간의 불덩이: 카메라를 향한 빛 덩어리들이 부풀며 흩어진다.
+static func _fireball() -> ArrayMesh:
+	var g := Geo.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2207
+	for i in 11:
+		var a := TAU * i / 11.0 + rng.randf_range(-0.2, 0.2)
+		var d := Vector3(cos(a), sin(a) * 0.8 + 0.25, 0.0)
+		var w := rng.randf_range(0.42, 0.65)
+		g.motion(0.0, rng.randf_range(0.65, 1.0), d * rng.randf_range(0.5, 0.9))
+		g.glow(d * 0.15, X * w, Y * w, Color(FIRE, 0.8) if i % 2 else Color(GOLD, 0.85))
+	g.motion(0.0, 0.6, Y * 0.2)
+	g.glow(Vector3.ZERO, X * 0.55, Y * 0.5, HOT)
+	return g.bake()
+
+
+## 바닥 섬광: 판정 범위의 1.7배 원판이 0.26초에 꺼진다.
+static func _dome() -> ArrayMesh:
+	var g := Geo.new()
+	g.glow(Vector3.ZERO, X * 1.7, Z * 1.7, Color(FIRE, 0.55))
+	g.glow(Vector3.ZERO, X * 1.0, Z * 1.0, Color(GOLD, 0.75))
+	return g.bake()
+
+
+## 갈라진 땅의 불빛: 균열 끝과 가운데에 남는 잉걸불 점. 3초 동안 천천히 식는다.
+static func _crack_glow() -> ArrayMesh:
+	var g := Geo.new()
+	g.glow(Vector3.ZERO, X * 1.2, Z * 1.2, Color(FIRE, 0.6))
+	g.glow(Vector3.ZERO, X * 0.5, Z * 0.5, GOLD)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8813
+	for i in 22:
+		var a := TAU * i / 22.0 + rng.randf_range(-0.15, 0.15)
+		var d := Vector3(cos(a), 0.0, sin(a))
+		var p := d * rng.randf_range(0.45, 1.15)
+		var w := rng.randf_range(0.08, 0.15)
+		g.glow(p, d * w * 2.2, d.cross(Y) * w, Color(GOLD, 0.85) if i % 3 == 0 else Color(FIRE, 0.8))
+	return g.bake()
+
+
+## 바위 파편: 운석 껍질 조각이 사방으로 튀어 땅에 떨어진 뒤 잠깐 남았다가 작아져 사라진다.
+func _throw_rocks(ground: Vector3) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(ground.x * 131.0 + ground.z * 71.0)
+	for i in ROCKS:
+		var rock := Geo.make(self, _meshes.stone, &"MeteorRock", ground, Basis.IDENTITY)
+		rock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		var a := TAU * i / ROCKS + rng.randf_range(-0.3, 0.3)
+		var land := ground + Vector3(cos(a), 0.0, sin(a)) * _radius * rng.randf_range(0.65, 1.45) - Y * 0.1
+		var start := ground + Y * _radius * 0.25
+		var peak := _radius * rng.randf_range(0.45, 1.05)
+		var size := _radius * rng.randf_range(0.09, 0.16)
+		var spin := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized()
+		var turns := rng.randf_range(4.0, 9.0)
+		var fly := func(t: float, k: float) -> void:
+			rock.position = start.lerp(land, t) + Y * (4.0 * peak * t * (1.0 - t)) - global_position
+			rock.basis = Basis(spin, turns * t).scaled(Vector3.ONE * size * k)
+		var tw := rock.create_tween()
+		tw.tween_method(func(t: float) -> void: fly.call(t, 1.0), 0.0, 1.0, rng.randf_range(0.42, 0.62))
+		tw.tween_interval(rng.randf_range(0.5, 0.8))
+		tw.tween_method(func(k: float) -> void: fly.call(1.0, k), 1.0, 0.0, 0.3)
+		tw.tween_callback(rock.queue_free)
+
+
+## 맞은 적: 모델만 폭발 바깥쪽으로 젖혔다가 돌아온다. 실제 위치·피해·판정은 건드리지 않는다.
+func _lean_hit(ground: Vector3) -> void:
+	for e in EnemyGrid3D.near(get_tree(), ground, _radius):
+		var model = e.get("_monster_model") if is_instance_valid(e) else null
+		if not (model is Node3D) or not is_instance_valid(model) or not (model.get_parent() is Node3D):
+			continue
+		var away: Vector3 = (e.global_position - ground) * Vector3(1, 0, 1)
+		if away.length_squared() < 0.01:
+			away = _view.x * -1.0
+		var dist := away.length() / _radius
+		var axis: Vector3 = (model.get_parent() as Node3D).global_basis.orthonormalized().inverse() * Y.cross(away.normalized())
+		_lean(model, axis.normalized(), LEAN * (1.0 - 0.45 * clampf(dist, 0.0, 1.0)))
+
+
+static func _lean(model: Node3D, axis: Vector3, amount: float) -> void:
+	# 여러 메테오가 겹쳐도 원래 자세로 돌아오게: 첫 반응이 원래 자세를 맡기고, 마지막 반응이 되돌린다.
+	var count: int = model.get_meta(&"meteor_lean_count", 0)
+	if count == 0:
+		model.set_meta(&"meteor_lean_base", model.basis)
+	model.set_meta(&"meteor_lean_count", count + 1)
+	var base: Basis = model.get_meta(&"meteor_lean_base")
+	var tilt := func(angle: float) -> void:
+		model.basis = Basis(axis, angle) * base
+	var tw := model.create_tween()
+	tw.tween_method(tilt, 0.0, amount, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_method(tilt, amount, 0.0, 0.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(func() -> void:
+		var left: int = model.get_meta(&"meteor_lean_count", 1) - 1
+		if left <= 0:
+			model.basis = model.get_meta(&"meteor_lean_base", base)
+			model.remove_meta(&"meteor_lean_count")
+			model.remove_meta(&"meteor_lean_base")
+		else:
+			model.set_meta(&"meteor_lean_count", left))
