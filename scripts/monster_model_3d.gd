@@ -19,6 +19,13 @@ const BASE_MOTIONS := {
 	"rift_gargoyle": {"stride": Vector2(0.82, 0.81), "idle": Vector2(0.022, 2.3), "body": Vector3(0.24, 0.05, 0.06), "swing": {"UpperArm.R": -0.37, "UpperArm.L": -0.33}},
 	"funeral_bellkeeper": {"stride": Vector2(0.69, 0.69), "idle": Vector2(0.018, 1.8), "body": Vector3(0.12, 0.18, 0.05), "swing": {"Chest": -0.34}},
 	"ragged_flesh_golem": {"stride": Vector2(0.62, 0.94), "idle": Vector2(0.031, 2.1), "body": Vector3(0.25, 0.21, 0.08), "swing": {"UpperArm.R": -0.62, "Forearm.R": 0.25}},
+	"statue_sentinel": {"stride": Vector2(0.80, 0.80), "idle": Vector2(0.016, 1.7), "body": Vector3(0.12, 0.16, 0.08), "swing": {"UpperArm.R": -0.62, "Forearm.R": -0.20}},
+	"sun_shieldbearer": {"stride": Vector2(0.70, 0.70), "idle": Vector2(0.014, 1.6), "body": Vector3(0.10, 0.14, 0.08), "swing": {"UpperArm.R": -0.66, "Forearm.R": -0.18}},
+	"light_eye": {"stride": Vector2(0.70, 1.0), "idle": Vector2(0.060, 1.5), "body": Vector3(-0.10, 0.0, -0.06), "swing": {"Chest": 0.16}},
+	"masked_priest": {"stride": Vector2(0.70, 1.0), "idle": Vector2(0.035, 1.4), "body": Vector3(0.08, 0.10, 0.05), "swing": {"UpperArm.R": -0.45, "UpperArm.L": -0.30}},
+	"lion_executioner": {"stride": Vector2(0.77, 0.80), "idle": Vector2(0.026, 2.0), "body": Vector3(0.16, 0.20, 0.08), "swing": {"UpperArm.R": -0.70, "Forearm.R": -0.18}},
+	"sun_colossus": {"stride": Vector2(0.62, 0.72), "idle": Vector2(0.018, 1.3), "body": Vector3(0.18, 0.12, 0.09), "swing": {"UpperArm.R": -0.70, "UpperArm.L": -0.55}},
+	"bell_high_priest": {"stride": Vector2(0.60, 0.45), "idle": Vector2(0.022, 1.3), "body": Vector3(0.10, 0.12, 0.05), "swing": {"UpperArm.R": -0.42, "UpperArm.L": -0.30}},
 	"crawling_flesh_mass": {"stride": Vector2(0.69, 1.0), "idle": Vector2(0.048, 2.6), "body": Vector3(0.00, 0.04, 0.03), "swing": {"Brachium_Outer.R": -0.31, "Breast": 0.12}},
 }
 
@@ -218,6 +225,16 @@ func _prepare_materials() -> void:
 func set_tint(tint: Color) -> void:
 	_tint = tint
 	_update_tint()
+
+
+## 빛나는 부분(눈·균열)의 색만 바꾼다. 몸 재질도 약한 자체 발광을 쓰지만 텍스처가 있어 구분된다.
+func set_glow(color: Color) -> void:
+	for i in _materials.size():
+		if _materials[i].emission_enabled and _materials[i].emission_texture == null:
+			_materials[i].albedo_texture = null
+			_materials[i].albedo_color = color
+			_materials[i].emission = color
+			_material_colors[i] = color
 
 
 func set_flash(active: bool) -> void:

@@ -189,7 +189,7 @@ func _run() -> void:
 	actor.merc_data = tank
 	root.add_child(actor)
 	_check(actor.current_hp == 1234, "night actor starts with carried HP")
-	_check(is_equal_approx(actor._get_attack_interval(), tank.attack_interval * Runes3D.interval_multiplier(actor.rune_fx) / float(tank.get_meta(ex.FATIGUE))), "fatigue slows attacks")
+	_check(is_equal_approx(actor._get_attack_interval(), tank.attack_interval / float(tank.get_meta(ex.FATIGUE))), "fatigue slows attacks")
 	actor.queue_free()
 
 	# 아침: 피로는 풀리고, 다친 체력은 이어지며 30%만 저절로 낫는다(2026-11-24 치료소 결정).
@@ -250,6 +250,8 @@ func _run() -> void:
 	time.advance(12.5)
 	_check(ex.state == ex.State.LATE, "sunset while away -> late retreat")
 	_check(int(ex.loot.get("gold", 0)) == late_gold - (late_gold + 1) / 2, "half the carried loot is lost")
+	var late_runes: Array = late_loot.keys().filter(func(id): return str(id).begins_with("rune_"))
+	_check(not late_runes.is_empty() and late_runes.all(func(id): return ex.loot.get(id) == late_loot[id]), "runes are never lost on a late return")
 	_check(ex.away_ids().has("exp_bow"), "late party still away at night start")
 	var calls := fake.spawn_calls
 	var g0: int = res.get_amount("gold")

@@ -28,8 +28,9 @@ func _spawn(look: String) -> EnemyActor3D:
 
 func _run() -> void:
 	root.add_child(_world)
-	_check(MonsterModel3D.RIGS.LOOKS.size() == MonsterSprite3D.LOOKS.size(), "3D catalog covers the sprite roster")
-	for look in MonsterSprite3D.LOOKS:
+	_check(MonsterSprite3D.LOOKS.keys().all(func(look): return MonsterModel3D.RIGS.LOOKS.has(look)), "3D catalog covers the sprite roster")
+	# 던전 전용 몬스터는 도트 시트 없이 3D만 있다.
+	for look in MonsterModel3D.RIGS.LOOKS:
 		var enemy := _spawn(look)
 		var model := enemy._monster_model
 		_check(model != null and enemy._sprite == null and not enemy._body_mesh.visible, "normal enemy path uses 3D: " + look)
@@ -40,6 +41,12 @@ func _run() -> void:
 				var mount := model._skeleton.get_node_or_null(socket) as BoneAttachment3D
 				_check(mount != null and mount.get_bone_idx() >= 0 and mount.get_child_count() == 1, "mounted prop: " + look + "/" + socket)
 		enemy.free()
+
+	var statue := _spawn("statue_sentinel")
+	statue._monster_model.set_glow(Color.GREEN)
+	var lit := statue._monster_model._materials.filter(func(m): return m.emission == Color.GREEN)
+	_check(lit.size() == 1 and lit[0].emission_texture == null, "glow tint recolors only the ember, not the stone")
+	statue.free()
 
 	var goblin := _spawn("goblin_warrior")
 	var wolf := _spawn("wolf")

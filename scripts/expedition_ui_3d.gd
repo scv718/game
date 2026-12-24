@@ -61,6 +61,9 @@ var _result_seen := true
 var _site_id := ""
 var _dirty := false
 var _status_text := ""
+## 이번 원정의 전투 모델: 읽는 중인 경로와, 원정이 끝날 때까지 들고 있는 리소스.
+var _warming: Array = []
+var _models: Array = []
 
 
 func _exp() -> Node:
@@ -153,12 +156,31 @@ func _set_view(view: View) -> void:
 
 func _on_ended(_summary: Dictionary) -> void:
 	_result_seen = false
+	_warming.clear()
+	_models.clear()
 	if _is_open:
 		_set_view(View.RESULT)
 	_refresh_card()
 
 
+## 원정 중이면 전투 모델을 뒤에서 하나씩 읽는다.
+func _warm_models() -> void:
+	var e := _exp()
+	if e == null or not e.is_active():
+		return
+	if _models.is_empty() and _warming.is_empty():
+		_warming = BattleStage.model_paths(e.party_ids().map(func(id): return MercSprite3D.look_for(id)))
+		if not _warming.is_empty():
+			ResourceLoader.load_threaded_request(_warming[0])
+	if _warming.is_empty() or ResourceLoader.load_threaded_get_status(_warming[0]) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		return
+	_models.append(ResourceLoader.load_threaded_get(_warming.pop_front()))
+	if not _warming.is_empty():
+		ResourceLoader.load_threaded_request(_warming[0])
+
+
 func _process(_delta: float) -> void:
+	_warm_models()
 	if _dirty:
 		_dirty = false
 		if _is_open:
@@ -493,7 +515,7 @@ func _build_prep() -> void:
 	if shown == 0:
 		_label("편성할 수 있는 용병이 없습니다.", list, 12, MUTED)
 	_section("원정을 보내면", left)
-	var rules := _label("· 던전에서 깎인 체력은 그대로 이어집니다(아침마다 30%% 회복, 치료소에서 빨리 낫습니다)\n· 노드 %d개를 넘게 탐험하면 그날 밤 공격·이동 속도가 노드당 5%% 느려집니다(목욕탕에서 풀립니다)\n· 해 질 녘까지 못 돌아오면 전리품 절반을 잃고 밤 %d초 뒤에 도착합니다\n· 던전에서 쓰러진 용병은 영구 사망, 망령 기록에 남습니다" % [e.FATIGUE_FREE, int(e.LATE_DELAY)], left, 12, MUTED)
+	var rules := _label("· 던전에서 깎인 체력은 그대로 이어집니다(아침마다 30%% 회복, 치료소에서 빨리 낫습니다)\n· 노드 %d개를 넘게 탐험하면 그날 밤 공격·이동 속도가 노드당 5%% 느려집니다(목욕탕에서 풀립니다)\n· 해 질 녘까지 못 돌아오면 전리품 절반(룬은 빼고)을 잃고 밤 %d초 뒤에 도착합니다\n· 던전에서 쓰러진 용병은 영구 사망, 망령 기록에 남습니다" % [e.FATIGUE_FREE, int(e.LATE_DELAY)], left, 12, MUTED)
 	rules.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rules.custom_minimum_size = Vector2(340, 0)
 
@@ -948,6 +970,25 @@ func _build_node() -> void:
 				_update_live())
 			target_buttons.append(target)
 		_live["enemy_targets"] = target_buttons
+		var skill_buttons := {}
+		for unit in battle.party:
+			if battle.next_skill(int(unit.slot)).is_empty():
+				continue
+			if skill_buttons.is_empty():
+				_section("스킬 (자동 사용 · 눌러서 바로 쓰기)", rv)
+				var row := HFlowContainer.new()
+				row.name = "SkillButtons"
+				rv.add_child(row)
+				skill_buttons["row"] = row
+			var slot := int(unit.slot)
+			var skill_button := _button("", skill_buttons.row)
+			skill_button.name = "UseSkill%d" % slot
+			skill_button.pressed.connect(func():
+				battle.use_skill(slot)
+				_update_live())
+			skill_buttons[slot] = skill_button
+		skill_buttons.erase("row")
+		_live["skill_buttons"] = skill_buttons
 		var retreat := _button("전투 중 철수", rv, "red")
 		retreat.name = "BattleRetreat"
 		retreat.tooltip_text = "이번 전투를 중단하고 앞서 얻은 전리품을 들고 귀환합니다."
@@ -957,14 +998,16 @@ func _build_node() -> void:
 		_label(DungeonNodeMap.TYPE_HINTS.get(kind, ""), rv, 13, MUTED)
 		if e.state == e.State.IN_NODE:
 			_live["event_bar"] = _bar(rv, 0.0, GOLD, 8)
-	_section("전투 기록" if e.battle != null or kind in [DungeonNodeMap.BATTLE, DungeonNodeMap.ELITE, DungeonNodeMap.BOSS] else "기록", root)
+	var log_side := lv if e.battle != null else root   # 전투 중에는 기술 버튼이 길어져도 창을 넘지 않게 왼쪽 빈칸에 둔다
+	_section("전투 기록" if e.battle != null or kind in [DungeonNodeMap.BATTLE, DungeonNodeMap.ELITE, DungeonNodeMap.BOSS] else "기록", log_side)
 	var log := RichTextLabel.new()
 	log.bbcode_enabled = true
 	log.scroll_following = true
+	log.custom_minimum_size.y = 44.0
 	log.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	log.add_theme_font_size_override("normal_font_size", 13)
 	log.add_theme_color_override("default_color", Color("deded4"))
-	root.add_child(log)
+	log_side.add_child(log)
 	_live["log"] = log
 	_live["log_count"] = -1
 	_section("얻은 것", root)
@@ -1034,7 +1077,7 @@ func _build_result() -> void:
 	if wiped:
 		_label("원정대가 모두 쓰러졌습니다. 들고 있던 전리품도 던전에 남았습니다.", root, 15, Color("cc8a7e"))
 	elif late:
-		_label("해 질 녘까지 돌아오지 못해 서둘러 철수했습니다. 들고 있던 전리품 절반을 잃었습니다.", root, 15, Color("c1af87"))
+		_label("해 질 녘까지 돌아오지 못해 서둘러 철수했습니다. 들고 있던 전리품 절반을 잃었습니다. 룬은 지켰습니다.", root, 15, Color("c1af87"))
 	elif s.get("auto", false):
 		_label("철수 규칙에 따라 원정대가 스스로 돌아왔습니다.", root, 15)
 	_section("가져온 전리품", root)
@@ -1121,7 +1164,7 @@ func _update_live() -> void:
 		var home_seconds: float = e.projected_return_seconds()
 		if home_seconds >= 0.0:
 			home.text = "⟲ 지금 귀환 · %s" % _return_forecast(home_seconds, left)
-			home.tooltip_text = "늦으면 전리품 절반을 잃고 밤이 시작된 뒤 %d초 후에 합류합니다." % int(e.LATE_DELAY)
+			home.tooltip_text = "늦으면 전리품 절반(룬은 빼고)을 잃고 밤이 시작된 뒤 %d초 후에 합류합니다." % int(e.LATE_DELAY)
 		match e.state:
 			e.State.OUTBOUND:
 				step.text = "던전으로 가는 길 — %s 남음" % _clock(e.timer)
@@ -1171,6 +1214,15 @@ func _update_live() -> void:
 			targets[index].text = "%s %d/%d" % [enemy.name, int(enemy.hp), int(enemy.max_hp)]
 			targets[index].disabled = not enemy.alive
 			targets[index].set_pressed_no_signal(e.battle.focus_target == index and enemy.alive)
+	if _live.has("skill_buttons") and e.battle != null:
+		var skill_buttons: Dictionary = _live["skill_buttons"]
+		for slot in skill_buttons:
+			var unit: Dictionary = e.battle.party[slot]
+			var skill: Dictionary = e.battle.next_skill(slot)
+			var wait := float(skill.cd) / maxf(e.battle.pace, 0.001)   # 화면(실제) 초
+			var button: Button = skill_buttons[slot]
+			button.text = "%s · %s %s" % [unit.name, skill.name, "준비" if wait <= 0.0 else "%d초" % ceili(wait)]
+			button.disabled = not unit.alive or wait > 0.0 or e.battle.is_over()
 	if _live.has("event_bar") and e.battle == null and e.state == e.State.IN_NODE:
 		(_live["event_bar"] as ProgressBar).value = 1.0 - e.timer / e.EVENT_TIME
 	if _live.has("log"):
@@ -1179,7 +1231,7 @@ func _update_live() -> void:
 			_live["log_count"] = lines.size()
 			var text := ""
 			for l in lines:
-				var color: String = {"kill": "e7c98a", "death": "e8907a", "potion": "9fd0ff", "heal": "8fd18b", "loot": "e0c060", "end": "f4dfac"}.get(l.kind, "c8c1d2")
+				var color: String = {"kill": "e7c98a", "death": "e8907a", "potion": "9fd0ff", "heal": "8fd18b", "loot": "e0c060", "warn": "ff9a6a", "end": "f4dfac"}.get(l.kind, "c8c1d2")
 				text += "[color=#8f8798]%s[/color]  [color=#%s]%s[/color]\n" % [l.time, color, l.text]
 			(_live["log"] as RichTextLabel).text = text
 	if _live.has("decide_hint"):

@@ -2,6 +2,7 @@ extends RefCounted
 
 ## [GLB scale, sprite height in world units, base pose, bone-to-prop map].
 const LOOKS := {
+	"bell_high_priest": [4.34, 15.60000, &"Ready", {"SwordSocket_R": "bell_striker"}],
 	"corrupted_slime": [7.19916, 6.65000, &"Ready", {}],
 	"crawling_flesh_mass": [7.92732, 19.00000, &"Ready", {}],
 	"dead_kobold": [6.34175, 8.40000, &"Ready", {"PickSocket_L": "rust_pick"}],
@@ -16,9 +17,12 @@ const LOOKS := {
 	"headless_knight": [4.81334, 14.10000, &"Ready", {"SwordSocket_R": "greatsword", "ShieldSocket_L": "tower_shield", "NeckSmoke": "neck_plume_fx"}],
 	"hollow_armor": [4.34034, 8.05000, &"Ready", {"SwordSocket_R": "notched_sword", "ShieldSocket_L": "kite_shield", "ShoulderSmoke_R": "pauldron_vapor_fx", "ElbowSmoke_R": "elbow_vapor_fx", "WaistSmoke_L": "hip_vapor_fx"}],
 	"imp": [5.71196, 7.70000, &"Ready", {}],
+	"light_eye": [5.60, 9.20000, &"Ready", {}],
+	"lion_executioner": [4.90, 12.30000, &"Ready", {"SwordSocket_R": "sun_greataxe"}],
 	"lizardman_javelin": [4.77102, 8.40000, &"Ready", {"JavelinSocket_L": "short_javelin"}],
 	"lizardman_spearman": [4.58515, 8.05000, &"Ready", {"SpearSocket_R": "bronze_spear"}],
 	"lizardman_warlord": [5.12589, 11.40000, &"Ready", {"GlaiveSocket_L": "bronze_glaive"}],
+	"masked_priest": [4.72, 9.00000, &"Ready", {"SwordSocket_R": "sun_scepter"}],
 	"orc_shieldbearer": [4.26521, 8.05000, &"Ready", {"MaceSocket_R": "orc_mace", "ShieldSocket_L": "orc_shield"}],
 	"parasite_hound": [4.34082, 9.10000, &"Ready", {}],
 	"ragged_flesh_golem": [3.68890, 15.00000, &"Ready", {}],
@@ -30,6 +34,9 @@ const LOOKS := {
 	"rotten_minotaur": [4.15268, 11.25000, &"Ready", {"Labrys_L": "rust_labrys"}],
 	"skeleton_warrior": [4.92189, 7.87500, &"Ready", {"SwordSocket_R": "skeleton_sword"}],
 	"starved_gnoll": [3.79122, 7.52500, &"Ready", {"Cleaver_R": "bone_cleaver"}],
+	"statue_sentinel": [4.20, 8.20000, &"Ready", {"SwordSocket_R": "sun_falchion"}],
+	"sun_colossus": [4.55, 16.30000, &"Ready", {}],
+	"sun_shieldbearer": [4.70, 7.50000, &"Ready", {"SwordSocket_R": "sun_mace", "ShieldSocket_L": "sun_shield"}],
 	"the_watcher": [4.41343, 8.05000, &"Ready", {}],
 	"wallbreaker": [3.82295, 10.35000, &"Ready", {}],
 	"wandering_wraith": [4.67929, 9.45000, &"Ready", {"FearAura": "fear_aura_fx"}],

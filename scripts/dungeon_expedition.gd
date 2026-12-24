@@ -44,14 +44,22 @@ const LOOT_NAMES := {
 }
 
 ## 적 원형. hp/dmg는 층·던전 등급으로 늘어난다.
+## special = 예고(windup초) 뒤 터지는 특수 행동, guard = 몇 초마다 동료 대신 맞기. 규칙은 DungeonPanelBattle.
 const ENEMY_TYPES := {
-	"skeleton": {"name": "해골병", "hp": 46, "dmg": 6, "interval": 1.3, "ranged": false},
-	"shield": {"name": "방패병", "hp": 78, "dmg": 6, "interval": 1.6, "ranged": false},
-	"archer": {"name": "해골 궁수", "hp": 34, "dmg": 7, "interval": 1.7, "ranged": true},
-	"wraith": {"name": "떠도는 망령", "hp": 40, "dmg": 8, "interval": 1.4, "ranged": false},
-	"knight": {"name": "해골 기사", "hp": 170, "dmg": 12, "interval": 1.5, "ranged": false},
-	"warden": {"name": "묘실 수호자", "hp": 360, "dmg": 15, "interval": 1.6, "ranged": false},
+	"skeleton": {"name": "석상 파수병", "hp": 46, "dmg": 6, "interval": 1.3, "ranged": false},
+	"shield": {"name": "태양 방패지기", "hp": 78, "dmg": 6, "interval": 1.6, "ranged": false, "guard": 2.5},
+	"archer": {"name": "빛의 눈", "hp": 34, "dmg": 7, "interval": 1.7, "ranged": true,
+		"special": {"name": "타는 눈빛", "element": "fire", "cooldown": 5.0, "first": 1.5, "windup": 0.5, "power": 0.8, "burn": [0.25, 3.0]}},
+	"wraith": {"name": "가면 사제", "hp": 40, "dmg": 8, "interval": 1.4, "ranged": false,
+		"special": {"name": "생명 빨기", "element": "void", "cooldown": 4.0, "first": 1.5, "windup": 0.5, "power": 1.1, "drain": 1.0}},
+	"knight": {"name": "짐승머리 처형자", "hp": 170, "dmg": 12, "interval": 1.5, "ranged": false,
+		"special": {"name": "처형 내려찍기", "element": "earth", "cooldown": 6.0, "first": 2.0, "windup": 0.9, "power": 1.6, "stun": 1.2}},
+	"warden": {"name": "날개 태양의 거상", "hp": 360, "dmg": 15, "interval": 1.6, "ranged": false,
+		"special": {"name": "태양 심판", "element": "fire", "cooldown": 7.0, "first": 2.5, "windup": 1.1, "power": 0.6, "all": true}},
 }
+## 묘실의 우두머리는 거상 대신 대신관이 나온다(능력치는 같고 특수 행동이 다르다).
+const CRYPT_WARDEN := {"name": "종을 인 대신관",
+	"special": {"name": "속박의 종", "element": "ice", "cooldown": 6.0, "first": 2.5, "windup": 1.0, "power": 0.4, "all": true, "slow": [0.6, 2.5]}}
 
 signal changed
 signal node_started(node_id: int)
@@ -534,7 +542,7 @@ func enter_node(node_id: int) -> bool:
 			_start_battle(_enemies_for(kind))
 		DungeonNodeMap.GHOST:
 			if _rng.randf() < 0.5:
-				node_log.append(_line("망령이 덮쳐 온다!", "end"))
+				node_log.append(_line("가면 사제가 덮쳐 온다!", "end"))
 				_start_battle(_enemies_for(kind))
 			else:
 				timer = EVENT_TIME
@@ -593,6 +601,7 @@ func _start_battle(enemy_units: Array) -> void:
 			"dmg": roundi(m.attack_damage * (1.0 + food_bonus)), "interval": m.attack_interval,
 			"ranged": m.is_ranged(), "healer": m.merc_class == MercenaryData.MercClass.HEALER,
 			"front": bool(p.front), "potions": (p.potions as Array).duplicate(), "runes": Runes3D.active(get_tree(), m),
+			"skills": DungeonPanelBattle.skills_of(m),
 		})
 	var battle_seed := _rng.randi()
 	battle = DungeonPanelBattle.new()
@@ -637,11 +646,14 @@ func _enemies_for(kind: String) -> Array:
 				keys.append(pool[_rng.randi_range(0, pool.size() - 1)])
 	var out: Array = []
 	for k in keys:
-		var t: Dictionary = ENEMY_TYPES[k]
-		out.append({
-			"name": t.name, "hp": roundi(float(t.hp) * scale), "dmg": roundi(float(t.dmg) * sqrt(scale)),
-			"interval": t.interval, "ranged": t.ranged, "kind": k, "must_defeat": k == "warden",
-		})
+		var t: Dictionary = ENEMY_TYPES[k].duplicate()
+		if k == "warden" and dungeon_id == "ne_crypt":
+			t.merge(CRYPT_WARDEN, true)
+		t.merge({
+			"hp": roundi(float(t.hp) * scale), "dmg": roundi(float(t.dmg) * sqrt(scale)),
+			"kind": k, "must_defeat": k == "warden",
+		}, true)
+		out.append(t)
 	return out
 
 
@@ -738,6 +750,21 @@ func _node_done() -> void:
 	changed.emit()
 
 
+## 던전에서 얻는 룬의 양(2026-12-23 룬 재기획). 되돌리려면 차례로 0.45, 1, false로 바꾼다(그전 값).
+const ELITE_RUNE_CHANCE := 1.0
+const BOSS_RUNES := 2
+const LATE_KEEPS_RUNES := true
+## 정예의 망령 정수 확률은 그대로 55%다.
+const ELITE_ESSENCE_FROM := 0.45
+
+
+## 서로 다른 기본 룬 count개.
+func _add_runes(count: int) -> void:
+	var pool := Runes3D.BASE.duplicate()
+	for i in count:
+		_add_loot(Runes3D.res_key(pool.pop_at(_rng.randi_range(0, pool.size() - 1))), 1)
+
+
 func _roll_loot(kind: String) -> void:
 	var layer := maxi(0, current_layer())
 	var tier := dungeon_tier()
@@ -751,9 +778,10 @@ func _roll_loot(kind: String) -> void:
 		DungeonNodeMap.ELITE:
 			_add_loot("gold", 25 + layer * 3)
 			_add_loot("arcane_dust", 2)
-			if _rng.randf() < 0.45:
-				_add_loot(Runes3D.res_key(Runes3D.BASE[_rng.randi_range(0, Runes3D.BASE.size() - 1)]), 1)
-			else:
+			var luck := _rng.randf()
+			if luck < ELITE_RUNE_CHANCE:
+				_add_runes(1)
+			if luck >= ELITE_ESSENCE_FROM:
 				_add_loot("ghost_essence", 1)
 			if _rng.randf() < 0.35:  # 룬 재료(임시 확률)
 				_add_loot("mana_crystal", 1)
@@ -772,7 +800,7 @@ func _roll_loot(kind: String) -> void:
 				for entry in table.get_entries():
 					_add_loot(str(entry.get("id", "")), int(entry.get("amount", 0)))
 			_add_loot("gold", 60 * tier)
-			_add_loot(Runes3D.res_key(Runes3D.BASE[_rng.randi_range(0, Runes3D.BASE.size() - 1)]), 1)
+			_add_runes(BOSS_RUNES)
 			_add_loot("mana_crystal", 1)  # 룬 재료(임시 수량)
 
 
@@ -926,8 +954,8 @@ func _on_phase_changed(phase: int, _day: int) -> void:
 			var lost := {}
 			var kept := {}
 			for k in loot:
-				# 절반(홀수면 올림)을 잃는다.
-				var half := (int(loot[k]) + 1) / 2
+				# 절반(홀수면 올림)을 잃는다. 룬은 잃지 않는다.
+				var half := 0 if LATE_KEEPS_RUNES and Runes3D.is_rune(str(k).trim_prefix("rune_")) else (int(loot[k]) + 1) / 2
 				if half > 0:
 					lost[k] = half
 				if int(loot[k]) - half > 0:
