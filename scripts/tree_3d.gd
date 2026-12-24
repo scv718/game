@@ -7,10 +7,8 @@ class_name WorldTree3D
 ## - state 전환 시 visual과 collision을 한 곳(_set_state)에서 함께 바꿔
 ##   depletion/regrowth 상태 일관을 보장한다(REQ: visual/collision state 일관).
 ## - collision 표현은 TrunkBlock(StaticBody3D, RESOURCE layer)의 CollisionShape3D
-##   shape 리소스 교체다. mesh polygon(trimesh)을 쓰지 않는 단순 CylinderShape이며,
-##   nav bake는 shape 노드/리소스의 실제 데이터를 파싱하므로 교체 후 반드시
-##   request_rebuild_debounced로 rebake를 요청한다(gate 표현 규약과 동일 원칙).
-##   주의: collision_shape.disabled 토글은 bake가 무시하므로 사용하지 않는다.
+##   shape 리소스 교체다. mesh polygon(trimesh)을 쓰지 않는 단순 CylinderShape이다.
+##   상태가 바뀌어도 길 그물은 다시 굽지 않는다(2026-12-24, _set_state).
 ## - gameplay footprint(TrunkCollision r=0.75 unit = 2D trunk r=6px 환산 불변)는
 ##   Visual child의 scale variation과 분리되어 있다.
 ## - 제한적 visual variation: 배치 위치 hash를 seed로 하는 결정적 yaw/uniform scale
@@ -52,6 +50,8 @@ func _ready() -> void:
 	_apply_state()
 	_apply_visual_variation()
 	_apply_pixel_canopy()
+	# 첫 길 굽기보다 늦게 심은 나무(벌목장)는 길 그물에 없다. 벨 때는 굽지 않으므로 심을 때 한 번 알린다(한꺼번에 심어도 한 번).
+	NavigationPolicy3D.request_rebuild_debounced(get_tree())
 
 
 func _on_depleted() -> void:
@@ -71,12 +71,11 @@ func _regrow() -> void:
 	_set_state(State.MATURE)
 
 
-## state 단일 진입점. visual 가시성과 collision shape를 항상 같이 맞춘 뒤
-## nav rebake를 요청한다(장애물 크기가 바뀌므로 depletion/regrowth 모두 필요).
+## state 단일 진입점. visual 가시성과 collision shape를 항상 같이 맞춘다.
 func _set_state(new_state: State) -> void:
 	state = new_state
 	_apply_state()
-	NavigationPolicy3D.request_rebuild_debounced(get_tree())
+	# 길 그물은 다시 굽지 않는다. 굽는 7초 동안 화면이 튀는데, 그루터기와 나무의 충돌 반지름 차이는 0.15뿐이다.
 
 
 func _apply_state() -> void:

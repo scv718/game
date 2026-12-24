@@ -346,7 +346,7 @@ Godot 4.7.1에서 저장 경로를 분리해 실행했다. 검증 PC 로그는 `
 - 쓰는 공개 함수: `VillageResources.apply_transaction / add / get_amount / get_food / get_food_efficiency`, `PopulationConsumption.get_tick_state`, `GameTime`. 알림은 `command_hud_3d._event`(ghost_actor_3d가 쓰던 것과 같다).
 - **요청(고치지 않은 파일)**
   - `village_supply_ui.gd` `RESOURCE_NAMES`에 `"forgotten_tear": "잊힌 이의 눈물"`을 넣어야 자원 창에 이름이 보인다. 그림은 `ui/icons/items/forgotten_tear.svg`.
-  - `pc_command_hud_3d.gd` 밤 용병 카드에서 긴 이름(6자쯤부터)이 양끝에서 잘린다. 이름은 8자까지 되므로 글자를 줄이거나 말줄임이 필요하다.
+  - `pc_command_hud_3d.gd` 밤 용병 카드에서 긴 이름(6자쯤부터)이 양끝에서 잘린다. 이름은 8자까지 되므로 글자를 줄이거나 말줄임이 필요하다. **완료(2026-12-25, 던전세션)**: 카드 폭에 맞춰 글자를 줄이고, 가장 작은 글자(11)로도 안 들어가면 "…"로 끝낸다. 전체 이름은 카드 설명 글에 나온다.
   - 대식가가 "잘 먹은 날"은 지금 아침 식사 결과로 판단한다. 밤 준비 식사와 이을지는 사용자가 정한다(`merc_traits_3d._eat`).
   - 길 위의 도적 싸움(`world_roads._battle`)의 용병 정보에 `"traits": MercCandidates.TRAITS.set_of(m)`을 넣고 `interval`에 `TRAITS.wait(...)`를 곱하면(`dungeon_expedition._start_battle`과 같게) 특성이 던전과 같은 규칙으로 일한다. 지금은 일하지 않는다.
 - 검사: `tests/merc_traits_3d_test.gd` 165개. 분포, 난이도 비교, 다른 검사 결과와 한계: `D:/game-art/traits-20261224/BUILD.md`. 캡처 `tools/capture_traits.gd`, 비교 `tools/trait_night.gd`.
@@ -394,9 +394,21 @@ Godot 4.7.1에서 저장 경로를 분리해 실행했다. 검증 PC 로그는 `
 - 저장 키는 그대로 `world_roads`이고 안에 `parties`, `serial`, `trips`, `caravans`, `seen`이 늘었다. 없으면 빈 값이다. `risk`가 없는 예전 상단은 약속한 돈을 그대로 받는다.
 - 검사: `tests/road_parties_3d_test.gd` 120개, `tests/world_roads_3d_test.gd` 72개.
 
-**공용 HUD 담당에 요청**: `pc_command_hud_3d.gd`의 `_day_slats()` 첫 줄 `var out := []` 바로 아래에 두 줄을 넣어 주세요. 앞 네 줄만 보이므로 꼭 맨 앞이어야 합니다. 넣지 않아도 지도 단추의 느낌표와 아침 알림으로 이벤트가 온 것을 알 수 있습니다.
+**공용 HUD 담당에 요청 → 완료(2026-12-25, 던전세션)**: `pc_command_hud_3d.gd`의 `_day_slats()` 첫 줄 `var out := []` 바로 아래에 두 줄을 넣어 주세요. 앞 네 줄만 보이므로 꼭 맨 앞이어야 합니다. 넣지 않아도 지도 단추의 느낌표와 아침 알림으로 이벤트가 온 것을 알 수 있습니다.
 
 ```gdscript
 	for p in load("res://scripts/world_roads.gd").service(get_tree()).asking():   # 길 위의 이벤트(2026-12-24)
 		out.append(["road%d" % p.id, _icon("dock_map"), "길 위의 일행이 묻는다", "보기", func(): get_tree().get_first_node_in_group("world_map_overlay").open_party(p.id), false])
 ```
+
+## 2026-12-25 끊김 줄이기 (던전세션, 미커밋)
+
+- 원인 조사 `D:/game-art/stutter-20261224/README.md`, 넣은 것과 전후 숫자 `BUILD.md`(같은 폴더).
+- **나눠 세우기**(`first_encounter_spawner_3d.gd`): 실제 웨이브의 적은 밤이 되는 순간 모두 만들어 `_enemies`와 `_surge_wait`에 바로 들어가지만, 월드에 넣는 일은 `_placing`에 쌓아 한 프레임에 4ms(`PLACE_USEC`)씩 한다. 그래서 밤 시작 뒤 몇 초 동안은 `get_enemies()`에 **부모가 없는 적**이 섞인다. 위치나 그룹이 필요하면 `is_in_group("enemies_3d")`로 거른다. 수는 `get_enemy_count()`, `lingering_count()`, `surge_status()`가 처음부터 맞게 준다. `enemies_3d` 그룹의 수만 세면 처음 몇 초는 적게 나온다.
+- 아침이 오거나 아직 안 선 고비를 당기면 남은 적을 그 자리에서 모두 세운다(`_place_all`). 고정 수 테스트 웨이브는 전처럼 한꺼번에 선다. 망령은 전처럼 밤이 되는 순간 한꺼번에 나온다.
+- **나무는 길을 다시 굽지 않는다**(`tree_3d.gd`): 베거나 다시 자라도 굽지 않는다. 심을 때(`_ready`)와 없어질 때만 한 번 알린다. 벌목장 나무는 첫 굽기보다 늦게 심어져 길 그물에 없었는데, 전에는 첫 나무를 벨 때 우연히 채워졌다.
+- **낮에 미리 읽기**(`ghost_spawn_mix.gd`): 오늘 밤 나올 망령, 적, 용병의 모델을 1초에 하나쯤 뒤에서 읽어 들고 있는다. 새 몬스터 외형은 `MonsterModel3D.RIGS.LOOKS`에 있으면 저절로 들어간다.
+- `MonsterSprite3D.pool()`과 `ElementSkills3D.pool()`은 이제 같은 배열을 돌려준다. **받은 배열을 고치지 말고 `duplicate()`해서 쓴다.**
+- 검사: `tests/spread_spawn_3d_test.gd`(수, 종류, 순서, 자리, 난수, 망령 1회, 승리 판정, 밤 저장, 나누는 중의 아침), `tests/tree_walk_3d_test.gd`(벤 나무 옆 140번 걷기, 새 건물 뒤의 길).
+- **요청(고치지 않은 것)**
+  - `pc_command_hud_3d.gd` 밤 부대 깃발(`_draw_banner`)의 부대장 이름도 8자면 뒤가 잘린다("가나다라마바사아" → "가나다라마바"). 이번에 허락받은 곳이 아니라 그대로 두었다.

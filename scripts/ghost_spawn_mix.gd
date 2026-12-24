@@ -35,13 +35,14 @@ func _ready() -> void:
 		gt.phase_changed.connect(_on_phase_changed)
 
 
-## 돌아올 망령의 3D 모델을 낮 동안 하나씩 뒤에서 읽어 둔다(2026-12-23). 밤이 되는 순간 한꺼번에 읽으면 몇 초 멈춘다.
+## 오늘 밤 나올 망령·적·용병의 3D 모델을 낮 동안 하나씩 뒤에서 읽어 둔다(2026-12-23). 밤이 되는 순간 한꺼번에 읽으면 몇 초 멈춘다.
 ## 못 읽은 것은 나올 때 읽으므로 동작은 같다. 밤이 지나면 놓아 준다.
 const WARM_CHECK := 1.0
 var _warm_left := WARM_CHECK
 var _warming := ""
 var _warm := {}
-var _warm_done := 0   # 다 읽어 둔 기록 수
+var _warm_queue: Array = []
+var _warm_done := ""   # 읽기로 한 밤 구성
 
 
 func _process(delta: float) -> void:
@@ -57,27 +58,49 @@ func _process(delta: float) -> void:
 	if _warm_left > 0.0:
 		return
 	_warm_left = WARM_CHECK
+	if _warm_queue.is_empty():
+		_list_night()
+	if _warm_queue.is_empty():
+		return
+	var path: String = _warm_queue.pop_back()
+	if ResourceLoader.load_threaded_request(path) == OK:
+		_warming = path
+
+
+## 밤 구성이 바뀌었을 때만 읽을 목록을 새로 만든다(목록 만들기만 약 20ms라 매번 하지 않는다). 안 쓰게 된 것은 놓아 준다.
+func _list_night() -> void:
 	var ledger := _ledger()
 	if ledger == null:
 		return
 	var pending: Array = ledger.get_pending_records()
-	if pending.size() == _warm_done:
+	var mercs := _night_mercs()
+	var night := str([GameTime.get_day_number(), pending.size(), mercs.map(func(m): return [m.id, MercSwords3D.borrowed(m)])])
+	if night == _warm_done:
 		return
-	for path: String in GhostActor3D.model_paths(pending):
-		if not _warm.has(path):
-			if ResourceLoader.load_threaded_request(path) == OK:
-				_warming = path
-			else:
-				_warm[path] = null
-			return
-	_warm_done = pending.size()
+	_warm_done = night
+	var paths := GhostActor3D.model_paths(pending) + _night_paths(mercs)
+	for path in _warm.keys():
+		if not paths.has(path):
+			_warm.erase(path)
+	_warm_queue = paths.filter(func(path): return not _warm.has(path))
+
+
+func _night_mercs() -> Array:
+	return MercenaryRoster.get_alive().filter(func(m): return SquadRoster3D.deploys(get_tree(), m.id))
+
+
+func _night_paths(mercs: Array) -> Array:
+	var looks := {SquadRoster3D.soldier_look(false): true, SquadRoster3D.soldier_look(true): true}
+	for m: MercenaryData in mercs:
+		looks[MercSprite3D.look_for(m.id)] = true
+		looks[MercSwords3D.borrowed(m)] = true
+	var spawner := get_tree().get_first_node_in_group("first_encounter_spawner_3d")
+	return GhostActor3D.look_paths(looks, spawner.next_looks() if spawner != null else {})
 
 
 func _on_phase_changed(phase: int, _day_number: int) -> void:
 	if phase != GameTime.Phase.NIGHT:
 		_despawn_ghosts()
-		_warm.clear()
-		_warm_done = 0
 
 
 ## DAY 복귀 시 spawn한 Ghost를 전부 despawn한다. queue_free 직접 호출이므로 record

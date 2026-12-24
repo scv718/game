@@ -74,6 +74,7 @@ var _carry_hold: Array = []
 
 ## 아침: 적을 지우지 않고 남긴다. 남은(맵 위) 적 수를 돌려준다.
 func carry_over_to_day() -> int:
+	_place_all()
 	for surge in _surge_wait.keys():
 		for e in _surge_wait[surge]:
 			if is_instance_valid(e) and e.alive:
@@ -90,11 +91,11 @@ func carry_over_to_day() -> int:
 	return left
 
 
-## 맵 위에서 싸우는(포탈 안에서 기다리지 않는) 살아 있는 적 수.
+## 맵 위에서 싸우는(포탈 안에서 기다리지 않는) 살아 있는 적 수. 이번 밤 첫 고비인데 아직 세울 차례가 안 온 적도 센다.
 func lingering_count() -> int:
 	var n := 0
 	for e in _enemies:
-		if is_instance_valid(e) and e.alive and e.is_in_group("enemies_3d"):
+		if is_instance_valid(e) and e.alive and (e.is_in_group("enemies_3d") or e.get_parent() == null and int(e.get_meta("surge", 0)) == 0):
 			n += 1
 	return n
 
@@ -323,6 +324,7 @@ func spawn_encounter() -> int:
 			for k in mini(ghost_count, tiers.size()):
 				tiers.pop_back()
 		var dir_enemies: Array = []
+		var jobs: Array[Callable] = []
 		# 실제 웨이브(규모 늘리기 켜짐)에서만 고비·벽타기를 쓴다. 고정 수 테스트 웨이브는 그대로(한 번에 모두).
 		var real_wave: bool = dir == direction and (force_wave_scaling or (wave_scaling and get_tree().get_script() == null))
 		var surge_of: Array = surge_plan(tiers) if real_wave else []
@@ -349,23 +351,21 @@ func spawn_encounter() -> int:
 			enemy.move_speed *= 1.0 + _mob_rng(i, 7) * MOB_SPEED_JITTER
 			# 2026-11-17: 포탈 웨이브 몬스터의 죽음은 사망 기록부(망령)에 남기지 않는다(던전 몬스터만 기록).
 			enemy.records_death = false
-			world.add_child(enemy)
-			enemy.set_route(lane_route(_mob_waypoints(dir, spawn_world_point, waypoints), spawn_world_point,
-				slot.dot(_lateral(dir)), gate_lane_caps()), core)
-			if defense_core is Node3D and defense_core.has_method("is_defense_target"):
-				enemy.set_core_target(defense_core)
+			if real_wave:
+				enemy.set_meta("surge", int(surge_of[i]))
+			var route := lane_route(_mob_waypoints(dir, spawn_world_point, waypoints), spawn_world_point,
+				slot.dot(_lateral(dir)), gate_lane_caps())
+			jobs.append(_place.bind(enemy, world, route, core, defense_core, portal_pos != Vector3.INF))
 			# 전투로 사망한 Enemy를 _enemies에서 즉시 제거해 이전 Enemy reference 누수가
 			# 반복 NIGHT cycle에 남지 않게 한다(2D 계약 동일).
 			enemy.died.connect(_on_enemy_died)
-			if portal_pos != Vector3.INF and enemy.has_method("emerge"):
-				enemy.emerge()
 			_enemies.append(enemy)
 			dir_enemies.append(enemy)
 			spawned += 1
-			if real_wave:
-				enemy.set_meta("surge", int(surge_of[i]))
-				if int(surge_of[i]) > 0:
-					_hold_for_surge(enemy, int(surge_of[i]))
+			if real_wave and int(surge_of[i]) > 0:
+				if not _surge_wait.has(int(surge_of[i])):
+					_surge_wait[int(surge_of[i])] = []
+				_surge_wait[int(surge_of[i])].append(enemy)
 		# 무리(지휘관)는 같은 고비 안에서만 묶는다(포탈 안에서 기다리는 지휘관을 따라 멈춰 서지 않게).
 		var by_surge := {}
 		for k in dir_enemies.size():
@@ -374,12 +374,58 @@ func spawn_encounter() -> int:
 				by_surge[sg] = []
 			by_surge[sg].append(dir_enemies[k])
 		for sg in by_surge:
-			_form_pack(by_surge[sg])
+			jobs.append(_form_pack.bind(by_surge[sg]))
+		_placing.append_array(jobs)
+		if not real_wave:
+			_place_all()
 	_night_active = true
 	_surge_clock = 0.0
 	_surge_released = 1 if not _surge_wait.is_empty() else 0
 	_surge_warned = {}
 	return spawned + ghost_count
+
+
+# ── 나눠 세우기(2026-12-24) ─────────────────
+## 실제 웨이브(120~240마리)를 한 프레임에 월드에 넣으면 화면이 0.5~0.9초 멈춘다. 누가 어디서 어느 고비에 나오는지는
+## 밤이 되는 순간 모두 정하고(_enemies·_surge_wait에도 바로 들어간다), 월드에 넣는 일만 순서대로 프레임마다 조금씩 한다.
+const PLACE_USEC := 4000   # 한 프레임에 쓰는 시간. 넘어도 적어도 하나는 세운다
+var _placing: Array[Callable] = []
+
+
+func _process(_delta: float) -> void:
+	if _placing.is_empty():
+		return
+	var start := Time.get_ticks_usec()
+	# 첫 고비를 다 세우면 서두를 까닭이 없다(다음 고비는 45초 뒤). 그때부터는 한 프레임에 하나씩만 세운다.
+	var budget := PLACE_USEC if _enemies.any(func(e): return is_instance_valid(e) and e.get_parent() == null and int(e.get_meta("surge", 0)) == 0) else 0
+	while not _placing.is_empty():
+		_placing.pop_front().call()
+		if Time.get_ticks_usec() - start >= budget:
+			return
+
+
+## 남은 적을 지금 모두 세운다(아침이 왔거나, 고비를 내보내거나, 작은 웨이브일 때).
+func _place_all() -> void:
+	while not _placing.is_empty():
+		_placing.pop_front().call()
+
+
+func _place(enemy: EnemyActor3D, world: Node, route: Array[Vector3], core: Vector3, defense_core: Variant, from_portal: bool) -> void:
+	world.add_child(enemy)
+	enemy.set_route(route, core)
+	if is_instance_valid(defense_core) and defense_core is Node3D and defense_core.has_method("is_defense_target"):
+		enemy.set_core_target(defense_core)
+	if from_portal and enemy.has_method("emerge"):
+		enemy.emerge()
+	if int(enemy.get_meta("surge", 0)) > 0:
+		_conceal(enemy)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:   # 세우기 전에 장면이 닫히면 월드 밖의 적은 아무도 지우지 않는다
+		for e in _enemies:
+			if is_instance_valid(e) and e.get_parent() == null:
+				e.free()
 
 
 # ── 고비(2026-11-21 사용자: "긴박한 느낌이 안 듦") ─────────────────
@@ -419,13 +465,6 @@ func surge_plan(tiers: Array) -> Array:
 	return out
 
 
-func _hold_for_surge(enemy: EnemyActor3D, surge: int) -> void:
-	if not _surge_wait.has(surge):
-		_surge_wait[surge] = []
-	_surge_wait[surge].append(enemy)
-	_conceal(enemy)
-
-
 ## 포탈 안에서 기다리게 숨긴다(보이지 않음·충돌 없음·enemies_3d 밖). _release_surge가 되돌린다.
 func _conceal(enemy: EnemyActor3D) -> void:
 	enemy.visible = false
@@ -437,6 +476,9 @@ func _conceal(enemy: EnemyActor3D) -> void:
 
 
 func _release_surge(surge: int) -> int:
+	# 지난밤에서 넘어온 적은 이미 서 있으므로, 이 고비에 아직 못 세운 적이 있을 때만 서두른다.
+	if _surge_wait.get(surge, []).any(func(e): return is_instance_valid(e) and e.get_parent() == null):
+		_place_all()
 	var n := 0
 	for e in _surge_wait.get(surge, []):
 		if not is_instance_valid(e) or not e.alive:
@@ -529,6 +571,7 @@ func despawn_encounter() -> int:
 			e.queue_free()
 			removed += 1
 	_enemies.clear()
+	_placing.clear()
 	_surge_wait.clear()
 	_surge_released = 0
 	_night_active = false
@@ -812,6 +855,30 @@ func wave_plan(wave: int) -> Array:
 	return plan
 
 
+func _look_for(tier: String, i: int, wave: int) -> String:
+	var pool := MonsterSprite3D.pool(tier)
+	if pool.is_empty():
+		pool = MonsterSprite3D.pool("common")
+	if roles_enabled:
+		# 아직 안 풀린 역할의 외형은 빼고 고른다(1웨이브는 돌격병·원거리뿐).
+		var open := pool.filter(func(look): return MonsterRoles3D.look_unlocked(look, tier, wave))
+		if not open.is_empty():
+			pool = open
+	return "" if pool.is_empty() else pool[(GameTime.get_day_number() * 3 + i) % pool.size()]
+
+
+## 다가오는 밤에 나올 적의 외형들(낮에 모델을 미리 읽어 두는 데 쓴다).
+func next_looks() -> Dictionary:
+	if WaveManager.get_nights_until_wave() > 1:
+		return {}
+	var wave := maxi(1, WaveManager.get_wave_index() + 1)
+	var out := {CLIMBER_LOOK: true}
+	var plan := wave_plan(wave)
+	for i in plan.size():
+		out[_look_for(plan[i].tier, i, wave)] = true
+	return out
+
+
 func _make_enemy(scene: PackedScene, tier: String, dir: String, i: int) -> EnemyActor3D:
 	var enemy := scene.instantiate() as EnemyActor3D
 	if enemy == null:
@@ -825,19 +892,9 @@ func _make_enemy(scene: PackedScene, tier: String, dir: String, i: int) -> Enemy
 	enemy.move_speed *= float(stats.speed)
 	enemy.attack_interval *= float(stats.get("interval", 1.0))
 	enemy.set_meta("tier", tier)
-	var pool := MonsterSprite3D.pool(tier)
-	if pool.is_empty():
-		pool = MonsterSprite3D.pool("common")
-	if roles_enabled:
-		# 아직 안 풀린 역할의 외형은 빼고 고른다(1웨이브는 돌격병·원거리뿐).
-		var open := pool.filter(func(look): return MonsterRoles3D.look_unlocked(look, tier, _role_wave))
-		if not open.is_empty():
-			pool = open
-	var look_index := GameTime.get_day_number() * 3 + i
-	if not pool.is_empty():
-		enemy.sprite_look = pool[look_index % pool.size()]
-	else:
-		enemy.model_id = ActorModel3D.AI_COMMON[look_index % ActorModel3D.AI_COMMON.size()]
+	enemy.sprite_look = _look_for(tier, i, _role_wave)
+	if enemy.sprite_look == "":
+		enemy.model_id = ActorModel3D.AI_COMMON[(GameTime.get_day_number() * 3 + i) % ActorModel3D.AI_COMMON.size()]
 	if roles_enabled:
 		var role := MonsterRoles3D.role_for(enemy.sprite_look, tier)
 		MonsterRoles3D.apply(enemy, role)

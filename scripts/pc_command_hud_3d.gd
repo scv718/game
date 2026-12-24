@@ -325,7 +325,9 @@ func _build_elites() -> void:
 		var title := _say("", column, 14.5, Style.BONE, true)
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		title.clip_text = true
-		title.custom_minimum_size.y = 21 * k
+		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS   # 줄여도 안 들어가는 이름은 뒤를 …으로
+		title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		title.custom_minimum_size.y = maxf(21 * k, Style.head().get_height(fs(14.5)))   # 글자를 줄여도 카드 높이는 같게
 		var post := _say("", column, 12)
 		post.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		post.clip_text = true
@@ -420,6 +422,9 @@ func _refresh_cards() -> void:
 			var frame := Style.flat(Color("3a405a"), 0, Style.GRADES.get(str(merc.get_meta("grade", "common")), Style.BONE), maxi(2, roundi(2 * k)))
 			for state in ["normal", "hover", "pressed"]:
 				card.button.add_theme_stylebox_override(state, frame)
+		# 긴 이름은 카드 폭에 맞춰 글자를 줄인다(이름은 8자까지)
+		var wide := Style.head().get_string_size(card.name.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs(14.5)).x
+		card.name.add_theme_font_size_override("font_size", mini(fs(14.5), maxi(11, floori(fs(14.5) * 70 * k / maxf(1.0, wide)))))
 		card.sub.text = DefensePosts3D.name_of(DefensePosts3D.post_of_merc(merc))
 		var dark: bool = selected_id == card.id
 		card.name.add_theme_color_override("font_color", Style.DARK_TEXT if dark else Style.BONE)
@@ -992,13 +997,19 @@ func raid_forecast() -> Array:
 	return out
 
 
+var _monster_icons := {}   # 들고 있지 않으면 0.2초마다 디스크에서 다시 읽는다
+
+
 func _monster(look: String) -> Texture2D:
+	if _monster_icons.has(look):
+		return _monster_icons[look]
 	if not MonsterSprite3D.has_look(look):
 		return _icon("threat")
 	var atlas := AtlasTexture.new()
 	atlas.atlas = load(MonsterSprite3D.sheet_path(look))
 	var cell := atlas.atlas.get_height() / 8.0
 	atlas.region = Rect2(cell * 0.14, cell * 0.12, cell * 0.74, cell * 0.8)
+	_monster_icons[look] = atlas
 	return atlas
 
 
@@ -1039,6 +1050,8 @@ func _modal_open() -> bool:
 ## [이름, 그림, 글, 단추 글, 할 일, 습격 판인지, (있으면) 어제처럼]
 func _day_slats() -> Array:
 	var out := []
+	for p in load("res://scripts/world_roads.gd").service(get_tree()).asking():   # 길 위의 이벤트(2026-12-24)
+		out.append(["road%d" % p.id, _icon("dock_map"), "길 위의 일행이 묻는다", "보기", func(): get_tree().get_first_node_in_group("world_map_overlay").open_party(p.id), false])
 	var sr := _squads()
 	var weakest := _weakest()
 	if danger_target != null:

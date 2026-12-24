@@ -32,11 +32,17 @@ const CORE_COLOR := {
 
 var _camera_controller: Node = null
 var _redraw_elapsed := 0.0
+var _base := Control.new()
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clip_contents = true
+	_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_base.show_behind_parent = true
+	_base.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_base.draw.connect(_draw_base)
+	add_child(_base, false, Node.INTERNAL_MODE_FRONT)
 	GameSettings.language_changed.connect(_on_language_changed)
 	_resolve_camera()
 	queue_redraw()
@@ -81,16 +87,18 @@ func _scale() -> float:
 	return minf(area.x / VIEW.size.x, area.y / VIEW.size.y)
 
 
-func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), BG)
+## 바뀌지 않는 바탕(땅·길·성벽). 0.12초마다 다시 그리면 GPU 버퍼를 그때마다 새로 만들어,
+## 길 그물을 굽는 동안 한 번에 0.1~0.25초씩 멈췄다. 크기가 바뀔 때만 다시 그린다.
+func _draw_base() -> void:
+	_base.draw_rect(Rect2(Vector2.ZERO, size), BG)
 	var a := _xz_to_map(VIEW.position)
 	var b := _xz_to_map(VIEW.end)
-	draw_rect(Rect2(a, b - a), GROUND)
+	_base.draw_rect(Rect2(a, b - a), GROUND)
 	# 오염 지대(서쪽 고개 너머, 북쪽 고개 너머)
-	draw_rect(Rect2(a, _xz_to_map(Vector2(MapLayout3D.CORRUPTION_EDGE_X, VIEW.end.y)) - a), CORRUPT_WEST.darkened(0.7))
+	_base.draw_rect(Rect2(a, _xz_to_map(Vector2(MapLayout3D.CORRUPTION_EDGE_X, VIEW.end.y)) - a), CORRUPT_WEST.darkened(0.7))
 	if preload("res://scripts/frontier_3d.gd").NORTH_PORTAL:
 		var na := _xz_to_map(Vector2(-90, VIEW.position.y))
-		draw_rect(Rect2(na, _xz_to_map(Vector2(90, MapLayout3D.CORRUPTION_EDGE_Z)) - na), CORRUPT_NORTH.darkened(0.7))
+		_base.draw_rect(Rect2(na, _xz_to_map(Vector2(90, MapLayout3D.CORRUPTION_EDGE_Z)) - na), CORRUPT_NORTH.darkened(0.7))
 	# 산맥(몸통 상자)
 	var s := _scale()
 	for m in FortressLayout3D.MOUNTAINS:
@@ -99,31 +107,34 @@ func _draw() -> void:
 		var pts := PackedVector2Array()
 		for c in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 			pts.append(_xz_to_map((m[1] as Vector2) + (c * half).rotated(-ang)))
-		draw_colored_polygon(pts, MOUNTAIN)
+		_base.draw_colored_polygon(pts, MOUNTAIN)
 	# 마을 안 바닥, 개울, 밭, 길
 	var town := PackedVector2Array()
 	for p in FortressLayout3D.TOWN_WALL:
 		town.append(_xz_to_map(p))
-	draw_colored_polygon(town, TOWN)
+	_base.draw_colored_polygon(town, TOWN)
 	var stream := PackedVector2Array()
 	var z := VIEW.position.y
 	while z <= VIEW.end.y:
 		stream.append(_xz_to_map(Vector2(FortressLayout3D.stream_x(z), z)))
 		z += 6.0
-	draw_polyline(stream, WATER, maxf(2.0, FortressLayout3D.STREAM_HALF * 2.0 * s))
+	_base.draw_polyline(stream, WATER, maxf(2.0, FortressLayout3D.STREAM_HALF * 2.0 * s))
 	for f in FortressLayout3D.FIELDS:
 		var fa := _xz_to_map((f[0] as Vector2) - (f[1] as Vector2))
 		var fb := _xz_to_map((f[0] as Vector2) + (f[1] as Vector2))
-		draw_rect(Rect2(fa, fb - fa), Color(0.62, 0.52, 0.26, 1.0))
+		_base.draw_rect(Rect2(fa, fb - fa), Color(0.62, 0.52, 0.26, 1.0))
 	for r in FortressLayout3D.ROADS:
-		draw_line(_xz_to_map(r[0]), _xz_to_map(r[1]), ROAD, maxf(1.0, float(r[2]) * s))
+		_base.draw_line(_xz_to_map(r[0]), _xz_to_map(r[1]), ROAD, maxf(1.0, float(r[2]) * s))
 	# 성벽·담장(선) + 성문(밝은 점)
 	for ring in FortressLayout3D.RINGS:
 		var w := 2.0 if ring["style"] == "fortress" else 1.0
 		for e in FortressLayout3D.ring_edges(ring):
-			draw_line(_xz_to_map(e[0]), _xz_to_map(e[1]), WALL, w)
+			_base.draw_line(_xz_to_map(e[0]), _xz_to_map(e[1]), WALL, w)
 		for g in ring["gates"]:
-			draw_rect(Rect2(_xz_to_map(g) - Vector2(2, 2), Vector2(4, 4)), GATE)
+			_base.draw_rect(Rect2(_xz_to_map(g) - Vector2(2, 2), Vector2(4, 4)), GATE)
+
+
+func _draw() -> void:
 	# 적 출현 지점(포탈/균열)
 	var spawns := MapLayout3D.outer_spawn_candidates()
 	for dir in (["west", "north"] if preload("res://scripts/frontier_3d.gd").NORTH_PORTAL else ["west"]):

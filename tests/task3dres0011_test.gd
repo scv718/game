@@ -9,7 +9,8 @@ extends SceneTree
 ##   3. Worker 전용 자원 정책(is_selectable == false)과 선택 광선 no-op.
 ##   4. 적절한 3D hit volume(RESOURCE layer body/area 조회로 식별).
 ##   5. decoration과 구분됨(비주얼 전용 mesh는 physics 조회에 걸리지 않음).
-##   6. depletion/regrowth 시 visual/collision state 일관 + nav rebake 요청.
+##   6. depletion/regrowth 시 visual/collision state 일관. nav rebake는 요청하지 않는다
+##      (2026-12-24 사용자 결정: 나무를 벨 때마다 7초씩 다시 구워 화면이 튀었다).
 ##   7. instance 제거/freed 후 claim 정리와 nav rebake 요청(stale state 부재).
 ##
 ## 전역 클래스 정적 의존을 피하는 관례(task3d0013/0014 규약)에 따라
@@ -363,8 +364,8 @@ func _depleted_nav_wait() -> void:
 	if _wait < DEBOUNCE_WAIT_FRAMES:
 		return
 	_wait = 0
-	_check(_nav_manager.nav_rebuild_count > _rebuilds_marker,
-		"stump collision change requested a debounced navigation rebake")
+	_check(_nav_manager.nav_rebuild_count == _rebuilds_marker,
+		"cutting a tree does not rebake the whole navigation map")
 	_rebuilds_marker = _nav_manager.nav_rebuild_count
 	_enter(Phase.REGROW_POLL)
 
@@ -395,11 +396,11 @@ func _regrow_poll() -> void:
 
 func _regrow_nav_wait() -> void:
 	_wait += 1
-	if _wait < DEBOUNCE_WAIT_FRAMES or _nav_rebake_pending():
+	if _wait < DEBOUNCE_WAIT_FRAMES:
 		return
 	_wait = 0
-	_check(_nav_manager.nav_rebuild_count > _rebuilds_marker,
-		"regrowth also refreshed the navigation obstacle state")
+	_check(_nav_manager.nav_rebuild_count == _rebuilds_marker,
+		"regrowth does not rebake the whole navigation map")
 	_enter(Phase.CLEANUP_SETUP)
 
 

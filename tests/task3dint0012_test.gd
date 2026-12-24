@@ -523,10 +523,14 @@ func _deplete_regrow() -> void:
 	_check(target != null and target.current_amount == 5,
 		"a far sparse-forest tree is picked for the depletion check")
 	target.regrow_time = 0.4
+	var rebake_pending: bool = _nav_manager._rebuild_pending
 	var gained := 0
 	for i in 5:
 		gained += int(target.interact(null).get("amount", 0))
 	_check(gained == 5, "gathering drains the tree's full yield")
+	# 2026-12-24 사용자 결정: 나무 때문에는 길을 다시 굽지 않는다. 다니는 데 문제없는지는 tree_walk_3d_test가 본다.
+	_check(_nav_manager._rebuild_pending == rebake_pending,
+		"cutting the tree does not ask for a navigation rebake")
 	_check(target.state == WorldTree3D.State.STUMP and target.current_amount == 0,
 		"depleted tree switches to the stump state")
 	_check(not target.get_node("Visual/CanopyVisual").visible \
@@ -542,8 +546,6 @@ func _deplete_regrow_check() -> void:
 	var target := _find_tree_near(Vector3(103.75, 0, -75))
 	_check(target.state == WorldTree3D.State.MATURE and target.current_amount == 5,
 		"stump regrows into a mature tree after regrow_time")
-	_check(_nav_manager.nav_rebuild_count >= 2,
-		"depletion/regrowth keep navigation rebaked (no stale nav)")
 	_enter(Phase.WALL_GATE_BUILD)
 
 

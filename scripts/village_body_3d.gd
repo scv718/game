@@ -39,9 +39,14 @@ static func resident(visual: Node3D, key: String, index: int) -> VillageBody3D:
 	return person
 
 
+static var _held := {}   # 사람 모델 8종(약 15MB). 들고 있지 않으면 아침마다 모두 다시 읽어 멈춘다
+
+
 func setup(key: String, phase: float, track := "") -> bool:
-	var model := load(DIR + key + ".glb") as PackedScene
-	var bank := load(DIR + "motion/" + key + ".res") as AnimationLibrary
+	if not _held.has(key):
+		_held[key] = [load(DIR + key + ".glb"), load(DIR + "motion/" + key + ".res")]
+	var model := _held[key][0] as PackedScene
+	var bank := _held[key][1] as AnimationLibrary
 	if model == null or bank == null or not bank.has_animation(&"idle") or not bank.has_animation(&"walk"):
 		return false
 	look = key

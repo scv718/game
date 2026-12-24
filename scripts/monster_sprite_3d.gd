@@ -65,13 +65,19 @@ static func has_look(look: String) -> bool:
 	return LOOKS.has(look) and ResourceLoader.exists(sheet_path(look))
 
 
+static var _pools := {}   # 시트는 실행 중에 바뀌지 않으므로 등급마다 한 번만 찾는다(돌려준 배열은 고치지 않는다)
+
+
 ## 등급별로 시트가 실제 있는 id 목록(정렬됨). 습격 spawner가 일반 등급에서 고른다.
 static func pool(tier: String) -> Array[String]:
+	if _pools.has(tier):
+		return _pools[tier]
 	var out: Array[String] = []
 	for id in LOOKS:
 		if LOOKS[id][0] == tier and has_look(id):
 			out.append(id)
 	out.sort()
+	_pools[tier] = out
 	return out
 
 

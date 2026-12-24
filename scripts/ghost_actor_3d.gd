@@ -120,16 +120,23 @@ static func _monster_look(record: DeathRecord) -> String:
 
 ## 이 기록들이 망령으로 나올 때 읽을 모델 파일(GhostSpawnMix가 낮에 미리 읽는다).
 static func model_paths(records: Array) -> Array:
-	if records.is_empty():
-		return []
 	var looks := {}
 	var monsters := {}
 	for record: DeathRecord in records:
 		looks[str(record.metadata.get("sprite_look", ""))] = true
 		looks[MercSwords3D.borrowed_by_id(record.source_uid)] = true
 		monsters[_monster_look(record)] = true
-	var paths: Array = load(STAGE).model_paths(looks.keys()).filter(func(path):
-		return not path.begins_with(MonsterModel3D.DIR) or monsters.has(path.get_base_dir().get_file()))
+	return look_paths(looks, monsters)
+
+
+## 이 외형의 용병·부대원(looks)과 몬스터(monsters)가 나올 때 읽을 모델 파일.
+static func look_paths(looks: Dictionary, monsters: Dictionary) -> Array:
+	var paths: Array = load(STAGE).model_paths(looks.keys()).filter(func(path): return not path.begins_with(MonsterModel3D.DIR))
+	for look in monsters:
+		if MonsterModel3D.RIGS.LOOKS.has(look):
+			for part in [look] + MonsterModel3D.RIGS.LOOKS[look][3].values():
+				if ResourceLoader.exists("%s%s/%s.glb" % [MonsterModel3D.DIR, look, part]):
+					paths.append("%s%s/%s.glb" % [MonsterModel3D.DIR, look, part])
 	for key in [MilitiaDisplay3D.SPEAR, MilitiaDisplay3D.ARCHER]:
 		if looks.has(key):
 			for part in ["", "_bow", "_quiver", "_arrow", "_pole", "_shield"]:

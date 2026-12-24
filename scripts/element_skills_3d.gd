@@ -314,10 +314,16 @@ static func element_of_look(look: String) -> String:
 	return str(LOOK_ELEMENTS.get(look, ""))
 
 
+static var _pools := {}   # SKILLS는 바뀌지 않으므로 한 번만 고른다(돌려준 배열은 고치지 않는다)
+
+
 ## 이 속성·단계의 공용 액티브 id(표 순서).
 static func pool(element: String, tier: String) -> Array:
-	return SKILLS.keys().filter(func(id): return SKILLS[id].get("element", "") == element and SKILLS[id].tier == tier \
-		and SKILLS[id].kind != "passive" and not SKILLS[id].get("candidate", false))
+	var key := element + "/" + tier
+	if not _pools.has(key):
+		_pools[key] = SKILLS.keys().filter(func(id): return SKILLS[id].get("element", "") == element and SKILLS[id].tier == tier \
+			and SKILLS[id].kind != "passive" and not SKILLS[id].get("candidate", false))
+	return _pools[key]
 
 
 ## 등급·속성·캐릭터로 정해지는 5칸(열림 여부와 관계없이). 공용 액티브 칸은 같은 단계끼리 표 순서대로 서로 다른 스킬.
