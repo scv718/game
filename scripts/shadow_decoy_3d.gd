@@ -2,6 +2,7 @@ extends Node3D
 
 ## 공격 대상이나 적의 소속을 바꾸지 않는 단일 시전. 두 이동 명령의 수명은 이 노드가 소유한다.
 const FX := preload("res://scripts/vfx/skill_shadow_decoy.gd")
+const LEGEND_FX := preload("res://scripts/vfx/skill_legendary.gd")
 const SIDE := 8.5
 const OUTWARD := 2.85
 const SOLID := CollisionLayers3D.MASK_ACTOR_SOLID & ~CollisionLayers3D.GROUND
@@ -12,6 +13,7 @@ var _prey: Array[Node3D] = []
 var _echo: Node3D
 var _elapsed := 0.0
 var _duration: float
+var _def: Dictionary
 
 
 static func cast(def: Dictionary, parent: Node, caster: Node3D) -> int:
@@ -40,6 +42,7 @@ static func cast(def: Dictionary, parent: Node, caster: Node3D) -> int:
 	decoy.process_mode = Node.PROCESS_MODE_PAUSABLE
 	decoy._caster = caster
 	decoy._duration = def.duration
+	decoy._def = def
 	parent.add_child(decoy)
 	decoy.global_position = goal
 	decoy._echo = FX.play(decoy, caster, def.duration)
@@ -134,9 +137,21 @@ func _physics_process(delta: float) -> void:
 		_pursuers.remove_at(i)
 		_prey.remove_at(i)
 	if _pursuers.is_empty() or _elapsed + 0.00001 >= _duration:
+		_burst()
 		_finish()
 	else:
 		_echo.advance(_elapsed, delta)
+
+
+## 스킬 3단계: 허상이 사라지는 자리에서 곁의 적을 친다.
+func _burst() -> void:
+	if not _def.has("burst"):
+		return
+	LEGEND_FX.ring_burst(get_parent(), global_position, _def.burst_radius)
+	var amount := maxi(1, roundi(_caster._get_attack_damage() * float(_def.burst)))
+	for foe in EnemyGrid3D.near(get_tree(), global_position, _def.burst_radius):
+		if foe is EnemyActor3D and absf(foe.global_position.y - global_position.y) <= 2.0:
+			Runes3D.Combat.direct({}, foe, amount, null, Callable(), _caster)
 
 
 func _finish() -> void:

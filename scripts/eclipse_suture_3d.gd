@@ -4,6 +4,8 @@ const ROUTES := preload("res://scripts/eclipse_approach_3d.gd")
 const ART := preload("res://scripts/vfx/skill_eclipse_suture.gd")
 const EPS := 0.00001
 const BOTH := 3
+const ECHO_AFTER := 0.5
+const LEGEND_FX := preload("res://scripts/vfx/skill_legendary.gd")
 
 ## 판정 원은 시전 시점의 월드 좌표. ID마다 처음 통과한 입구의 비트 하나만 저장한다.
 var center: Vector3
@@ -14,6 +16,7 @@ var connected := 0
 var blocked := 0
 var closing_at := -1.0
 var impact_at := -1.0
+var _echoed := false
 var _expires: Dictionary
 var _def: Dictionary
 var _power: int
@@ -103,6 +106,16 @@ func _land(hits: Array[EnemyActor3D]) -> void:
 		Runes3D.Combat.direct(_def.get("rune_action", {}), e, _power)
 
 
+## 스킬 3단계: 꿰맨 자리가 한 번 더 닫힌다. 그 자리에 남은 적만 맞는다.
+func _echo() -> void:
+	_echoed = true
+	LEGEND_FX.knot_burst(get_parent().get_parent(), center, _def.radius, 0.0)
+	for id: int in marked:
+		var e := instance_from_id(id) as EnemyActor3D
+		if _valid(e) and WorldCoords3D.distance_xz(e.global_position, center) <= float(_def.radius) + EPS:
+			Runes3D.Combat.direct({}, e, maxi(1, roundi(_power * float(_def.echo))), null, Callable(), get_parent())
+
+
 func _release(id: int) -> void:
 	var e := instance_from_id(id) as EnemyActor3D
 	if is_instance_valid(e):
@@ -134,6 +147,8 @@ func _physics_process(delta: float) -> void:
 		if elapsed + EPS >= _expires[id] or not _valid(instance_from_id(id)):
 			_release(id)
 	if impact_at >= 0.0:
+		if _def.has("echo") and not _echoed and elapsed - impact_at + EPS >= ECHO_AFTER:
+			_echo()
 		if elapsed - impact_at + EPS >= _def.root:
 			_finish()
 		else:

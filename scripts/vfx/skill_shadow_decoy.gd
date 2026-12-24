@@ -26,13 +26,13 @@ static func play(root: Node3D, caster: Node3D, duration: float) -> Node3D:
 	echo._origin = caster.global_position
 	echo._goal = root.global_position
 	echo._duration = duration
-	echo._dress(str(caster.get("_vfx_look")))
+	echo._dress(str(caster.get("_vfx_look")), MercSwords3D.borrowed(caster.get("merc_data")))
 	echo.advance(0.0, 0.0)
 	return echo
 
 
-func _dress(look: String) -> void:
-	_model = MercModel3D.attach(self, null, look)
+func _dress(look: String, sword := "") -> void:
+	_model = MercModel3D.attach(self, null, look, sword)
 	if _model != null:
 		for mat in _model._mats:
 			var source: Variant = mat.get_shader_parameter("tex")
