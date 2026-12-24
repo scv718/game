@@ -37,8 +37,6 @@ static func play(art: String, def: Dictionary, parent: Node, origin: Vector3, di
 			blunt(parent, tp, d, 1.0, hit)
 		"shield_bash":
 			blunt(parent, tp, d, 1.4, hit)
-		"sweep":
-			fan_cut(parent, origin, d, float(def.get("reach", reach)), float(def.get("angle", 110.0)), Color(0.8, 0.9, 1.0), hit, "steel")
 		"shield_push":
 			PRO._arc_front(parent, "steel", origin, d, float(def.get("reach", reach)), float(def.get("angle", 85.0)), 0.3, hit - 0.05, 1.4)
 			PRO.emitter(parent, "quake_dust", Transform3D(PRO._dir_basis(Y.cross(d), d + Y * 0.3), origin + d * 1.6 + Y * 0.3), Vector3(1.4, 0.0, 0.4), 10, 0.8, Vector2(1.4, 2.4), Vector2(3.0, 5.5), 0.0, 35.0, 0.0, hit, 1.0)
@@ -198,20 +196,6 @@ static func blunt(parent: Node, tp: Vector3, d: Vector3, s: float, hit: float) -
 	PRO.emitter(parent, "quake_dust", Transform3D(Basis.IDENTITY, foot + Y * 0.2), [0.9 * s, 0.5 * s], int(8 * s), 0.7, Vector2(1.2, 1.9) * s, Vector2(0.4, 1.0), 0.0, 40.0, 0.0, hit, 1.0, Vector2(2.0, 3.5))
 	PRO.ground(parent, "crack", foot + Y * 0.04, Basis.IDENTITY.scaled(Vector3.ONE * 1.4 * s), 1.0, 0.05, 0.25, hit, Color(0.05, 0.04, 0.03, 0.8), Color("8fb4ff"), Color("e6efff"))
 	PRO.flash(parent, tp + Y * 1.2, Color("dce8ff"), 2.4 * s, 3.5, 0.04, 0.25, hit)
-
-
-## 가로 베기: 부채꼴 끝까지 펼쳐지는 큰 날빛 부채(심 + 날빛) + 부채 끝을 따라 흙먼지 + 불티.
-static func fan_cut(parent: Node, origin: Vector3, d: Vector3, reach: float, angle: float, col: Color, hit: float, metal: String) -> void:
-	var across := Y.cross(d)
-	var b := Basis(across, Y, d).rotated(Y, deg_to_rad(-180.0 + (180.0 - angle - 20.0) * 0.5))
-	_slash(parent, VOL.blades(1, angle + 20.0, 0.05, 0.1), Transform3D(b.scaled(Vector3.ONE * reach * 0.9), origin + Y * 1.0), Color(1.0, 1.0, 1.0), 0.24, hit - 0.04)
-	_slash(parent, VOL.blades(1, angle + 15.0, 0.22, 0.1), Transform3D(b.scaled(Vector3.ONE * reach * 0.93), origin + Y * 0.98), col, 0.36, hit - 0.04)
-	var half := deg_to_rad(angle * 0.5)
-	for k in 3:
-		var a := lerpf(-half, half, k / 2.0)
-		var at := origin + d.rotated(Y, a) * reach * 0.8
-		PRO.emitter(parent, "quake_dust", Transform3D(PRO._dir_basis(across, d.rotated(Y, a) + Y * 0.3), at + Y * 0.2), 0.4, 4, 0.6, Vector2(1.0, 1.6), Vector2(1.5, 3.0), 0.0, 30.0, 0.0, hit, 1.0)
-		PRO.emitter(parent, metal + "_spark", Transform3D(PRO._dir_basis(across, d.rotated(Y, a)), at + Y * 1.0), 0.2, 8, 0.3, Vector2(0.06, 0.12), Vector2(5.0, 8.0), 6.0, 40.0, 0.0, hit, 1.0)
 
 
 ## 회전 베기: 몸 둘레를 두 바퀴 도는 날빛 고리(돌아가며 사라짐) + 바깥으로 구르는 흙먼지 고리 + 사방 불티.

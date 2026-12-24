@@ -9,6 +9,7 @@ const Lightning := preload("res://scripts/vfx/skill_lightning.gd")
 const Blade := preload("res://scripts/vfx/skill_blade.gd")
 const Currents := preload("res://scripts/vfx/skill_currents.gd")
 const Fire := preload("res://scripts/vfx/skill_fire.gd")
+const SWEEP := preload("res://scripts/vfx/skill_sweep.gd")
 const X := Vector3.RIGHT
 const Y := Vector3.UP
 const Z := Vector3.BACK
@@ -144,6 +145,9 @@ static func _arrows(def: Dictionary, parent: Node, source: Vector3, hits: Array,
 
 
 static func land(def: Dictionary, parent: Node, target: Node3D, dir: Vector3, ink: String) -> void:
+	if def.get("art") == "sweep" and not ElementSkills3D.PRO.legacy:   # 2026-12-25 가로 베기 전용 명중 그림
+		SWEEP.land(parent, target, dir)
+		return
 	if def.has("art"):
 		Blade.strike(parent, target, str(def.art), ink, dir, def.get("_bash_contact", Callable()))
 		if def.has("expose_armor") and target.has_method("apply_armor_exposure") and float(target.get("armor")) < 1.0:

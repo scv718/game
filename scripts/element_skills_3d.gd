@@ -2344,6 +2344,7 @@ static func warm_up(tree: SceneTree) -> void:
 		for shape in [0.3, [1.0, 0.5], Vector3(0.5, 0.0, 0.5)]:
 			steps.append(func(): PRO.emitter(vp, kind, Transform3D(Basis.IDENTITY, c), shape, 2, 0.2, Vector2(0.1, 0.2), Vector2(1.0, 2.0)))
 	steps.append(func(): preload("res://scripts/vfx/skill_pro_arms.gd")._slash(vp, PRO.VOL.wall(0.0), Transform3D(Basis.IDENTITY, c), Color.WHITE, 0.1, 0.0))
+	steps.append(func(): SwordArts3D.SWEEP.warm(vp, c, dummy))
 	for def in SKILLS.values():  # 빛 판 재질은 색별로 하나씩
 		if def.has("light"):
 			var lt: Array = def.light

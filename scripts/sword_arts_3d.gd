@@ -10,6 +10,7 @@ const Blade := preload("res://scripts/vfx/skill_blade.gd")
 const Contact := preload("res://scripts/vfx/skill_contact.gd")
 const Geo := preload("res://scripts/vfx/skill_geometry.gd")
 const ARMS := preload("res://scripts/vfx/skill_pro_arms.gd")
+const SWEEP := preload("res://scripts/vfx/skill_sweep.gd")
 const CORE := Color(1.0, 0.97, 0.88)
 const EDGE := Color(1.0, 0.7, 0.3)
 const GHOST := Color(0.75, 0.88, 1.0, 0.55)
@@ -79,8 +80,12 @@ static func perform(def: Dictionary, caster: Node3D, origin: Vector3, dir: Vecto
 				_dash(caster, origin + dir * 0.4, 0.1, parent, 0, 0.06)
 				_pose(caster, dir, WINDUP_FRAME, 0.0)
 				_swing(caster, dir, hit, 1.8)
-			_swoosh(origin, dir, r, -half - 15.0, half + 15.0, 0.14, parent, false, 0.06, 3.1, 1.3, ink)
-			_flash(tp, 3.0, parent, hit)
+			if ARMS.PRO.legacy:
+				_swoosh(origin, dir, r, -half - 15.0, half + 15.0, 0.14, parent, false, 0.06, 3.1, 1.3, ink)
+				_flash(tp, 3.0, parent, hit)
+			else:   # 2026-12-25 가로 베기 전용 그림
+				SWEEP.play(parent, caster, origin, dir, r, half * 2.0, hit)
+				ElementSkills3D._shake(parent, 0.1, 0.12, hit)
 		"pierce":   # 표적들을 꿰뚫고 지나간다
 			var far := clampf(origin.distance_to(tp) + 2.5, 3.0, reach + 1.5)
 			if movable:
