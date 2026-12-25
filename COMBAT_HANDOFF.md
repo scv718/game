@@ -431,3 +431,11 @@ Godot 4.7.1에서 저장 경로를 분리해 실행했다. 검증 PC 로그는 `
 - 낮 목록은 줄마다 누를 때 할 일이 달라 전처럼 새로 만든다.
 - 적 목록의 작은 그림도 낮에 미리 읽는다(`ghost_spawn_mix.gd::_night_paths`).
 - 검사: `tests/enemy_slats_3d_test.gd`(다시 쓴 목록이 새로 만든 목록과 같은지 25번).
+
+## 2026-12-26 걷기와 달리기 동작 다시 만들기
+
+- 용병 12명의 `carry`, 주민 6명의 `walk`, 병사 2종의 `walk`와 `run`을 UAL1(CC0)의 Walk, Jog_Fwd에서 옮겨 구웠다. 예전 것은 A자 기본 자세에 흔들림만 얹어 다리와 팔이 벌어져 있었다.
+- 도구: `tools/bake_gait.gd -- apply`. 캐릭터별 값은 `TUNE`. 병사 팔은 예전 값을 그대로 둔다.
+- 보폭을 바꾸면 출력의 `travel`을 `VillageBody3D.STRIDE`에, 병사 달리기의 `unit`을 `RUN_STRIDE`에 옮겨 적는다. 틀리면 발이 미끄러진다.
+- 통과: baseline_3d_health, militia_motion, villager_life, merc_swords, brace_strike, sidestep_thrust, town_npcs, ghost_figure. 변경 전 파일로도 실패하는 것: advanced_vfx, weight_break(늘), skill_vfx의 저격 시간, soldier_ghost_return의 궁수 사격(가끔).
+- 남은 것: 긴 로브 용병 둘(temple_healer, grove_herbalist)은 무릎을 들 때 옷이 조금 뚫린다.

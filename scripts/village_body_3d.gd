@@ -4,12 +4,12 @@ class_name VillageBody3D
 ## 마을 인물의 +X 정면, 78관절 리그와 48fps 원본 동작. 위치와 이동 경로는 부모가 맡는다.
 const DIR := "res://assets/production/village_people/"
 const HEIGHT := 8.625 * WorldCoords3D.ACTOR_SCALE
-const RUN_STRIDE := 0.68
+const RUN_STRIDE := 1.56
 const TILT := deg_to_rad(30.0)
-# 지면에 닿은 쪽 발끝이 원본 보행 한 주기에 뒤로 이동하는 거리(월드 단위, 배율 1 기준).
+# 지면에 닿은 쪽 발끝이 원본 보행 한 주기에 뒤로 이동하는 거리(월드 단위, 배율 1 기준). tools/bake_gait.gd의 travel.
 const STRIDE := {
-	"resident_farmer": 2.346, "resident_housewife": 1.898, "resident_elder": 1.656,
-	"resident_porter": 2.553, "resident_redhair": 1.863, "resident_granny": 1.553,
+	"resident_farmer": 4.702, "resident_housewife": 3.661, "resident_elder": 3.373,
+	"resident_porter": 5.047, "resident_redhair": 3.716, "resident_granny": 3.732,
 }
 
 var look: String
@@ -19,7 +19,7 @@ var player: AnimationPlayer
 var unit: float
 var _yaw := 0.0
 var _tilt := TILT
-var _stride := 2.21
+var _stride := 4.65
 
 
 static func has_model(key: String) -> bool:
