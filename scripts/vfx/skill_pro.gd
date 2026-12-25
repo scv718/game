@@ -124,6 +124,18 @@ static func material(kind: String) -> ShaderMaterial:
 			m.set_shader_parameter(&"soft", 0.05)
 			m.set_shader_parameter(&"streak", 4.0)
 			colors = [Color("6a3cff"), Color("a98bff"), Color("e2d6ff"), Color("ffffff")]
+		"meteor_spark":
+			# 메테오 5차: 바깥으로 길게 튀는 불티. 4차까지 흰 네모로 보인 원인: 작은 조각 그림(bits.png) 칸 2가 진짜 네모(돌)이고,
+			# 칸 0 마름모도 가장자리를 딱 잘라(edge_soft 0.05) 가장 밝은 색(c_high, 거의 흰색)으로 칠해 멀리서 흰 네모·마름모가 됐다.
+			# → 마름모 칸을 부드러운 가장자리(edge_soft 0.9)로 진행 방향으로 아주 길게 늘이고, 가장 밝은 색도 노랑으로 둔다.
+			m.set_shader_parameter(&"mode", 2)
+			m.set_shader_parameter(&"bit", 0)
+			m.set_shader_parameter(&"rim", 0.0)
+			m.set_shader_parameter(&"soft", 0.05)
+			m.set_shader_parameter(&"streak", 10.0)
+			m.set_shader_parameter(&"edge_soft", 0.9)
+			colors = [Color("8a1a05"), Color("ff5a10"), Color("ff9a2a"), Color("ffd870")]
+			m.render_priority = 25   # 불구름 판(20, 깊이 안 씀)에 가려 안 보였다 → 그 위에
 		"gold_spark", "iron_spark", "steel_spark":   # 6묶음 전설: 진행 방향으로 늘인 가는 불티
 			m.set_shader_parameter(&"mode", 2)
 			m.set_shader_parameter(&"bit", 0)
@@ -206,7 +218,7 @@ static func emitter(parent: Node, kind: String, at: Transform3D, shape: Variant,
 			pm.anim_offset_max = 1.0
 			pm.anim_speed_min = 1.4
 			pm.anim_speed_max = 2.0
-		if kind in ["spray", "spray_drop", "trail", "speedline", "spark", "gold_spark", "iron_spark", "steel_spark"]:
+		if kind in ["spray", "spray_drop", "trail", "speedline", "spark", "gold_spark", "iron_spark", "steel_spark", "meteor_spark"]:
 			pm.particle_flag_align_y = true  # 입자 Y축 = 진행 방향 → 셰이더가 그 방향으로 늘인다
 		if kind in ["smoke", "mist", "dust", "burst", "spray", "foam", "trail", "speedline", "splash", "veil", "quake_dust", "frost_mist"]:
 			pm.angle_min = -180.0
@@ -220,7 +232,7 @@ static func emitter(parent: Node, kind: String, at: Transform3D, shape: Variant,
 		var fade := Gradient.new()
 		fade.set_color(0, Color(1, 1, 1, 1))
 		fade.set_color(1, Color(1, 1, 1, 1))
-		if kind in ["ember", "drop", "spray_drop", "spray", "trail", "speedline", "spark", "leaf", "ice_chip"]:
+		if kind in ["ember", "drop", "spray_drop", "spray", "trail", "speedline", "spark", "leaf", "ice_chip", "meteor_spark"]:
 			fade.set_color(1, Color(1, 1, 1, 0))
 		var gt := GradientTexture1D.new()
 		gt.gradient = fade
@@ -817,13 +829,9 @@ static func vortex(parent: Node, center: Vector3, r: float) -> void:
 static func meteor_impact(parent: Node, center: Vector3, r: float) -> void:
 	var y := Vector3.UP
 	var at := Transform3D(Basis.IDENTITY, center)
-	ground(parent, "crack", center + y * 0.24, Basis.IDENTITY.scaled(Vector3.ONE * r * 2.5), 3.2, 0.06, 2.2, 0.0,
-			Color(0.05, 0.02, 0.01, 0.95), Color("ff7a1a"), Color("fff0b0"))
-	emitter(parent, "burst", at.translated(y * 0.8), r * 0.25, 12, 0.5, Vector2(r * 0.55, r * 0.8), Vector2(3.0, 6.0), 0.0, 70.0, 0.0, 0.0, 1.0)
-	emitter(parent, "smoke", at.translated(y * 3.0), r * 0.4, 11, 1.7, Vector2(4.0, 6.0), Vector2(2.5, 5.0), -0.6, 25.0, 0.0, 0.25, 1.0)  # 낮 화면에서 회색 덩어리로 적을 덮지 않을 만큼
-	emitter(parent, "quake_dust", at.translated(y * 0.4), [r * 0.4, r * 0.15], 26, 1.2, Vector2(2.4, 3.8), Vector2(0.5, 1.5), 0.0, 20.0, 0.0, 0.03, 1.0, Vector2(7.0, 11.0), 4.5)
-	emitter(parent, "rock", at.translated(y * 0.3), r * 0.4, 30, 1.0, Vector2(0.3, 0.7), Vector2(7.0, 12.0), 20.0, 40.0, 0.0, 0.0, 1.0)
-	emitter(parent, "ember", at.translated(y * 0.6), r * 0.5, 40, 1.4, Vector2(0.2, 0.35), Vector2(4.0, 9.0), 3.0, 50.0, 0.0, 0.05, 1.0)
+	# 5차: 둥근 불 입자(burst)는 공처럼 보여 빼고, 바깥으로 길게 튀는 불티 32개만.
+	emitter(parent, "meteor_spark", at.translated(y * 0.9), [r * 0.7, r * 0.45], 36, 0.55, Vector2(0.2, 0.32), Vector2(4.0, 9.0), 10.0, 80.0, 0.0, 0.03, 1.0, Vector2(r * 2.4, r * 3.6), 3.0)
+	# 2026-12-24 메테오 4차(검토: 검은 연기 덩어리·흰 네모 입자 빼기): 연기·돌 조각·불씨·흙먼지 입자와 금 그림 자국은 쓰지 않는다. 돌과 용암 균열 바닥은 skill_meteor가 맡는다.
 
 
 ## 라이트닝 체인 v2(검토: 전과 거의 같음): 공용 줄기(skill_lightning.arc)는 그대로, 체인 전용으로 ① 줄기를 따라 흐르는 빛 띠와 잔가지
