@@ -59,6 +59,36 @@ static func candidates(tree: SceneTree) -> Array[Node3D]:
 	return _cache
 
 
+## 2026-12-25 성능: point 둘레 limit 안에서 가장 가까운 공성 대상(같은 거리면 목록의 뒤쪽). 외곽 상자는 물리 틱마다 한 번만 꺼낸다.
+static var _low := PackedVector3Array()
+static var _high := PackedVector3Array()
+static var _box_frame := -1
+
+
+static func nearest(tree: SceneTree, point: Vector3, limit: float, skip: Dictionary) -> Node3D:
+	var frame := Engine.get_physics_frames()
+	if frame != _cache_frame:
+		candidates(tree)
+	if frame != _box_frame or _low.size() != _cache.size():
+		_box_frame = frame
+		_low.resize(_cache.size())
+		_high.resize(_cache.size())
+		for i in _cache.size():
+			var b := bounds(_cache[i]) if is_instance_valid(_cache[i]) else AABB()
+			_low[i] = b.position
+			_high[i] = b.end
+	var best: Node3D = null
+	var best_dist := limit
+	for i in _low.size():
+		var dx := point.x - clampf(point.x, _low[i].x, _high[i].x)
+		var dz := point.z - clampf(point.z, _low[i].z, _high[i].z)
+		var d := sqrt(dx * dx + dz * dz)
+		if d <= best_dist and is_instance_valid(_cache[i]) and not skip.has(_cache[i].get_instance_id()):
+			best_dist = d
+			best = _cache[i]
+	return best
+
+
 static func _build_candidates(tree: SceneTree) -> Array[Node3D]:
 	var out: Array[Node3D] = []
 	var seen := {}

@@ -50,8 +50,16 @@ func _can_click() -> bool:
 	return time != null and time.get_phase() == time.Phase.DAY
 
 
+var _seen := []
+
+
+## 카메라나 마우스가 움직이면 바로, 아니면 여섯 화면마다 다시 그린다(성벽 84구간을 매 화면 훑던 것, 2026-12-25).
 func _process(_delta: float) -> void:
-	queue_redraw()
+	var cam := get_viewport().get_camera_3d()
+	var now := [cam.global_transform, cam.size, _mouse, size] if cam != null else []
+	if now != _seen or Engine.get_process_frames() % 6 == 0:
+		_seen = now
+		queue_redraw()
 
 
 static func ratio_of(node: Node) -> float:

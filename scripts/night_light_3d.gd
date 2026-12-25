@@ -35,23 +35,52 @@ static func is_night(tree: SceneTree) -> bool:
 	return p >= DARK_FROM and p < DARK_UNTIL
 
 
+## 2026-12-25 성능: 불빛의 자리와 반지름은 물리 틱마다 한 번만 모은다(적마다 모든 불빛의 켜짐까지 확인하던 것).
+## 켜져 있는지는 반지름 안에 든 불빛만 그 자리에서 본다.
+static var _frame := -1
+static var _tree_id := 0
+static var _lights: Array = []
+static var _spots := PackedVector3Array()
+static var _radii := PackedFloat64Array()
+
+
+static func _gather(tree: SceneTree) -> void:
+	var frame := Engine.get_physics_frames()
+	if frame == _frame and _tree_id == tree.get_instance_id() and _lights.size() == tree.get_node_count_in_group(LIGHT_GROUP):
+		return
+	_frame = frame
+	_tree_id = tree.get_instance_id()
+	_lights = tree.get_nodes_in_group(LIGHT_GROUP)
+	_spots.resize(_lights.size())
+	_radii.resize(_lights.size())
+	for i in _lights.size():
+		var light := _lights[i] as Light3D
+		_spots[i] = light.global_position if light != null else Vector3.ZERO
+		_radii[i] = float(light.get_meta(META_RADIUS, 0.0)) if light != null else -1.0
+
+
+static func _shining(node: Variant) -> bool:
+	if not is_instance_valid(node) or not (node as Light3D).is_visible_in_tree():
+		return false
+	var owner_torch := (node as Node).get_parent() as TorchPost3D
+	return owner_torch == null or owner_torch.is_burning()
+
+
 ## pos가 보이는가(낮이면 늘 true).
 static func lit_at(tree: SceneTree, pos: Vector3) -> bool:
 	if not is_night(tree):
 		return true
-	for l in tree.get_nodes_in_group(LIGHT_GROUP):
-		var light := l as Light3D
-		if light == null or not light.is_visible_in_tree():
-			continue
-		var owner_torch := light.get_parent() as TorchPost3D
-		if owner_torch != null and not owner_torch.is_burning():
-			continue
-		var r := float(light.get_meta(META_RADIUS, 0.0))
-		if WorldCoords3D.distance_xz(light.global_position, pos) <= r:
+	_gather(tree)
+	for i in _spots.size():
+		var dx := _spots[i].x - pos.x
+		var dz := _spots[i].z - pos.z
+		if sqrt(dx * dx + dz * dz) <= _radii[i] and _shining(_lights[i]):
 			return true
 	for m in tree.get_nodes_in_group("mercenaries_3d"):
-		if is_instance_valid(m) and m.get("alive") != false \
-				and WorldCoords3D.distance_xz((m as Node3D).global_position, pos) <= CARRY_RADIUS:
+		var p: Vector3 = m.global_position
+		var dx := p.x - pos.x
+		var dz := p.z - pos.z
+		if sqrt(dx * dx + dz * dz) <= CARRY_RADIUS and m.get("alive") != false:
 			return true
 	return false
 

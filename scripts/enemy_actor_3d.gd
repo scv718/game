@@ -667,8 +667,12 @@ var _route_gate_cache: Node3D = null
 ## 한가한 행군인가: CALM_RADIUS 안에 살아 있는 용병도, 닫힌 성문도 없다.
 ## (가장 넓은 교전 탐색은 암살자 HUNT_GIVE_UP 32유닛, 호위병은 동료 12 + 가로막기 7 = 19유닛)
 func _is_calm() -> bool:
+	var here := global_position
 	for m in get_tree().get_nodes_in_group("mercenaries_3d"):
-		if is_instance_valid(m) and m.get("alive") != false 				and WorldCoords3D.distance_xz(global_position, m.global_position) <= CALM_RADIUS:
+		var p: Vector3 = m.global_position
+		var dx := here.x - p.x
+		var dz := here.z - p.z
+		if sqrt(dx * dx + dz * dz) <= CALM_RADIUS and m.get("alive") != false:
 			return false
 	for g in get_tree().get_nodes_in_group("gates_3d"):
 		if is_instance_valid(g) and g.has_method("is_closed") and g.is_closed() 				and WorldCoords3D.distance_xz(global_position, g.global_position) <= CALM_RADIUS:
@@ -800,12 +804,17 @@ func get_direction() -> String:
 func _find_nearby_mercenary() -> Node:
 	var best: Node = null
 	var best_dist := attack_range
+	var here := global_position
 	for m in get_tree().get_nodes_in_group("mercenaries_3d"):
-		if not is_instance_valid(m):
+		var p: Vector3 = m.global_position
+		var dx := here.x - p.x
+		var dz := here.z - p.z
+		var d := sqrt(dx * dx + dz * dz)
+		# 근접은 사거리 밖의 용병을 고르지 않는다(원거리는 아래의 예외가 있어 끝까지 본다).
+		if d > attack_range and attack_range <= ATTACK_RANGE:
 			continue
 		if m.get("alive") == false or not _can_hit(m):
 			continue
-		var d := WorldCoords3D.distance_xz(global_position, m.global_position)
 		if d <= attack_range:
 			d = maxf(0.0, d - TRAITS.lure(m, self))
 		# 2026-11-23: 원거리는 성벽 위 용병을 먼저 노린다(같은 사거리 안이면 RANGED_WALL_BIAS만큼 가깝게 친다).
@@ -1020,16 +1029,8 @@ func _find_siege_target(delta: float) -> Node3D:
 	# 2026-11-16 성능: 다음 탐색 간격을 ±30% 흩어 한 웨이브가 같은 프레임에 일제히 훑지 않게 한다.
 	# (첫 탐색은 바로 한다. 늦추면 공성병이 옆 용병부터 붙잡는다.)
 	_siege_scan_cd = SIEGE_SCAN_INTERVAL * randf_range(0.7, 1.3)
-	var best: Node3D = null
-	var best_dist := MonsterRoles3D.SIEGE_SCAN if role == MonsterRoles3D.Role.SIEGE else SIEGE_SCAN_RANGE
-	for node in SiegeTarget3D.candidates(get_tree()):
-		if _siege_skip.has(node.get_instance_id()):
-			continue
-		var d := SiegeTarget3D.distance(node, global_position)
-		if d <= best_dist:
-			best_dist = d
-			best = node
-	return best
+	return SiegeTarget3D.nearest(get_tree(), global_position,
+		MonsterRoles3D.SIEGE_SCAN if role == MonsterRoles3D.Role.SIEGE else SIEGE_SCAN_RANGE, _siege_skip)
 
 
 ## 공성 대상에 붙어 interval 단위로 공격한다. 용병이 오면 교전을 우선하고,
@@ -1707,10 +1708,15 @@ func _aggro_mercenary() -> Node:
 		return null
 	var best: Node = null
 	var best_d := AGGRO_RADIUS
+	var here := global_position
 	for m in get_tree().get_nodes_in_group("mercenaries_3d"):
-		if not is_instance_valid(m) or m.get("alive") == false or not _can_hit(m):
+		var p: Vector3 = m.global_position
+		var dx := here.x - p.x
+		var dz := here.z - p.z
+		var d := sqrt(dx * dx + dz * dz)
+		if d >= AGGRO_RADIUS + TRAITS.LURE_MAX or m.get("alive") == false or not _can_hit(m):
 			continue
-		var d := WorldCoords3D.distance_xz(global_position, m.global_position) - TRAITS.lure(m, self)
+		d -= TRAITS.lure(m, self)
 		if d < best_d and _has_line_of_fire(m):
 			best_d = d
 			best = m

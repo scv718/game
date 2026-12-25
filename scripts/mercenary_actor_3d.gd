@@ -253,6 +253,20 @@ func _attach_mora_model() -> AnimationPlayer:
 	return player
 
 
+## 병사 몸동작은 그림일 뿐이다. 한 화면에 물리 틱이 몰리면(많으면 여덟 번) 첫 틱만 바로 옮기고 나머지는 그리기 전에 한 번에 옮긴다(2026-12-25).
+var _militia_delta := 0.0
+var _militia_frame := -1
+
+
+func _process(_delta: float) -> void:
+	if _militia == null or _militia_delta <= 0.0:
+		return
+	var moving := alive and state != MercState.DEAD
+	var aim := _target as Node3D if moving and is_instance_valid(_target) else null
+	_militia.advance(Vector2(velocity.x, velocity.z).length() if moving else 0.0, _militia_delta, _attack_cd + _militia_delta, _get_attack_interval(), aim, _attack_range(aim))
+	_militia_delta = 0.0
+
+
 const IDLE_SCAN := 0.15
 var _idle_scan_left := 0.0
 
@@ -284,8 +298,12 @@ func _physics_process(delta: float) -> void:
 	var moving := alive and state != MercState.DEAD
 	var speed := Vector2(velocity.x, velocity.z).length() if moving else 0.0
 	if _militia != null:
-		var aim := _target as Node3D if moving and is_instance_valid(_target) else null
-		_militia.advance(speed, delta, _attack_cd, _get_attack_interval(), aim, _attack_range(aim))
+		if _militia_frame == Engine.get_process_frames():
+			_militia_delta += delta   # _process에서 한 번에
+		else:
+			_militia_frame = Engine.get_process_frames()
+			var aim := _target as Node3D if moving and is_instance_valid(_target) else null
+			_militia.advance(speed, delta, _attack_cd, _get_attack_interval(), aim, _attack_range(aim))
 	elif _model3d != null:
 		_model3d.update(speed, delta)
 	elif _mora_animation == null:
@@ -1576,6 +1594,7 @@ func _tick_hit_flash(delta: float) -> void:
 func _on_attack_visual(attack_target: Node) -> void:
 	if _militia != null and is_instance_valid(attack_target) and attack_target is Node3D:
 		_militia.strike(attack_target as Node3D, _get_attack_interval())
+		_militia_delta = 0.0   # 쏘는(찌르는) 순간의 자세를 한 화면은 보여 준다
 		return
 	if _snare_aim != null and _snare_aim.left <= 0.0:
 		# 신호에는 선두를 유지하고 모델의 사격 방향은 발사 때 고정한 지점에 맞춘다.

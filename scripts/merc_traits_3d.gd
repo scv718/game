@@ -425,6 +425,9 @@ static func bias(actor: MercenaryActor3D, e: Node) -> float:
 	return score
 
 
+const LURE_MAX: float = N.lure + 14.0   # lure()가 줄 수 있는 가장 큰 값. 이보다 멀면 적이 계산하지 않는다
+
+
 ## 적이 이 용병을 얼마나 가깝게 치는가(클수록 먼저 노린다).
 static func lure(m: Node, by: EnemyActor3D) -> float:
 	var out: float = N.lure if m is MercenaryActor3D and m.traits.has("conspicuous") else 0.0

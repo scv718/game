@@ -51,8 +51,16 @@ func _input(event: InputEvent) -> void:
 		_mouse = get_global_transform_with_canvas().affine_inverse() * (event as InputEventMouseMotion).position
 
 
+var _seen := []
+
+
+## 카메라나 마우스가 움직이면 바로, 아니면 여섯 화면마다 다시 그린다(2026-12-25 성능).
 func _process(_delta: float) -> void:
-	queue_redraw()
+	var cam := get_viewport().get_camera_3d()
+	var now := [cam.global_transform, cam.size, _mouse, size] if cam != null else []
+	if now != _seen or Engine.get_process_frames() % 6 == 3:
+		_seen = now
+		queue_redraw()
 
 
 func get_hovered_building() -> Node3D:

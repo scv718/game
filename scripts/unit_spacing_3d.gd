@@ -59,8 +59,10 @@ func separate() -> int:
 			units.append(u)
 			side.append(g)
 	var grid := {}
+	var spots := PackedVector3Array()
 	for i in units.size():
 		var p: Vector3 = units[i].global_position
+		spots.append(p)
 		var key := Vector2i(floori(p.x / CELL), floori(p.z / CELL))
 		if not grid.has(key):
 			grid[key] = []
@@ -68,15 +70,20 @@ func separate() -> int:
 	var push := {}
 	var pairs := 0
 	for i in units.size():
-		var a: Vector3 = units[i].global_position
+		var a := spots[i]
 		var ka := Vector2i(floori(a.x / CELL), floori(a.z / CELL))
 		for dx in range(-1, 2):
 			for dz in range(-1, 2):
-				for j in grid.get(ka + Vector2i(dx, dz), []):
+				var cell = grid.get(ka + Vector2i(dx, dz))
+				if cell == null:
+					continue
+				for j in cell:
 					if j <= i:
 						continue
+					var b := spots[j]
+					if absf(b.x - a.x) > SAME_GAP + 0.01 or absf(b.z - a.z) > SAME_GAP + 0.01:
+						continue   # 같은 편 간격보다 멀면 더 볼 것이 없다
 					var gap := SAME_GAP if side[i] == side[j] else FOE_GAP
-					var b: Vector3 = units[j].global_position
 					var d := Vector2(b.x - a.x, b.z - a.z)
 					var dist := d.length()
 					if dist >= gap:

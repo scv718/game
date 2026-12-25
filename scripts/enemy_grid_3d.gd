@@ -26,10 +26,11 @@ static func _rebuild(tree: SceneTree) -> void:
 			continue
 		var p: Vector3 = (e as Node3D).global_position
 		var key := Vector2i(floori(p.x / CELL), floori(p.z / CELL))
-		var list: Array = _cells.get(key, [])
-		if list.is_empty():
-			_cells[key] = list
-		list.append(e)
+		var list = _cells.get(key)
+		if list == null:
+			_cells[key] = [e]
+		else:
+			list.append(e)
 
 
 ## pos 둘레 radius(XZ) 안의 살아 있는 적.

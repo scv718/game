@@ -23,7 +23,11 @@ static func guns(merc: MercenaryData) -> int:
 static func keep_idle(actor: Node3D, merc: MercenaryData) -> void:
 	if merc == null or not ElementSkills3D.LOOK_SKILLS.has(MercSprite3D.look_for(merc.id)):
 		return
-	var n := guns(merc)
+	# 총 수는 레벨이 오를 때만 바뀐다. 처음 뒤로는 0.25초마다 다시 센다(매 틱 스킬 칸을 새로 짜던 것, 2026-12-25).
+	var recount := (Engine.get_physics_frames() + actor.get_instance_id()) % 15 == 0 or not actor.has_meta("arsenal_guns")
+	if recount:
+		actor.set_meta("arsenal_guns", guns(merc))
+	var n := int(actor.get_meta("arsenal_guns"))
 	var cur: Node3D = idle_of(actor)
 	if cur != null and int(cur.get_meta("count", 0)) == n:
 		var cam := actor.get_viewport().get_camera_3d()

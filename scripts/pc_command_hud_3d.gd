@@ -513,7 +513,15 @@ func _draw_banner(b: Button, index: int, title: String, elite: String, post: Str
 		b.draw_circle(seat.get_center() - Vector2(0, 7 * k), 9 * k, Color(ink, 0.35))
 		b.draw_rect(Rect2(seat.position + Vector2(9 * k, 30 * k), Vector2(30 * k, 14 * k)), Color(ink, 0.35))
 	y = seat.end.y
-	_centered(b, leader if leader != "" else "부대장 없음", y + 16 * k, 12.5, ink)
+	var who := leader if leader != "" else "부대장 없음"
+	var points := 12.5
+	while fs(points) > 11 and Style.BODY.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, fs(points)).x > w - 6:   # 긴 이름은 카드처럼 줄이고
+		points -= 0.5
+	var wide := Style.BODY.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, fs(points)).x
+	var squeeze := minf(1.0, (w - 6) / maxf(1.0, wide))   # 그래도 넘치면 글자 폭을 좁혀 8자를 다 보인다
+	b.draw_set_transform(Vector2((w - wide * squeeze) / 2, y + 16 * k), 0.0, Vector2(squeeze, 1.0))
+	b.draw_string(Style.BODY, Vector2.ZERO, who, HORIZONTAL_ALIGNMENT_LEFT, -1, fs(points), ink)
+	b.draw_set_transform(Vector2.ZERO)
 	var total: int = men[0] + men[1]
 	var step := 9.0 * k + 1
 	for i in total:   # 병사 한 칸씩, 다섯씩 두 줄
