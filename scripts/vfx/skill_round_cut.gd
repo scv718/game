@@ -126,7 +126,7 @@ static func play(parent: Node, caster: Node3D, origin: Vector3, dir: Vector3, ra
 		var out := d.rotated(Y, TAU * k / 6.0)
 		SWEEP._sparks(parent, "gold_spark", origin + out * radius * 0.85 + Y * 1.4, Y.cross(out) + out * 0.5 + Y * 0.2, 7, 0.4, Vector2(9.0, 17.0), 20.0, hit * (0.68 + 0.3 * k / 5.0))
 	var dust: GPUParticles3D = PRO.emitter(parent, "quake_dust", Transform3D(Basis.IDENTITY, origin + Y * 0.25), [radius * 0.85, radius * 0.6], 18, 0.8, Vector2(2.2, 3.6), Vector2(0.3, 0.9), 0.0, 30.0, 0.0, hit - 0.04, 1.0, Vector2(4.0, 7.0), 5.0)
-	dust.material_override = SWEEP._tuned("quake_dust", {&"edge_soft": 0.9, &"opacity": 0.42, &"erode_from": 0.1}, 9)
+	dust.material_override = SWEEP._dust()
 	PRO.flash(parent, origin + Y * 2.2, Color("ffb268"), 1.9, radius + 3.0, 0.05, 0.24, hit - 0.06)
 
 

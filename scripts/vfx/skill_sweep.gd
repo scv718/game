@@ -164,7 +164,7 @@ static func play(parent: Node, caster: Node3D, origin: Vector3, dir: Vector3, re
 		var at := origin + out * reach * 0.8
 		var when := start + LEAD * u
 		var puff: GPUParticles3D = PRO.emitter(parent, "quake_dust", Transform3D(PRO._dir_basis(out, tangent + out * 0.5 + Y * 0.25), at + Y * 0.25), Vector3(reach * 0.14, 0.0, 0.3), 4, 0.7, Vector2(2.2, 3.6), Vector2(3.0, 6.0), 0.0, 20.0, 0.0, when, 0.9, Vector2.ZERO, 4.0)
-		puff.material_override = _tuned("quake_dust", {&"edge_soft": 0.9, &"opacity": 0.42, &"erode_from": 0.1}, 9)
+		puff.material_override = _dust()
 		_sparks(parent, "steel_spark", at + Y * 1.0, tangent + out * 0.4 + Y * 0.25, 7, 0.35, Vector2(8.0, 15.0), 24.0, when)
 	PRO.flash(parent, origin + d * reach * 0.6 + Y * 2.0, Color("dfe6ff"), 1.3, reach + 2.0, 0.03, 0.18, hit - 0.05)
 
@@ -227,6 +227,11 @@ static func _tuned(kind: String, values: Dictionary, priority: int) -> ShaderMat
 	return _mats[kind]
 
 
+## 옅고 부드러운 흙먼지
+static func _dust() -> ShaderMaterial:
+	return _tuned("quake_dust", {&"edge_soft": 0.9, &"opacity": 0.42, &"erode_from": 0.1}, 9)
+
+
 static func _card(parent: Node, at: Vector3, size: float, cut: float, turn: float) -> MeshInstance3D:
 	if _quad == null:
 		_quad = QuadMesh.new()
@@ -253,17 +258,18 @@ static func _glint(parent: Node, caster: Node3D, origin: Vector3) -> void:
 
 
 ## 맞은 적 하나: 벤 방향의 칼금과 별살 + 몸 전체 밝은 번쩍 + 불티 + 그림만 짧게 밀렸다 돌아오는 떨림(위치·판정은 그대로).
-static func land(parent: Node, target: Node3D, dir: Vector3) -> void:
+## size = 크기 배율, cut = 칼이 지나간 방향(비우면 옆으로).
+static func land(parent: Node, target: Node3D, dir: Vector3, size := 1.0, cut := Vector3.ZERO) -> void:
 	var d := Vector3(dir.x, 0.0, dir.z).normalized()
-	var along := Y.cross(d) * TURN
+	var along := Y.cross(d) * TURN if cut == Vector3.ZERO else cut.normalized()
 	var cb := Geo.view(parent)
 	var at := contact(target, 2.6)
-	var card := _card(parent, at + cb.z * 0.5, randf_range(4.6, 5.4), 1.0, atan2(along.dot(cb.y), along.dot(cb.x)) + randf_range(-0.3, 0.3))
+	var card := _card(parent, at + cb.z * 0.5, randf_range(4.6, 5.4) * size, 1.0, atan2(along.dot(cb.y), along.dot(cb.x)) + randf_range(-0.3, 0.3))
 	var tw := card.create_tween()
 	tw.tween_method(func(t: float) -> void: card.set_instance_shader_parameter(&"t", t), 0.0, 1.0, 0.24)
 	tw.tween_callback(card.queue_free)
-	_sparks(parent, "gold_spark", at, along + d * 0.5 + Y * 0.3, 10, 0.4, Vector2(7.0, 15.0), 32.0, 0.0)
-	react(parent, target, d * 0.5 + along * 0.35)
+	_sparks(parent, "gold_spark", at, along + d * 0.5 + Y * 0.3, roundi(10 * size), 0.4, Vector2(7.0, 15.0), 32.0, 0.0)
+	react(parent, target, (d * 0.5 + along * Vector3(0.35, 0.0, 0.35)) * minf(size, 1.0))
 
 
 static func contact(target: Node3D, height: float) -> Vector3:

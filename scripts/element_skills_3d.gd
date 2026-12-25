@@ -208,7 +208,7 @@ const SKILLS := {
 	"bow_mastery": {"name": "궁술 숙련", "tier": "passive", "kind": "passive", "mod": {"power": 1.1}, "cooldown": 0.0},
 	"bow_focus": {"name": "사격 집중", "tier": "passive", "kind": "passive", "mod": {"cooldown": 0.85}, "cooldown": 0.0},
 	"bow_watch": {"name": "공성 사냥꾼", "tier": "passive", "kind": "passive", "mod": {"cooldown": 0.85}, "cooldown": 0.0, "note": "스킬 재사용 -15%. 저격은 사거리 안 공성병, 지원병, 지휘관을 우선한다."},
-	"bow_aimed": {"name": "조준 사격", "tier": "basic", "kind": "single", "power": 1.7, "cooldown": 5.0, "arrows": true, "hit": "hit_spark", "sfx": "merc_bow_shot"},
+	"bow_aimed": {"name": "조준 사격", "tier": "basic", "kind": "single", "fx": "aimed", "power": 1.7, "cooldown": 5.0, "arrows": true, "hit": "hit_spark", "sfx": "merc_bow_shot"},
 	"bow_fixed_shot": {"name": "사선 고정", "tier": "basic", "kind": "fixed_shot", "power": 1.35, "width": 0.45, "cooldown": 5.0, "windup": 0.18, "arrows": true, "sfx": "merc_bow_shot", "note": "짧게 조준한 뒤 한 발을 직선으로 쏜다. 먼저 만난 적 한 명에게만 피해를 준다."},
 	"bow_split": {"name": "갈래 화살", "tier": "basic", "kind": "multi", "power": 1.0, "count": 3, "cooldown": 6.0, "arrows": true, "sfx": "skill_arrow_volley"},
 	"bow_leg": {"name": "다리 쏘기", "tier": "basic", "kind": "single", "power": 1.2, "slow": [0.55, 2.5], "cooldown": 6.0, "arrows": true, "hit": "hit_spark", "sfx": "merc_bow_shot"},
@@ -2198,17 +2198,27 @@ static func _glow_card(pos: Vector3, color: Color, size: float, dur: float, pare
 	tw.tween_callback(card.queue_free)
 
 
-## 화면 전체가 잠깐 그 색으로 물든다(더하기 혼합, HUD 아래 · 게임 화면 위).
-static func _screen_wash(parent: Node, color: Color, alpha: float, dur: float) -> void:
-	var layer := CanvasLayer.new()
-	layer.layer = -9  # PixelView3D 화면(-10) 바로 위, HUD 아래
+static var _wash_mat: CanvasItemMaterial
+
+
+## 재질을 쓸 때마다 만들면, 다 쓴 뒤 엔진이 셰이더까지 버려 다음번에 다시 준비한다 → 하나를 계속 쥐고 있는다.
+static func _wash_rect(color: Color, alpha: float) -> ColorRect:
+	if _wash_mat == null:
+		_wash_mat = CanvasItemMaterial.new()
+		_wash_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	var rect := ColorRect.new()
 	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rect.color = Color(color, alpha)
-	var cm := CanvasItemMaterial.new()
-	cm.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	rect.material = cm
+	rect.material = _wash_mat
+	return rect
+
+
+## 화면 전체가 잠깐 그 색으로 물든다(더하기 혼합, HUD 아래 · 게임 화면 위).
+static func _screen_wash(parent: Node, color: Color, alpha: float, dur: float) -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = -9  # PixelView3D 화면(-10) 바로 위, HUD 아래
+	var rect := _wash_rect(color, alpha)
 	layer.add_child(rect)
 	parent.get_tree().root.add_child(layer)
 	var tw := rect.create_tween()
@@ -2286,7 +2296,7 @@ static func _frost_dust(center: Vector3, radius: float, parent: Node) -> void:
 
 ## 2026-12-16 첫 발동 끊김 제거: 스킬마다 처음 쓸 때 그림·셰이더·파티클·소리를 만드느라 20~40ms, 첫 낙뢰는 프레임이
 ## ~200ms까지 멈췄다. 게임 시작 때 안 보이는 작은 화면(별도 World3D, 흔들림도 그 카메라에만)에서 한 번씩 그려 둔다.
-## 피해·소리 재생·화면 물들이기(_screen_wash)는 부르지 않는다. 한 번만 돈다.
+## 피해·소리 재생·진짜 화면 물들이기(_screen_wash)는 부르지 않는다. 한 번만 돈다.
 static var _warmed := false
 
 
@@ -2358,6 +2368,9 @@ static func warm_up(tree: SceneTree) -> void:
 	steps.append(func(): FX.PIERCE.warm(vp, c, dummy))
 	steps.append(func(): SwordArts3D.ROUND.warm(vp, c))
 	steps.append(func(): FX.CRUSH.warm(vp, c, dummy))
+	steps.append(func(): vp.add_child(_wash_rect(Color.WHITE, 0.1)))   # 화면 물들이기 재질: 진짜 화면이 아니라 이 작은 화면에만 칠한다
+	steps.append(func(): FX.CUTS.warm(vp, c, dummy))
+	steps.append(func(): FX.SHOT.warm(vp, c, dummy))
 	for def in SKILLS.values():  # 빛 판 재질은 색별로 하나씩
 		if def.has("light"):
 			var lt: Array = def.light

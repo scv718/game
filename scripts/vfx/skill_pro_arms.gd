@@ -15,8 +15,6 @@ static func play(art: String, def: Dictionary, parent: Node, origin: Vector3, di
 	if d == Vector3.ZERO:
 		return
 	match art:
-		"heavy_cut":
-			heavy_cut(parent, tp, d, hit)
 		"hold_line":
 			shock_front(parent, origin, d, float(def.get("reach", reach)), float(def.get("angle", 95.0)), hit, "steel")
 		"axe_rend":
@@ -26,9 +24,6 @@ static func play(art: String, def: Dictionary, parent: Node, origin: Vector3, di
 		"hamstring", "dagger_low":
 			low_cut(parent, tp, d, hit)
 		# 8묶음: 나머지 무기 기술 — 0.1초 남짓 작은 강철 초승달뿐이라 약했다(시트 batch8/sheet_weapons_before.jpg)
-		"quick_cut":
-			arc_cut(parent, tp, d, 2.6, -40.0, Color(0.85, 0.93, 1.0), hit - 0.04, "steel")
-			arc_cut(parent, tp, d, 2.4, 40.0, Color(0.6, 0.8, 1.0), hit + 0.08, "steel")
 		"lunge":
 			thrust(parent, origin, d, maxf(3.5, origin.distance_to(tp) + 1.5), tp, Color(0.85, 0.93, 1.0), hit - 0.03, "steel", 1.0)
 		"pierce":
@@ -54,23 +49,6 @@ static func play(art: String, def: Dictionary, parent: Node, origin: Vector3, di
 			# 끊김 표시: 맞은 머리 높이에서 사방으로 튀는 흰 별 + 짧은 고리
 			VOL.shell(parent, VOL.disk(0.82, 0.0), "steel", Transform3D(PRO._dir_basis(Y.cross(d), Y).scaled(Vector3(1.2, 1.0, 1.2)), tp + Y * 2.0), 0.3, hit, 0.0, Vector3(0.2, 1.0, 0.2), 0.1, 0.4)
 			PRO.emitter(parent, "steel_spark", Transform3D(Basis.IDENTITY, tp + Y * 2.0), 0.2, 16, 0.35, Vector2(0.08, 0.14), Vector2(5.0, 8.0), 2.0, 180.0, 0.0, hit, 1.0)
-
-
-## 내려 베기: 닿는 자리에 세로로 선 칼빛 한 줄 → 칼이 지나간 방향으로 땅이 길게 갈라지며 밑이 잠깐 달아오름, 흙·돌이 양옆으로 튐.
-## (참고: Diablo IV Hammer of the Ancients 지진선, Lost Ark 버서커 내려찍기 직선 균열)
-static func heavy_cut(parent: Node, tp: Vector3, d: Vector3, hit: float) -> void:
-	var across := Y.cross(d)
-	var foot := Vector3(tp.x, tp.y, tp.z)
-	VOL.shell(parent, VOL.wall(0.02), "steel", Transform3D(Basis(d, Y, -across).scaled(Vector3(3.4, 3.6, 1.0)), foot - d * 0.4), 0.22, hit - 0.04, 0.0, Vector3(1.0, 0.2, 1.0), 0.06, 0.3)
-	PRO.ground(parent, "crack", foot + d * 1.2 + Y * 0.04, Basis(across * 1.1, Y, d * 3.6), 1.3, 0.08, hit + 0.35, hit,
-			Color(0.05, 0.04, 0.03, 0.95), Color("ffb060"), Color("fff2d0"))
-	PRO.emitter(parent, "rock", Transform3D(PRO._dir_basis(across, Y + d * 0.2), foot + d * 0.8 + Y * 0.2), Vector3(0.3, 0.0, 1.4), 18, 0.7, Vector2(0.3, 0.6), Vector2(5.0, 9.0), 22.0, 35.0, 0.0, hit, 1.0)
-	PRO.emitter(parent, "steel_spark", Transform3D(Basis.IDENTITY, foot + Y * 0.6), 0.3, 22, 0.35, Vector2(0.08, 0.16), Vector2(7.0, 12.0), 10.0, 70.0, 0.0, hit, 1.0)
-	PRO.emitter(parent, "quake_dust", Transform3D(PRO._dir_basis(across, d + Y * 0.3), foot + d * 1.0 + Y * 0.3), Vector3(0.4, 0.0, 1.4), 6, 0.8, Vector2(1.6, 2.4), Vector2(1.5, 3.0), 0.0, 40.0, 0.0, hit + 0.02, 1.0)
-	PRO.flash(parent, foot + Y * 1.2, Color("ffe2b0"), 2.2, 4.0, 0.04, 0.25, hit)
-	for i in 4:   # a2: 금이 적 무리 밑에 가려 안 보였다 → 칼 방향으로 돌 이빨이 차례로 솟는 지진선
-		var at := foot + d * (0.7 + 0.8 * i) + across * (0.25 if i % 2 == 0 else -0.25)
-		ElementSkills3D._crystal(parent, at, Basis(across, -deg_to_rad(18.0)) * Basis(Y, i * 1.7), 0.9 - 0.08 * i, 1.8 - 0.2 * i, hit + 0.035 * i, 0.3, "rock")
 
 
 ## 전열 끊기·전열 파쇄: 내리찍은 자리에서 부채꼴 끝까지 밀려 나가는 충격 전선(밝은 결) + 그 뒤로 땅이 줄줄이 갈라지고 돌 조각이 솟았다 무너짐.

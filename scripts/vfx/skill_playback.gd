@@ -13,6 +13,8 @@ const SWEEP := preload("res://scripts/vfx/skill_sweep.gd")
 const CRUSH := preload("res://scripts/vfx/skill_crush.gd")
 const PIERCE := preload("res://scripts/vfx/skill_pierce.gd")
 const FIREBALL := preload("res://scripts/vfx/skill_fireball.gd")
+const CUTS := preload("res://scripts/vfx/skill_cuts.gd")
+const SHOT := preload("res://scripts/vfx/skill_shot.gd")
 const X := Vector3.RIGHT
 const Y := Vector3.UP
 const Z := Vector3.BACK
@@ -85,13 +87,14 @@ static func release(def: Dictionary, parent: Node, origin: Vector3, caster: Node
 	var source := Contact.source(caster, origin + Y * 1.2, dir)
 	var archery: bool = def.get("arrows", false) == true or def.get("ground3d") == "volley"
 	if archery:
-		_charge(parent, source, caster, dir, "sun", 0.47)
+		if not SHOT.is_aimed(def):
+			_charge(parent, source, caster, dir, "sun", 0.47)
 		if def.get("arrows", false):
 			_arrows(def, parent, source, hits, delay, caster)
 		return
 	if not Contact.COLORS.has(element):
 		return
-	if caster != null and (kind != "chain" or ElementSkills3D.PRO.legacy):  # 라이트닝 체인은 skill_chain.gd가 지팡이 끝까지 그린다
+	if caster != null and (kind != "chain" or ElementSkills3D.PRO.legacy) and not SHOT.is_stone(def):  # 라이트닝 체인은 skill_chain.gd가 지팡이 끝까지 그린다
 		_charge(parent, source, caster, dir, element, 0.64 if def.get("tier") == "high" else 0.43)
 	if def.has("proj"):
 		# 폭발은 시전 시점에 확정된 지점, 단일탄은 움직이는 표적을 따른다.
@@ -105,6 +108,8 @@ static func release(def: Dictionary, parent: Node, origin: Vector3, caster: Node
 		if not ElementSkills3D.PRO.legacy and kind in ["single", "proj_aoe"]:  # 2026-12-24 5묶음: 밝은 심·속성색 몸통·꼬리(경로와 시점은 그대로)
 			if kind == "proj_aoe" and element == "fire":   # 2026-12-25 화염구 전용 불덩이
 				FIREBALL.fly(parent, flight, delay)
+			elif SHOT.is_stone(def):   # 2026-12-25 돌 탄환 전용 돌덩이
+				SHOT.stone(parent, flight, delay)
 			else:
 				ElementSkills3D.PRO.comet(parent, flight, element, delay, kind == "proj_aoe")
 	elif kind == "chain":
@@ -144,7 +149,9 @@ static func _arrows(def: Dictionary, parent: Node, source: Vector3, hits: Array,
 		var arc := 0.0 if pierce or snipe else 0.56 + 0.38 * (i % 3)
 		var end := Contact.body(enemy, height)
 		var arrow = Projectile.fly(parent, source, end, delay, style, 1.14 if snipe else 1.0, enemy, arc, height, caster)
-		if not ElementSkills3D.PRO.legacy and arrow is Node3D:
+		if SHOT.is_aimed(def):   # 2026-12-25 조준 사격 전용 꼬리
+			SHOT.aimed(parent, arrow, delay)
+		elif not ElementSkills3D.PRO.legacy and arrow is Node3D:
 			KITS.arrow_trail(parent, arrow, delay, 2.2 if snipe else (1.4 if pierce else 1.0))   # 8묶음: 금빛 꼬리
 			if snipe:   # 8묶음 검토: 저격은 가장 굵은 빛줄기(발사점→표적)
 				KITS.beam_late(parent, source, end, 1.1, 0.32, delay)
@@ -156,6 +163,15 @@ static func land(def: Dictionary, parent: Node, target: Node3D, dir: Vector3, in
 			CRUSH.land(parent, target, dir)
 		else:
 			SWEEP.land(parent, target, dir)
+		return
+	if def.get("art") in ["quick_cut", "heavy_cut"] and not ElementSkills3D.PRO.legacy:   # 2026-12-25 빠른 베기·내려 베기
+		CUTS.land(parent, target, dir, def.art == "heavy_cut")
+		return
+	if SHOT.is_aimed(def):
+		SHOT.aimed_land(parent, target, dir)
+		return
+	if SHOT.is_stone(def):
+		SHOT.stone_land(parent, target, dir)
 		return
 	if def.get("arrows", false) and def.get("kind") == "line" and not ElementSkills3D.PRO.legacy:   # 2026-12-25 관통 화살
 		PIERCE.land(parent, target, dir)

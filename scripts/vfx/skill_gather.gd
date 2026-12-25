@@ -1,13 +1,17 @@
 extends MeshInstance3D
-## 화염구와 관통 화살의 준비(2026-12-25): 발사 직전 무기 끝에 불덩이가 부풀거나 빛살이 조여든다. 발사하거나 취소하면 바로 사라진다.
+## 화염구, 화살(관통·조준), 돌 탄환의 준비(2026-12-25): 발사 직전 무기 끝에 불덩이가 부풀거나 빛살이 조여들거나 돌 조각이 뭉친다. 발사하거나 취소하면 바로 사라진다.
 const Geo := preload("res://scripts/vfx/skill_geometry.gd")
 const Contact := preload("res://scripts/vfx/skill_contact.gd")
 const FIREBALL := preload("res://scripts/vfx/skill_fireball.gd")
 const PIERCE := preload("res://scripts/vfx/skill_pierce.gd")
+const SHOT := preload("res://scripts/vfx/skill_shot.gd")
 const CHAIN := preload("res://scripts/vfx/skill_chain.gd")
 const LEAD := 0.3
 var model: Node3D
 var fire := false
+var stone := false
+var small := false   # 조준 사격은 기본 기술이라 빛살이 작다
+var pebbles: Array[MeshInstance3D] = []
 
 
 ## 다음 발사가 화염구나 관통 화살이면 모으기를 붙인다. 모으는 중이면 true.
@@ -19,12 +23,16 @@ static func begin(actor: MercenaryActor3D, lead: float) -> bool:
 		return false
 	var def := CHAIN.next_skill(actor, lead)
 	var is_fire: bool = def.get("kind") == "proj_aoe" and def.get("element") == "fire"
-	if not is_fire and not (def.get("kind") == "line" and def.get("arrows", false)):
+	var is_stone := SHOT.is_stone(def)
+	var is_aimed := SHOT.is_aimed(def)
+	if not is_fire and not is_stone and not is_aimed and not (def.get("kind") == "line" and def.get("arrows", false)):
 		return false
 	var g := new()
 	g.name = &"SkillGather"
 	g.model = m
 	g.fire = is_fire
+	g.stone = is_stone
+	g.small = is_aimed
 	m.add_child(g)
 	return true
 
@@ -35,6 +43,12 @@ func _ready() -> void:
 	if fire:
 		mesh = FIREBALL.ball_mesh()
 		set_instance_shader_parameter(&"tail", 0.0)
+	elif stone:
+		ElementSkills3D._ensure_crystal()
+		mesh = ElementSkills3D._rock_mesh
+		material_override = ElementSkills3D._rock_mat
+		for i in 5:
+			pebbles.append(SHOT.rock(self, global_position))
 	else:
 		mesh = QuadMesh.new()
 		material_override = PIERCE._material("gather")
@@ -49,7 +63,14 @@ func _process(_delta: float) -> void:
 		return
 	var p := clampf(1.0 - lead / LEAD, 0.0, 1.0)
 	var view := Geo.view(model)
-	var size := FIREBALL.SIZE * lerpf(0.25, 1.05, p) if fire else 3.6
+	if stone:   # 흩어진 조각이 돌면서 모여들고 가운데 돌이 자란다
+		var tip := Contact.tip(model) + view.z * 0.4
+		SHOT.place(self, tip, p * 4.0, SHOT.STONE * lerpf(0.15, 1.0, p * p))
+		for i in pebbles.size():
+			var a := TAU * i / pebbles.size() + p * 5.0
+			SHOT.place(pebbles[i], tip + (view.x * cos(a) + view.y * sin(a)) * lerpf(1.7, 0.3, p * p) - view.y * (1.0 - p) * 0.7, p * 9.0 + i, lerpf(0.5, 0.3, p))
+		return
+	var size := FIREBALL.SIZE * lerpf(0.25, 1.05, p) if fire else (2.6 if small else 3.6)
 	global_transform = Transform3D(view.scaled(Vector3.ONE * size), Contact.tip(model) + view.z * 0.8)
 	if fire:
 		set_instance_shader_parameter(&"now", (1.0 - p) * -LEAD)

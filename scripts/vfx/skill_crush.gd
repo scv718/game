@@ -54,6 +54,13 @@ static func _material(kind: String) -> ShaderMaterial:
 	return m
 
 
+static func ground_mesh() -> PlaneMesh:
+	if _plane == null:
+		_plane = PlaneMesh.new()
+		_plane.size = Vector2(2.1, 2.1)
+	return _plane
+
+
 static func _part(parent: Node3D, mesh: Mesh, kind: String) -> MeshInstance3D:
 	var mi := Geo.make(parent, mesh, StringName("Crush_" + kind), parent.global_position, Basis.IDENTITY)
 	mi.material_override = _material(kind)
@@ -70,10 +77,7 @@ static func play(parent: Node, origin: Vector3, dir: Vector3, reach: float, angl
 	parent.add_child(root)
 	root.add_to_group(&"skill_vfx_3d")
 	root.global_transform = Transform3D(Basis(Y.cross(d) * SWEEP.TURN, Y, d), origin)   # 로컬 +Z = 앞, X = 무기가 나아가는 쪽
-	if _plane == null:
-		_plane = PlaneMesh.new()
-		_plane.size = Vector2(2.1, 2.1)
-	var ground := _part(root, _plane, "ground")
+	var ground := _part(root, ground_mesh(), "ground")
 	ground.transform = Transform3D(Basis.from_scale(Vector3(reach, 1.0, reach)), Y * 0.13)
 	_material("ground").set_shader_parameter(&"half_angle", deg_to_rad(angle * 0.5))
 	ground.set_instance_shader_parameter(&"reach", reach)
@@ -114,7 +118,7 @@ static func play(parent: Node, origin: Vector3, dir: Vector3, reach: float, angl
 	for k in 5:
 		var out := d.rotated(Y, deg_to_rad(angle) * ((k + 0.5) / 5.0 - 0.5))
 		var puff: GPUParticles3D = PRO.emitter(parent, "quake_dust", Transform3D(PRO._dir_basis(Y.cross(out), out + Y * 0.3), origin + out * reach * 0.55 + Y * 0.3), 0.5, 5, 0.9, Vector2(2.0, 3.6), Vector2(4.0, 9.0), 0.0, 14.0, 0.0, hit - 0.02, 1.0, Vector2.ZERO, 7.0)
-		puff.material_override = SWEEP._tuned("quake_dust", {&"edge_soft": 0.9, &"opacity": 0.42, &"erode_from": 0.1}, 9)
+		puff.material_override = SWEEP._dust()
 	PRO.emitter(parent, "rock", Transform3D(PRO._dir_basis(Y.cross(d), d * 0.7 + Y), origin + d * reach * 0.5 + Y * 0.3), reach * 0.3, 22, 0.7, Vector2(0.2, 0.5), Vector2(6.0, 12.0), 22.0, 38.0, 0.0, hit - 0.01, 1.0)
 	PRO.chunks(parent, origin + d * reach * 0.6 + Y * 0.3, 6, Vector2(0.24, 0.42), Vector2(5.0, 7.5), hit - 0.01, 0.75)
 	PRO.flash(parent, origin + d * reach * 0.5 + Y * 1.4, Color("ffe0b0"), 1.8, reach + 1.5, 0.02, 0.16, hit - 0.04)

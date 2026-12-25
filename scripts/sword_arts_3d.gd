@@ -12,6 +12,7 @@ const Geo := preload("res://scripts/vfx/skill_geometry.gd")
 const ARMS := preload("res://scripts/vfx/skill_pro_arms.gd")
 const SWEEP := preload("res://scripts/vfx/skill_sweep.gd")
 const CRUSH := preload("res://scripts/vfx/skill_crush.gd")
+const CUTS := preload("res://scripts/vfx/skill_cuts.gd")
 const ROUND := preload("res://scripts/vfx/skill_round_cut.gd")
 const CORE := Color(1.0, 0.97, 0.88)
 const EDGE := Color(1.0, 0.7, 0.3)
@@ -43,9 +44,12 @@ static func perform(def: Dictionary, caster: Node3D, origin: Vector3, dir: Vecto
 				_dash(caster, origin + dir * 0.7, 0.08, parent, 2)
 				_swing(caster, dir, hit, 2.2)
 				_swing(caster, dir, 0.23, 2.2)
-			_swoosh(origin + dir * 0.7, dir, 3.2, -70.0, 60.0, 0.11, parent, false, 0.0, 3.1, 1.0, ink)
-			_swoosh(origin + dir * 0.7, dir, 3.0, 60.0, -60.0, 0.11, parent, false, 0.12, 3.0, 1.0, ink)
-			_flash(tp, 2.5, parent, hit)
+			if ARMS.PRO.legacy:
+				_swoosh(origin + dir * 0.7, dir, 3.2, -70.0, 60.0, 0.11, parent, false, 0.0, 3.1, 1.0, ink)
+				_swoosh(origin + dir * 0.7, dir, 3.0, 60.0, -60.0, 0.11, parent, false, 0.12, 3.0, 1.0, ink)
+				_flash(tp, 2.5, parent, hit)
+			else:   # 2026-12-25 빠른 베기 전용 그림
+				CUTS.quick(parent, caster, origin, dir, first, hit)
 		"lunge":   # 살짝 물러섰다가 표적 앞까지 꿰뚫듯 돌진
 			if movable:
 				_dash(caster, origin - dir * 0.3, 0.05, parent, 0)
@@ -112,9 +116,12 @@ static func perform(def: Dictionary, caster: Node3D, origin: Vector3, dir: Vecto
 				_dash(caster, origin + dir * 1.0, hit, parent, 0)
 				_pose(caster, dir, WINDUP_FRAME, 0.0)   # 공중에서 칼을 치켜든 채 떨어지며 벤다
 				_swing(caster, dir, hit, 1.6)
-			_swoosh(tp, dir, 3.2, -130.0, 40.0, 0.1, parent, true, hit - 0.1, 3.1, 1.3, ink)
-			_land_crack(tp, 2.2, parent, hit)
-			_flash(tp, 4.5, parent, hit)
+			if ARMS.PRO.legacy:
+				_swoosh(tp, dir, 3.2, -130.0, 40.0, 0.1, parent, true, hit - 0.1, 3.1, 1.3, ink)
+				_land_crack(tp, 2.2, parent, hit)
+				_flash(tp, 4.5, parent, hit)
+			else:   # 2026-12-25 내려 베기 전용 그림
+				CUTS.heavy(parent, caster, origin, dir, float(def.get("reach", reach)), float(def.get("angle", 55.0)), hit)
 			ElementSkills3D._shake(parent, 0.22, 0.3, hit)
 		"round_cut":   # 제자리에서 두 바퀴 돌며 둘레를 모두 벤다
 			var r := float(def.get("radius", 4.5))
