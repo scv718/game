@@ -922,10 +922,8 @@ func _slat(parent: Node, icon: Texture2D, text: String, chip: String, callback: 
 	b.custom_minimum_size = Vector2(330, 48) * s
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.clip_text = true
-	b.icon = icon
 	b.add_theme_constant_override("icon_max_width", roundi(28 * s))
 	b.add_theme_constant_override("h_separation", roundi(11 * s))
-	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if icon == null or icon.get_width() < 150 or icon is AtlasTexture else CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	if chip != "":
 		var tab := PanelContainer.new()
 		tab.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -934,18 +932,35 @@ func _slat(parent: Node, icon: Texture2D, text: String, chip: String, callback: 
 		brass.content_margin_right = 11 * s
 		tab.add_theme_stylebox_override("panel", brass)
 		b.add_child(tab)
-		var label := _label(chip, tab)
+		var label := _label("", tab)
 		label.add_theme_font_size_override("font_size", fs(13.5 * LEFT))
 		label.add_theme_color_override("font_color", Style.DARK_TEXT)
 		label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
-		var need := tab.get_combined_minimum_size()
-		tab.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
-		tab.offset_left = -need.x - 12 * s
-		tab.offset_right = -12 * s
-		tab.offset_top = -need.y / 2 + 2 * s
-		tab.offset_bottom = need.y / 2 + 2 * s
-		box.content_margin_right = need.x + 18 * s
-	return _dress(b, box, 14 * LEFT, false)
+	_dress(b, box, 14 * LEFT, false)
+	_fill_slat(b, icon, text, chip)
+	return b
+
+
+## 널빤지의 글자, 그림, 놋쇠 칩 글자만 바꾼다(칩은 _slat이 만들어 둔 것을 쓴다).
+func _fill_slat(b: Button, icon: Texture2D, text: String, chip: String) -> void:
+	var s := k * LEFT
+	b.text = text
+	b.icon = icon
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if icon == null or icon.get_width() < 150 or icon is AtlasTexture else CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	if chip == "":
+		return
+	var tab: PanelContainer = b.get_child(0)
+	var label: Label = tab.get_child(0)
+	if label.text == chip:
+		return
+	label.text = chip
+	var need := tab.get_combined_minimum_size()
+	tab.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	tab.offset_left = -need.x - 12 * s
+	tab.offset_right = -12 * s
+	tab.offset_top = -need.y / 2 + 2 * s
+	tab.offset_bottom = need.y / 2 + 2 * s
+	b.get_theme_stylebox("normal").content_margin_right = need.x + 18 * s
 
 
 ## 널빤지의 놋쇠 칩 왼쪽에 붙는 작은 단추.
@@ -1133,12 +1148,27 @@ func _refresh_slats(battle: bool) -> void:
 	_slat_key = key
 	report = null
 	repairs = null
+	# 전투 목록은 적이 죽을 때마다, 다음 습격까지 남은 시간 때문에 1초마다 바뀐다. 다 새로 만들면 20~40ms라
+	# 이미 있는 줄은 글자와 그림만 바꾼다(2026-12-25). 낮 목록은 줄마다 누를 때 할 일이 달라 전처럼 새로 만든다.
+	var kept := {}
 	for child in slat_list.get_children():
-		slat_list.remove_child(child)
-		child.queue_free()
-	for r in rows:
-		var b := _slat(slat_list, r[1], r[2], r[3], r[4], r[5])
-		b.name = "Slat_" + str(r[0])
+		var tag: Array = child.get_meta("fight", [])
+		if battle and not tag.is_empty() and tag[1] == Style.night and rows.any(func(r): return r[0] == tag[0]):
+			kept[tag[0]] = child
+		else:
+			slat_list.remove_child(child)
+			child.queue_free()
+	for i in rows.size():
+		var r: Array = rows[i]
+		var b: Button = kept.get(r[0])
+		if b != null:
+			_fill_slat(b, r[1], r[2], r[3])
+		else:
+			b = _slat(slat_list, r[1], r[2], r[3], r[4], r[5])
+			b.name = "Slat_" + str(r[0])
+			if battle:
+				b.set_meta("fight", [r[0], Style.night])
+		slat_list.move_child(b, i)
 		if r.size() > 6:
 			_again_chip(b, r[6])
 		if r[0] == "report":

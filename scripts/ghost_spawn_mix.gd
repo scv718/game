@@ -95,7 +95,9 @@ func _night_paths(mercs: Array) -> Array:
 		looks[MercSprite3D.look_for(m.id)] = true
 		looks[MercSwords3D.borrowed(m)] = true
 	var spawner := get_tree().get_first_node_in_group("first_encounter_spawner_3d")
-	return GhostActor3D.look_paths(looks, spawner.next_looks() if spawner != null else {})
+	var foes: Dictionary = spawner.next_looks() if spawner != null else {}
+	# 왼쪽 적 목록이 쓰는 작은 그림(시트)도 함께. 밤 첫머리에 하나씩 읽느라 20~45ms 멈췄다(2026-12-25)
+	return GhostActor3D.look_paths(looks, foes) + foes.keys().filter(MonsterSprite3D.has_look).map(MonsterSprite3D.sheet_path)
 
 
 func _on_phase_changed(phase: int, _day_number: int) -> void:
