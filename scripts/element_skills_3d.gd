@@ -593,6 +593,8 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 		return 0
 	var dmg := maxi(1, roundi(base_damage * float(def.get("power", 1.0))))
 	var ink := FX.Contact.steel_for(caster) if def.has("art") else ""
+	if def.get("art") == "sweep" and not PRO.legacy and FX.CRUSH.wields(caster):
+		ink = "blunt"   # 명중 그림도 베인 자국 대신 충격으로
 	var first: Node3D = near[0]
 	if def.get("only_roles", false) and target_roles.is_empty():
 		target_roles = def.target_roles
@@ -839,25 +841,29 @@ static func _land(def: Dictionary, hits: Array, center: Vector3, dmg: int, dir: 
 		return
 	if not def.get("rune_action", {}).is_empty() and Runes3D.Combat.owner_of(def.rune_action) == null:
 		return
+	var fireball: bool = def.get("kind") == "proj_aoe" and def.get("element") == "fire" and not PRO.legacy   # 2026-12-25 화염구 전용 폭발(자국도 스스로 그린다)
 	if def.has("light") and not hits.is_empty():  # 2026-12-07 맞는 순간 주변을 밝힌다(사용자: 메테오 전후 비교에서 "아래가 훨 좋다")
 		var lt: Array = def.light
 		var area := str(def.get("kind", "")) in ["area", "proj_aoe", "self_aoe"]
 		var at: Vector3 = center if area or not is_instance_valid(hits[0]) else (hits[0] as Node3D).global_position
-		_impact_glow(at, Color(lt[0], lt[1], lt[2]), float(lt[3]), float(lt[4]), float(lt[5]), float(lt[6]), parent)
-	if def.has("mark"):  # 바닥 자국(그을음·젖은 땅): 범위 스킬은 가운데, 단일 스킬은 맞은 적 발밑
+		_impact_glow(at, Color(lt[0], lt[1], lt[2]), float(lt[3]) * (0.55 if fireball else 1.0), float(lt[4]), float(lt[5]), float(lt[6]), parent)
+	if def.has("mark") and not fireball:  # 바닥 자국(그을음·젖은 땅): 범위 스킬은 가운데, 단일 스킬은 맞은 적 발밑
 		var m: Array = def.mark
 		var spots: Array = [center] if def.get("kind", "") in ["area", "proj_aoe", "self_aoe"] else hits.filter(func(e): return is_instance_valid(e)).map(func(e): return e.global_position)
 		for at in spots:
 			_ground_patch(at, float(m[3]), parent, _patch_tex(), Color(m[0], m[1], m[2]), 1.0, 0.15, float(m[4]), 1.0)
 	if str(def.get("kind", "")) == "proj_aoe":
-		FX.Contact.burst(parent, center + FX.Geo.view(parent).y * 2.35, str(def.element), 1.38)
-		if not PRO.legacy:  # 2026-12-24 5묶음: 화염구 터짐(속성색 관 벽·불기둥·불씨)
-			PRO.impact(parent, center, center + Vector3.UP, str(def.element), float(def.get("radius", 2.5)) * 0.8)
+		if fireball:
+			FX.FIREBALL.burst(parent, center, float(def.get("radius", 2.5)))
+		else:
+			FX.Contact.burst(parent, center + FX.Geo.view(parent).y * 2.35, str(def.element), 1.38)
+			if not PRO.legacy:
+				PRO.impact(parent, center, center + Vector3.UP, str(def.element), float(def.get("radius", 2.5)) * 0.8)
 	Runes3D.Combat.Reactions.aim(def.get("rune_action", {}), hits, center)
 	for e in hits:
 		if not is_instance_valid(e) or not e.get("alive"):
 			continue
-		FX.land(def, parent, e, dir, ink)
+		FX.land(def, parent, e, (e.global_position - center).normalized() if def.get("art") == "round_cut" else dir, ink)
 		if def.has("expose_armor") and e.has_method("apply_armor_exposure"):
 			e.apply_armor_exposure(float(def.expose_armor))
 		if e.has_method("take_damage"):
@@ -1032,12 +1038,15 @@ static func _cast_piercing_bolt(def: Dictionary, origin: Vector3, dir: Vector3, 
 	var length := maxf(0.01, reach - Vector3(start.x - origin.x, 0.0, start.z - origin.z).dot(dir))
 	var end := start + dir * length
 	var travel := length / RangedSkills3D.SHOT_SPEED
-	FX.Contact.burst(parent, muzzle, "sun", 0.52)
 	var size := Vector2(length, float(def.width))
 	var state := {"front": -0.001, "hit": {}}
 	# 화살 홈에서 출발한 화면의 볼트가 원래 관통선을 넘어서 먼저 맞아 보이지 않게 한다.
 	var offset := muzzle - start
 	var join_at := minf(length, maxf(3.0, 1.7 * maxf(0.0, offset.dot(dir)) + 1.0))
+	if PRO.legacy:
+		FX.Contact.burst(parent, muzzle, "sun", 0.52)
+	else:   # 2026-12-25 관통 화살 전용 그림
+		FX.PIERCE.shoot(parent, muzzle, start, end, travel, join_at)
 	state.flight = FX.Projectile.fly(parent, muzzle, end, travel, "pierce", 1.0, null, 0.0, 3.0, null, func(t: float):
 		if not offset.is_zero_approx() and is_instance_valid(state.flight):
 			var remaining := 1.0 - smoothstep(0.0, join_at, t * length)
@@ -2345,6 +2354,10 @@ static func warm_up(tree: SceneTree) -> void:
 			steps.append(func(): PRO.emitter(vp, kind, Transform3D(Basis.IDENTITY, c), shape, 2, 0.2, Vector2(0.1, 0.2), Vector2(1.0, 2.0)))
 	steps.append(func(): preload("res://scripts/vfx/skill_pro_arms.gd")._slash(vp, PRO.VOL.wall(0.0), Transform3D(Basis.IDENTITY, c), Color.WHITE, 0.1, 0.0))
 	steps.append(func(): SwordArts3D.SWEEP.warm(vp, c, dummy))
+	steps.append(func(): FX.FIREBALL.warm(vp, c))
+	steps.append(func(): FX.PIERCE.warm(vp, c, dummy))
+	steps.append(func(): SwordArts3D.ROUND.warm(vp, c))
+	steps.append(func(): FX.CRUSH.warm(vp, c, dummy))
 	for def in SKILLS.values():  # 빛 판 재질은 색별로 하나씩
 		if def.has("light"):
 			var lt: Array = def.light

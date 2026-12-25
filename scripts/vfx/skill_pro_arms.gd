@@ -41,8 +41,6 @@ static func play(art: String, def: Dictionary, parent: Node, origin: Vector3, di
 			PRO._arc_front(parent, "steel", origin, d, float(def.get("reach", reach)), float(def.get("angle", 85.0)), 0.3, hit - 0.05, 1.4)
 			PRO.emitter(parent, "quake_dust", Transform3D(PRO._dir_basis(Y.cross(d), d + Y * 0.3), origin + d * 1.6 + Y * 0.3), Vector3(1.4, 0.0, 0.4), 10, 0.8, Vector2(1.4, 2.4), Vector2(3.0, 5.5), 0.0, 35.0, 0.0, hit, 1.0)
 			PRO.emitter(parent, "steel_spark", Transform3D(PRO._dir_basis(Y.cross(d), d), origin + d * 1.0 + Y * 1.0), 0.4, 20, 0.35, Vector2(0.06, 0.12), Vector2(6.0, 10.0), 6.0, 45.0, 0.0, hit, 1.0)
-		"round_cut":
-			round_cut(parent, origin, float(def.get("radius", 4.5)), hit)
 		"finisher":
 			x_cut(parent, tp, d, hit + 0.2)
 		"axe_hook":
@@ -196,14 +194,6 @@ static func blunt(parent: Node, tp: Vector3, d: Vector3, s: float, hit: float) -
 	PRO.emitter(parent, "quake_dust", Transform3D(Basis.IDENTITY, foot + Y * 0.2), [0.9 * s, 0.5 * s], int(8 * s), 0.7, Vector2(1.2, 1.9) * s, Vector2(0.4, 1.0), 0.0, 40.0, 0.0, hit, 1.0, Vector2(2.0, 3.5))
 	PRO.ground(parent, "crack", foot + Y * 0.04, Basis.IDENTITY.scaled(Vector3.ONE * 1.4 * s), 1.0, 0.05, 0.25, hit, Color(0.05, 0.04, 0.03, 0.8), Color("8fb4ff"), Color("e6efff"))
 	PRO.flash(parent, tp + Y * 1.2, Color("dce8ff"), 2.4 * s, 3.5, 0.04, 0.25, hit)
-
-
-## 회전 베기: 몸 둘레를 두 바퀴 도는 날빛 고리(돌아가며 사라짐) + 바깥으로 구르는 흙먼지 고리 + 사방 불티.
-static func round_cut(parent: Node, origin: Vector3, r: float, hit: float) -> void:
-	VOL.shell(parent, VOL.blades(2, 160.0, 0.18, 0.1), "steel", Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * r * 0.9), origin + Y * 1.0), 0.5, 0.0, 1.6, Vector3(0.5, 1.0, 0.5), 0.15, 0.45)
-	_slash(parent, VOL.blades(2, 170.0, 0.05, 0.1), Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * r * 0.88), origin + Y * 1.02), Color(1.0, 1.0, 1.0), 0.3, hit - 0.05)
-	PRO.emitter(parent, "quake_dust", Transform3D(Basis.IDENTITY, origin + Y * 0.2), [r * 0.7, r * 0.45], 14, 0.8, Vector2(1.4, 2.2), Vector2(0.4, 1.0), 0.0, 40.0, 0.0, hit, 1.0, Vector2(3.0, 5.0))
-	PRO.emitter(parent, "steel_spark", Transform3D(Basis.IDENTITY, origin + Y * 1.0), [r * 0.8, r * 0.7], 30, 0.35, Vector2(0.06, 0.12), Vector2(1.0, 2.0), 6.0, 30.0, 0.3, 0.0, 0.0, Vector2(4.0, 7.0))
 
 
 ## 결정타: 표적에 큰 붉은 X 두 줄(쇠빛 날 + 붉은 빛) + 땅에 X 베인 자국 + 큰 붉은 불티와 번쩍임.

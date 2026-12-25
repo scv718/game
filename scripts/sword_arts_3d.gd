@@ -11,6 +11,8 @@ const Contact := preload("res://scripts/vfx/skill_contact.gd")
 const Geo := preload("res://scripts/vfx/skill_geometry.gd")
 const ARMS := preload("res://scripts/vfx/skill_pro_arms.gd")
 const SWEEP := preload("res://scripts/vfx/skill_sweep.gd")
+const CRUSH := preload("res://scripts/vfx/skill_crush.gd")
+const ROUND := preload("res://scripts/vfx/skill_round_cut.gd")
 const CORE := Color(1.0, 0.97, 0.88)
 const EDGE := Color(1.0, 0.7, 0.3)
 const GHOST := Color(0.75, 0.88, 1.0, 0.55)
@@ -83,6 +85,9 @@ static func perform(def: Dictionary, caster: Node3D, origin: Vector3, dir: Vecto
 			if ARMS.PRO.legacy:
 				_swoosh(origin, dir, r, -half - 15.0, half + 15.0, 0.14, parent, false, 0.06, 3.1, 1.3, ink)
 				_flash(tp, 3.0, parent, hit)
+			elif CRUSH.wields(caster):   # 2026-12-25 철퇴·망치는 베지 않고 때린다
+				CRUSH.play(parent, origin, dir, r, half * 2.0, hit)
+				ElementSkills3D._shake(parent, 0.22, 0.2, hit)
 			else:   # 2026-12-25 가로 베기 전용 그림
 				SWEEP.play(parent, caster, origin, dir, r, half * 2.0, hit)
 				ElementSkills3D._shake(parent, 0.1, 0.12, hit)
@@ -115,9 +120,12 @@ static func perform(def: Dictionary, caster: Node3D, origin: Vector3, dir: Vecto
 			var r := float(def.get("radius", 4.5))
 			if movable:
 				_spin(caster, 2.0, hit, parent)
-			_swoosh(origin, dir, r, 0.0, 720.0, hit, parent, false, 0.0, 2.6, 1.2, ink)
-			_ring(origin, r * 0.4, r, parent, hit, 0.3)
-			ElementSkills3D._shake(parent, 0.1, 0.2, hit)
+			if ARMS.PRO.legacy:
+				_swoosh(origin, dir, r, 0.0, 720.0, hit, parent, false, 0.0, 2.6, 1.2, ink)
+				_ring(origin, r * 0.4, r, parent, hit, 0.3)
+			else:   # 2026-12-25 회전 베기 전용 그림
+				ROUND.play(parent, caster, origin, dir, r, hit)
+			ElementSkills3D._shake(parent, 0.1 if ARMS.PRO.legacy else 0.18, 0.2, hit)
 		"hold_line":   # 뛰어올라 땅을 내리찍어 앞줄에 충격파를 보낸다
 			if movable:
 				_leap(caster, 2.2, hit, parent)

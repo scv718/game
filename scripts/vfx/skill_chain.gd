@@ -177,18 +177,22 @@ static func gather(actor: MercenaryActor3D, lead: float) -> bool:
 		return true
 	if lead > GATHER or ElementSkills3D.PRO.legacy or model.get("weapon_hand") == null:
 		return false
+	if next_skill(actor, lead).get("kind") != "chain":
+		return false
+	var g := Gather.new()
+	g.name = &"ChainGather"
+	g.model = model
+	model.add_child(g)
+	return true
+
+
+## lead초 뒤 발사 때 나갈 기술의 정의(없으면 빈 사전)
+static func next_skill(actor: MercenaryActor3D, lead: float) -> Dictionary:
 	var slots := actor._ground_skill_slots()
 	for i in range(slots.size() - 1, -1, -1):   # 시전과 같은 순서: 높은 칸부터
-		if slots[i].def.get("kind", "") in ["passive", "trigger"] or float(actor._skill_cds.get(slots[i].id, 0.0)) > lead:
-			continue
-		if slots[i].def.get("kind") != "chain":
-			return false
-		var g := Gather.new()
-		g.name = &"ChainGather"
-		g.model = model
-		model.add_child(g)
-		return true
-	return false
+		if slots[i].def.get("kind", "") not in ["passive", "trigger"] and float(actor._skill_cds.get(slots[i].id, 0.0)) <= lead:
+			return slots[i].def
+	return {}
 
 
 static func play(parent: Node, from: Vector3, targets: Array, caster: Node3D = null) -> void:

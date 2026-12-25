@@ -257,19 +257,29 @@ static func land(parent: Node, target: Node3D, dir: Vector3) -> void:
 	var d := Vector3(dir.x, 0.0, dir.z).normalized()
 	var along := Y.cross(d) * TURN
 	var cb := Geo.view(parent)
-	var at := Contact.impact(target, 2.6)
-	if target.get("_monster_model") != null:   # 공용 계산은 카메라를 보는 그림 기준이라 서 있는 3D 적은 머리 위로 뜬다 → 몸 중앙으로
-		at += (Y - cb.y) * 2.6
+	var at := contact(target, 2.6)
 	var card := _card(parent, at + cb.z * 0.5, randf_range(4.6, 5.4), 1.0, atan2(along.dot(cb.y), along.dot(cb.x)) + randf_range(-0.3, 0.3))
 	var tw := card.create_tween()
 	tw.tween_method(func(t: float) -> void: card.set_instance_shader_parameter(&"t", t), 0.0, 1.0, 0.24)
 	tw.tween_callback(card.queue_free)
 	_sparks(parent, "gold_spark", at, along + d * 0.5 + Y * 0.3, 10, 0.4, Vector2(7.0, 15.0), 32.0, 0.0)
+	react(parent, target, d * 0.5 + along * 0.35)
+
+
+static func contact(target: Node3D, height: float) -> Vector3:
+	var at := Contact.impact(target, height)
+	if target.get("_monster_model") != null:   # 공용 계산은 카메라를 보는 그림 기준이라 서 있는 3D 적은 머리 위로 뜬다 → 몸 중앙으로
+		at += (Y - Geo.view(target).y) * height
+	return at
+
+
+## 맞은 몸: 온몸이 번쩍이고 그림만 shove(m)만큼 밀렸다 돌아온다(위치·판정은 그대로).
+static func react(parent: Node, target: Node3D, shove: Vector3) -> void:
 	var visual := target.get("_visual") as Node3D
 	if visual == null or not visual.is_inside_tree():
 		return
 	_whiten(visual, target.get("_sprite") as AnimatedSprite3D, parent)
-	var push := visual.get_parent_node_3d().global_basis.inverse() * (d * 0.5 + along * 0.35)
+	var push := visual.get_parent_node_3d().global_basis.inverse() * shove
 	var last := [Vector3.ZERO]
 	var jolt := visual.create_tween()
 	jolt.tween_method(func(t: float) -> void:

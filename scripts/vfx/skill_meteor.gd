@@ -461,6 +461,10 @@ func _rays(ground: Vector3) -> void:
 		var high := rng.randf_range(0.6, 2.3)
 		var length := rng.randf_range(0.45, 1.25)
 		_ray(list, PI * 0.5 + rng.randfn(0.0, 0.07), 0.0, length, rng.randf_range(0.016, 0.042), rng.randf_range(0.0, 0.22), rng.randf_range(0.22, 0.5), high / length, 1.0, 2.0, 1.0, rng, [-0.42, -0.1, 0.3][i % 3] + rng.randfn(0.0, 0.1))
+	_spawn_rays(list, ground + Y * 1.2 + _view.z * 0.8)
+
+
+func _spawn_rays(list: Array[Dictionary], at: Vector3) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -477,7 +481,7 @@ func _rays(ground: Vector3) -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.custom_aabb = AABB(-Vector3.ONE * _radius * 4.0, Vector3.ONE * _radius * 8.0)
 	add_child(mi)
-	mi.global_position = ground + Y * 1.2 + _view.z * 0.8
+	mi.global_position = at
 	mi.set_instance_shader_parameter(&"age", 0.0)
 	var tw := mi.create_tween()
 	tw.tween_method(func(t: float) -> void: mi.set_instance_shader_parameter(&"age", t), 0.0, RAYS_LEN, RAYS_LEN)

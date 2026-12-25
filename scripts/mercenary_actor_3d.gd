@@ -17,6 +17,7 @@ const WEIGHT_BREAK := preload("res://scripts/weight_break_3d.gd")
 const LEGEND := preload("res://scripts/legendary_kits_3d.gd")
 const VFX_PROFILES = preload("res://scripts/mercenary_vfx_profiles_3d.gd")
 const TRAITS := preload("res://scripts/merc_traits_3d.gd")
+const GATHER := preload("res://scripts/vfx/skill_gather.gd")
 
 ## TASK-3D-CMB-001-1 Mercenary Actor3D.
 ## 기존 mercenary_actor.gd(CharacterBody2D)의 자동전투 FSM을 3D Runtime으로 이전한
@@ -612,6 +613,8 @@ func _prepare_attack_vfx(turn_slots: Array) -> void:
 	if merc_data != null and merc_data.merc_class == MercenaryData.MercClass.MAGE \
 			and SKILL_FX.Lightning.Chain.gather(self, lead):
 		return  # 라이트닝 체인만의 모으기(2026-12-25)
+	if merc_data != null and merc_data.is_ranged() and GATHER.begin(self, lead):
+		return  # 화염구·관통 화살의 모으기(2026-12-25)
 	if lead > 0.16:
 		return
 	if merc_data and merc_data.is_ranged():

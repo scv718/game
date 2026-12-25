@@ -10,6 +10,9 @@ const Blade := preload("res://scripts/vfx/skill_blade.gd")
 const Currents := preload("res://scripts/vfx/skill_currents.gd")
 const Fire := preload("res://scripts/vfx/skill_fire.gd")
 const SWEEP := preload("res://scripts/vfx/skill_sweep.gd")
+const CRUSH := preload("res://scripts/vfx/skill_crush.gd")
+const PIERCE := preload("res://scripts/vfx/skill_pierce.gd")
+const FIREBALL := preload("res://scripts/vfx/skill_fireball.gd")
 const X := Vector3.RIGHT
 const Y := Vector3.UP
 const Z := Vector3.BACK
@@ -100,7 +103,10 @@ static func release(def: Dictionary, parent: Node, origin: Vector3, caster: Node
 		var lift := 0.0 if kind == "line" else 0.38
 		var flight := Projectile.fly(parent, source, end, delay, element, 1.22 if kind == "proj_aoe" else 1.0, follow, lift, 3.0, caster)
 		if not ElementSkills3D.PRO.legacy and kind in ["single", "proj_aoe"]:  # 2026-12-24 5묶음: 밝은 심·속성색 몸통·꼬리(경로와 시점은 그대로)
-			ElementSkills3D.PRO.comet(parent, flight, element, delay, kind == "proj_aoe")
+			if kind == "proj_aoe" and element == "fire":   # 2026-12-25 화염구 전용 불덩이
+				FIREBALL.fly(parent, flight, delay)
+			else:
+				ElementSkills3D.PRO.comet(parent, flight, element, delay, kind == "proj_aoe")
 	elif kind == "chain":
 		Lightning.chain(parent, source, hits, caster)
 	elif element == "lightning" and kind in ["single", "self_aoe"]:
@@ -145,8 +151,14 @@ static func _arrows(def: Dictionary, parent: Node, source: Vector3, hits: Array,
 
 
 static func land(def: Dictionary, parent: Node, target: Node3D, dir: Vector3, ink: String) -> void:
-	if def.get("art") == "sweep" and not ElementSkills3D.PRO.legacy:   # 2026-12-25 가로 베기 전용 명중 그림
-		SWEEP.land(parent, target, dir)
+	if def.get("art") in ["sweep", "round_cut"] and not ElementSkills3D.PRO.legacy:   # 2026-12-25 가로 베기·회전 베기 전용 명중 그림
+		if ink == "blunt":
+			CRUSH.land(parent, target, dir)
+		else:
+			SWEEP.land(parent, target, dir)
+		return
+	if def.get("arrows", false) and def.get("kind") == "line" and not ElementSkills3D.PRO.legacy:   # 2026-12-25 관통 화살
+		PIERCE.land(parent, target, dir)
 		return
 	if def.has("art"):
 		Blade.strike(parent, target, str(def.art), ink, dir, def.get("_bash_contact", Callable()))
@@ -159,7 +171,7 @@ static func land(def: Dictionary, parent: Node, target: Node3D, dir: Vector3, in
 		var point := Contact.impact(target, 1.15 if leg else 2.85)
 		var snipe: bool = def.get("hit") == "critical_burst"
 		if not ElementSkills3D.PRO.legacy:   # 8묶음: 작은 불티 하나 → 금빛 불티·고리·번쩍임(다리·발묶음은 발밑까지)
-			var mode := "snipe" if snipe else ("low" if leg else ("pierce" if def.get("kind") == "line" else "single"))
+			var mode := "snipe" if snipe else ("low" if leg else "single")
 			KITS.arrow_hit(parent, point, target.global_position, dir, 1.6 if snipe else (1.0 if kind == "single" else 0.8), mode)
 		else:
 			Contact.burst(parent, point, "sun", 1.25 if snipe else (0.8 if kind == "single" else 0.55))

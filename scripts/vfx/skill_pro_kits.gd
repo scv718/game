@@ -145,7 +145,7 @@ static func arrow_trail(parent: Node, arrow: Node3D, flight: float, s := 1.0, lo
 
 ## 화살이 꽂힐 때(8묶음 검토: 머리 위 금색 고리 제거, 활마다 다르게).
 ## mode: "single" 가슴에서 화살 방향 앞으로 튀는 불티 + 나무 조각·먼지 / "low" 발밑에서 튐(다리 쏘기·발묶음·발치 꿰기)
-##       "pierce" 적을 뚫고 뒤로 지나가는 빛줄 / "snipe" 가장 굵은 빛줄기(시전자→적) + 큰 튐
+##       "snipe" 가장 굵은 빛줄기(시전자→적) + 큰 튐
 static func arrow_hit(parent: Node, point: Vector3, foot: Vector3, dir: Vector3, s: float, mode := "single") -> void:
 	var d := dir.slide(UP).normalized() if dir.slide(UP).length() > 0.01 else Vector3.FORWARD
 	var at := foot + UP * 0.25 if mode == "low" else point
@@ -157,8 +157,6 @@ static func arrow_hit(parent: Node, point: Vector3, foot: Vector3, dir: Vector3,
 	PRO.flash(parent, at, Color("ffd27a"), 1.8 * s, 3.5 * s, 0.03, 0.18)
 	if mode == "low":
 		PRO.emitter(parent, "quake_dust", Transform3D(Basis.IDENTITY, foot + UP * 0.2), [0.5, 0.3], 5, 0.6, Vector2(0.9, 1.4), Vector2(0.4, 1.0), 0.0, 40.0, 0.0, 0.0, 1.0, Vector2(1.2, 2.2))
-	elif mode == "pierce":   # 적을 뚫고 4m 뒤로 지나가는 빛줄
-		_beam(parent, point - d * 0.3, point + d * 4.5, 0.5 * s, 0.22)
 	elif mode == "snipe":   # 큰 튐 한 겹 더(빛줄기는 발사 때 beam_late)
 		PRO.emitter(parent, "gold_spark", cone, 0.2, 30, 0.45, Vector2(0.12, 0.22), Vector2(8.0, 14.0), 6.0, 20.0, 0.0, 0.0, 1.0)
 
