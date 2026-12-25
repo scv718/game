@@ -6,6 +6,7 @@ uniform float atlas_row = -1.0;
 
 varying flat vec2 frame_cell;
 varying flat vec3 leaf_tone;
+varying flat float grove_tone;
 varying flat float snow_cover;
 
 float tree_hash(vec2 p) {
@@ -21,12 +22,13 @@ void vertex() {
 	float growth = tree_hash(floor(origin.zx*3.)+vec2(.3,5.));
 	float grove = tree_hash(floor(origin.xz*.045));
 	leaf_tone = vec3(1.);
+	grove_tone = grove;
 	snow_cover = 0.;
 	frame_cell = vec2(floor(seed*8.), atlas_row);
 	if (atlas_row >= 0.) {
 		extent.x *= .895 + .17*growth;
-		float sunlight = .88 + .17*grove + .12*growth;
-		leaf_tone = mix(vec3(.92,.994,1.054), vec3(1.081,1.,.895), grove) * sunlight;
+		float sunlight = .87 + .15*grove + .11*growth;
+		leaf_tone = mix(vec3(.82,1.035,1.025), vec3(1.105,1.045,.79), grove) * sunlight;
 	}
 #ifdef FROSTED_BRANCHES
 	float cold = smoothstep(688.,1120.,-origin.z);
@@ -55,6 +57,11 @@ void fragment() {
 		leaf = textureLod(foliage, (UV+frame_cell) / vec2(8.,6.), level);
 	}
 	vec3 rgb = leaf.rgb * tint.rgb * leaf_tone;
+	float foliage_mask = smoothstep(.015,.12,leaf.g-max(leaf.r*.94,leaf.b*.86));
+	float crown_layer = floor(clamp((1.-UV.y)*5.,0.,4.))/4.;
+	float layer_light = clamp(.14+.61*grove_tone+.25*crown_layer,0.,1.);
+	vec3 layered_tone = mix(vec3(.72,.99,.96),vec3(1.13,1.105,.69),layer_light);
+	rgb = mix(rgb,rgb*layered_tone,foliage_mask*.68);
 #ifdef FROSTED_BRANCHES
 	float tip = smoothstep(.072,.23,leaf.g)*smoothstep(.01,.05,leaf.g-leaf.r*.86);
 	float dust = snow_cover * tip * (1.-smoothstep(.65,.96,UV.y));
