@@ -86,25 +86,21 @@ func _run() -> void:
 	var gaps := {}
 	for k in [["just outside", just_out], ["in the passage", in_gap], ["far outside", far_out]]:
 		gaps[k[0]] = _path_gap(inside, k[1])
-	print("before rebake (link only): %s" % str(gaps))
+	print("right after the breach: %s" % str(gaps))
 	for k in gaps:
-		_check(float(gaps[k]) < 1.0, "before rebake: path from inside reaches %s (end %.2f away)" % [k, gaps[k]])
-	# 재굽기(비동기)가 끝날 때까지
+		_check(float(gaps[k]) < 1.0, "with the link: path from inside reaches %s (end %.2f away)" % [k, gaps[k]])
+	# 2026-12-26: 성문은 전체 재굽기 없이 길목 지도만 바뀐다. 다리를 꺼도 지도만으로 닿아야 한다.
 	var baked: int = nav.nav_rebuild_count
-	var done := [false]
-	nav.navigation_baked.connect(func(): done[0] = true)
-	for i in 20 * 60:
-		await physics_frame
-		if done[0]:
-			break
-	await _physics(10)
-	_check(done[0], "navmesh rebaked after the breach (%d→%d)" % [baked, nav.nav_rebuild_count])
+	await _physics(120)
+	west._nav_link.enabled = false
+	await _physics(120)
+	_check(nav.nav_rebuild_count == baked, "the breach needs no full rebake (%d→%d)" % [baked, nav.nav_rebuild_count])
 	gaps.clear()
 	for k in [["just outside", just_out], ["in the passage", in_gap], ["far outside", far_out]]:
 		gaps[k[0]] = _path_gap(inside, k[1])
-	print("after rebake: %s" % str(gaps))
+	print("passage map only: %s" % str(gaps))
 	for k in gaps:
-		_check(float(gaps[k]) < 1.0, "after rebake: path from inside reaches %s (end %.2f away)" % [k, gaps[k]])
+		_check(float(gaps[k]) < 1.0, "passage map only: path from inside reaches %s (end %.2f away)" % [k, gaps[k]])
 
 	# 실제 추격: 성 안 용병, 성문 바로 밖 적(맞아도 안 죽게 체력 크게, 움직이지 않게).
 	var roster: Node = get_first_node_in_group("mercenary_roster_3d")

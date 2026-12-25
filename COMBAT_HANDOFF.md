@@ -439,3 +439,16 @@ Godot 4.7.1에서 저장 경로를 분리해 실행했다. 검증 PC 로그는 `
 - 보폭을 바꾸면 출력의 `travel`을 `VillageBody3D.STRIDE`에, 병사 달리기의 `unit`을 `RUN_STRIDE`에 옮겨 적는다. 틀리면 발이 미끄러진다.
 - 통과: baseline_3d_health, militia_motion, villager_life, merc_swords, brace_strike, sidestep_thrust, town_npcs, ghost_figure. 변경 전 파일로도 실패하는 것: advanced_vfx, weight_break(늘), skill_vfx의 저격 시간, soldier_ghost_return의 궁수 사격(가끔).
 - 남은 것: 긴 로브 용병 둘(temple_healer, grove_herbalist)은 무릎을 들 때 옷이 조금 뚫린다.
+
+## 2026-12-26 성문 길목 따로 떼기 (던전세션)
+
+- 전후 숫자와 확인한 것 `D:/game-art/battle-perf-20261225/GATE.md`. 사용자가 승인한 "가"안이라 길 지도 파일(`navigation_manager_3d.gd`, `navigation_policy_3d.gd`)을 고쳤다.
+- **마을 성문 넷은 이제 전체 굽기에 들어가지 않는다.** 굽기가 끝나면 `gate_nav_cut_3d.gd`가 성문 자리의 다각형을 떼어 성문마다 작은 region 하나로 만들고, 열림용과 닫힘용 지도 두 장을 들고 있는다. 여닫기, 붕괴, 수리는 `NavigationPolicy3D.gate_changed(gate)` 한 줄로 지도만 갈아 끼운다. **`nav_rebuild_count`는 늘지 않는다.** 성문이 바뀐 것을 굽기 횟수로 기다리면 안 된다.
+- 지도가 실제로 바뀌는 데는 전처럼 1초쯤, 바쁠 때는 2초 가까이 걸린다(엔진이 뒤에서 바꾼다).
+- 성벽, 건물, 들판에 따로 세우는 `Gate3D`는 전처럼 전체를 다시 굽는다. 굽는 도중에 바뀐 성문은 결과를 놓을 때의 상태를 따른다.
+- region 두 개를 `enabled`로 켜고 끄면 안 된다(꺼 둔 쪽의 변도 이음새로 세어 열린 길이 끊긴다). `NavigationRegion3D` 노드는 월드에 하나라는 약속은 그대로라서 길목은 노드 없이 서버 RID로 둔다.
+- 성문 모양이나 자리(`passage_size`, footprint)를 바꾸면 전체 굽기를 한 번 불러야 새 자리로 다시 떼어진다. 두 성문을 아주 가까이 붙이면 떼는 계산을 고쳐야 한다(파일 머리의 `shortcut:`).
+- **같이 고친 원래 있던 문제 둘**
+  - 문을 열자마자 내보낸 용병이 문 앞에서 멈췄다. 이제 성문이 바뀐 뒤 4초 안에 찾은 길이 막히면 포기하지 않고 다시 찾는다(`NavigationPolicy3D.path_outdated`, `mercenary_actor_3d.gd::_move_towards`).
+  - 가까이에 용병도 닫힌 문도 없을 때 성문이 부서지면 적이 부서진 문 가운데에 영영 멈춰 설 수 있었다. 이제 향하던 문이 열리거나 부서지면 12칸 안의 적은 곧장 지나간다(`enemy_actor_3d.gd::_tick_move_route`).
+- 검사: `tests/gate_passage_map_3d_test.gd`(열린 문 양방향, 닫힌 문, 부서짐과 수리, 무너진 성벽, 굽는 도중 여닫기, 바뀐 직후). `tests/gate_rubble_reach_3d_test.gd`의 "부서진 뒤 다시 굽는다"는 약속이 바뀌어 "굽지 않고도 길이 난다"로 고쳤다.

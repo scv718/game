@@ -1122,6 +1122,11 @@ func _move_towards(dest: Vector3, delta: float) -> bool:
 		return true
 	if status == NavigationPolicy3D.PathStatus.BLOCKED:
 		velocity = Vector3.ZERO
+		# 문을 열자마자 내보내면 닫힌 지도로 찾은 길이 문 앞에서 끝난다. 포기하지 말고 새 지도로 다시 찾는다.
+		if NavigationPolicy3D.path_outdated(_nav_query_ms):
+			if Time.get_ticks_msec() - _nav_query_ms >= 500:
+				_begin_move(dest)
+			return true
 		return false
 	if _check_stuck(delta):
 		velocity = Vector3.ZERO

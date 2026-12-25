@@ -615,7 +615,13 @@ func _tick_move_route(delta: float) -> void:
 			state = EnemyState.CORE_ATTACK
 			return
 		dest = _core_target.get_defense_attack_point(global_position)
-	var route_gate: Node3D = _route_gate_cache if _calm_left > 0.0 and is_instance_valid(_route_gate_cache) else _find_route_gate(dest)
+	var route_gate: Node3D = _route_gate_cache if _calm_left > 0.0 and is_instance_valid(_route_gate_cache) and _route_gate_cache.is_closed() else _find_route_gate(dest)
+	# 향하던 성문이 방금 열리거나 부서졌다: 길 지도는 1초쯤 늦으므로 다른 문으로 돌아가지 말고 곧장 지나간다.
+	if route_gate == null and is_instance_valid(_route_gate_cache) and _route_gate_cache.is_open() \
+			and WorldCoords3D.distance_xz(global_position, _route_gate_cache.global_position) <= BREACH_GROUP_RADIUS:
+		_start_gap_walk(_route_gate_cache)
+		_route_gate_cache = null
+		return
 	_route_gate_cache = route_gate
 	if route_gate != null:
 		dest = route_gate.global_position

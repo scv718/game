@@ -88,6 +88,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_join_cut()
+	_free_gates()
 	if _private_map.is_valid():
 		NavigationServer3D.free_rid(_private_map)
 		_private_map = RID()
@@ -150,8 +152,8 @@ func rebuild_navigation() -> void:
 	_bake_generation += 1
 	nav_rebuild_count += 1
 	NavigationServer3D.bake_from_source_geometry_data(nav_mesh, source_geometry)
-	_region.navigation_mesh = nav_mesh
-	navigation_baked.emit()
+	var gates := _town_gates()
+	_assign(nav_mesh, gates, GATE_CUT.cut(nav_mesh, _gate_boxes(gates)))
 
 
 ## 런타임 churn용 비동기 rebuild. parse는 동기로 최신 정적 collider 스냅샷을 만들고,
@@ -180,14 +182,98 @@ func rebuild_navigation_async() -> void:
 
 
 func _on_async_bake_finished(nav_mesh: NavigationMesh, generation: int) -> void:
+	if not is_inside_tree():
+		_async_bake_active = false
+		return
+	# 성문 길목 자르기는 다각형 수만 개를 훑으므로 이어서 일꾼 스레드에서 한다.
+	var gates := _town_gates()
+	var boxes := _gate_boxes(gates)
+	_cut_task = WorkerThreadPool.add_task(func():
+		_on_gates_cut.call_deferred(nav_mesh, generation, gates, GATE_CUT.cut(nav_mesh, boxes)))
+
+
+func _on_gates_cut(nav_mesh: NavigationMesh, generation: int, gates: Array, cuts: Array) -> void:
+	_join_cut()
 	_async_bake_active = false
 	if generation == _bake_generation and is_inside_tree() \
 			and _region != null and is_instance_valid(_region):
-		_region.navigation_mesh = nav_mesh
-		navigation_baked.emit()
+		_assign(nav_mesh, gates, cuts)
 	if _async_bake_respin:
 		_async_bake_respin = false
 		rebuild_navigation_async()
+
+
+## 일꾼 일은 꼭 거둬야 한다(거두지 않으면 게임을 끌 때 튕긴다).
+var _cut_task := -1
+
+func _join_cut() -> void:
+	if _cut_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_cut_task)
+	_cut_task = -1
+
+
+## ── 성문 길목(2026-12-26) ──
+## 마을 성문은 굽기에서 빼고(늘 열린 것처럼 굽는다), 구운 지도에서 성문 자리에 걸친 다각형을 떼어 성문마다
+## 작은 region 하나로 두고 열림용·닫힘용 지도를 갈아 끼운다. 그래서 여닫기·붕괴·수리에는 전체 재굽기(수 초)가 없다.
+## (region 두 개를 켜고 끄면 안 된다: 엔진이 꺼 둔 region의 변까지 이음새로 세어 열린 길이 끊긴다.)
+## NavigationRegion3D 노드는 월드에 하나라는 약속(baseline_3d_health_test)을 지키려고 길목은 노드 없이 서버 RID로 둔다.
+## 굽는 도중에 바뀐 성문은 결과를 놓는 순간의 상태를 따른다. 들판에 따로 세우는 Gate3D는 전처럼 함께 굽는다.
+const GATE_CUT := preload("res://scripts/gate_nav_cut_3d.gd")
+var _gates := {}   # 성문 → {region, open, closed}
+
+
+## 성문의 지금 상태를 길 지도에 반영한다. 떼어 둔 길목이 없는 성문이면 false(재굽기가 필요하다).
+func update_gate(gate: Gate3D) -> bool:
+	var part: Dictionary = _gates.get(gate, {})
+	if part.is_empty():
+		return false
+	NavigationServer3D.region_set_navigation_mesh(part.region, part.open if gate.is_open() else part.closed)
+	return true
+
+
+func _town_gates() -> Array:
+	var root_node := _resolve_parse_root()
+	return get_tree().get_nodes_in_group("gates_3d").filter(func(g): return g is Gate3D and "passage_size" in g and root_node.is_ancestor_of(g))
+
+
+## 닫힌 성문이 길을 막는 자리 = 충돌 상자 + 굽기 여유 + 반 칸(성문까지 구웠을 때 칸 단위로 뚫리던 구멍의 평균 크기).
+## 바깥쪽(-Z)이 GATE_LEAN만큼 가깝다: 앞뒤가 똑같으면 성문을 목표로 온 적이 성 안쪽 면을 고르고, 갈 수 없어 옆으로 샌다.
+const GATE_LEAN := 0.1
+
+func _gate_boxes(gates: Array) -> Array:
+	var to_map := _region.global_transform.affine_inverse()
+	var margin := NavigationPolicy3D.NAV_BAKE_RADIUS_UNITS + NavigationPolicy3D.NAV_CELL_SIZE_UNITS * 0.5
+	return gates.map(func(g: Gate3D): return {"xf": to_map * g.global_transform.translated_local(Vector3(0, 0, GATE_LEAN)),
+		"half": g.get_footprint_size() * 0.5 * WorldCoords3D.PX_TO_UNIT + Vector2.ONE * margin})
+
+
+func _assign(nav_mesh: NavigationMesh, gates: Array, cuts: Array) -> void:
+	var big := _region.get_rid()
+	var seen := NavigationServer3D.region_get_iteration_id(big)
+	_region.navigation_mesh = nav_mesh
+	navigation_baked.emit()
+	# 엔진은 큰 지도를 뒤에서 몇 프레임 걸려 바꾼다. 길목을 먼저 바꾸면 전체 지도를 한 번 더 짓느라
+	# 새 건물이 길에 1초쯤 늦게 실린다. 그래서 큰 지도가 바뀐 뒤에 길목을 바꾼다(그동안은 전 길목을 쓴다).
+	while not _gates.is_empty() and NavigationServer3D.region_get_iteration_id(big) == seen:
+		await get_tree().physics_frame
+		if not is_inside_tree() or _region.navigation_mesh != nav_mesh:
+			return
+	_free_gates()
+	for i in gates.size():
+		if not is_instance_valid(gates[i]):
+			continue
+		var region := NavigationServer3D.region_create()
+		NavigationServer3D.region_set_use_async_iterations(region, false)
+		NavigationServer3D.region_set_transform(region, _region.global_transform)
+		NavigationServer3D.region_set_map(region, get_navigation_map())
+		_gates[gates[i]] = {"region": region, "open": cuts[i][0], "closed": cuts[i][1]}
+		update_gate(gates[i])
+
+
+func _free_gates() -> void:
+	for part in _gates.values():
+		NavigationServer3D.free_rid(part.region)
+	_gates = {}
 
 
 ## 고정 지형(NaturalWorld3D: 숲 줄기·바위·산맥·강 충돌 약 5천 개) 파싱 캐시(2026-11-08 끊김 수정).
@@ -201,6 +287,18 @@ const DYNAMIC_PARSE_GROUP := "nav_parse_dynamic"
 
 
 func _parse_world(nav_mesh: NavigationMesh, root_node: Node) -> NavigationMeshSourceGeometryData3D:
+	# 성문은 굽지 않는다(위 성문 길목). 파싱은 충돌 층으로 거르므로 그동안만 층을 비운다.
+	var gates := _town_gates()
+	var layers := gates.map(func(g): return g.collision_layer)
+	for g in gates:
+		g.collision_layer = 0
+	var out := _parse_solid(nav_mesh, root_node)
+	for i in gates.size():
+		gates[i].collision_layer = layers[i]
+	return out
+
+
+func _parse_solid(nav_mesh: NavigationMesh, root_node: Node) -> NavigationMeshSourceGeometryData3D:
 	var out := NavigationMeshSourceGeometryData3D.new()
 	if _static_node == null or not is_instance_valid(_static_node):
 		_static_node = root_node.find_child("NaturalWorld3D", true, false)

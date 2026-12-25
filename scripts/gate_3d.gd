@@ -24,9 +24,9 @@ class_name Gate3D
 ## nav bake는 CollisionShape3D.disabled / collision_layer를 무시하고 physics body의
 ## shape를 항상 장애물로 파싱하므로(Foundation policy §3), OPEN/CLOSED는
 ## CollisionShape3D 노드의 존재 여부로 구분한다(OPEN/BREACHED = shape 제거,
-## CLOSED = shape 재생성). 반복 toggle은 노드 생성/제거와 debounced nav rebuild만
+## CLOSED = shape 재생성). 반복 toggle은 노드 생성/제거와 길목 지도 바꾸기만
 ## 반복하므로 collision/nav 오류가 누적되지 않는다.
-## 상태 전환 후 nav 갱신은 NavigationPolicy3D.request_rebuild_debounced(get_tree())
+## 상태 전환 후 nav 갱신은 NavigationPolicy3D.gate_changed(self)
 ## 단일 유입구(Foundation convention)로 요청한다.
 ##
 ## collision layer는 GATE bit(CollisionLayers3D 단일 소스), mask 0 수동 블로커.
@@ -176,7 +176,7 @@ func _apply_state() -> void:
 	_update_nav_link()
 	_apply_state_visual()
 	_sync_damage_visual()
-	_request_nav_rebuild()
+	NavigationPolicy3D.gate_changed(self)
 
 
 ## OPEN/BREACHED면 passage collision shape 노드를 제거해 physics/nav에서 모두 빠지게 하고,
@@ -228,7 +228,7 @@ func _apply_state_visual() -> void:
 ## 열림·붕괴 뒤 전체 재굽기(비동기)는 수 초 늦게 도착한다. 그동안 성 안 목적지가 '닿을 수 없음'이라
 ## 수십 명이 매 프레임 길을 다시 찾으며 게임이 멈췄다. 통로 양쪽을 잇는 NavigationLink3D를 두고
 ## 통로가 열려 있을 때만 켜서, 열리는 즉시(다음 물리 동기화) 지나갈 수 있게 한다.
-## 재굽기는 그대로 요청한다(링크는 그 사이를 메우는 다리).
+## 2026-12-26: 길목은 따로 떼어 둔 region이라 재굽기 없이 바로 바뀐다. 링크는 막 지어 길목이 아직 없는 성문의 다리로 남는다.
 const NAV_LINK_REACH := 5.0
 var _nav_link: NavigationLink3D = null
 
@@ -251,12 +251,6 @@ func _update_nav_link() -> void:
 
 func is_nav_link_enabled() -> bool:
 	return _nav_link != null and _nav_link.enabled
-
-
-## 상태 전환 후 Foundation debounce nav rebuild 유입구 하나만 사용해
-## open/closed/breached에 맞춰 nav obstacle을 갱신한다.
-func _request_nav_rebuild() -> void:
-	NavigationPolicy3D.request_rebuild_debounced(get_tree())
 
 
 func _build_footprint_shape() -> BoxShape3D:

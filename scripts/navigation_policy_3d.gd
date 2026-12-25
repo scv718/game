@@ -33,7 +33,7 @@ class_name NavigationPolicy3D
 ##     navmesh 장애물로 파싱되지 않는다.
 ##
 ## Runtime Building placement 이후 nav update 정책(방향 확정):
-##   - 배치/철거/게이트 상태 전화 후에는 증분 업데이트가 아니라 "전체 rebake" 원칙.
+##   - 배치/철거 후에는 증분 업데이트가 아니라 "전체 rebake" 원칙.
 ##   - 연속 변경은 rebuild_navigation_debounced()(0.1s debounce, world.gd와 동일)로
 ##     coalesce한다. 동적 NavMesh region 병합/부분 업데이트 시스템은 만들지 않는다.
 ##   - 도메인 호출부는 NavigationPolicy3D.request_rebuild_debounced(get_tree()) 하나만
@@ -44,7 +44,8 @@ class_name NavigationPolicy3D
 ##     동일 계약). OPEN/BREACHED = shape 제거 → 통과 가능, CLOSED = shape 존재 → 차단.
 ##   - collision_layer(GATE bit) 토글이 아니라 shape 노드 add/remove로 표현한다.
 ##     bake가 disabled/collision_mask를 무시하고 shape를 항상 파싱하기 때문이다.
-##   - 상태 전환 후 request_rebuild_debounced()로 rebake를 요청한다.
+##   - 상태 전환 후 gate_changed()를 부른다: 성문 길목은 NavigationManager3D가 따로 떼어 둔 작은 region이라
+##     지도만 갈아 끼운다(2026-12-26). 배치·철거는 전처럼 rebake다.
 ##
 ## Actor radius/height 기본 convention:
 ##   - radius = ACTOR_RADIUS_UNITS = 1.0 unit (기존 2D PARSE_AGENT_RADIUS 8px 동일,
@@ -169,3 +170,21 @@ static func request_rebuild_debounced(tree: SceneTree) -> bool:
 		manager.rebuild_navigation_debounced()
 		return true
 	return false
+
+
+## 성문이 바뀌어도 엔진이 길 지도를 갈아 끼우는 데 1초쯤 걸린다(바쁠 때 2초 가까이). query_ms에 찾은 길이 옛 지도로 찾은 것일 수 있는가.
+const GATE_MAP_MS := 4000
+static var _gate_ms := -GATE_MAP_MS
+
+static func path_outdated(query_ms: int) -> bool:
+	return query_ms < _gate_ms + GATE_MAP_MS
+
+
+## 성문 여닫기·붕괴·수리: 길목 지도만 바꾼다. 길목이 아직 없는 성문이면 전체 재굽기를 요청한다.
+static func gate_changed(gate: Gate3D) -> void:
+	if not gate.is_inside_tree():
+		return
+	_gate_ms = Time.get_ticks_msec()
+	var manager := gate.get_tree().get_first_node_in_group(SERVICE_GROUP) as NavigationManager3D
+	if manager == null or not manager.update_gate(gate):
+		request_rebuild_debounced(gate.get_tree())
