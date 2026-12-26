@@ -11,6 +11,7 @@ const Y := Vector3.UP
 const SIZE := 0.62   # 불덩이 반지름(m)
 const LIFE := 1.7    # 그을린 땅까지 모두 사라지는 시간
 static var _quad: QuadMesh
+static var _water: ShaderMaterial
 
 
 static func ball_mesh() -> QuadMesh:
@@ -26,17 +27,31 @@ static func ball_mesh() -> QuadMesh:
 	return _quad
 
 
+## 물탄(w_bolt): 같은 덩어리 모양에 흰 거품 가장자리와 짙은 물속
+static func water_material() -> ShaderMaterial:
+	if _water == null:
+		_water = (ball_mesh().material as ShaderMaterial).duplicate()
+		var colors := {&"c_edge": Vector3(0.8, 0.97, 1.0), &"c_outer": Vector3(0.12, 0.62, 0.98), &"c_inner": Vector3(0.03, 0.3, 0.78), &"c_core": Vector3(0.3, 0.76, 1.0), &"c_halo": Vector3(0.05, 0.4, 0.9)}
+		for key in colors:
+			_water.set_shader_parameter(key, colors[key])
+	return _water
+
+
 ## 기존 탄(flight)은 경로만 맡기고 숨긴다. 불덩이가 그 자리를 따라간다.
-static func fly(parent: Node, flight: MeshInstance3D, seconds: float) -> void:
+static func fly(parent: Node, flight: MeshInstance3D, seconds: float, water := false) -> void:
 	flight.visible = false
 	var ball := Geo.make(parent, ball_mesh(), &"FireballFlight", flight.global_position, flight.global_basis.orthonormalized().scaled(Vector3.ONE * SIZE))
 	ball.set_instance_shader_parameter(&"seed", randf())
+	var size := SIZE * (1.3 if water else 1.0)
+	var length := 0.3 if water else 1.0   # 물은 꼬리가 짧아야 불로 보이지 않는다
 	var light := OmniLight3D.new()
-	light.light_color = Color("ff8a38")
+	light.light_color = Color("5ab8ff") if water else Color("ff8a38")
 	light.light_energy = 1.5
 	light.omni_range = 5.0
 	ball.add_child(light)
-	var embers: GPUParticles3D = PRO.emitter(parent, "ember", ball.global_transform.orthonormalized(), 0.3, 16, 0.4, Vector2(0.09, 0.17), Vector2(0.4, 1.4), 1.5, 180.0, seconds)
+	if water:
+		ball.material_override = water_material()
+	var embers: GPUParticles3D = PRO.emitter(parent, "spray_drop" if water else "ember", ball.global_transform.orthonormalized(), 0.3, 16, 0.4, Vector2(0.09, 0.17), Vector2(0.4, 1.4), 1.5, 180.0, seconds)
 	# 탄이 먼저 지워져도 오류가 나지 않게 약하게 잡는다(HITCH.md)
 	var path: WeakRef = weakref(flight)
 	var sparks: WeakRef = weakref(embers)
@@ -44,9 +59,9 @@ static func fly(parent: Node, flight: MeshInstance3D, seconds: float) -> void:
 		var f := path.get_ref() as Node3D
 		if f == null:
 			return
-		ball.global_transform = Transform3D(f.global_basis.orthonormalized().scaled(Vector3.ONE * SIZE), f.global_position)
+		ball.global_transform = Transform3D(f.global_basis.orthonormalized().scaled(Vector3.ONE * size), f.global_position)
 		ball.set_instance_shader_parameter(&"now", now)
-		ball.set_instance_shader_parameter(&"tail", smoothstep(0.0, 0.14, now))
+		ball.set_instance_shader_parameter(&"tail", length * smoothstep(0.0, 0.14, now))
 		var e := sparks.get_ref() as Node3D
 		if e != null:
 			e.global_position = f.global_position

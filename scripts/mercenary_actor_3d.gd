@@ -1717,7 +1717,10 @@ func _on_attack_visual(attack_target: Node) -> void:
 ## death visual placeholder(월드 제거 직전 1회). VIS 교체 지점.
 func _apply_death_visual() -> void:
 	_visual.visible = false
-	VFX.play("critical_burst", global_position + Vector3.UP * 1.5, get_parent())
+	if ElementSkills3D.PRO.legacy:
+		VFX.play("critical_burst", global_position + Vector3.UP * 1.5, get_parent())
+	else:   # 2026-12-26 놓치지 않게 하늘로 오르는 빛기둥. 병사는 작게
+		ElementSkills3D.MARKS.ally_fall(get_parent(), global_position, 1.0 if _militia == null else 0.85)
 
 
 func _cancel_sidestep() -> void:

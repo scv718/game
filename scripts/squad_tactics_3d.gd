@@ -69,7 +69,10 @@ static func tick(leader: Node3D, members: Array) -> String:
 		"charge":
 			for m in alive + [leader]:
 				m.apply_tactic_buff(float(t.speed), float(t.attack), float(t.seconds))
-			VFX_PLAY.call("critical_burst", leader.global_position + Vector3.UP * 1.5, leader.get_parent())
+			if ElementSkills3D.PRO.legacy:
+				VFX_PLAY.call("critical_burst", leader.global_position + Vector3.UP * 1.5, leader.get_parent())
+			else:   # 2026-12-26 붉은 함성이 부대원에게 번진다
+				ElementSkills3D.MARKS.charge(leader, alive)
 		"volley":
 			var shooters := alive.filter(func(m): return m.merc_data != null and m.merc_data.is_ranged())
 			shooters.append(leader)

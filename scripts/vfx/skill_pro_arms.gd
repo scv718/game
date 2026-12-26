@@ -21,11 +21,9 @@ static func play(art: String, def: Dictionary, parent: Node, origin: Vector3, di
 			shock_front(parent, origin, d, reach, float(def.get("angle", 84.0)), hit, "iron")
 		"axe_sunder":
 			sunder(parent, tp, d, hit)
-		"hamstring", "dagger_low":
+		"hamstring":
 			low_cut(parent, tp, d, hit)
 		# 8묶음: 나머지 무기 기술 — 0.1초 남짓 작은 강철 초승달뿐이라 약했다(시트 batch8/sheet_weapons_before.jpg)
-		"pommel":
-			blunt(parent, tp, d, 1.0, hit)
 		"shield_bash":
 			blunt(parent, tp, d, 1.4, hit)
 		"shield_push":
@@ -34,8 +32,6 @@ static func play(art: String, def: Dictionary, parent: Node, origin: Vector3, di
 			PRO.emitter(parent, "steel_spark", Transform3D(PRO._dir_basis(Y.cross(d), d), origin + d * 1.0 + Y * 1.0), 0.4, 20, 0.35, Vector2(0.06, 0.12), Vector2(6.0, 10.0), 6.0, 45.0, 0.0, hit, 1.0)
 		"finisher":
 			x_cut(parent, tp, d, hit + 0.2)
-		"axe_hook":
-			arc_cut(parent, tp, d, 2.6, 60.0, Color(1.0, 0.45, 0.25), hit - 0.04, "iron")
 		"dagger_interrupt":
 			thrust(parent, origin, d, maxf(2.4, origin.distance_to(tp) + 0.8), tp, Color(0.95, 0.95, 1.0), hit - 0.03, "steel", 0.8)
 			stab_glint(parent, origin + Y * 1.1, tp + d * 0.6, hit - 0.02)   # 8묶음 검토: 짧고 날카로운 찌르기 빛
@@ -133,17 +129,6 @@ static func _slash(parent: Node, mesh: Mesh, xf: Transform3D, col: Color, life: 
 
 
 
-## ── 8묶음 공용 층 ── 참고: Dota2 Sven Great Cleave(휘두름 궤적), Juggernaut Omni Slash(주황 번쩍 베기) 공식 영상, Hades 칼 베기(기억)
-## 닿는 자리의 큰 초승달 베기: 밝은 심 + 옅은 날빛 두 장(무늬 없는 가산 띠) + 불티 + 땅 긁힘. 0.3~0.4초 남는다.
-static func arc_cut(parent: Node, tp: Vector3, d: Vector3, size: float, tilt: float, col: Color, delay: float, metal: String) -> void:
-	var across := Y.cross(d)
-	var b := Basis(across, Y, d).rotated(Y, deg_to_rad(-170.0)).rotated(d, deg_to_rad(tilt))
-	_slash(parent, VOL.blades(1, 160.0, 0.06, 0.1), Transform3D(b.scaled(Vector3.ONE * size), tp + Y * 1.1 - d * 0.4), Color(1.0, 1.0, 1.0), 0.22, delay)
-	_slash(parent, VOL.blades(1, 150.0, 0.2, 0.1), Transform3D(b.scaled(Vector3.ONE * size * 1.05), tp + Y * 1.08 - d * 0.4), col, 0.34, delay)
-	PRO.emitter(parent, metal + "_spark", Transform3D(PRO._dir_basis(across, across + d * 0.5), tp + Y * 1.1), 0.3, 18, 0.35, Vector2(0.07, 0.13), Vector2(5.0, 9.0), 8.0, 50.0, 0.0, delay + 0.03, 1.0)
-	PRO.flash(parent, tp + Y * 1.2, col, 1.8, 3.0, 0.03, 0.2, delay + 0.03)
-
-
 ## 찌르기: 몸에서 표적 너머로 뻗는 가는 빛줄기(밝은 심 + 옅은 날빛) + 꿰뚫린 자리 불티 원뿔 + 발밑 흙먼지 차기.
 static func thrust(parent: Node, origin: Vector3, d: Vector3, length: float, tp: Vector3, col: Color, delay: float, metal: String, s: float) -> void:
 	var across := Y.cross(d)
@@ -157,7 +142,7 @@ static func thrust(parent: Node, origin: Vector3, d: Vector3, length: float, tp:
 	PRO.flash(parent, tp + Y * 1.2, col, 2.0 * s, 3.0, 0.03, 0.2, delay + 0.04)
 
 
-## 묵직한 둔기 타격(자루 치기·방패 강타): 맞은 자리 흰 충격 고리 + 사방 불티 + 발밑 흙먼지 고리와 작은 금. s = 세기.
+## 묵직한 둔기 타격(방패 강타): 맞은 자리 흰 충격 고리 + 사방 불티 + 발밑 흙먼지 고리와 작은 금. s = 세기.
 static func blunt(parent: Node, tp: Vector3, d: Vector3, s: float, hit: float) -> void:
 	var foot := Vector3(tp.x, tp.y, tp.z)
 	VOL.shell(parent, VOL.disk(0.75, 0.0), "steel", Transform3D(PRO._dir_basis(Y.cross(d), -d).scaled(Vector3(1.3, 1.0, 1.3) * s), tp + Y * 1.2 - d * 0.3), 0.32, hit, 0.0, Vector3(0.2, 1.0, 0.2), 0.12, 0.4)

@@ -13,6 +13,7 @@ class_name ElementSkills3D
 const VFX := preload("res://scripts/vfx_player_3d.gd")
 const FX := preload("res://scripts/vfx/skill_playback.gd")
 const FOE_FALL := preload("res://scripts/vfx/foe_fall.gd")
+const MARKS := preload("res://scripts/vfx/battle_marks.gd")
 const METEOR := preload("res://scripts/vfx/skill_meteor.gd")
 const FIRE_BARRIER := preload("res://scripts/vfx/skill_fire_barrier.gd")
 const PRO := preload("res://scripts/vfx/skill_pro.gd")
@@ -2373,7 +2374,9 @@ static func warm_up(tree: SceneTree) -> void:
 	steps.append(func(): FX.CUTS.warm(vp, c, dummy))
 	steps.append(func(): FX.SHOT.warm(vp, c, dummy))
 	steps.append(func(): FX.THRUST.warm(vp, c, dummy))
+	steps.append(func(): FX.CLOSE.warm(vp, c, dummy))
 	steps.append(func(): FOE_FALL.play(vp, c, 3.0))
+	steps.append(func(): MARKS.warm(vp, c))
 	for def in SKILLS.values():  # 빛 판 재질은 색별로 하나씩
 		if def.has("light"):
 			var lt: Array = def.light

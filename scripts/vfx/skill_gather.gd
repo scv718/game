@@ -1,5 +1,5 @@
 extends MeshInstance3D
-## 화염구, 화살(관통·조준), 돌 탄환의 준비(2026-12-25): 발사 직전 무기 끝에 불덩이가 부풀거나 빛살이 조여들거나 돌 조각이 뭉친다. 발사하거나 취소하면 바로 사라진다.
+## 화염구, 물탄, 화살(관통·조준), 돌 탄환의 준비(2026-12-25): 발사 직전 무기 끝에 불덩이가 부풀거나 빛살이 조여들거나 돌 조각이 뭉친다. 발사하거나 취소하면 바로 사라진다.
 const Geo := preload("res://scripts/vfx/skill_geometry.gd")
 const Contact := preload("res://scripts/vfx/skill_contact.gd")
 const FIREBALL := preload("res://scripts/vfx/skill_fireball.gd")
@@ -9,6 +9,7 @@ const CHAIN := preload("res://scripts/vfx/skill_chain.gd")
 const LEAD := 0.3
 var model: Node3D
 var fire := false
+var water := false
 var stone := false
 var small := false   # 조준 사격은 기본 기술이라 빛살이 작다
 var pebbles: Array[MeshInstance3D] = []
@@ -22,7 +23,8 @@ static func begin(actor: MercenaryActor3D, lead: float) -> bool:
 	if lead > LEAD or ElementSkills3D.PRO.legacy or m.get("weapon_hand") == null:
 		return false
 	var def := CHAIN.next_skill(actor, lead)
-	var is_fire: bool = def.get("kind") == "proj_aoe" and def.get("element") == "fire"
+	var is_water := SHOT.is_water(def)
+	var is_fire: bool = is_water or def.get("kind") == "proj_aoe" and def.get("element") == "fire"
 	var is_stone := SHOT.is_stone(def)
 	var is_aimed := SHOT.is_aimed(def)
 	if not is_fire and not is_stone and not is_aimed and not (def.get("kind") == "line" and def.get("arrows", false)):
@@ -31,6 +33,7 @@ static func begin(actor: MercenaryActor3D, lead: float) -> bool:
 	g.name = &"SkillGather"
 	g.model = m
 	g.fire = is_fire
+	g.water = is_water
 	g.stone = is_stone
 	g.small = is_aimed
 	m.add_child(g)
@@ -42,6 +45,8 @@ func _ready() -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if fire:
 		mesh = FIREBALL.ball_mesh()
+		if water:
+			material_override = FIREBALL.water_material()
 		set_instance_shader_parameter(&"tail", 0.0)
 	elif stone:
 		ElementSkills3D._ensure_crystal()
@@ -70,7 +75,7 @@ func _process(_delta: float) -> void:
 			var a := TAU * i / pebbles.size() + p * 5.0
 			SHOT.place(pebbles[i], tip + (view.x * cos(a) + view.y * sin(a)) * lerpf(1.7, 0.3, p * p) - view.y * (1.0 - p) * 0.7, p * 9.0 + i, lerpf(0.5, 0.3, p))
 		return
-	var size := FIREBALL.SIZE * lerpf(0.25, 1.05, p) if fire else (2.6 if small else 3.6)
+	var size := FIREBALL.SIZE * lerpf(0.25, 1.35 if water else 1.05, p) if fire else (2.6 if small else 3.6)
 	global_transform = Transform3D(view.scaled(Vector3.ONE * size), Contact.tip(model) + view.z * 0.8)
 	if fire:
 		set_instance_shader_parameter(&"now", (1.0 - p) * -LEAD)

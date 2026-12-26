@@ -14,6 +14,7 @@ const SWEEP := preload("res://scripts/vfx/skill_sweep.gd")
 const CRUSH := preload("res://scripts/vfx/skill_crush.gd")
 const CUTS := preload("res://scripts/vfx/skill_cuts.gd")
 const THRUST := preload("res://scripts/vfx/skill_thrust.gd")
+const CLOSE := preload("res://scripts/vfx/skill_close.gd")
 const ROUND := preload("res://scripts/vfx/skill_round_cut.gd")
 const CORE := Color(1.0, 0.97, 0.88)
 const EDGE := Color(1.0, 0.7, 0.3)
@@ -66,8 +67,11 @@ static func perform(def: Dictionary, caster: Node3D, origin: Vector3, dir: Vecto
 			if movable:
 				_dash(caster, origin + dir * 0.5, 0.06, parent, 1)
 				_swing(caster, dir, hit, 2.4)
-			_ring(tp, 0.4, 1.6, parent, hit, 0.18)
-			_flash(tp, 2.5, parent, hit)
+			if ARMS.PRO.legacy:
+				_ring(tp, 0.4, 1.6, parent, hit, 0.18)
+				_flash(tp, 2.5, parent, hit)
+			else:   # 2026-12-26 자루 치기 전용 그림
+				CLOSE.pommel(parent, origin, dir, first, hit)
 			ElementSkills3D._shake(parent, 0.08, 0.12, hit)
 		"shield_bash":   # 방패를 앞세워 들이받는다
 			if movable:
@@ -164,8 +168,11 @@ static func perform(def: Dictionary, caster: Node3D, origin: Vector3, dir: Vecto
 		"axe_hook":
 			if movable:
 				_swing(caster, dir, hit, 1.7)
-			_swoosh(origin, dir, minf(reach + 0.3, 4.4), 104.0, 5.0, 0.17, parent, false, hit - 0.12, 1.9, 1.15, "iron")
-			_flash(tp, 2.4, parent, hit)
+			if ARMS.PRO.legacy:
+				_swoosh(origin, dir, minf(reach + 0.3, 4.4), 104.0, 5.0, 0.17, parent, false, hit - 0.12, 1.9, 1.15, "iron")
+				_flash(tp, 2.4, parent, hit)
+			else:   # 2026-12-26 도끼 걸기 전용 그림
+				CLOSE.hook(parent, caster, origin, dir, first, hit)
 		"axe_sunder":
 			if movable:
 				_pose(caster, dir, WINDUP_FRAME, 0.0)
@@ -193,7 +200,10 @@ static func perform(def: Dictionary, caster: Node3D, origin: Vector3, dir: Vecto
 		"dagger_low":
 			if movable:
 				_swing(caster, dir, hit, 2.45)
-			_swoosh(tp, dir, 1.75, -90.0, 65.0, 0.12, parent, false, hit - 0.08, 0.96, 0.66, "silver")
+			if ARMS.PRO.legacy:
+				_swoosh(tp, dir, 1.75, -90.0, 65.0, 0.12, parent, false, hit - 0.08, 0.96, 0.66, "silver")
+			else:   # 2026-12-26 힘줄 끊기 전용 그림
+				CLOSE.tendon(parent, caster, origin, dir, first, hit)
 		"dagger_interrupt":
 			if movable:
 				_pose(caster, dir, THRUST_FRAME, 1.8, hit)

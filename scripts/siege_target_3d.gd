@@ -201,7 +201,10 @@ static func damage(node: Node3D, amount: int) -> bool:
 		# 파손 모델이 없는 시설: 주저앉은 외형으로 남긴다(수리하면 되돌린다).
 		node.set_meta("siege_scale_y", node.scale.y)
 		node.scale.y *= 0.35
-	VFX.play("critical_burst", node.global_position + Vector3.UP * 2.0, node.get_parent())
+	if ElementSkills3D.PRO.legacy:
+		VFX.play("critical_burst", node.global_position + Vector3.UP * 2.0, node.get_parent())
+	else:   # 2026-12-26 터 크기에 맞춘 흙먼지와 돌 조각
+		ElementSkills3D.MARKS.collapse(node.get_parent(), bounds(node))
 	var audio := node.get_node_or_null("/root/AudioManager")
 	if audio != null:
 		audio.play_id("torch_snuff" if node is TorchPost3D else "building_collapse", node.global_position)

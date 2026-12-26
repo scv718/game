@@ -16,6 +16,7 @@ const FIREBALL := preload("res://scripts/vfx/skill_fireball.gd")
 const CUTS := preload("res://scripts/vfx/skill_cuts.gd")
 const SHOT := preload("res://scripts/vfx/skill_shot.gd")
 const THRUST := preload("res://scripts/vfx/skill_thrust.gd")
+const CLOSE := preload("res://scripts/vfx/skill_close.gd")
 const X := Vector3.RIGHT
 const Y := Vector3.UP
 const Z := Vector3.BACK
@@ -95,7 +96,7 @@ static func release(def: Dictionary, parent: Node, origin: Vector3, caster: Node
 		return
 	if not Contact.COLORS.has(element):
 		return
-	if caster != null and (kind != "chain" or ElementSkills3D.PRO.legacy) and not SHOT.is_stone(def):  # 라이트닝 체인은 skill_chain.gd가 지팡이 끝까지 그린다
+	if caster != null and (kind != "chain" or ElementSkills3D.PRO.legacy) and not SHOT.is_stone(def) and not SHOT.is_water(def):  # 라이트닝 체인은 skill_chain.gd가 지팡이 끝까지 그린다
 		_charge(parent, source, caster, dir, element, 0.64 if def.get("tier") == "high" else 0.43)
 	if def.has("proj"):
 		# 폭발은 시전 시점에 확정된 지점, 단일탄은 움직이는 표적을 따른다.
@@ -109,6 +110,8 @@ static func release(def: Dictionary, parent: Node, origin: Vector3, caster: Node
 		if not ElementSkills3D.PRO.legacy and kind in ["single", "proj_aoe"]:  # 2026-12-24 5묶음: 밝은 심·속성색 몸통·꼬리(경로와 시점은 그대로)
 			if kind == "proj_aoe" and element == "fire":   # 2026-12-25 화염구 전용 불덩이
 				FIREBALL.fly(parent, flight, delay)
+			elif SHOT.is_water(def):   # 2026-12-26 물탄 전용 물덩이
+				SHOT.water(parent, flight, delay)
 			elif SHOT.is_stone(def):   # 2026-12-25 돌 탄환 전용 돌덩이
 				SHOT.stone(parent, flight, delay)
 			else:
@@ -171,6 +174,9 @@ static func land(def: Dictionary, parent: Node, target: Node3D, dir: Vector3, in
 	if def.get("art") in ["lunge", "pierce", "dagger_twin"] and not ElementSkills3D.PRO.legacy:   # 2026-12-26 찌르기 셋
 		THRUST.land(parent, target, dir, def.art, ink)
 		return
+	if def.get("art") in ["pommel", "axe_hook", "dagger_low"] and not ElementSkills3D.PRO.legacy:   # 2026-12-26 자루 치기·도끼 걸기·힘줄 끊기
+		CLOSE.land(parent, target, dir, def.art)
+		return
 	if def.get("vfx") == "fx_rock_impact" and not def.has("ground3d") and not ElementSkills3D.PRO.legacy:   # 2026-12-26 낙석
 		SWEEP.react(parent, target, dir * 0.5)
 		return
@@ -179,6 +185,9 @@ static func land(def: Dictionary, parent: Node, target: Node3D, dir: Vector3, in
 		return
 	if SHOT.is_stone(def):
 		SHOT.stone_land(parent, target, dir)
+		return
+	if SHOT.is_water(def):
+		SHOT.water_land(parent, target, dir)
 		return
 	if def.get("arrows", false) and def.get("kind") == "line" and not ElementSkills3D.PRO.legacy:   # 2026-12-25 관통 화살
 		PIERCE.land(parent, target, dir)

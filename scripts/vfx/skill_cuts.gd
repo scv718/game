@@ -53,9 +53,9 @@ static func _dirt() -> ShaderMaterial:
 
 ## 초승달 한 장. mid = 가운데에서 활의 배 쪽, travel = 칼이 나아가는 쪽. lead초에 지나가고 hold초 버티다 tear초에 찢어진다.
 static func _arc(parent: Node, kind: String, at: Vector3, mid: Vector3, travel: Vector3, size: float, angle: float,
-		delay: float, lead: float, hold: float, tear: float, trail := 1.2) -> void:
+		delay: float, lead: float, hold: float, tear: float, trail := 1.2, mat: ShaderMaterial = null) -> void:
 	var mi := Geo.make(parent, SWEEP._band(angle), StringName("Cut_" + kind), at, Basis(travel, mid.cross(travel), mid).scaled(Vector3.ONE * size))
-	mi.material_override = _material(kind)
+	mi.material_override = mat if mat != null else _material(kind)
 	mi.set_instance_shader_parameter(&"seed", randf())
 	mi.set_instance_shader_parameter(&"trail", trail)
 	mi.visible = delay <= 0.0

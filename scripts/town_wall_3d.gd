@@ -499,6 +499,8 @@ static func show_damage(piece: Node3D, ratio: float, hit := false) -> void:
 			t.tween_property(n, "position", p + Vector3(-0.14, 0, 0.08), 0.05)
 			t.tween_property(n, "position", p, 0.05)
 	if hit and piece.is_inside_tree():
+		if ratio <= 0.0 and not ElementSkills3D.PRO.legacy:
+			return   # 무너지는 그림은 SiegeTarget3D.damage가 맡는다
 		var vfx := load("res://scripts/vfx_player_3d.gd")
 		vfx.play("hit_spark" if ratio > 0.0 else "ground_slam", piece.global_position + Vector3.UP * 1.6, piece.get_parent())
 

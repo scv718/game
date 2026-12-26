@@ -55,13 +55,13 @@ static func _paint(m: ShaderMaterial, colors: Array) -> void:
 
 
 ## a에서 dir 쪽으로 length만큼 뻗는 띠. lead초에 끝까지 나가고 hold초 버티다 tear초에 꼬리부터 끊긴다.
-static func _spear(parent: Node, kind: String, a: Vector3, dir: Vector3, length: float, width: float, delay: float, lead: float, hold: float, tear: float) -> void:
+static func _spear(parent: Node, kind: String, a: Vector3, dir: Vector3, length: float, width: float, delay: float, lead: float, hold: float, tear: float, mat: ShaderMaterial = null) -> void:
 	if _strip == null:
 		_strip = QuadMesh.new()
 		_strip.center_offset = Vector3(0.5, 0.0, 0.0)
 	var cam := Geo.view(parent)
 	var mi := Geo.make(parent, _strip, StringName("Thrust_" + kind), a + cam.z * PULL, Basis(dir * length, cam.z.cross(dir).normalized() * width, cam.z))
-	mi.material_override = _material(kind)
+	mi.material_override = mat if mat != null else _material(kind)
 	mi.set_instance_shader_parameter(&"seed", randf())
 	mi.visible = delay <= 0.0
 	var tw := mi.create_tween()
@@ -75,12 +75,12 @@ static func _spear(parent: Node, kind: String, a: Vector3, dir: Vector3, length:
 	tw.tween_callback(mi.queue_free)
 
 
-static func _star(parent: Node, kind: String, at: Vector3, dir: Vector3, size: float, seconds: float) -> void:
+static func _star(parent: Node, kind: String, at: Vector3, dir: Vector3, size: float, seconds: float, mat: ShaderMaterial = null) -> void:
 	if CRUSH._quad == null:
 		CRUSH._quad = QuadMesh.new()
 	var cam := Geo.view(parent)
 	var card := Geo.make(parent, CRUSH._quad, &"ThrustHit", at + cam.z * PULL, Basis.from_scale(Vector3.ONE * size))
-	card.material_override = _material(kind)
+	card.material_override = mat if mat != null else _material(kind)
 	card.set_instance_shader_parameter(&"turn", atan2(dir.dot(cam.y), dir.dot(cam.x)))
 	card.set_instance_shader_parameter(&"seed", randf())
 	var tw := card.create_tween()

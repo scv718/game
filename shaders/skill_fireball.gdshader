@@ -4,6 +4,12 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, fog_disabled, blend_premul_alpha;
 
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
+// 가장자리 → 심. 물탄은 거꾸로 가장자리가 흰 거품이고 속이 짙다
+uniform vec3 c_edge = vec3(0.42, 0.04, 0.01);
+uniform vec3 c_outer = vec3(1.0, 0.27, 0.03);
+uniform vec3 c_inner = vec3(1.0, 0.66, 0.14);
+uniform vec3 c_core = vec3(1.0, 0.97, 0.82);
+uniform vec3 c_halo = vec3(1.0, 0.36, 0.06);
 instance uniform float now = 0.0;     // 지난 시간(초)
 instance uniform float tail = 1.0;    // 꼬리 길이 배율
 instance uniform float power = 1.0;
@@ -27,10 +33,10 @@ void fragment() {
 	float f = body + (n - 0.5) * mix(0.55, 2.1, smoothstep(0.0, 0.7, s));   // 뒤로 갈수록 덩어리로 끊어진다
 	float a = smoothstep(0.0, 0.22, f);
 	float heat = clamp(f * (1.15 - 0.75 * s) + 0.35 * smoothstep(0.35, 0.9, ball), 0.0, 1.3);
-	vec3 col = mix(vec3(0.42, 0.04, 0.01), vec3(1.0, 0.27, 0.03), smoothstep(0.08, 0.32, heat));
-	col = mix(col, vec3(1.0, 0.66, 0.14), smoothstep(0.34, 0.62, heat));
-	col = mix(col, vec3(1.0, 0.97, 0.82), smoothstep(0.68, 0.95, heat));
+	vec3 col = mix(c_edge, c_outer, smoothstep(0.08, 0.32, heat));
+	col = mix(col, c_inner, smoothstep(0.34, 0.62, heat));
+	col = mix(col, c_core, smoothstep(0.68, 0.95, heat));
 	float halo = exp(-dot(p, p) * 0.55) * 0.35;
-	ALBEDO = (col * a * 1.15 + vec3(1.0, 0.36, 0.06) * halo) * power;
+	ALBEDO = (col * a * 1.15 + c_halo * halo) * power;
 	ALPHA = clamp(a * 0.8 * power, 0.0, 1.0);
 }

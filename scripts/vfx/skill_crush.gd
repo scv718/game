@@ -124,11 +124,11 @@ static func play(parent: Node, origin: Vector3, dir: Vector3, reach: float, angl
 	PRO.flash(parent, origin + d * reach * 0.5 + Y * 1.4, Color("ffe0b0"), 1.8, reach + 1.5, 0.02, 0.16, hit - 0.04)
 
 
-static func _shock(parent: Node, kind: String, at: Vector3, size: float, seconds: float, delay: float) -> void:
+static func _shock(parent: Node, kind: String, at: Vector3, size: float, seconds: float, delay: float, mat: ShaderMaterial = null) -> void:
 	if _quad == null:
 		_quad = QuadMesh.new()
 	var card := Geo.make(parent, _quad, &"CrushShock", at, Basis.from_scale(Vector3.ONE * size))
-	card.material_override = _material(kind)
+	card.material_override = mat if mat != null else _material(kind)
 	card.set_instance_shader_parameter(&"seed", randf())
 	card.set_instance_shader_parameter(&"turn", PI / 2.0)
 	card.visible = delay <= 0.0
