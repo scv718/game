@@ -198,6 +198,8 @@ func _spawn_actor(m: MercenaryData, world: Node) -> bool:
 	var rally := DefensePosts3D.merc_spot(get_tree(), m) if is_inside_tree() else get_rally_point_for_zone(m.defense_zone, world)
 	actor.position = rally
 	actor.defense_point = rally
+	if is_inside_tree():
+		DefensePosts3D.hold(get_tree(), actor)
 	world.add_child(actor)
 	# Actor가 사망하면(월드 제거 전) _actors에서 바로 제거해 freed reference가
 	# roster에 남아 재조회/despawn 시 오류 나지 않게 한다(2D 계약 동일).
@@ -405,6 +407,7 @@ func set_defense_zone(mercenary_id: String, zone: int, world: Node = null) -> bo
 	var actor: Node = get_actor(mercenary_id)
 	if actor != null and is_instance_valid(actor) and actor is MercenaryActor3D:
 		actor.set_defense_zone(zone, DefensePosts3D.merc_spot(get_tree(), m))
+		DefensePosts3D.hold(get_tree(), actor)
 	mercenaries_changed.emit()
 	return true
 

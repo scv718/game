@@ -452,3 +452,17 @@ Godot 4.7.1에서 저장 경로를 분리해 실행했다. 검증 PC 로그는 `
   - 문을 열자마자 내보낸 용병이 문 앞에서 멈췄다. 이제 성문이 바뀐 뒤 4초 안에 찾은 길이 막히면 포기하지 않고 다시 찾는다(`NavigationPolicy3D.path_outdated`, `mercenary_actor_3d.gd::_move_towards`).
   - 가까이에 용병도 닫힌 문도 없을 때 성문이 부서지면 적이 부서진 문 가운데에 영영 멈춰 설 수 있었다. 이제 향하던 문이 열리거나 부서지면 12칸 안의 적은 곧장 지나간다(`enemy_actor_3d.gd::_tick_move_route`).
 - 검사: `tests/gate_passage_map_3d_test.gd`(열린 문 양방향, 닫힌 문, 부서짐과 수리, 무너진 성벽, 굽는 도중 여닫기, 바뀐 직후). `tests/gate_rubble_reach_3d_test.gd`의 "부서진 뒤 다시 굽는다"는 약속이 바뀌어 "굽지 않고도 길이 난다"로 고쳤다.
+
+## 2026-12-26 밤 자리·돕기·추격 제한 (던전세션)
+
+원인: 성문 진지의 대기 자리가 문에서 38~62 뒤라, 자리에서 22.5 안의 적만 상대하는 규칙으로는 문 앞 싸움에 닿지 않았다.
+
+- 자리: `DefensePosts3D.gate_of(tree, post)`, `hold_spot(tree, gate, zone, line, k)`. 앞줄(근접) 문 안쪽 6.5부터, 마법사·치료사 11부터, 궁수 13.5부터. 가운데 문길(좌우 3.4)은 비운다. 네 성문이 같은 규칙이고, 전방·군사 구역·광장은 예전 자리 그대로다.
+- 예비: `SquadRoster3D.RESERVE_EVERY = 3`. 병사 셋에 하나가 예전 부대 블록 자리에 남는다. 정예와 부대장은 예비가 되지 않는다. `hold_place(...)`가 `Vector3.INF`면 예비이거나 성문 진지가 아니다.
+- 행동: `MercenaryActor3D.hold_at(gate, reserve)`가 켠다. `move_to_point`, `set_defense_zone`, `mount_wall`이 끈다. `set_defense_zone`을 직접 부르는 새 코드는 뒤이어 `DefensePosts3D.hold(tree, actor)`(정예)나 `hold_at`을 불러야 문 규칙이 붙는다.
+- 던전, 성벽 위 사수, 징집한 용병, 플레이어가 지점을 찍어 보낸 용병은 `hold_gate`와 `helps`가 꺼져 있어 예전 규칙 그대로다.
+- 낮 배치 화면(`post_preview_3d.gd`)도 새 자리를 보여 준다.
+- 거리: 열린 문 밖 10칸까지, 문밖에서 아군을 때리는 적은 18칸까지 함께 친다. 예비는 문밖으로 나가지 않고, 문에서 12칸 넘게 들어온 적에게 나선다. 성 안에서 8칸 안의 적은 자리가 멀어도 지나치지 않는다.
+- `tests/monster_roles_3d_test.gd`는 준비에서 부대 병사를 치운다. 예비 병사가 도우러 와서 "가장 가까운 용병"이 바뀌기 때문이다. 확인 문장은 그대로다.
+- 시험: `tests/gate_hold_3d_test.gd`. 전후 비교와 남은 것: `D:/game-art/battle-perf-20261225/HOLD.md`.
+- 공용 HUD에 요청할 것: `pc_command_hud_3d.gd`의 `post_pressed`는 서문을 누르면 아직 옛 집결 지점(문에서 63 뒤)을 비춘다. 성문 진지는 `DefensePosts3D.gate_of`의 위치를 비추는 편이 맞다. 고치지 않았다.

@@ -107,6 +107,9 @@ func _run() -> void:
 	for e in get_nodes_in_group("enemies_3d"):
 		e.queue_free()
 	await _frames(2)
+	for soldier in get_nodes_in_group("squad_actors_3d"):   # 이 시험은 용병 둘만 본다. 예비 병사가 도우러 오면(2026-12-26) 가장 가까운 용병이 바뀐다
+		soldier.free()
+	await _frames(2)
 	var a_sword := _merc_actor("role_sword")
 	var a_archer := _merc_actor("role_archer")
 	var base := Vector3(-60, 0, 30)

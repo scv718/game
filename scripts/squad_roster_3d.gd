@@ -580,21 +580,59 @@ static func formation(ranks: Array) -> Array[Vector2]:
 	return out
 
 
+## 성문 진지에서 문에 붙지 않고 예전 자리에 남는 병사: 셋에 하나(뒤 번호부터).
+## 성벽이 한 겹이라 전원이 문에 붙으면 다른 곳으로 새어 든 적을 막을 사람이 없다.
+## 부대가 작아도(병사 1~2명) 진지 전체로 셋에 하나가 되게 부대 번호로 나머지를 나눈다.
+const RESERVE_EVERY := 3
+
+
+## 성문을 지키는 자리. n = 병사 번호(-1 부대장). 예비이거나 성문 진지가 아니면 Vector3.INF(부대 블록 자리).
+func hold_place(squad_id: String, n: int, soldiers: int, merc_class: int, post: String) -> Vector3:
+	var gate := DefensePosts3D.gate_of(get_tree(), post)
+	if gate == null:
+		return Vector3.INF
+	var spare := (soldiers + claim_spot(squad_id, "squad " + post) % RESERVE_EVERY) / RESERVE_EVERY
+	if n >= 0 and n >= soldiers - spare:
+		return Vector3.INF
+	return _hold_spot("%s:%d" % [squad_id, n], merc_class, post, gate)
+
+
+func _hold_spot(id: String, merc_class: int, post: String, gate: Gate3D) -> Vector3:
+	var line := 0
+	if merc_class == MercenaryData.MercClass.ARCHER:
+		line = 2
+	elif RangedSkills3D.RANGE.has(merc_class):
+		line = 1
+	return DefensePosts3D.hold_spot(get_tree(), gate, DefensePosts3D.zone_of(post), line, claim_spot(id, "hold%d %s" % [line, post]))
+
+
 ## 부대원을 진지 안 제 자리로 보낸다. place_now면 걸어가지 않고 바로 세운다(출전할 때).
 func _arrange(squad: Dictionary, place_now: bool) -> void:
 	var zone := int(squad.zone)
 	var post := str(squad.get("post", ""))
 	var rally := DefensePosts3D.rally(get_tree(), zone, post)
-	var center := _block_center(claim_spot(squad.id, "squad " + DefensePosts3D.post_of_squad(squad)))
+	var held := DefensePosts3D.post_of_squad(squad)
+	var gate := DefensePosts3D.gate_of(get_tree(), held)
+	var center := _block_center(claim_spot(squad.id, "squad " + held))
 	var members := get_actors(squad.id)
 	var slots := formation(members.map(func(a): return 1 if a.get_meta("squad_leader", false) else (2 if a.merc_data.is_ranged() else 0)))
+	var soldiers := members.filter(func(a): return not a.get_meta("squad_leader", false)).size()
+	var n := 0
 	for i in members.size():
-		var spot := DefensePosts3D.spot(get_tree(), rally, zone, center + slots[i])
+		var number := -1
+		if not members[i].get_meta("squad_leader", false):
+			number = n
+			n += 1
+		var spot := hold_place(squad.id, number, soldiers, members[i].merc_data.merc_class, held)
+		var spare := spot == Vector3.INF
+		if spare:
+			spot = DefensePosts3D.spot(get_tree(), rally, zone, center + slots[i])
 		if place_now:
 			members[i].global_position = spot
 			members[i].defense_point = spot
 		else:
 			members[i].set_defense_zone(zone, spot)
+		members[i].hold_at(gate, spare)
 
 
 ## 따로 지휘하는 정예의 자리: 첫 부대 줄 앞. 근접은 앞줄, 원거리는 뒷줄.
@@ -603,6 +641,10 @@ func elite_spot(m: MercenaryData) -> Vector3:
 	var rally := DefensePosts3D.rally(get_tree(), zone, str(m.get_meta("post", "")))
 	if role_of(m.id) == "leader":
 		return rally
+	var post := DefensePosts3D.post_of_merc(m)
+	var gate := DefensePosts3D.gate_of(get_tree(), post)
+	if gate != null:
+		return _hold_spot(m.id, m.merc_class, post, gate)
 	var k := claim_spot(m.id, ("elite back " if m.is_ranged() else "elite front ") + DefensePosts3D.post_of_merc(m))
 	var side := ceilf(k / 2.0) * (1.0 if k % 2 else -1.0) * FILE_GAP
 	var ahead := _block_depth() + (0.0 if m.is_ranged() else RANK_GAP)

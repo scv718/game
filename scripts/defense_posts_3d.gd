@@ -76,6 +76,38 @@ static func spot(tree: SceneTree, rally_point: Vector3, zone: int, offset: Vecto
 	return Vector3(near.x, at.y, near.z) if WorldCoords3D.distance_xz(near, at) <= SPOT_SHIFT else at
 
 
+## ── 2026-12-26 성문 자리: 예전 자리는 문에서 38~62 뒤라 밤새 적을 두고 서 있었다 ──
+## 앞줄(근접)은 문 바로 안쪽, 뒷줄(마법사·치료사, 궁수)은 문 앞이 어두워도 사거리에 닿는 깊이. 가운데 문길은 비운다.
+const HOLD_DEPTH: Array[float] = [6.5, 11.0, 13.5]
+const HOLD_LANE := 3.4
+const HOLD_GAP := 3.2
+const HOLD_FILES := 6   # 더 넓히면 서문 안쪽 건물에 걸린다
+
+
+## 진지가 지키는 마을 성문. 성문 진지가 아니거나 성문이 없는 장면은 null(예전 자리 그대로).
+static func gate_of(tree: SceneTree, post: String) -> Gate3D:
+	if tree != null and post.ends_with("_gate"):
+		for g in tree.get_nodes_in_group("gates_3d"):
+			if "passage_size" in g and g.get_direction() == post.trim_suffix("_gate"):
+				return g
+	return null
+
+
+## 성문에서 k번째로 설 자리. line: 0 앞줄, 1 마법사·치료사, 2 궁수.
+static func hold_spot(tree: SceneTree, gate: Gate3D, zone: int, line: int, k: int) -> Vector3:
+	var file := k % HOLD_FILES
+	var x := HOLD_LANE + (0.0 if line == 0 else HOLD_GAP * 0.5) + floorf(file / 2.0) * HOLD_GAP
+	return spot(tree, WorldCoords3D.flatten(gate.global_position), zone,
+		Vector2(x if file % 2 else -x, -(HOLD_DEPTH[line] + floorf(float(k) / HOLD_FILES) * HOLD_GAP)))
+
+
+## 정예 Actor에게 지금 진지를 맡긴다(부대장은 부대가 따로 세운다).
+static func hold(tree: SceneTree, actor: Node) -> void:
+	var squads := tree.get_first_node_in_group("squad_roster_3d")
+	if squads != null and squads.role_of(actor.merc_data.id) != "leader":
+		actor.hold_at(gate_of(tree, post_of_merc(actor.merc_data)))
+
+
 ## 정예가 설 자리(부대 편성이 없는 장면은 진지 지점).
 static func merc_spot(tree: SceneTree, m: MercenaryData) -> Vector3:
 	var squads := tree.get_first_node_in_group("squad_roster_3d")
@@ -108,4 +140,5 @@ static func assign_merc(tree: SceneTree, merc_id: String, post: String) -> bool:
 	var actor: Node = roster.get_actor(merc_id)
 	if actor != null and is_instance_valid(actor) and actor.has_method("set_defense_zone"):
 		actor.set_defense_zone(zone_of(post), merc_spot(tree, m))
+		hold(tree, actor)
 	return true

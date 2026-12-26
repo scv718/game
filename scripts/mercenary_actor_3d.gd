@@ -358,7 +358,9 @@ func _physics_process(delta: float) -> void:
 				_idle_scan_left = IDLE_SCAN * randf_range(0.8, 1.2)
 				_acquire_target()
 			# 2026-11-23: 싸울 적이 없는데 자리에서 멀리 나와 있으면 자리로 돌아간다(전에는 그 자리에 멈춰 섰다).
-			if state == MercState.IDLE and WorldCoords3D.distance_xz(global_position, defense_point) > RETURN_CROWDED:
+			_gateway_idle = _gateway_idle + delta if _in_gateway() else 0.0
+			if state == MercState.IDLE and (WorldCoords3D.distance_xz(global_position, defense_point) > RETURN_CROWDED or _gateway_idle > 1.0):
+				_gateway_idle = 0.0
 				_state_to(MercState.RETURN_TO_DEFENSE_ZONE)
 		MercState.ACQUIRE_TARGET:
 			_acquire_target()
@@ -403,7 +405,10 @@ func _resolve_priority_target() -> Node:
 	var best_score := INF
 	# 2026-11-24 성능: 적 전체 대신 방어 구역(한계+반격 여유)·내 시야 둘레의 적만 본다(EnemyGrid3D). 아래 다른 탐색도 같음.
 	var sight := maxf(TRAITS.sight(self), _attack_range())
-	for e in EnemyGrid3D.near_either(get_tree(), defense_point, CHASE_RETURN_DISTANCE + RETALIATE_EXTRA, global_position, sight):
+	var around := CHASE_RETURN_DISTANCE + RETALIATE_EXTRA
+	if is_instance_valid(hold_gate):
+		around = RESERVE_REACH if reserve else maxf(around, _attack_range() + HOLD_STEP)
+	for e in EnemyGrid3D.near_either(get_tree(), defense_point, around, global_position, sight):
 		if not is_instance_valid(e):
 			continue
 		if e.get("alive") == false:
@@ -420,12 +425,85 @@ func _resolve_priority_target() -> Node:
 		var near_me := dist_from_me <= sight and dist_from_zone <= SIGHT_LEASH
 		# 2026-11-23: 나를 때리고 있는 적은 구역 한계와 상관없이 맞선다(멀리 끌려 나가 맞기만 하던 문제).
 		var hitting_me: bool = e.get("_target") == self and dist_from_me <= SIGHT_RANGE
-		if dist_from_zone > leash and not near_me and not hitting_me:
+		if (not _hold_allows(e)) if is_instance_valid(hold_gate) else (dist_from_zone > leash and not near_me and not hitting_me):
 			continue
 		var score := _target_score(e, minf(dist_from_zone, dist_from_me))
 		if score < best_score:
 			best_score = score
 			best = e
+	return best if best != null or not helps else _ally_fight()
+
+
+## ── 2026-12-26 밤 자리 지키기와 돕기 ──────────────────────────────────
+## 밤에 진지에 세운 용병·병사만 쓴다(hold_at). 플레이어가 지점을 찍어 보내면 풀리고, 던전과 성벽 위 사수는 처음부터 없다.
+const HOLD_OUT := 10.0      # 열린 문 밖으로 나가 칠 적의 한계(문 가운데에서)
+const HOLD_HELP_OUT := 18.0 # 문밖에서 아군을 쏘는 적을 함께 치러 나가는 한계
+const HOLD_STEP := 6.0      # 원거리가 자리에서 나와도 되는 거리
+const HOLD_PUSHED := 12.0   # 적이 문에서 이만큼 안으로 들어오면 앞줄이 뚫린 것: 예비가 나선다
+const RESERVE_REACH := 60.0
+const HOLD_SLACK := 3.0     # 이미 쫓는 적은 이만큼 더 봐준다(한계에서 오락가락하지 않게)
+const HELP_ALLY := 24.0     # 이 안의 아군이 싸우거나 맞으면 돕는다
+const HELP_LEASH := 36.0    # 돕더라도 자리에서 이 안의 적까지만
+var hold_gate: Gate3D = null
+var reserve := false
+var helps := false
+
+
+## 밤 자리를 맡긴다. gate가 없으면(전방·군사 구역·광장) 예전 거리 규칙에 돕기만 더한다.
+func hold_at(gate: Gate3D, as_reserve := false) -> void:
+	hold_gate = gate
+	reserve = gate != null and as_reserve
+	helps = true
+
+
+## 문을 지키는 동안 이 적을 상대해도 되는가. slack > 0은 이미 쫓는 중이거나 아군이 맞고 있는 적.
+func _hold_allows(e: Node, slack := 0.0) -> bool:
+	var home := WorldCoords3D.distance_xz(e.global_position, defense_point) - slack
+	var from_me := WorldCoords3D.distance_xz(e.global_position, global_position)
+	var near_me := from_me <= SIGHT_RANGE
+	if e.get("_target") == self and near_me:
+		return home <= (RESERVE_REACH if reserve else CHASE_RETURN_DISTANCE) + RETALIATE_EXTRA
+	var at := hold_gate.to_local(e.global_position)
+	if at.z < 0.0:
+		if merc_data != null and merc_data.is_ranged() and home <= _attack_range(e) + HOLD_STEP:
+			return true
+		return not reserve and not hold_gate.is_closed() and Vector2(at.x, at.z).length() <= (HOLD_HELP_OUT if slack > 0.0 else HOLD_OUT)
+	if home <= CHASE_RETURN_DISTANCE or from_me <= CLOSE_THREAT:   # 성 안에서 바로 옆의 적은 자리가 멀어도 지나치지 않는다
+		return true
+	if reserve:
+		return home <= RESERVE_REACH and (at.z >= HOLD_PUSHED or slack > 0.0)
+	return home <= HELP_LEASH and (near_me or slack > 0.0)
+
+
+## 문길(문밖, 통로, 그 안쪽 가운데)에 서 있으면 문이 닫힐 때 끼고 길도 막는다. 1초 넘게 서 있으면 자리로 간다.
+var _gateway_idle := 0.0
+
+
+func _in_gateway() -> bool:
+	if not is_instance_valid(hold_gate):
+		return false
+	var at := hold_gate.to_local(global_position)
+	var half := hold_gate.get_footprint_size().x * WorldCoords3D.PX_TO_UNIT * 0.5 if at.z < 4.5 else DefensePosts3D.HOLD_LANE * 0.5
+	return at.z < 0.0 or (at.z < 18.0 and absf(at.x) < half)
+
+
+## 내 상대가 없을 때: 둘레 아군이 싸우는 적·아군을 때리는 적. 이미 끝낼 만큼 맡은 적은 빼서 한곳에 몰리지 않는다.
+func _ally_fight() -> Node:
+	var best: Node = null
+	var best_d := INF
+	for e in EnemyGrid3D.near(get_tree(), global_position, HELP_LEASH):
+		var d := WorldCoords3D.distance_xz(e.global_position, global_position)
+		if d >= best_d or not _can_reach(e) or (e == _unreachable_target and _unreachable_cooldown > 0.0) \
+				or WorldCoords3D.distance_xz(e.global_position, defense_point) > HELP_LEASH \
+				or (is_instance_valid(hold_gate) and not _hold_allows(e, HOLD_SLACK)) \
+				or int(_claimed_damage().get(e, 0)) >= int(e.current_hp):
+			continue
+		var allies: Array = _claimers.get(e, []).duplicate()
+		allies.append(e.get("_target"))
+		if allies.any(func(m): return is_instance_valid(m) and m != self and m is MercenaryActor3D and m.alive and not m.on_wall \
+				and WorldCoords3D.distance_xz(m.global_position, global_position) <= HELP_ALLY):
+			best = e
+			best_d = d
 	return best
 
 
@@ -442,6 +520,7 @@ const THREAT_RANGED := 2.0
 const DARK_PENALTY := 3.0
 static var _claim_frame := -1
 static var _claims := {}
+static var _claimers := {}   # 적 -> 그 적을 노리는 아군들
 
 
 ## 지금 표적을 다른 아군이 이미 끝낼 만큼 노리고 있으면(나를 노리는 적은 빼고) RETARGET_CHECK마다 더 나은 표적으로 바꾼다.
@@ -473,12 +552,14 @@ func _claimed_damage() -> Dictionary:
 	if frame != _claim_frame:
 		_claim_frame = frame
 		_claims = {}
+		_claimers = {}
 		for m in get_tree().get_nodes_in_group("mercenaries_3d"):
 			if not is_instance_valid(m) or m.get("alive") == false:
 				continue
 			var t = m.get("_target")
 			if t != null and is_instance_valid(t):
 				_claims[t] = int(_claims.get(t, 0)) + int(m._get_attack_damage())
+				_claimers.get_or_add(t, []).append(m)
 	return _claims
 
 
@@ -524,6 +605,10 @@ func _tick_chase(delta: float) -> void:
 			_focus_target = null
 			_focus_stuck_timer = 0.0
 			_acquire_target()
+			return
+	elif is_instance_valid(hold_gate):
+		if not _hold_allows(_target, HOLD_SLACK):
+			_state_to(MercState.RETURN_TO_DEFENSE_ZONE)
 			return
 	elif WorldCoords3D.distance_xz(global_position, defense_point) > maxf(SIGHT_LEASH, CHASE_RETURN_DISTANCE 			+ (RETALIATE_EXTRA if _target.get("_target") == self else 0.0)):
 		_state_to(MercState.RETURN_TO_DEFENSE_ZONE)
@@ -1344,6 +1429,8 @@ var _wall_saved_layers := Vector2i.ZERO
 func mount_wall(pos: Vector3, segment: Node3D) -> void:
 	if not alive:
 		return
+	hold_gate = null
+	helps = false
 	if drafted:
 		set_drafted(false)
 	if not on_wall:
@@ -1837,6 +1924,8 @@ func attack_move_to(point: Vector3) -> void:
 func move_to_point(point: Vector3) -> void:
 	if not alive or state == MercState.DEAD:
 		return
+	hold_gate = null
+	helps = false
 	leave_wall()
 	attack_moving = false
 	set_drafted(false)
@@ -1868,6 +1957,8 @@ func set_defense_zone(zone: int, new_rally: Vector3) -> void:
 	if merc_data != null:
 		merc_data.set_defense_zone(zone)
 	leave_wall()
+	hold_gate = null   # 새 자리를 준 쪽이 hold_at으로 다시 맡긴다
+	helps = false
 	defense_point = new_rally
 	if not alive or state == MercState.DEAD:
 		return
