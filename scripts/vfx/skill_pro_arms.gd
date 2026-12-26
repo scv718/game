@@ -24,8 +24,6 @@ static func play(art: String, def: Dictionary, parent: Node, origin: Vector3, di
 		"hamstring":
 			low_cut(parent, tp, d, hit)
 		# 8묶음: 나머지 무기 기술 — 0.1초 남짓 작은 강철 초승달뿐이라 약했다(시트 batch8/sheet_weapons_before.jpg)
-		"shield_bash":
-			blunt(parent, tp, d, 1.4, hit)
 		"shield_push":
 			PRO._arc_front(parent, "steel", origin, d, float(def.get("reach", reach)), float(def.get("angle", 85.0)), 0.3, hit - 0.05, 1.4)
 			PRO.emitter(parent, "quake_dust", Transform3D(PRO._dir_basis(Y.cross(d), d + Y * 0.3), origin + d * 1.6 + Y * 0.3), Vector3(1.4, 0.0, 0.4), 10, 0.8, Vector2(1.4, 2.4), Vector2(3.0, 5.5), 0.0, 35.0, 0.0, hit, 1.0)
@@ -140,16 +138,6 @@ static func thrust(parent: Node, origin: Vector3, d: Vector3, length: float, tp:
 	PRO.emitter(parent, metal + "_spark", Transform3D(PRO._dir_basis(across, d), tp + Y * 1.1), 0.2, int(22 * s), 0.35, Vector2(0.07, 0.13), Vector2(6.0, 11.0), 6.0, 30.0, 0.0, delay + 0.04, 1.0)
 	PRO.emitter(parent, "quake_dust", Transform3D(PRO._dir_basis(across, -d + Y * 0.3), origin + Y * 0.2), Vector3(0.5, 0.0, 0.2), 5, 0.6, Vector2(1.0, 1.6), Vector2(1.5, 3.0), 0.0, 30.0, 0.0, delay, 1.0)
 	PRO.flash(parent, tp + Y * 1.2, col, 2.0 * s, 3.0, 0.03, 0.2, delay + 0.04)
-
-
-## 묵직한 둔기 타격(방패 강타): 맞은 자리 흰 충격 고리 + 사방 불티 + 발밑 흙먼지 고리와 작은 금. s = 세기.
-static func blunt(parent: Node, tp: Vector3, d: Vector3, s: float, hit: float) -> void:
-	var foot := Vector3(tp.x, tp.y, tp.z)
-	VOL.shell(parent, VOL.disk(0.75, 0.0), "steel", Transform3D(PRO._dir_basis(Y.cross(d), -d).scaled(Vector3(1.3, 1.0, 1.3) * s), tp + Y * 1.2 - d * 0.3), 0.32, hit, 0.0, Vector3(0.2, 1.0, 0.2), 0.12, 0.4)
-	PRO.emitter(parent, "steel_spark", Transform3D(Basis.IDENTITY, tp + Y * 1.2), 0.2, int(18 * s), 0.4, Vector2(0.08, 0.15), Vector2(4.0, 8.0), 6.0, 180.0, 0.0, hit, 1.0)
-	PRO.emitter(parent, "quake_dust", Transform3D(Basis.IDENTITY, foot + Y * 0.2), [0.9 * s, 0.5 * s], int(8 * s), 0.7, Vector2(1.2, 1.9) * s, Vector2(0.4, 1.0), 0.0, 40.0, 0.0, hit, 1.0, Vector2(2.0, 3.5))
-	PRO.ground(parent, "crack", foot + Y * 0.04, Basis.IDENTITY.scaled(Vector3.ONE * 1.4 * s), 1.0, 0.05, 0.25, hit, Color(0.05, 0.04, 0.03, 0.8), Color("8fb4ff"), Color("e6efff"))
-	PRO.flash(parent, tp + Y * 1.2, Color("dce8ff"), 2.4 * s, 3.5, 0.04, 0.25, hit)
 
 
 ## 결정타: 표적에 큰 붉은 X 두 줄(쇠빛 날 + 붉은 빛) + 땅에 X 베인 자국 + 큰 붉은 불티와 번쩍임.

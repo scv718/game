@@ -120,6 +120,7 @@ class Batch extends MultiMeshInstance3D:
 ## 지팡이 끝에 번개가 모이는 준비. 발사하거나 취소하면 바로 사라진다.
 class Gather extends Node3D:
 	var model: Node3D
+	var small := 1.0   # 전격탄은 기본 기술이라 작게 모은다
 	var _batch: Batch
 	var _light := OmniLight3D.new()
 
@@ -154,14 +155,14 @@ class Gather extends Node3D:
 		var tip: Vector3 = (model.focus_position() if model.has_method("focus_position") else Contact.tip(model)) + view.z * 1.4
 		var roll := floori(lead / STRIKE)
 		var s := float(model.get_instance_id() % 97)
-		_batch.card(tip, view, lerpf(1.2, 3.6, p * p), 0.0, FLASH, 0.3 + 0.7 * p, 0.35 + 0.75 * p, Kit.rnd(s, roll))
+		_batch.card(tip, view, lerpf(1.2, 3.6, p * p) * small, 0.0, FLASH, 0.3 + 0.7 * p, 0.35 + 0.75 * p, Kit.rnd(s, roll))
 		for i in 2:   # 가지는 밖에서 안으로 줄어들며 밝아진다
-			_batch.card(tip, view, lerpf(5.6, 3.2, p) * (1.0 - 0.3 * i), TAU * Kit.rnd(s + i, roll), 20.0 + floorf(8.0 * Kit.rnd(s + 3.0 + i, roll)), 0.25 + 0.6 * p, smoothstep(0.0, 0.3, p), Kit.rnd(s, roll + 1), 0.7)
+			_batch.card(tip, view, lerpf(5.6, 3.2, p) * (1.0 - 0.3 * i) * small, TAU * Kit.rnd(s + i, roll), 20.0 + floorf(8.0 * Kit.rnd(s + 3.0 + i, roll)), 0.25 + 0.6 * p, smoothstep(0.0, 0.3, p), Kit.rnd(s, roll + 1), 0.7)
 		for i in 10:   # 둘레의 불꽃이 끝으로 빨려 든다
 			var life := fposmod(p * 2.2 + Kit.rnd(s, i), 1.0)
 			var a := TAU * Kit.rnd(s + 7.0, i) + p * 2.0
 			var out := view.x * cos(a) + view.y * sin(a)
-			var far := lerpf(3.4, 0.4, life * life)
+			var far := lerpf(3.4, 0.4, life * life) * small
 			var side := out.cross(view.z)
 			var tail := out * -(0.5 + 0.9 * life)
 			_batch.put(tip + out * far, tail, side * 0.34, view.z, Color(0.0, 0.0, 0.8, 0.0), Color(SPARK, 0.35 + 0.6 * life, 2.0, smoothstep(0.0, 0.35, life) * smoothstep(0.0, 0.2, p)))
@@ -177,11 +178,13 @@ static func gather(actor: MercenaryActor3D, lead: float) -> bool:
 		return true
 	if lead > GATHER or ElementSkills3D.PRO.legacy or model.get("weapon_hand") == null:
 		return false
-	if next_skill(actor, lead).get("kind") != "chain":
+	var def := next_skill(actor, lead)
+	if def.get("kind") != "chain" and def.get("proj") != "bolt_lightning":
 		return false
 	var g := Gather.new()
 	g.name = &"ChainGather"
 	g.model = model
+	g.small = 1.0 if def.get("kind") == "chain" else 0.6
 	model.add_child(g)
 	return true
 

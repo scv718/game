@@ -147,6 +147,8 @@ func take_damage(amount: int) -> void:
 	current_hp = maxi(0, current_hp - amount)
 	if current_hp <= 0:
 		_breach()
+		if not ElementSkills3D.PRO.legacy:   # 2026-12-26 싸우다 뚫린 순간에만. 저장을 불러올 때는 _breach만 불러 그림이 없다
+			ElementSkills3D.MARKS.breach(self, get_footprint_size() * WorldCoords3D.PX_TO_UNIT)
 	_sync_damage_visual()
 
 

@@ -1,7 +1,7 @@
 extends RefCounted
-## 가까이서 쓰는 짧은 기술 셋(자루 치기 sword_pommel, 도끼 걸기 axe_hook, 힘줄 끊기 dagger_slow) 전용 그림(2026-12-26). 피해·판정·시점은 그대로이고 여기는 보이는 것만 맡는다.
-## 서로 다른 뜻으로 가른다: 자루 치기 = 날 없이 뭉툭하게 밀어붙인 충격, 도끼 걸기 = 등 뒤로 넘어간 갈고리가 시전자 쪽으로 끌고 옴, 힘줄 끊기 = 발목 높이에 납작하게 깔린 짧은 칼.
-## 재료는 베기·찌르기·둔기 것을 그대로 쓰고 새 셰이더는 없다. 결정과 비교: D:/game-art/hero-skills-20261224/NEXT4.md
+## 가까이서 쓰는 짧은 기술 넷(자루 치기 sword_pommel, 도끼 걸기 axe_hook, 힘줄 끊기 dagger_slow, 방패 강타 sword_shield_bash) 전용 그림(2026-12-26). 피해·판정·시점은 그대로이고 여기는 보이는 것만 맡는다.
+## 서로 다른 뜻으로 가른다: 자루 치기 = 날 없이 뭉툭하게 밀어붙인 충격, 도끼 걸기 = 등 뒤로 넘어간 갈고리가 시전자 쪽으로 끌고 옴, 힘줄 끊기 = 발목 높이에 납작하게 깔린 짧은 칼, 방패 강타 = 방패만 한 은빛 벽이 통째로 밀고 나감.
+## 재료는 베기·찌르기·둔기 것을 그대로 쓰고 새 셰이더는 없다. 결정과 비교: D:/game-art/hero-skills-20261224/NEXT4.md, NEXT5.md
 const PRO := preload("res://scripts/vfx/skill_pro.gd")
 const Geo := preload("res://scripts/vfx/skill_geometry.gd")
 const SWEEP := preload("res://scripts/vfx/skill_sweep.gd")
@@ -17,6 +17,7 @@ const DRAG := 0.19  # 적이 끌려오는 시간(ElementSkills3D._shove와 같�
 const BRASS := [Color(0.3, 0.16, 0.04), Color(1.0, 0.72, 0.28), Color(1.0, 0.97, 0.86)]
 const BLOOD := [Color(0.26, 0.02, 0.03), Color(0.96, 0.17, 0.13), Color(1.0, 0.95, 0.9)]
 const VIOLET := [Color(0.13, 0.05, 0.3), Color(0.66, 0.38, 1.0), Color(0.99, 0.95, 1.0)]
+const SILVER := [Color(0.07, 0.12, 0.26), Color(0.5, 0.72, 1.0), Color(0.97, 0.99, 1.0)]
 static var _mats := {}
 
 
@@ -25,9 +26,9 @@ static func _material(kind: String) -> ShaderMaterial:
 		return _mats[kind]
 	var m := ShaderMaterial.new()
 	m.shader = {"butt": THRUST.THRUST, "drag": THRUST.THRUST, "stun": PIERCE.SHOCK, "thud": CRUSH.WAVE, "hit_hook": PIERCE.SHOCK, "bind": ROUND.GROUND,
-			"furrow": PIERCE.LINE, "nick": PIERCE.LINE}.get(kind, SWEEP.SLASH)
+			"furrow": PIERCE.LINE, "nick": PIERCE.LINE, "skid": PIERCE.LINE, "plate": SWEEP.SLASH, "slam": PIERCE.SHOCK}.get(kind, SWEEP.SLASH)
 	m.set_shader_parameter(&"streak", SWEEP.STREAK)
-	m.render_priority = 9 if kind in ["furrow", "nick", "bind"] else 12
+	m.render_priority = 9 if kind in ["furrow", "nick", "skid", "bind"] else 12
 	match kind:
 		"butt":   # 자루 끝이 민 바람: 짧고 뭉툭하다
 			m.set_shader_parameter(&"blunt", 1.0)
@@ -53,7 +54,20 @@ static func _material(kind: String) -> ShaderMaterial:
 		"low":
 			m.set_shader_parameter(&"width", 0.75)
 			m.set_shader_parameter(&"cover", 0.6)
+			m.set_shader_parameter(&"energy", 1.45)
 			THRUST._paint(m, VIOLET)
+		"plate":   # 방패 앞의 매끈한 강철 면: 칼빛 셰이더를 가장 두껍게
+			THRUST._paint(m, SILVER)
+			m.set_shader_parameter(&"width", 0.9)
+			m.set_shader_parameter(&"cover", 0.8)
+		"slam":
+			m.set_shader_parameter(&"ring_width", 0.0)
+			m.set_shader_parameter(&"second", 0.0)
+			m.set_shader_parameter(&"rays", 0.9)
+			m.set_shader_parameter(&"c_body", SILVER[1])
+		"skid":
+			m.set_shader_parameter(&"on_ground", true)
+			m.set_shader_parameter(&"c_body", Color(0.8, 0.72, 0.6))
 		"bind":   # 발목을 죄는 고리
 			m.set_shader_parameter(&"c_line", VIOLET[1])
 		"furrow", "nick":
@@ -81,6 +95,39 @@ static func pommel(parent: Node, origin: Vector3, dir: Vector3, target: Node3D, 
 	var at := SWEEP.contact(target, 2.8) if is_instance_valid(target) else origin + d * 2.2 + Y * 2.6
 	THRUST._spear(parent, "butt", at - d * 2.7, d, 3.0, 2.3, hit - 0.05, 0.05, 0.02, 0.1, _material("butt"))
 	PRO.emitter(parent, "quake_dust", Transform3D(PRO._dir_basis(Y.cross(d), Y * 0.3 - d), origin + Y * 0.25), 0.3, 3, 0.5, Vector2(1.8, 2.6), Vector2(1.5, 3.0), 0.0, 25.0, 0.0, maxf(hit - 0.06, 0.0), 1.0, Vector2.ZERO, 4.0).material_override = SWEEP._dust()
+
+
+## 방패만 한 벽이 시전자와 함께 달려와 맞는 순간 적째로 밀고 나간다. 친 쪽으로 배가 부른 두꺼운 활이라 칼의 얇은 초승달과 다르다.
+static func bash(parent: Node, origin: Vector3, dir: Vector3, target: Node3D, hit: float) -> void:
+	var d := Vector3(dir.x, 0.0, dir.z).normalized()
+	if d == Vector3.ZERO or not is_instance_valid(parent):
+		return
+	var at := SWEEP.contact(target, 2.5) if is_instance_valid(target) else origin + d * 2.4 + Y * 2.4
+	var cam := Geo.view(parent)
+	var flat := (cam.x * d.dot(cam.x) + cam.y * d.dot(cam.y)).normalized()
+	var across := flat.cross(cam.z).rotated(flat, 0.45)
+	var start := Vector3(origin.x, at.y, origin.z) + d * 0.6
+	var lead := minf(0.1, hit)
+	var pull := PULL if d.dot(cam.z) > -0.4 else -0.5   # 화면 안쪽으로 칠 때는 시전자 등을 덮지 않는다
+	var wall := Geo.make(parent, SWEEP._band(130.0), &"BashWall", start, Basis.from_scale(Vector3.ONE * 0.1))
+	wall.material_override = _material("plate")
+	wall.set_instance_shader_parameter(&"seed", randf())
+	wall.set_instance_shader_parameter(&"front", 1.3)
+	wall.set_instance_shader_parameter(&"trail", 2.2)
+	wall.visible = false
+	var tw := wall.create_tween()
+	tw.tween_interval(hit - lead)
+	tw.tween_callback(wall.show)
+	tw.tween_method(func(t: float) -> void:
+		var rush := minf(t / lead, 1.0)
+		var out := 1.0 - pow(1.0 - clampf((t - lead) / 0.3, 0.0, 1.0), 2.5)
+		var r := lerpf(1.9, 2.8, rush) + 0.7 * out
+		var p := start.lerp(at, rush * rush) + d * 1.5 * out
+		wall.global_transform = Transform3D(Basis(across, flat.cross(across), flat).scaled(Vector3.ONE * r), p - flat * r * 0.62 + cam.z * pull)
+		wall.set_instance_shader_parameter(&"erode", smoothstep(0.12, 0.3, t - lead)), 0.0, lead + 0.34, lead + 0.34)
+	tw.tween_callback(wall.queue_free)
+	for s: float in [-1.0, 1.0]:   # 박차고 나간 발밑 먼지
+		PRO.emitter(parent, "quake_dust", Transform3D(PRO._dir_basis(Y.cross(d), Y * 0.25 - d + Y.cross(d) * s * 0.7), origin + Y * 0.25), 0.3, 3, 0.55, Vector2(2.0, 3.2), Vector2(2.0, 4.0), 0.0, 20.0, 0.0, maxf(hit - 0.1, 0.0), 1.0, Vector2.ZERO, 4.0).material_override = SWEEP._dust()
 
 
 ## 갈고리(초승달)가 옆에서 적의 등 뒤로 넘어갔다가, 맞는 순간부터 적과 함께 시전자 쪽으로 끌려온다.
@@ -132,8 +179,8 @@ static func tendon(parent: Node, caster: Node3D, origin: Vector3, dir: Vector3, 
 	var near := Vector3(cam.z.x, 0.0, cam.z.z).normalized()
 	var way := cam.x * (1.0 if d.dot(cam.x) >= 0.0 else -1.0)
 	for k in 2:
-		CUTS._arc(parent, "low", foot - near * 1.5 + Y * (0.7 - 0.2 * k) + cam.z * LOW_PULL, near, way, 2.9 - 0.4 * k, 130.0, hit - 0.05 + 0.03 * k, 0.05, 0.04, 0.15 + 0.05 * k, 1.2, _material("low"))
-	_scratch(parent, "nick", foot - way * 2.2 + near * 0.8, way, 4.4, 0.9, hit - 0.03, 0.06)
+		CUTS._arc(parent, "low", foot - near * 1.5 + Y * (0.7 - 0.2 * k) + cam.z * LOW_PULL, near, way, 4.4 - 0.5 * k, 140.0, hit - 0.05 + 0.03 * k, 0.05, 0.06, 0.2 + 0.05 * k, 1.2, _material("low"))
+	_scratch(parent, "nick", foot - way * 3.1 + near * 0.8, way, 6.2, 1.3, hit - 0.03, 0.06)
 	SWEEP._glint(parent, caster, origin)
 
 
@@ -160,6 +207,17 @@ static func land(parent: Node, target: Node3D, dir: Vector3, art: String) -> voi
 			PRO.emitter(parent, "quake_dust", Transform3D(PRO._dir_basis(Y.cross(d), d), at + d * 0.4), 0.3, 5, 0.4, Vector2(2.0, 3.2), Vector2(3.0, 6.0), 0.0, 30.0, 0.0, 0.0, 1.0, Vector2.ZERO, 8.0).material_override = CUTS._dirt()
 			SWEEP._sparks(parent, "gold_spark", at, d + Y * 0.5, 5, 0.3, Vector2(4.0, 9.0), 60.0, 0.0)
 			SWEEP.react(parent, target, d * 1.0)
+		"shield_bash":
+			var at := SWEEP.contact(target, 2.5)
+			var cam := Geo.view(parent)
+			var side := Y.cross(d)
+			THRUST._star(parent, "slam", at, d, 5.6, 0.2, _material("slam"))
+			for s: float in [-1.0, 1.0]:   # 넓은 면에 부딪힌 불티는 양옆으로 갈라지고, 밀린 발이 땅을 긁는다
+				SWEEP._sparks(parent, "steel_spark", at, side * s + d * 0.35 + Y * 0.2, 7, 0.32, Vector2(7.0, 14.0), 24.0, 0.0)
+				_scratch(parent, "skid", target.global_position + side * s * 0.55 - d * 0.4, d, 3.0, 0.8, 0.0, 0.25)
+				PRO.emitter(parent, "quake_dust", Transform3D(PRO._dir_basis(side, d + side * s * 0.8 + Y * 0.15), target.global_position + side * s * 0.4 + Y * 0.3 + cam.z * 1.0), 0.3, 4, 0.7, Vector2(2.6, 4.2), Vector2(3.0, 6.0), 0.0, 18.0, 0.0, 0.0, 1.0, Vector2.ZERO, 6.0).material_override = CUTS._dirt()
+			PRO.flash(parent, at, Color("cfe0ff"), 1.4, 4.5, 0.03, 0.18)
+			SWEEP.react(parent, target, d * 1.1)
 		"axe_hook":
 			var at := SWEEP.contact(target, 2.4)
 			THRUST._star(parent, "hit_hook", at, -d, 3.0, 0.16, _material("hit_hook"))
@@ -169,11 +227,11 @@ static func land(parent: Node, target: Node3D, dir: Vector3, art: String) -> voi
 			var cb := Geo.view(parent)
 			var along := cb.x * (1.0 if d.dot(cb.x) >= 0.0 else -1.0)
 			var at := SWEEP.contact(target, 0.9)
-			var card := SWEEP._card(parent, at + cb.z * LOW_PULL, 3.4, 1.0, atan2(along.dot(cb.y), along.dot(cb.x)))
+			var card := SWEEP._card(parent, at + cb.z * LOW_PULL, 5.0, 1.0, atan2(along.dot(cb.y), along.dot(cb.x)))
 			var tw := card.create_tween()
 			tw.tween_method(func(t: float) -> void: card.set_instance_shader_parameter(&"t", t), 0.0, 1.0, 0.2)
 			tw.tween_callback(card.queue_free)
-			SWEEP._sparks(parent, "steel_spark", at, along + Y * 0.2, 7, 0.28, Vector2(6.0, 12.0), 20.0, 0.0)
+			SWEEP._sparks(parent, "steel_spark", at, along + Y * 0.2, 11, 0.32, Vector2(7.0, 15.0), 20.0, 0.0)
 			_bind(parent, target)
 			SWEEP.react(parent, target, d * 0.2 - Y * 0.5)   # 다리가 꺾여 주저앉는다
 
@@ -186,7 +244,7 @@ static func _bind(parent: Node, target: Node3D) -> void:
 	ring.set_instance_shader_parameter(&"head", -1.0)
 	var tw := ring.create_tween()
 	tw.tween_method(func(t: float) -> void:
-		var r := lerpf(2.5, 1.35, 1.0 - pow(1.0 - minf(t * 2.0, 1.0), 3.0))
+		var r := lerpf(3.0, 1.5, 1.0 - pow(1.0 - minf(t * 2.0, 1.0), 3.0))
 		var e := ref.get_ref() as Node3D
 		var at: Vector3 = e.global_position + Y * 0.14 if e != null and e.is_inside_tree() else ring.global_position
 		ring.global_transform = Transform3D(Basis.from_scale(Vector3(r, 1.0, r)), at)
@@ -197,7 +255,8 @@ static func _bind(parent: Node, target: Node3D) -> void:
 
 static func warm(parent: Node, at: Vector3, target: Node3D) -> void:
 	pommel(parent, at, Vector3.RIGHT, target, 0.08)
+	bash(parent, at, Vector3.RIGHT, target, 0.16)
 	hook(parent, null, at, Vector3.RIGHT, target, 0.19)
 	tendon(parent, null, at, Vector3.RIGHT, target, 0.15)
-	for art in ["pommel", "axe_hook", "dagger_low"]:
+	for art in ["pommel", "shield_bash", "axe_hook", "dagger_low"]:
 		land(parent, target, Vector3.RIGHT, art)

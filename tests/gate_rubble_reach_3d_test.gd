@@ -19,6 +19,10 @@ func _check(value: bool, message: String) -> void:
 	print(("PASS: " if value else "FAIL: ") + message)
 
 
+func _boards() -> int:
+	return root.find_children("*", "MeshInstance3D", true, false).filter(func(n): return n.mesh != null and n.mesh == ElementSkills3D.MARKS._plank).size()
+
+
 func _physics(n: int) -> void:
 	for i in n:
 		await physics_frame
@@ -79,6 +83,7 @@ func _run() -> void:
 	_check(_path_gap(inside, inside + Vector3(0, 0, 6)) < 1.0, "initial navmesh ready")
 	west.take_damage(99999)
 	_check(west.is_breached(), "west gate breached")
+	_check(_boards() > 0, "the broken door flies once when the gate falls in battle (%d boards)" % _boards())
 	await _physics(3)
 	var just_out := g - across * (depth * 0.5 + 2.0)
 	var far_out := g - across * 18.0
@@ -132,5 +137,16 @@ func _run() -> void:
 		enemy.queue_free()
 		await _physics(2)
 
+	# 문짝이 부서지는 그림은 싸우다 뚫린 순간에만. 여닫기와 저장 불러오기(_breach 직접 호출)에는 없다.
+	await _physics(150)
+	_check(_boards() == 0, "the door boards are cleaned up")
+	for gate in get_nodes_in_group("gates_3d"):
+		if gate.get("passage_size") != null and gate.get_direction() == "east":
+			gate.set_open(true)
+			gate.set_open(false)
+			gate._breach()
+			_check(gate.is_breached() and _boards() == 0, "opening, closing and loading a broken gate show no boards")
+	west.take_damage(99999)
+	_check(_boards() == 0, "hitting a broken gate again shows no boards")
 	print("GATE_RUBBLE checks=%d failures=%d" % [checks, failures])
 	quit(1 if failures > 0 else 0)

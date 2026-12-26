@@ -96,7 +96,7 @@ static func release(def: Dictionary, parent: Node, origin: Vector3, caster: Node
 		return
 	if not Contact.COLORS.has(element):
 		return
-	if caster != null and (kind != "chain" or ElementSkills3D.PRO.legacy) and not SHOT.is_stone(def) and not SHOT.is_water(def):  # 라이트닝 체인은 skill_chain.gd가 지팡이 끝까지 그린다
+	if caster != null and (kind != "chain" or ElementSkills3D.PRO.legacy) and not SHOT.is_stone(def) and not SHOT.is_water(def) and not SHOT.is_bolt(def) and not SHOT.is_blade(def) and not SHOT.is_lance(def):  # 라이트닝 체인은 skill_chain.gd가 지팡이 끝까지 그린다
 		_charge(parent, source, caster, dir, element, 0.64 if def.get("tier") == "high" else 0.43)
 	if def.has("proj"):
 		# 폭발은 시전 시점에 확정된 지점, 단일탄은 움직이는 표적을 따른다.
@@ -114,6 +114,10 @@ static func release(def: Dictionary, parent: Node, origin: Vector3, caster: Node
 				SHOT.water(parent, flight, delay)
 			elif SHOT.is_stone(def):   # 2026-12-25 돌 탄환 전용 돌덩이
 				SHOT.stone(parent, flight, delay)
+			elif SHOT.is_bolt(def):   # 2026-12-26 전격탄 전용 전기 구슬
+				SHOT.bolt(parent, flight, delay)
+			elif SHOT.is_blade(def):   # 2026-12-26 바람 칼날 전용 초승달
+				SHOT.blade(parent, flight, delay)
 			else:
 				ElementSkills3D.PRO.comet(parent, flight, element, delay, kind == "proj_aoe")
 	elif kind == "chain":
@@ -123,6 +127,8 @@ static func release(def: Dictionary, parent: Node, origin: Vector3, caster: Node
 			Lightning.arc(parent, source, Contact.impact(hits[i]), i, 0.0, 1.0 if kind == "single" else 0.62)
 		if kind == "single" and not ElementSkills3D.PRO.legacy:  # 2026-12-24 5묶음 전기 충격: 체인과 같은 흐르는 줄기·몸에 감기는 전기
 			ElementSkills3D.PRO.chain_hit(parent, Contact.impact(first), first.global_position, false, 0.0, source)
+	elif SHOT.is_lance(def):   # 2026-12-26 화염창 전용 불의 창
+		SHOT.lance(parent, source, Contact.impact(first))
 	elif str(def.get("hit", "")) in ["fire_lance_rare", "frost_lance_rare"]:
 		lance(parent, source, Contact.impact(first), element, caster)
 		if not ElementSkills3D.PRO.legacy:  # 2026-12-24 5묶음: 꿰뚫는 속성색 창 두 겹
@@ -174,7 +180,7 @@ static func land(def: Dictionary, parent: Node, target: Node3D, dir: Vector3, in
 	if def.get("art") in ["lunge", "pierce", "dagger_twin"] and not ElementSkills3D.PRO.legacy:   # 2026-12-26 찌르기 셋
 		THRUST.land(parent, target, dir, def.art, ink)
 		return
-	if def.get("art") in ["pommel", "axe_hook", "dagger_low"] and not ElementSkills3D.PRO.legacy:   # 2026-12-26 자루 치기·도끼 걸기·힘줄 끊기
+	if def.get("art") in ["pommel", "axe_hook", "dagger_low", "shield_bash"] and not ElementSkills3D.PRO.legacy:   # 2026-12-26 자루 치기·도끼 걸기·힘줄 끊기·방패 강타
 		CLOSE.land(parent, target, dir, def.art)
 		return
 	if def.get("vfx") == "fx_rock_impact" and not def.has("ground3d") and not ElementSkills3D.PRO.legacy:   # 2026-12-26 낙석
@@ -188,6 +194,15 @@ static func land(def: Dictionary, parent: Node, target: Node3D, dir: Vector3, in
 		return
 	if SHOT.is_water(def):
 		SHOT.water_land(parent, target, dir)
+		return
+	if SHOT.is_bolt(def):
+		SHOT.bolt_land(parent, target, dir)
+		return
+	if SHOT.is_blade(def):
+		SHOT.blade_land(parent, target, dir)
+		return
+	if SHOT.is_lance(def):
+		SHOT.lance_land(parent, target, dir)
 		return
 	if def.get("arrows", false) and def.get("kind") == "line" and not ElementSkills3D.PRO.legacy:   # 2026-12-25 관통 화살
 		PIERCE.land(parent, target, dir)

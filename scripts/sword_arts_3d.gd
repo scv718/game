@@ -78,8 +78,11 @@ static func perform(def: Dictionary, caster: Node3D, origin: Vector3, dir: Vecto
 				_dash(caster, tp - dir * 1.0, 0.14, parent, 4)
 				_pose(caster, dir, WINDUP_FRAME, 0.0)
 				_swing(caster, dir, hit, 2.0)
-			_ring(tp, 0.5, 2.2, parent, hit, 0.22)
-			_flash(tp, 3.5, parent, hit)
+			if ARMS.PRO.legacy:
+				_ring(tp, 0.5, 2.2, parent, hit, 0.22)
+				_flash(tp, 3.5, parent, hit)
+			else:   # 2026-12-26 방패 강타 전용 그림
+				CLOSE.bash(parent, origin, dir, first, hit)
 			ElementSkills3D._shake(parent, 0.14, 0.2, hit)
 		"hamstring":   # 표적 옆을 낮게 스치며 다리를 벤다
 			if movable:
