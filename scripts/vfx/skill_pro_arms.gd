@@ -24,10 +24,6 @@ static func play(art: String, def: Dictionary, parent: Node, origin: Vector3, di
 		"hamstring", "dagger_low":
 			low_cut(parent, tp, d, hit)
 		# 8묶음: 나머지 무기 기술 — 0.1초 남짓 작은 강철 초승달뿐이라 약했다(시트 batch8/sheet_weapons_before.jpg)
-		"lunge":
-			thrust(parent, origin, d, maxf(3.5, origin.distance_to(tp) + 1.5), tp, Color(0.85, 0.93, 1.0), hit - 0.03, "steel", 1.0)
-		"pierce":
-			thrust(parent, origin, d, clampf(origin.distance_to(tp) + 3.5, 4.0, reach + 2.5), tp, Color(1.0, 0.72, 0.8), hit - 0.03, "steel", 1.3)
 		"pommel":
 			blunt(parent, tp, d, 1.0, hit)
 		"shield_bash":
@@ -40,9 +36,6 @@ static func play(art: String, def: Dictionary, parent: Node, origin: Vector3, di
 			x_cut(parent, tp, d, hit + 0.2)
 		"axe_hook":
 			arc_cut(parent, tp, d, 2.6, 60.0, Color(1.0, 0.45, 0.25), hit - 0.04, "iron")
-		"dagger_twin":
-			thrust(parent, origin, d, maxf(2.2, origin.distance_to(tp) + 0.8), tp, Color(0.85, 0.93, 1.0), hit - 0.03, "steel", 0.7)
-			thrust(parent, origin + Y.cross(d) * 0.3, d, maxf(2.2, origin.distance_to(tp) + 0.8), tp, Color(0.6, 0.8, 1.0), hit + float(def.get("echo", 0.12)) - 0.03, "steel", 0.7)
 		"dagger_interrupt":
 			thrust(parent, origin, d, maxf(2.4, origin.distance_to(tp) + 0.8), tp, Color(0.95, 0.95, 1.0), hit - 0.03, "steel", 0.8)
 			stab_glint(parent, origin + Y * 1.1, tp + d * 0.6, hit - 0.02)   # 8묶음 검토: 짧고 날카로운 찌르기 빛

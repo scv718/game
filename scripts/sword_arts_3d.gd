@@ -13,6 +13,7 @@ const ARMS := preload("res://scripts/vfx/skill_pro_arms.gd")
 const SWEEP := preload("res://scripts/vfx/skill_sweep.gd")
 const CRUSH := preload("res://scripts/vfx/skill_crush.gd")
 const CUTS := preload("res://scripts/vfx/skill_cuts.gd")
+const THRUST := preload("res://scripts/vfx/skill_thrust.gd")
 const ROUND := preload("res://scripts/vfx/skill_round_cut.gd")
 const CORE := Color(1.0, 0.97, 0.88)
 const EDGE := Color(1.0, 0.7, 0.3)
@@ -56,8 +57,11 @@ static func perform(def: Dictionary, caster: Node3D, origin: Vector3, dir: Vecto
 				_dash(caster, tp - dir * 1.2, 0.09, parent, 4, 0.05)
 				_pose(caster, dir, WINDUP_FRAME, 0.0)
 				_swing(caster, dir, hit, 2.0)
-			_streak(origin, dir, maxf(3.5, origin.distance_to(tp) + 1.5), 1.1, parent, 0.07)
-			_flash(tp, 3.0, parent, hit)
+			if ARMS.PRO.legacy:
+				_streak(origin, dir, maxf(3.5, origin.distance_to(tp) + 1.5), 1.1, parent, 0.07)
+				_flash(tp, 3.0, parent, hit)
+			else:   # 2026-12-26 정면 찌르기 전용 그림
+				THRUST.lunge(parent, caster, origin, dir, first, hit)
 		"pommel":   # 짧게 들어가 자루로 찍는다(짧고 묵직하게)
 			if movable:
 				_dash(caster, origin + dir * 0.5, 0.06, parent, 1)
@@ -101,8 +105,11 @@ static func perform(def: Dictionary, caster: Node3D, origin: Vector3, dir: Vecto
 				_dash(caster, origin + dir * far, 0.13, parent, 6, 0.04)
 				_pose(caster, dir, THRUST_FRAME, 0.0, 0.03)   # 칼을 뻗은 채로 지나간다
 				_pose(caster, dir, THRUST_FRAME + 1, 1.0, hit + 0.05)
-			_streak(origin, dir, far + 1.0, 1.2, parent, 0.05)
-			_flash(origin + dir * far * 0.6, 3.0, parent, hit)
+			if ARMS.PRO.legacy:
+				_streak(origin, dir, far + 1.0, 1.2, parent, 0.05)
+				_flash(origin + dir * far * 0.6, 3.0, parent, hit)
+			else:   # 2026-12-26 관통 찌르기 전용 그림
+				THRUST.pierce(parent, caster, origin, dir, far, hit)
 		"shield_push":   # 방패로 밀어 앞쪽 부채꼴을 한꺼번에 밀어낸다
 			if movable:
 				_dash(caster, origin + dir * 0.9, 0.1, parent, 2)
@@ -179,7 +186,10 @@ static func perform(def: Dictionary, caster: Node3D, origin: Vector3, dir: Vecto
 				caster.set("art_lock", hit + float(def.echo) + 0.13)
 				_pose(caster, dir, THRUST_FRAME, 1.8, hit)
 				_pose(caster, dir, THRUST_FRAME, 1.9, hit + float(def.echo))
-			_streak(origin, dir, maxf(1.8, origin.distance_to(tp)), 0.49, parent, hit - 0.04)
+			if ARMS.PRO.legacy:
+				_streak(origin, dir, maxf(1.8, origin.distance_to(tp)), 0.49, parent, hit - 0.04)
+			else:   # 2026-12-26 쌍날 찌르기 전용 그림
+				THRUST.twin(parent, caster, origin, dir, first, hit, float(def.echo))
 		"dagger_low":
 			if movable:
 				_swing(caster, dir, hit, 2.45)

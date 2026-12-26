@@ -122,11 +122,12 @@ func _run() -> void:
 	_check(merc.current_hp == hp_with_potion, "zero damage does not change mercenary health")
 	enemy.die()
 	merc.die()
-	var deaths := _effects("critical_burst")
-	_check(deaths.size() == 2, "both deaths spawn their burst exactly once")
+	var falls := func() -> Array: return get_nodes_in_group("skill_vfx_3d").filter(func(n): return n.name.begins_with("FoeFall"))
+	var deaths: Array = _effects("critical_burst") + falls.call()
+	_check(_effects("critical_burst").size() == 1 and falls.call().size() == 1, "both deaths spawn their burst exactly once")
 	enemy.die()
 	merc.die()
-	_check(_effects("critical_burst").size() == 2, "duplicate death calls do not repeat bursts")
+	_check(_effects("critical_burst").size() == 1 and falls.call().size() == 1, "duplicate death calls do not repeat bursts")
 	await process_frame
 	_check(not is_instance_valid(enemy) and not is_instance_valid(merc) and deaths.all(func(node): return is_instance_valid(node) and node.get_parent() == _world),
 		"death effects outlive their actors even without a current scene")

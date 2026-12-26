@@ -1209,41 +1209,6 @@ static func geyser(parent: Node, at: Vector3) -> void:
 			Color(0.03, 0.1, 0.18, 0.55), Color("6fd2f2"), Color("e8fbff"))
 
 
-## 낙석(basic) v2: 기존 떨어지는 바위는 그대로, 닿는 순간 땅이 붉게 갈라지고 짧은 충격 빛, 바깥으로 눕힌 흙먼지 물결 벽,
-## 돌 파편이 튀고 흙먼지 덩어리가 바깥으로 굴러 나간다. 고리 없음. (참고: Dota2 Tiny Avalanche, Earth Spirit Boulder Smash)
-static func rockfall(parent: Node, center: Vector3, r: float, delay: float) -> void:
-	var y := Vector3.UP
-	ground(parent, "crack", center + y * 0.22, Basis.IDENTITY.scaled(Vector3.ONE * r * 2.2), delay + 1.4, 0.06, delay + 0.35, delay,
-			Color(0.06, 0.04, 0.02, 0.9), Color("a8561c"), Color("d89a60"))   # 검토 2차: 불빛 줄임
-	# 검토 2차: 둥근 반투명 돔(dust_bright 관)·용암 별(magma_crack)·센 불빛이 바위보다 먼저 보였다 → 없애고, 떨어지는 3D 바위와 파편이 주인공
-	var rng := RandomNumberGenerator.new()
-	rng.seed = int(Time.get_ticks_usec() % 100000)
-	var size := r * 1.35   # fix4: 1.0도 적 무리 속에 묻혔다. 검토 2차 뒤: 0.62는 어두운 땅 위에서 작은 점이었다
-	# 떨어질 자리에 그림자가 짙어진다(바위가 어디로 오는지 읽힌다)
-	ground(parent, "scorch", center + y * 0.04, Basis.IDENTITY.scaled(Vector3.ONE * size * 2.4), delay + 0.2, delay, 0.0, 0.0,
-			Color(0.02, 0.015, 0.01, 0.6), Color(0.0, 0.0, 0.0), Color(0.0, 0.0, 0.0))
-	var top := center + y * 12.0 + Vector3(rng.randf_range(-1.0, 1.0), 0.0, rng.randf_range(-1.0, 1.0))
-	var rock := ElementSkills3D._crystal(parent, top, Basis(Vector3(1, 0.3, 0.2).normalized(), rng.randf() * TAU), size, size * 0.85, 0.0, delay + 0.2, "rock")   # fix4: 밝은 바위 재질(어두운 석재는 밤 땅에 묻힘)
-	var tw := rock.create_tween().set_parallel()
-	tw.tween_property(rock, "global_position", center + y * size * 0.3, delay).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_property(rock, "rotation", rock.rotation + Vector3(2.5, 0.0, 1.5), delay)
-	emitter(rock, "quake_dust", Transform3D(Basis.IDENTITY, top), size * 0.4, 16, 0.45, Vector2(1.2, 2.0), Vector2(0.3, 0.8), 0.0, 40.0, delay)   # 떨어지며 끄는 흙먼지 꼬리
-	for k in 5:   # 깨져 튀는 큰 돌 조각
-		var out := Vector3(cos(k * TAU / 5.0 + 0.4), 0.0, sin(k * TAU / 5.0 + 0.4))
-		ElementSkills3D._crystal(parent, center + out * r * 0.5, Basis(out.cross(y).normalized(), -0.7), rng.randf_range(1.2, 1.7), rng.randf_range(1.2, 1.7), delay, 0.8, "rock")   # fix4: 밝은 바위 재질(어두운 석재는 밤 땅에 묻힘)
-	flash(parent, center + y * 1.0, Color("ffb46a"), 0.8, r * 1.6, 0.04, 0.2, delay)
-	VOL.shell(parent, VOL.tube(0.3, 0.7, 1.3), "dirt", Transform3D(Basis.IDENTITY.scaled(Vector3(2.0, 3.2, 2.0)), center), 0.7, delay, 0.3, Vector3(0.4, 0.2, 0.4), 0.15, 0.4)
-	emitter(parent, "rock", Transform3D(Basis.IDENTITY, center + y * 0.3), r * 0.4, 50, 0.9, Vector2(0.7, 1.3), Vector2(7.0, 12.0), 22.0, 45.0, 0.0, delay, 1.0)
-	emitter(parent, "quake_dust", Transform3D(Basis.IDENTITY, center + y * 0.5), [r * 0.4, r * 0.1], 18, 1.0, Vector2(3.0, 4.6), Vector2(0.5, 1.5), 0.0, 30.0, 0.0, delay, 1.0, Vector2(6.0, 9.0), 4.0)
-	# 최종 검토: 맞는 순간이 약했다 → 흙먼지가 적 키 높이(2 m 넘게)로 솟고, 큰 돌 파편이 0.4초 넘게 포물선으로 튄다. 불빛·돔 없음.
-	emitter(parent, "quake_dust", Transform3D(Basis.IDENTITY, center + y * 0.6), r * 0.35, 30, 1.0, Vector2(3.0, 4.6), Vector2(4.0, 6.5), -0.5, 25.0, 0.0, delay, 1.0, Vector2(0.0, 0.0), 3.0)
-	emitter(parent, "dust", Transform3D(Basis.IDENTITY, center + y * 0.8), r * 0.3, 16, 0.8, Vector2(2.0, 3.2), Vector2(3.0, 5.0), -0.3, 35.0, 0.0, delay, 1.0)
-	# 8묶음 보강: 적 무리 속에서 안 보였다 → 흙먼지 기둥이 적 머리(약 2 m) 위 3~5 m까지 솟고, 돌 덩이도 머리 위로 높이 뜬다.
-	emitter(parent, "dust", Transform3D(Basis.IDENTITY, center + y * 2.6), r * 0.25, 22, 1.1, Vector2(2.6, 4.2), Vector2(4.0, 7.5), -0.8, 18.0, 0.0, delay, 1.0)
-	emitter(parent, "quake_dust", Transform3D(Basis.IDENTITY, center + y * 3.6), r * 0.3, 14, 1.2, Vector2(3.2, 5.0), Vector2(1.5, 3.5), -0.4, 50.0, 0.0, delay + 0.05, 1.0)
-	chunks(parent, center + y * 2.2, 9, Vector2(0.8, 1.3), Vector2(7.0, 10.0), delay, 0.9, 2.4)   # 2차: 0.45~0.8은 적 무리에 가려 안 보였다. 8묶음: 머리 위로(최고 약 4~5 m)
-
-
 ## 큰 돌 파편(3D 바위 덩이)이 바깥·위로 튀어 포물선을 그리며 떨어진다. life초 동안 날고 땅에서 줄어 사라진다.
 static func chunks(parent: Node, at: Vector3, n: int, size: Vector2, speed: Vector2, delay: float, life: float, drop := 0.3) -> void:
 	var rng := RandomNumberGenerator.new()

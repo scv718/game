@@ -1,5 +1,5 @@
 extends RefCounted
-## 조준 사격(bow_aimed)과 돌 탄환(e_bolt) 전용 그림(2026-12-25). 날아가는 길과 닿는 시점은 Projectile.fly 그대로이고 여기는 보이는 것만 맡는다.
+## 조준 사격(bow_aimed), 돌 탄환(e_bolt), 낙석(e_rockfall) 전용 그림(2026-12-25~26). 날아가는 길과 닿는 시점은 Projectile.fly 그대로이고 여기는 보이는 것만 맡는다.
 ## 조준 사격: 쇠뇌 끝에 빛살이 조여듦(skill_gather.gd) → 작은 발사 고리 → 바늘 같은 금빛 꼬리 → 꿰뚫린 고리와 뒤로 튀는 불티.
 ## 돌 탄환: 돌 조각이 지팡이 끝에 뭉침(skill_gather.gd) → 흙먼지를 끌며 도는 돌덩이 → 흰 충격과 함께 깨져 튀는 돌 → 흙먼지.
 ## 결정과 비교: D:/game-art/hero-skills-20261224/NEXT2.md
@@ -9,6 +9,7 @@ const SWEEP := preload("res://scripts/vfx/skill_sweep.gd")
 const PIERCE := preload("res://scripts/vfx/skill_pierce.gd")
 const CRUSH := preload("res://scripts/vfx/skill_crush.gd")
 const CUTS := preload("res://scripts/vfx/skill_cuts.gd")
+const ROUND := preload("res://scripts/vfx/skill_round_cut.gd")
 const DART := preload("res://shaders/skill_dart.gdshader")
 const Y := Vector3.UP
 const STONE := 1.9   # 돌덩이 지름(m)
@@ -125,6 +126,47 @@ static func stone_land(parent: Node, target: Node3D, dir: Vector3) -> void:
 	SWEEP.react(parent, target, d * 0.7)
 
 
+## 낙석(e_rockfall, 2026-12-26). 무게는 돌과 땅이 맡고 먼지는 발목 높이로만 깐다: 옛것은 3~5m로 솟은 먼지가 용병을 0.4초 가렸다.
+## 흐름: 판정 원과 짙어지는 그림자 → 돌이 빨라지며 떨어짐 → 땅이 갈라지고 납작한 충격, 돌이 잠깐 박혔다 깨짐 → 낮은 먼지 고리.
+static func rockfall(parent: Node, center: Vector3, r: float, delay: float) -> void:
+	var cam := Geo.view(parent)
+	var size := r * 1.3
+	var ring := Geo.make(parent, CRUSH.ground_mesh(), &"RockfallRing", center + Y * 0.13, Basis.from_scale(Vector3(r, 1.0, r)))
+	ring.material_override = ROUND._material("ground")
+	ring.set_instance_shader_parameter(&"reach", r)
+	ring.set_instance_shader_parameter(&"head", -1.0)
+	var fade := ring.create_tween()
+	fade.tween_method(func(now: float) -> void: ring.set_instance_shader_parameter(&"tele", smoothstep(0.0, 0.08, now) * (1.0 - smoothstep(delay, delay + 0.15, now))), 0.0, delay + 0.15, delay + 0.15)
+	fade.tween_callback(ring.queue_free)
+	PRO.ground(parent, "scorch", center + Y * 0.05, Basis.from_scale(Vector3.ONE * size * 1.9), delay + 0.1, delay, 0.0, 0.0,
+			Color(0.02, 0.015, 0.01, 0.65), Color.BLACK, Color.BLACK)
+	PRO.ground(parent, "crack", center + Y * 0.16, Basis.from_scale(Vector3.ONE * r * 2.1), 1.3, 0.05, 0.22, delay,
+			Color(0.06, 0.04, 0.02, 0.9), Color("a8561c"), Color("e0a468"))
+	# 떨어지는 돌과 뒤로 곧게 끌리는 흙바람
+	var foot := center + Y * size * 0.32 + cam.z * 5.0
+	var top := foot + Y * 13.0 - cam.x * 2.5
+	var way := (foot - top).normalized()
+	var ball := rock(parent, top)
+	var tail := _tail(parent, "stone", top)
+	var axes := Basis(way, cam.z.cross(way).normalized(), cam.z)
+	var fall := ball.create_tween()
+	fall.tween_method(func(now: float) -> void:
+		var p := minf(now / delay, 1.0)
+		var at := top.lerp(foot, p * p)
+		place(ball, at, now * 7.0, size)
+		tail.global_transform = Transform3D(axes.scaled_local(Vector3(maxf(top.distance_to(at) * 0.9, 0.01), size * 1.3, 1.0)), at - cam.z * 0.4)
+		tail.set_instance_shader_parameter(&"now", now)
+		tail.set_instance_shader_parameter(&"fade", 0.8 * (1.0 - smoothstep(delay, delay + 0.08, now))), 0.0, delay + 0.08, delay + 0.08)
+	fall.tween_callback(tail.queue_free)
+	fall.tween_callback(ball.queue_free)
+	CRUSH._shock(parent, "shock", center + Y * 0.7 + cam.z * 4.2, r * 2.9, 0.26, delay - 0.01)
+	# 깨진 큰 조각은 낮게 옆으로, 부스러기만 위로 튄다
+	PRO.chunks(parent, center + Y * 0.5, 6, Vector2(0.9, 1.5), Vector2(4.2, 6.0), delay + 0.05, 0.6, 0.4)
+	PRO.emitter(parent, "rock", Transform3D(Basis.IDENTITY, center + Y * 0.4 + cam.z * 3.5), r * 0.3, 26, 0.65, Vector2(0.2, 0.45), Vector2(6.0, 11.0), 24.0, 50.0, 0.0, delay, 1.0)
+	PRO.emitter(parent, "quake_dust", Transform3D(Basis.IDENTITY, center + Y * 0.25), [r * 0.55, r * 0.3], 16, 0.65, Vector2(3.6, 5.4), Vector2(0.1, 0.4), 0.0, 20.0, 0.0, delay, 1.0, Vector2(6.0, 9.0), 8.0).material_override = CUTS._dirt()
+	PRO.flash(parent, center + Y * 1.2, Color("ffcf90"), 1.2, r * 1.8, 0.02, 0.16, delay - 0.03)
+
+
 static func warm(parent: Node, at: Vector3, target: Node3D) -> void:
 	for kind in ["arrow", "earth"]:
 		var flight := ElementSkills3D.FX.Projectile.fly(parent, at, at + Vector3(3.0, 0.5, 0.0), 0.3, kind)
@@ -132,5 +174,6 @@ static func warm(parent: Node, at: Vector3, target: Node3D) -> void:
 			aimed(parent, flight, 0.3)
 		else:
 			stone(parent, flight, 0.3)
+	rockfall(parent, at, 2.5, 0.35)
 	aimed_land(parent, target, Vector3.RIGHT)
 	stone_land(parent, target, Vector3.RIGHT)

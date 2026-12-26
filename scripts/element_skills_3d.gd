@@ -12,6 +12,7 @@ class_name ElementSkills3D
 
 const VFX := preload("res://scripts/vfx_player_3d.gd")
 const FX := preload("res://scripts/vfx/skill_playback.gd")
+const FOE_FALL := preload("res://scripts/vfx/foe_fall.gd")
 const METEOR := preload("res://scripts/vfx/skill_meteor.gd")
 const FIRE_BARRIER := preload("res://scripts/vfx/skill_fire_barrier.gd")
 const PRO := preload("res://scripts/vfx/skill_pro.gd")
@@ -593,7 +594,7 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 		return 0
 	var dmg := maxi(1, roundi(base_damage * float(def.get("power", 1.0))))
 	var ink := FX.Contact.steel_for(caster) if def.has("art") else ""
-	if def.get("art") == "sweep" and not PRO.legacy and FX.CRUSH.wields(caster):
+	if def.get("art") in ["sweep", "lunge", "pierce"] and not PRO.legacy and FX.CRUSH.wields(caster):
 		ink = "blunt"   # 명중 그림도 베인 자국 대신 충격으로
 	var first: Node3D = near[0]
 	if def.get("only_roles", false) and target_roles.is_empty():
@@ -736,8 +737,8 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 							"fx_rock_impact":
 								if PRO.legacy:
 									FX.Fire.fall(parent, center, r, delay0, false)
-								else:  # 2026-12-24 4묶음 낙석(검토 2차: 납작한 별 모양 바위·돔·불빛이 주인공이었다): 굴러 떨어지는 3D 바위와 파편
-									PRO.rockfall(parent, center, r, delay0)
+								else:  # 2026-12-26 낙석 전용 그림(먼지가 용병을 덮지 않게 낮게 깐다)
+									FX.SHOT.rockfall(parent, center, r, delay0)
 							"fx_discharge":
 								if not PRO.legacy:  # 2026-12-24 1묶음: 퍼지는 전기 고리(맞은 적 연결 번개는 release 그대로)
 									PRO.discharge(parent, center, r)
@@ -830,7 +831,7 @@ static func _land_echo(def: Dictionary, enemy: Variant, origin: Vector3, reach: 
 		return
 	if is_instance_valid(caster) and caster.has_method("_can_reach") and not caster._can_reach(enemy):
 		return
-	if is_instance_valid(parent) and parent.is_inside_tree():
+	if PRO.legacy and is_instance_valid(parent) and parent.is_inside_tree():   # 새 방식은 둘째 찌르기도 THRUST가 그린다
 		FX.Blade.cut(parent, FX.Contact.impact(enemy), "rose", -0.42, 0.57)
 	_land(def, [enemy], origin, damage, dir, parent, ink)
 
@@ -2371,6 +2372,8 @@ static func warm_up(tree: SceneTree) -> void:
 	steps.append(func(): vp.add_child(_wash_rect(Color.WHITE, 0.1)))   # 화면 물들이기 재질: 진짜 화면이 아니라 이 작은 화면에만 칠한다
 	steps.append(func(): FX.CUTS.warm(vp, c, dummy))
 	steps.append(func(): FX.SHOT.warm(vp, c, dummy))
+	steps.append(func(): FX.THRUST.warm(vp, c, dummy))
+	steps.append(func(): FOE_FALL.play(vp, c, 3.0))
 	for def in SKILLS.values():  # 빛 판 재질은 색별로 하나씩
 		if def.has("light"):
 			var lt: Array = def.light

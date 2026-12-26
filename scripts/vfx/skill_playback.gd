@@ -15,6 +15,7 @@ const PIERCE := preload("res://scripts/vfx/skill_pierce.gd")
 const FIREBALL := preload("res://scripts/vfx/skill_fireball.gd")
 const CUTS := preload("res://scripts/vfx/skill_cuts.gd")
 const SHOT := preload("res://scripts/vfx/skill_shot.gd")
+const THRUST := preload("res://scripts/vfx/skill_thrust.gd")
 const X := Vector3.RIGHT
 const Y := Vector3.UP
 const Z := Vector3.BACK
@@ -166,6 +167,12 @@ static func land(def: Dictionary, parent: Node, target: Node3D, dir: Vector3, in
 		return
 	if def.get("art") in ["quick_cut", "heavy_cut"] and not ElementSkills3D.PRO.legacy:   # 2026-12-25 빠른 베기·내려 베기
 		CUTS.land(parent, target, dir, def.art == "heavy_cut")
+		return
+	if def.get("art") in ["lunge", "pierce", "dagger_twin"] and not ElementSkills3D.PRO.legacy:   # 2026-12-26 찌르기 셋
+		THRUST.land(parent, target, dir, def.art, ink)
+		return
+	if def.get("vfx") == "fx_rock_impact" and not def.has("ground3d") and not ElementSkills3D.PRO.legacy:   # 2026-12-26 낙석
+		SWEEP.react(parent, target, dir * 0.5)
 		return
 	if SHOT.is_aimed(def):
 		SHOT.aimed_land(parent, target, dir)

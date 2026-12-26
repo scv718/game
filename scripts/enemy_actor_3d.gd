@@ -322,7 +322,10 @@ func die() -> void:
 	death_started.emit(self)
 	_apply_death_visual()
 	_record_death()
-	VFX.play("critical_burst", global_position + Vector3.UP * 1.5, get_parent())
+	if ElementSkills3D.PRO.legacy:
+		VFX.play("critical_burst", global_position + Vector3.UP * 1.5, get_parent())
+	else:   # 2026-12-26 작고 짧은 전용 그림(많이 죽는 밤에 화면을 덮지 않게)
+		ElementSkills3D.FOE_FALL.play(get_parent(), global_position, _sprite_height())
 	died.emit(self)
 	queue_free()
 
