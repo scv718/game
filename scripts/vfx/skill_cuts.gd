@@ -1,15 +1,17 @@
 extends RefCounted
-## 빠른 베기(sword_quick_cut)와 내려 베기(sword_heavy_cut) 전용 그림(2026-12-25). 피해·판정·시점은 그대로이고 여기는 보이는 것만 맡는다.
+## 빠른 베기(sword_quick_cut), 내려 베기(sword_heavy_cut), 결정타(sword_finisher) 전용 그림(2026-12-25~26). 피해·판정·시점은 그대로이고 여기는 보이는 것만 맡는다.
 ## 빠른 베기: 칼끝 반짝 → 표적 몸 위에서 엇갈리는 얇은 초승달 두 번 → 맞은 자리 작은 칼금.
 ## 내려 베기: 실제 판정 부채꼴 예고선 → 머리 뒤에서 앞 땅까지 세로로 도는 큰 초승달 → 땅을 때린 번쩍임과 앞으로 갈라지는 달궈진 금 → 흙먼지.
-## 칼빛은 가로 베기, 땅은 둔기 충격의 재료를 그대로 쓴다. 결정과 비교: D:/game-art/hero-skills-20261224/NEXT2.md
+## 칼빛은 가로 베기, 땅은 둔기 충격의 재료를 그대로 쓴다. 결정과 비교: D:/game-art/hero-skills-20261224/NEXT2.md, NEXT6.md
 const PRO := preload("res://scripts/vfx/skill_pro.gd")
 const Geo := preload("res://scripts/vfx/skill_geometry.gd")
 const SWEEP := preload("res://scripts/vfx/skill_sweep.gd")
 const CRUSH := preload("res://scripts/vfx/skill_crush.gd")
+const THRUST := preload("res://scripts/vfx/skill_thrust.gd")
 const Y := Vector3.UP
 const PULL := 4.2   # 카메라 쪽으로 당기는 거리(m). 화면 자리는 그대로이고 앞에 겹쳐 선 적에게 가리지 않는다
 const LIFE := 1.6   # 갈라진 땅이 모두 사라지는 시간
+const CRIMSON := [Color(0.16, 0.0, 0.02), Color(1.0, 0.1, 0.13), Color(1.0, 0.95, 0.9)]
 static var _mats := {}
 
 
@@ -17,12 +19,24 @@ static func _material(kind: String) -> ShaderMaterial:
 	if _mats.has(kind):
 		return _mats[kind]
 	var m := ShaderMaterial.new()
-	m.shader = CRUSH.GROUND if kind == "ground" else SWEEP.SLASH
+	m.shader = {"ground": CRUSH.GROUND, "pass": THRUST.THRUST, "wound": CRUSH.SHOCK}.get(kind, SWEEP.SLASH)
 	m.set_shader_parameter(&"streak", SWEEP.STREAK)
 	m.render_priority = {"ground": 9, "heavy_after": 11}.get(kind, 12)
 	match kind:
 		"ground":
 			m.set_shader_parameter(&"marks", preload("res://assets/vfx/crush/ground.png"))
+		"pass":
+			THRUST._paint(m, CRIMSON)
+		"wound":
+			THRUST._paint(m, CRIMSON)
+			m.set_shader_parameter(&"ring_width", 0.0)
+			m.set_shader_parameter(&"second", 0.0)
+			m.set_shader_parameter(&"rays", 1.3)
+		"cross":   # 거의 곧은 칼금. 검붉은 몸통이 뒤를 가려 흰 날이 도드라진다
+			THRUST._paint(m, CRIMSON)
+			m.set_shader_parameter(&"width", 0.3)
+			m.set_shader_parameter(&"cover", 1.0)
+			m.set_shader_parameter(&"energy", 1.25)
 		"quick":   # 기본 기술: 얇고 흰 살이 적다
 			m.set_shader_parameter(&"width", 0.72)
 			m.set_shader_parameter(&"cover", 0.55)
@@ -133,6 +147,35 @@ static func heavy(parent: Node, caster: Node3D, origin: Vector3, dir: Vector3, r
 	PRO.flash(parent, spot + Y * 1.4, Color("ffc890"), 1.6, reach, 0.02, 0.16, hit - 0.04)
 
 
+## 결정타: 가는 붉은 선으로 적을 지나쳐 가고(정적), 피해 순간 적의 몸에서 큰 X가 벌어진다(finish_land). 내려 베기는 휜 칼빛과 갈라진 땅, 결정타는 곧은 두 줄이고 땅은 그대로다.
+static func finisher(parent: Node, caster: Node3D, origin: Vector3, dir: Vector3, target: Node3D, hit: float) -> void:
+	var d := Vector3(dir.x, 0.0, dir.z).normalized()
+	if d == Vector3.ZERO or not is_instance_valid(parent):
+		return
+	var at := SWEEP.contact(target, 2.6) if is_instance_valid(target) else origin + d * 2.5 + Y * 2.4
+	SWEEP._glint(parent, caster, origin)
+	var start := Vector3(origin.x, at.y, origin.z) - d * 0.6
+	THRUST._spear(parent, "pass", start, d, start.distance_to(at) + 4.4, 0.9, 0.14, 0.06, maxf(hit - 0.2, 0.0), 0.16, _material("pass"))
+	PRO.emitter(parent, "quake_dust", Transform3D(PRO._dir_basis(Y.cross(d), Y * 0.3 - d), origin + Y * 0.25), 0.3, 5, 0.55, Vector2(2.2, 3.4), Vector2(2.5, 5.0), 0.0, 25.0, 0.0, 0.13, 1.0, Vector2.ZERO, 4.0).material_override = _dirt()
+
+
+static func finish_land(parent: Node, target: Node3D, dir: Vector3) -> void:
+	var d := Vector3(dir.x, 0.0, dir.z).normalized()
+	var cam := Geo.view(parent)
+	var at := SWEEP.contact(target, 2.6)
+	var foot := target.global_position
+	THRUST._star(parent, "wound", at, d, 7.0, 0.24, _material("wound"))
+	for k in 2:
+		var way: Vector3 = (cam.x * [1.0, -1.0][k] - cam.y * 0.9).normalized()   # 위에서 아래로 긋는다
+		var mid: Vector3 = way.cross(cam.z) * [1.0, -1.0][k]
+		_arc(parent, "cross", at - mid * 9.0 * 0.95 + cam.z * PULL, mid, way, 9.0, 62.0, 0.05 * k, 0.035, 0.11, 0.28, 2.2)
+		for s: float in [-1.0, 1.0]:   # 칼금 끝으로 튀는 붉은 불티
+			SWEEP._sparks(parent, "iron_spark", at + way * s * 1.2, way * s, 6, 0.4, Vector2(9.0, 18.0), 12.0, 0.05 * k)
+		PRO.ground(parent, "scorch", foot + Y * (0.1 + 0.01 * k), Basis(Y, atan2(d.x, d.z) + [0.8, -0.8][k]) * Basis.from_scale(Vector3(0.5, 1.0, 6.0)), 1.5, 0.05, 0.0, 0.05 * k, Color(0.16, 0.02, 0.02, 0.8), Color.BLACK, Color.BLACK)
+	PRO.flash(parent, at, Color("ff5a4a"), 1.7, 5.5, 0.04, 0.22)
+	SWEEP.react(parent, target, d * 1.1)
+
+
 ## 맞은 적 하나. 내려 베기는 칼금이 세로로 서고 몸이 앞으로 밀린다.
 static func land(parent: Node, target: Node3D, dir: Vector3, heavy_hit: bool) -> void:
 	var d := Vector3(dir.x, 0.0, dir.z).normalized()
@@ -146,3 +189,5 @@ static func warm(parent: Node, at: Vector3, target: Node3D) -> void:
 	quick(parent, null, at, Vector3.RIGHT, target, 0.1)
 	heavy(parent, null, at, Vector3.RIGHT, 5.2, 55.0, 0.32)
 	land(parent, target, Vector3.RIGHT, true)
+	finisher(parent, null, at, Vector3.RIGHT, target, 0.34)
+	finish_land(parent, target, Vector3.RIGHT)

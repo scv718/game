@@ -30,7 +30,8 @@ static func perform(def: Dictionary, caster: Node3D, origin: Vector3, dir: Vecto
 		return
 	var hit := float(def.get("delay", 0.15))
 	var ink := Contact.steel_for(caster)
-	Blade.trace(caster, hit + 0.27)
+	if str(def.get("art", "")) != "finisher" or ARMS.PRO.legacy:   # 결정타는 붉은 선이 칼길을 그린다. 무기 끝 띠가 겹치면 머리 위 누런 줄로 보인다
+		Blade.trace(caster, hit + 0.27)
 	var movable: bool = is_instance_valid(caster) and caster.get("on_wall") != true and caster.get("_visual") != null
 	if movable:
 		caster.set("art_lock", hit + 0.18)
@@ -122,7 +123,10 @@ static func perform(def: Dictionary, caster: Node3D, origin: Vector3, dir: Vecto
 				_dash(caster, origin + dir * 0.9, 0.1, parent, 2)
 				_pose(caster, dir, WINDUP_FRAME, 0.0)
 				_swing(caster, dir, hit, 2.0)
-			Blade.wave(parent, origin, dir, float(def.get("reach", reach)), float(def.get("angle", 85.0)), 0.08, ink, true)
+			if ARMS.PRO.legacy:
+				Blade.wave(parent, origin, dir, float(def.get("reach", reach)), float(def.get("angle", 85.0)), 0.08, ink, true)
+			else:   # 2026-12-26 방패 밀어내기 전용 그림
+				CLOSE.push(parent, origin, dir, float(def.get("reach", reach)), float(def.get("angle", 85.0)), float(def.get("push", 0.0)), hit)
 			ElementSkills3D._shake(parent, 0.1, 0.15, hit)
 		"heavy_cut":   # 뛰어올라 앞으로 내려 벤다. 땅이 갈라진다
 			if movable:
@@ -152,21 +156,27 @@ static func perform(def: Dictionary, caster: Node3D, origin: Vector3, dir: Vecto
 				_leap(caster, 2.2, hit, parent)
 				_pose(caster, dir, WINDUP_FRAME, 0.0)
 				_swing(caster, dir, hit, 1.6)
-			Blade.wave(parent, origin, dir, float(def.get("reach", reach)), float(def.get("angle", 95.0)), hit, ink, false)
-			_land_crack(origin + dir * 1.2, 2.0, parent, hit)
+			if ARMS.PRO.legacy:
+				Blade.wave(parent, origin, dir, float(def.get("reach", reach)), float(def.get("angle", 95.0)), hit, ink, false)
+				_land_crack(origin + dir * 1.2, 2.0, parent, hit)
+			else:   # 2026-12-26 전열 끊기 전용 그림
+				CRUSH.line(parent, caster, origin, dir, float(def.get("reach", reach)), float(def.get("angle", 95.0)), hit)
 			ElementSkills3D._shake(parent, 0.2, 0.3, hit)
 		"finisher":   # 기를 모았다가 표적 뒤로 꿰뚫어 지나가며 X자로 벤다
-			ElementSkills3D._glow_card(origin + Vector3.UP * SLASH_Y, EDGE, 1.6, 0.15, parent)
 			if movable:
 				_dash(caster, tp + dir * 1.6, 0.06, parent, 6, 0.14)
 				_pose(caster, dir, WINDUP_FRAME, 0.0)   # 기 모으기
 				_pose(caster, dir, THRUST_FRAME, 0.0, 0.14)   # 꿰뚫고 지나가기
 				_swing(caster, -dir, 0.28, 2.4)   # 돌아서서 X자 두 번
 				_swing(caster, -dir, 0.35, 2.4)
-			_streak(origin, dir, origin.distance_to(tp) + 2.0, 0.9, parent, 0.15)
-			_swoosh(tp, dir, 2.8, -135.0, 45.0, 0.08, parent, true, 0.2, 3.1, 1.0, ink)
-			_swoosh(tp, dir, 2.8, -45.0, 135.0, 0.08, parent, true, 0.27, 3.1, 1.0, ink)
-			_flash(tp, 6.0, parent, hit)
+			if ARMS.PRO.legacy:
+				ElementSkills3D._glow_card(origin + Vector3.UP * SLASH_Y, EDGE, 1.6, 0.15, parent)
+				_streak(origin, dir, origin.distance_to(tp) + 2.0, 0.9, parent, 0.15)
+				_swoosh(tp, dir, 2.8, -135.0, 45.0, 0.08, parent, true, 0.2, 3.1, 1.0, ink)
+				_swoosh(tp, dir, 2.8, -45.0, 135.0, 0.08, parent, true, 0.27, 3.1, 1.0, ink)
+				_flash(tp, 6.0, parent, hit)
+			else:   # 2026-12-26 결정타 전용 그림
+				CUTS.finisher(parent, caster, origin, dir, first, hit)
 			ElementSkills3D._shake(parent, 0.25, 0.3, hit)
 		"axe_hook":
 			if movable:
@@ -214,8 +224,11 @@ static func perform(def: Dictionary, caster: Node3D, origin: Vector3, dir: Vecto
 					var retreat := caster.create_tween()
 					retreat.tween_interval(hit + 0.025)
 					retreat.tween_callback(_dagger_retreat.bind(caster, -dir))
-			_streak(origin + side * 0.36, dir, maxf(2.0, origin.distance_to(tp) + 0.6), 0.55, parent, hit - 0.05)
-			_flash(tp, 3.2, parent, hit)
+			if ARMS.PRO.legacy:
+				_streak(origin + side * 0.36, dir, maxf(2.0, origin.distance_to(tp) + 0.6), 0.55, parent, hit - 0.05)
+				_flash(tp, 3.2, parent, hit)
+			else:   # 2026-12-26 틈새 급습 전용 그림
+				CLOSE.interrupt(parent, caster, origin, dir, first, hit)
 	ARMS.play(str(def.get("art", "")), def, parent, origin, dir, tp, reach, hit)   # 7묶음: 새 방식 층(PRO.legacy면 아무것도 안 함)
 
 

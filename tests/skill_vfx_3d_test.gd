@@ -268,6 +268,13 @@ func _rig_releases() -> void:
 
 
 func _timed_hit() -> void:
+	# 처음 쓰는 그림을 준비하느라 길어진 프레임이 아래 0.4초를 먹지 않게 한 발을 먼저 쏴 둔다.
+	var rehearsal := Node3D.new()
+	_world.add_child(rehearsal)
+	_target(rehearsal, Vector3.RIGHT * 11.2)
+	E.cast(E.SKILLS.bow_snipe, Vector3.ZERO, 20, 17, rehearsal)
+	await create_timer(0.6).timeout
+	rehearsal.free()
 	var arena := Node3D.new()
 	_world.add_child(arena)
 	var target := _target(arena, Vector3.RIGHT * 11.2)
@@ -276,11 +283,14 @@ func _timed_hit() -> void:
 	var hp := target.current_hp
 	_check(E.cast(E.SKILLS.bow_snipe, Vector3.ZERO, 20, 17, arena) == 1, "a 0.4 second shot begins")
 	await create_timer(0.09).timeout
+	# 타이머 신호 안에서 멈추면 그 프레임의 시간이 피해 타이머에는 들어가고 화살 트윈에는 빠진다. 게임의 입력처럼 프레임 맨 앞에서 멈추고 푼다.
+	await process_frame
 	var arrow := arena.get_node_or_null("SkillFlight") as MeshInstance3D
 	var at := arrow.global_position if arrow else Vector3.ZERO
 	var clock := root.get_node("GameTime")
 	clock.set_time_scale(0.0)
 	await create_timer(0.52, true).timeout
+	await process_frame
 	_check(is_instance_valid(arrow) and arrow.global_position.is_equal_approx(at), "tactical pause holds a real arrow")
 	_check(target.current_hp == hp, "damage must not precede the paused arrow")
 	clock.set_time_scale(2.0)

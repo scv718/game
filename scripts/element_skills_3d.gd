@@ -755,9 +755,9 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 					if str(def.get("ground3d", "")) == "slam":
 						PRO.earth_slam(parent, origin, dir, cone_reach, cone_angle)
 					elif vfx == "water_spray":
-						PRO.spray_cone(parent, origin, dir, cone_reach, cone_angle)
+						FX.SHOT.spray(parent, origin, dir, cone_reach, cone_angle)
 					else:
-						PRO.gust(parent, origin, dir, cone_reach, cone_angle)
+						FX.SHOT.gust(parent, origin, dir, cone_reach, cone_angle)
 				else:
 					FX.Currents.sector(parent, origin, dir, float(def.get("reach", reach)), float(def.get("angle", 60.0)), float(def.get("delay", 0.15)), str(def.get("element", "")))
 				if pro_cone:

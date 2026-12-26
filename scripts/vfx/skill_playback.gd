@@ -89,14 +89,14 @@ static func release(def: Dictionary, parent: Node, origin: Vector3, caster: Node
 	var source := Contact.source(caster, origin + Y * 1.2, dir)
 	var archery: bool = def.get("arrows", false) == true or def.get("ground3d") == "volley"
 	if archery:
-		if not SHOT.is_aimed(def):
+		if not SHOT.is_aimed(def) and not SHOT.is_snipe(def):
 			_charge(parent, source, caster, dir, "sun", 0.47)
 		if def.get("arrows", false):
 			_arrows(def, parent, source, hits, delay, caster)
 		return
 	if not Contact.COLORS.has(element):
 		return
-	if caster != null and (kind != "chain" or ElementSkills3D.PRO.legacy) and not SHOT.is_stone(def) and not SHOT.is_water(def) and not SHOT.is_bolt(def) and not SHOT.is_blade(def) and not SHOT.is_lance(def):  # 라이트닝 체인은 skill_chain.gd가 지팡이 끝까지 그린다
+	if caster != null and (kind != "chain" or ElementSkills3D.PRO.legacy) and not SHOT.is_stone(def) and not SHOT.is_water(def) and not SHOT.is_bolt(def) and not SHOT.is_blade(def) and not SHOT.is_lance(def) and not SHOT.is_spray(def) and not SHOT.is_gust(def):  # 라이트닝 체인은 skill_chain.gd가 지팡이 끝까지 그린다
 		_charge(parent, source, caster, dir, element, 0.64 if def.get("tier") == "high" else 0.43)
 	if def.has("proj"):
 		# 폭발은 시전 시점에 확정된 지점, 단일탄은 움직이는 표적을 따른다.
@@ -161,10 +161,10 @@ static func _arrows(def: Dictionary, parent: Node, source: Vector3, hits: Array,
 		var arrow = Projectile.fly(parent, source, end, delay, style, 1.14 if snipe else 1.0, enemy, arc, height, caster)
 		if SHOT.is_aimed(def):   # 2026-12-25 조준 사격 전용 꼬리
 			SHOT.aimed(parent, arrow, delay)
+		elif SHOT.is_snipe(def):   # 2026-12-26 저격 전용 조준 표시와 탄도
+			SHOT.snipe(parent, arrow, enemy, delay)
 		elif not ElementSkills3D.PRO.legacy and arrow is Node3D:
-			KITS.arrow_trail(parent, arrow, delay, 2.2 if snipe else (1.4 if pierce else 1.0))   # 8묶음: 금빛 꼬리
-			if snipe:   # 8묶음 검토: 저격은 가장 굵은 빛줄기(발사점→표적)
-				KITS.beam_late(parent, source, end, 1.1, 0.32, delay)
+			KITS.arrow_trail(parent, arrow, delay, 1.4 if pierce else 1.0)   # 8묶음: 금빛 꼬리
 
 
 static func land(def: Dictionary, parent: Node, target: Node3D, dir: Vector3, ink: String) -> void:
@@ -180,14 +180,29 @@ static func land(def: Dictionary, parent: Node, target: Node3D, dir: Vector3, in
 	if def.get("art") in ["lunge", "pierce", "dagger_twin"] and not ElementSkills3D.PRO.legacy:   # 2026-12-26 찌르기 셋
 		THRUST.land(parent, target, dir, def.art, ink)
 		return
-	if def.get("art") in ["pommel", "axe_hook", "dagger_low", "shield_bash"] and not ElementSkills3D.PRO.legacy:   # 2026-12-26 자루 치기·도끼 걸기·힘줄 끊기·방패 강타
+	if def.get("art") in ["pommel", "axe_hook", "dagger_low", "shield_bash", "shield_push", "dagger_interrupt"] and not ElementSkills3D.PRO.legacy:   # 2026-12-26 자루 치기·도끼 걸기·힘줄 끊기·방패 강타·방패 밀어내기·틈새 급습
 		CLOSE.land(parent, target, dir, def.art)
+		return
+	if def.get("art") == "finisher" and not ElementSkills3D.PRO.legacy:   # 2026-12-26 결정타
+		CUTS.finish_land(parent, target, dir)
+		return
+	if def.get("art") == "hold_line" and not ElementSkills3D.PRO.legacy:   # 2026-12-26 전열 끊기
+		CRUSH.line_land(parent, target, dir)
 		return
 	if def.get("vfx") == "fx_rock_impact" and not def.has("ground3d") and not ElementSkills3D.PRO.legacy:   # 2026-12-26 낙석
 		SWEEP.react(parent, target, dir * 0.5)
 		return
 	if SHOT.is_aimed(def):
 		SHOT.aimed_land(parent, target, dir)
+		return
+	if SHOT.is_snipe(def):
+		SHOT.snipe_land(parent, target, dir)
+		return
+	if SHOT.is_spray(def):
+		SHOT.spray_land(parent, target, dir)
+		return
+	if SHOT.is_gust(def):
+		SHOT.gust_land(parent, target, dir)
 		return
 	if SHOT.is_stone(def):
 		SHOT.stone_land(parent, target, dir)
@@ -216,10 +231,9 @@ static func land(def: Dictionary, parent: Node, target: Node3D, dir: Vector3, in
 	if def.get("arrows", false) or def.get("ground3d") == "volley":
 		var leg := def.has("slow") or def.has("stun")
 		var point := Contact.impact(target, 1.15 if leg else 2.85)
-		var snipe: bool = def.get("hit") == "critical_burst"
+		var snipe: bool = def.get("hit") == "critical_burst"   # 여기까지 오는 저격은 옛 방식뿐이다
 		if not ElementSkills3D.PRO.legacy:   # 8묶음: 작은 불티 하나 → 금빛 불티·고리·번쩍임(다리·발묶음은 발밑까지)
-			var mode := "snipe" if snipe else ("low" if leg else "single")
-			KITS.arrow_hit(parent, point, target.global_position, dir, 1.6 if snipe else (1.0 if kind == "single" else 0.8), mode)
+			KITS.arrow_hit(parent, point, target.global_position, dir, 1.0 if kind == "single" else 0.8, "low" if leg else "single")
 		else:
 			Contact.burst(parent, point, "sun", 1.25 if snipe else (0.8 if kind == "single" else 0.55))
 		if snipe:

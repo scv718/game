@@ -1,8 +1,8 @@
 extends RefCounted
-## 조준 사격(bow_aimed), 돌 탄환(e_bolt), 낙석(e_rockfall), 물탄(w_bolt), 전격탄(l_bolt), 바람 칼날(a_blade), 화염창(f_lance) 전용 그림(2026-12-25~26). 날아가는 길과 닿는 시점은 Projectile.fly 그대로이고 여기는 보이는 것만 맡는다.
+## 조준 사격(bow_aimed), 저격(bow_snipe), 돌 탄환(e_bolt), 낙석(e_rockfall), 물탄(w_bolt), 물보라(w_spray), 전격탄(l_bolt), 바람 칼날(a_blade), 돌풍(a_gust), 화염창(f_lance) 전용 그림(2026-12-25~26). 날아가는 길과 닿는 시점은 Projectile.fly 그대로이고 여기는 보이는 것만 맡는다.
 ## 조준 사격: 쇠뇌 끝에 빛살이 조여듦(skill_gather.gd) → 작은 발사 고리 → 바늘 같은 금빛 꼬리 → 꿰뚫린 고리와 뒤로 튀는 불티.
 ## 돌 탄환: 돌 조각이 지팡이 끝에 뭉침(skill_gather.gd) → 흙먼지를 끌며 도는 돌덩이 → 흰 충격과 함께 깨져 튀는 돌 → 흙먼지.
-## 결정과 비교: D:/game-art/hero-skills-20261224/NEXT2.md, NEXT5.md
+## 결정과 비교: D:/game-art/hero-skills-20261224/NEXT2.md, NEXT5.md, NEXT6.md
 const PRO := preload("res://scripts/vfx/skill_pro.gd")
 const Geo := preload("res://scripts/vfx/skill_geometry.gd")
 const SWEEP := preload("res://scripts/vfx/skill_sweep.gd")
@@ -18,12 +18,27 @@ const Y := Vector3.UP
 const STONE := 1.9   # 돌덩이 지름(m)
 const GALE := [Color(0.02, 0.22, 0.2), Color(0.3, 0.95, 0.72), Color(0.93, 1.0, 0.96)]
 const FLAME := [Color(0.42, 0.05, 0.01), Color(1.0, 0.36, 0.05), Color(1.0, 0.93, 0.62)]
+const WATER := [Color(0.02, 0.12, 0.4), Color(0.12, 0.55, 1.0), Color(0.82, 0.98, 1.0)]
+const KILL := [Color(0.3, 0.02, 0.02), Color(1.0, 0.27, 0.1), Color(1.0, 0.95, 0.82)]
 static var _mats := {}
 static var _strip: QuadMesh
 
 
 static func is_aimed(def: Dictionary) -> bool:
 	return def.get("fx") == "aimed" and not ElementSkills3D.PRO.legacy
+
+
+## 저격은 표의 hit 이름으로 알아본다(skill_playback.gd도 같다)
+static func is_snipe(def: Dictionary) -> bool:
+	return def.get("hit") == "critical_burst" and def.get("arrows", false) and not ElementSkills3D.PRO.legacy
+
+
+static func is_spray(def: Dictionary) -> bool:
+	return def.get("vfx") == "water_spray" and not ElementSkills3D.PRO.legacy
+
+
+static func is_gust(def: Dictionary) -> bool:
+	return def.get("vfx") == "wind_gust" and not ElementSkills3D.PRO.legacy
 
 
 static func is_stone(def: Dictionary) -> bool:
@@ -56,13 +71,11 @@ static func _tail(parent: Node, kind: String, at: Vector3) -> MeshInstance3D:
 		m.render_priority = 11
 		m.set_shader_parameter(&"streak", SWEEP.STREAK)
 		if kind == "water":
-			m.set_shader_parameter(&"c_dark", Color(0.02, 0.12, 0.4))
-			m.set_shader_parameter(&"c_body", Color(0.12, 0.55, 1.0))
-			m.set_shader_parameter(&"c_hot", Color(0.82, 0.98, 1.0))
+			THRUST._paint(m, WATER)
 		if kind == "wind":
-			m.set_shader_parameter(&"c_dark", GALE[0])
-			m.set_shader_parameter(&"c_body", GALE[1])
-			m.set_shader_parameter(&"c_hot", GALE[2])
+			THRUST._paint(m, GALE)
+		if kind == "snipe":
+			THRUST._paint(m, KILL)
 		if kind == "stone":
 			m.set_shader_parameter(&"grit", 1.0)
 			m.set_shader_parameter(&"c_dark", Color(0.26, 0.17, 0.1))
@@ -119,6 +132,77 @@ static func aimed_land(parent: Node, target: Node3D, dir: Vector3) -> void:
 	SWEEP.react(parent, target, d * 0.45)
 
 
+## 저격(bow_snipe, 2026-12-26). 조준 사격은 짧은 금빛 바늘, 관통 화살은 끝까지 이어지는 금빛 줄이다. 저격만 표적에 조준 표시가 있고 탄도가 붉다.
+## 흐름: 쏘는 순간 조준 표시가 표적에 뜸 → 탄이 공기 고리를 터뜨리며 날아가는 동안 조여듦 → 닿는 순간 다 닫히며 등 뒤로 터짐.
+static func snipe(parent: Node, flight: MeshInstance3D, target: Node3D, seconds: float) -> void:
+	_follow(parent, flight, seconds, "snipe", 9.0, 1.9)
+	var cam := Geo.view(parent)
+	var from := flight.global_position
+	var way := SWEEP.contact(target, 2.85) - from
+	var x := way.normalized()
+	PIERCE._ring(parent, from + x * 0.5 + cam.z * 0.6, x, 4.4, 0.22, material("bore"))
+	for k in 3:
+		var f: float = [0.3, 0.56, 0.8][k]
+		PIERCE._ring(parent, from + way * f + cam.z * PIERCE.PULL, x, 3.0 + 0.5 * k, 0.24, material("bore"), seconds * f)
+	SWEEP._sparks(parent, "gold_spark", from, x + Y * 0.15, 9, 0.3, Vector2(7.0, 15.0), 24.0, 0.0)
+	PRO.flash(parent, from, Color("ff9a60"), 1.5, 5.0, 0.02, 0.16)
+	# 닿는 순간 발사점부터 등 뒤까지 붉은 줄이 한 번에 켜진다
+	THRUST._spear(parent, "kill", from, x, way.length() + 6.5, 2.4, maxf(seconds - 0.03, 0.0), 0.04, 0.07, 0.34, material("pin"))
+	_sight(parent, target, seconds)
+
+
+## 조여드는 조준 표시: 고리 하나와 안쪽을 겨눈 바늘 넷. 표적을 따라간다.
+static func _sight(parent: Node, target: Node3D, seconds: float) -> void:
+	var at := SWEEP.contact(target, 2.7)
+	if CRUSH._quad == null:
+		CRUSH._quad = QuadMesh.new()
+	var ring := Geo.make(parent, CRUSH._quad, &"SnipeSight", at, Basis.from_scale(Vector3.ONE * 7.0))
+	ring.material_override = material("sight")
+	var pins: Array[MeshInstance3D] = []
+	for k in 4:
+		var pin := Geo.make(parent, THRUST.strip(), &"SnipePin", at, Basis.from_scale(Vector3.ONE * 0.01))
+		pin.material_override = material("pin")
+		pin.set_instance_shader_parameter(&"front", 1.0)
+		pins.append(pin)
+	var ref: WeakRef = weakref(target)
+	var last := [at]
+	var step := func(p: float) -> void:
+		var e := ref.get_ref() as Node3D
+		if e != null and e.is_inside_tree():
+			last[0] = SWEEP.contact(e, 2.7)
+		var view := Geo.view(ring)
+		var mid: Vector3 = last[0] + view.z * PIERCE.PULL
+		ring.global_position = mid
+		ring.set_instance_shader_parameter(&"t", lerpf(0.4, 0.06, p * p))
+		for k in 4:
+			var a := PI * 0.25 + PI * 0.5 * k + 0.9 * (1.0 - p) * (1.0 - p)
+			var out := view.x * cos(a) + view.y * sin(a)
+			pins[k].global_transform = Transform3D(Basis(-out * 2.0, view.z.cross(-out) * 0.85, view.z), mid + out * lerpf(4.8, 2.3, p * p))
+	step.call(0.0)
+	var tw := ring.create_tween()
+	tw.tween_method(step, 0.0, 1.0, seconds)
+	tw.tween_callback(func() -> void:
+		for n: Node in [ring] + pins:
+			if is_instance_valid(n):
+				n.queue_free())
+
+
+static func snipe_land(parent: Node, target: Node3D, dir: Vector3) -> void:
+	var d := Vector3(dir.x, 0.0, dir.z).normalized()
+	var at := SWEEP.contact(target, 2.7)
+	var cam := Geo.view(parent)
+	PIERCE._ring(parent, at + cam.z * PIERCE.PULL, d, 7.4, 0.32, material("bore"))
+	THRUST._star(parent, "gore", at, d, 6.4, 0.24, material("gore"))
+	for s: float in [-1.0, 1.0]:   # 등 뒤로 터져 나가는 살(가운데 굵은 줄은 snipe가 긋는다)
+		var way := d.rotated(cam.z, 0.42 * s)
+		THRUST._spear(parent, "kill", at + way * 0.5, way, 4.6, 1.3, 0.012, 0.05, 0.05, 0.26, material("pin"))
+	SWEEP._sparks(parent, "gold_spark", at + d * 0.6, d + Y * 0.12, 16, 0.42, Vector2(10.0, 22.0), 17.0, 0.0)
+	PRO.emitter(parent, "quake_dust", Transform3D(PRO._dir_basis(Y.cross(d), d + Y * 0.1), target.global_position + d * 0.8 + Y * 0.3), 0.4, 6, 0.7, Vector2(2.4, 3.8), Vector2(4.0, 9.0), 0.0, 16.0, 0.0, 0.0, 1.0, Vector2.ZERO, 7.0).material_override = CUTS._dirt()
+	PRO.ground(parent, "scorch", target.global_position + d * 2.6 + Y * 0.1, Basis(Y.cross(d) * 1.3, Y, d * 6.0), 1.5, 0.08, 0.3, 0.02, Color(0.1, 0.05, 0.04, 0.7))
+	PRO.flash(parent, at, Color("ff8a50"), 1.6, 5.5, 0.03, 0.2)
+	SWEEP.react(parent, target, d * 1.2)
+
+
 static func rock(parent: Node, at: Vector3) -> MeshInstance3D:
 	ElementSkills3D._ensure_crystal()
 	var mi := Geo.make(parent, ElementSkills3D._rock_mesh, &"StoneBolt", at, Basis.IDENTITY)
@@ -165,29 +249,10 @@ static func water_land(parent: Node, target: Node3D, dir: Vector3) -> void:
 	var d := Vector3(dir.x, 0.0, dir.z).normalized()
 	var foot := target.global_position
 	var at := SWEEP.contact(target, 2.5)
-	if not _mats.has("splash"):
-		var m := ShaderMaterial.new()
-		m.shader = CRUSH.SHOCK
-		m.render_priority = 12
-		m.set_shader_parameter(&"streak", SWEEP.STREAK)
-		m.set_shader_parameter(&"ring_width", 0.0)   # 고리가 있으면 조준경처럼 보인다
-		m.set_shader_parameter(&"second", 0.0)
-		m.set_shader_parameter(&"rays", 1.4)
-		m.set_shader_parameter(&"c_body", Color(0.1, 0.6, 1.0))
-		m.set_shader_parameter(&"c_hot", Color(0.86, 0.98, 1.0))
-		_mats["splash"] = m
-		var c := ShaderMaterial.new()   # 둔기의 바람 테를 물색으로: 바깥이 두꺼운 흰 거품인 물 왕관
-		c.shader = CRUSH.WAVE
-		c.render_priority = 11
-		c.set_shader_parameter(&"streak", SWEEP.STREAK)
-		c.set_shader_parameter(&"c_dark", Color(0.02, 0.1, 0.36))
-		c.set_shader_parameter(&"c_dust", Color(0.14, 0.58, 1.0))
-		c.set_shader_parameter(&"c_hot", Color(0.9, 1.0, 1.0))
-		_mats["crown"] = c
 	var cam := Geo.view(parent)
-	THRUST._star(parent, "splash", at, d, 4.4, 0.18, _mats["splash"])
+	THRUST._star(parent, "splash", at, d, 4.4, 0.18, material("splash"))
 	var crown := Geo.make(parent, SWEEP._band(350.0), &"WaterCrown", at, Basis.from_scale(Vector3.ONE * 0.1))
-	crown.material_override = _mats["crown"]
+	crown.material_override = material("crown")
 	crown.set_instance_shader_parameter(&"seed", randf())
 	var tilt := Basis(Y.cross(d), 0.45) * Basis(d.cross(Y), Y, d)   # 날아온 쪽 반대로 기운 그릇
 	var tw := crown.create_tween()
@@ -196,7 +261,7 @@ static func water_land(parent: Node, target: Node3D, dir: Vector3) -> void:
 		crown.global_transform = Transform3D(tilt.scaled_local(Vector3(r, r * -5.0, r)), at - Y * (0.2 + 0.9 * t * t) + cam.z * 4.2)
 		crown.set_instance_shader_parameter(&"t", t), 0.0, 1.0, 0.42)
 	tw.tween_callback(crown.queue_free)
-	PRO.emitter(parent, "spray_drop", Transform3D(PRO._dir_basis(Y.cross(d), d * 0.6 + Y), at + cam.z * 3.0), 0.5, 24, 0.6, Vector2(0.22, 0.45), Vector2(5.0, 10.0), 24.0, 55.0, 0.0, 0.0, 1.0).material_override = SWEEP._tuned("spray_drop", {&"edge_soft": 0.8, &"streak": 1.0}, 12)
+	PRO.emitter(parent, "spray_drop", Transform3D(PRO._dir_basis(Y.cross(d), d * 0.6 + Y), at + cam.z * 3.0), 0.5, 24, 0.6, Vector2(0.22, 0.45), Vector2(5.0, 10.0), 24.0, 55.0, 0.0, 0.0, 1.0).material_override = _drops()
 	PRO.ground(parent, "scorch", foot + d * 0.6 + Y * 0.1, Basis(Y, randf() * TAU).scaled(Vector3.ONE * 3.6), 1.5, 0.12, 0.0, 0.05, Color(0.05, 0.1, 0.17, 0.6), Color.BLACK, Color.BLACK)
 	PRO.flash(parent, at, Color("8fd4ff"), 1.2, 4.0, 0.02, 0.16)
 	SWEEP.react(parent, target, d * 0.6)
@@ -207,11 +272,31 @@ static func material(kind: String) -> ShaderMaterial:
 	if _mats.has(kind):
 		return _mats[kind]
 	var m := ShaderMaterial.new()
-	m.shader = {"lance": THRUST.THRUST, "scald": CRUSH.SHOCK}.get(kind, SWEEP.SLASH)
+	m.shader = {"lance": THRUST.THRUST, "pin": THRUST.THRUST, "jet": THRUST.THRUST, "wind": THRUST.THRUST, "scald": CRUSH.SHOCK, "splash": CRUSH.SHOCK, "splat": CRUSH.SHOCK, "gore": CRUSH.SHOCK, "bore": CRUSH.SHOCK, "sight": CRUSH.SHOCK,
+			"crown": CRUSH.WAVE, "gust": CRUSH.WAVE}.get(kind, SWEEP.SLASH)
 	m.set_shader_parameter(&"streak", SWEEP.STREAK)
 	m.render_priority = 12
-	THRUST._paint(m, FLAME if kind in ["lance", "scald"] else GALE)
+	THRUST._paint(m, {"lance": FLAME, "scald": FLAME, "pin": KILL, "bore": KILL, "sight": KILL, "gore": KILL, "wind": GALE, "splash": WATER, "splat": WATER, "crown": WATER, "jet": WATER}.get(kind, GALE))
 	match kind:
+		"bore":   # 탄이 뚫고 나간 납작한 공기 고리
+			m.set_shader_parameter(&"squash", 0.34)
+			m.set_shader_parameter(&"jet", 0.8)
+			m.set_shader_parameter(&"second", 0.0)
+		"sight":
+			m.set_shader_parameter(&"rays", 0.0)
+			m.set_shader_parameter(&"second", 0.0)
+			m.set_shader_parameter(&"ring_width", 0.55)
+		"splash", "splat", "gore":
+			m.set_shader_parameter(&"heart", 0.2 if kind == "splat" else 1.0)
+			m.set_shader_parameter(&"ring_width", 0.0)   # 고리가 있으면 조준경처럼 보인다
+			m.set_shader_parameter(&"second", 0.0)
+			m.set_shader_parameter(&"rays", 1.4)
+		"crown", "gust":   # 둔기의 바람 테를 물색·바람색으로: 바깥이 두꺼운 흰 거품
+			m.render_priority = 11
+			m.set_shader_parameter(&"c_dust", WATER[1] if kind == "crown" else GALE[1])
+		"jet":
+			m.set_shader_parameter(&"blunt", 0.7)
+			m.set_shader_parameter(&"c_hot", Color(0.5, 0.86, 1.0))   # 심까지 희면 광선처럼 보인다
 		"scald":   # 등 뒤로 뻗는 뾰족한 불꽃 별
 			m.set_shader_parameter(&"jet", 1.0)
 			m.set_shader_parameter(&"second", 0.0)
@@ -226,6 +311,77 @@ static func material(kind: String) -> ShaderMaterial:
 			m.set_shader_parameter(&"energy", 1.6)
 	_mats[kind] = m
 	return m
+
+
+## 부채꼴로 밀려 나가는 테 한 겹(물보라·돌풍). crest만큼 바깥이 들려 파도 머리가 된다.
+static func _front(parent: Node, kind: String, origin: Vector3, d: Vector3, reach: float, angle: float, height: float, crest: float, delay: float, seconds: float) -> void:
+	var cam := Geo.view(parent)
+	var mi := Geo.make(parent, SWEEP._band(angle + 14.0), StringName("Fan_" + kind), origin, Basis.from_scale(Vector3.ONE * 0.1))
+	mi.material_override = material(kind)
+	mi.set_instance_shader_parameter(&"seed", randf())
+	mi.visible = delay <= 0.0
+	var tw := mi.create_tween()
+	if delay > 0.0:
+		tw.tween_interval(delay)
+		tw.tween_callback(mi.show)
+	var pull := 2.6 if d.dot(cam.z) > -0.4 else -0.5   # 화면 안쪽으로 쏠 때는 시전자 등을 덮지 않는다
+	tw.tween_method(func(t: float) -> void:
+		var r := reach * lerpf(0.3, 1.03, 1.0 - pow(1.0 - minf(t * 1.5, 1.0), 2.2))
+		mi.global_transform = Transform3D(Basis(Y.cross(d) * r, Y * -crest / 0.16, d * r), origin + Y * (height + crest) + cam.z * pull)
+		mi.set_instance_shader_parameter(&"t", t)
+		mi.set_instance_shader_parameter(&"front", 0.3 + 1.0 * minf(t * 1.8, 1.0))   # 바람결(SLASH) 재질일 때만 쓰인다
+		mi.set_instance_shader_parameter(&"trail", 1.2)
+		mi.set_instance_shader_parameter(&"erode", smoothstep(0.4, 1.0, t)), 0.0, 1.0, seconds)
+	tw.tween_callback(mi.queue_free)
+
+
+## 물보라(w_spray, 2026-12-26): 물탄은 덩어리 하나가 날아가 솟고, 물보라는 손앞에서 부채꼴로 쏟아져 발밑을 쓸고 간다. 피해는 쏘는 순간이라 물도 곧장 나간다.
+static func spray(parent: Node, origin: Vector3, dir: Vector3, reach: float, angle: float) -> void:
+	var d := Vector3(dir.x, 0.0, dir.z).normalized()
+	var from := origin + d * 0.9 + Y * 1.5
+	_front(parent, "crown", origin, d, reach, angle, 0.3, 1.5, 0.0, 0.5)
+	_front(parent, "crown", origin, d, reach * 0.72, angle * 0.86, 0.5, 1.1, 0.05, 0.42)
+	for k in 5:   # 부챗살로 뻗는 물줄기
+		var way := d.rotated(Y, deg_to_rad(angle * 0.42) * (k - 2) / 2.0)
+		THRUST._spear(parent, "jet", from + THRUST.behind(parent, d), (way * reach - Y * 0.9).normalized(), reach * [0.8, 0.96, 0.86, 1.0, 0.74][k], [0.9, 1.3, 1.0, 1.2, 0.8][k], 0.012 * absi(k - 2), 0.16, 0.02, 0.24, material("jet"))
+	PRO.emitter(parent, "spray_drop", Transform3D(PRO._dir_basis(Y.cross(d), d + Y * 0.25), from), 0.3, 44, 0.5, Vector2(0.2, 0.42), Vector2(reach * 1.0, reach * 2.1), 12.0, angle * 0.42, 0.0, 0.0, 1.0).material_override = _drops()
+	for k in 3:
+		var way := d.rotated(Y, deg_to_rad(angle * 0.3) * (k - 1))
+		PRO.ground(parent, "scorch", origin + way * reach * [0.62, 0.72, 0.6][k] + Y * 0.1, Basis(Y, randf() * TAU).scaled(Vector3.ONE * reach * 0.46), 1.4, 0.15, 0.0, 0.1, Color(0.05, 0.1, 0.17, 0.5), Color.BLACK, Color.BLACK)
+	PRO.flash(parent, from + d * reach * 0.4, Color("8fd4ff"), 1.2, reach * 0.7, 0.03, 0.2)
+
+
+static func _drops() -> ShaderMaterial:
+	return SWEEP._tuned("spray_drop", {&"edge_soft": 0.8, &"streak": 1.0}, 12)
+
+
+static func spray_land(parent: Node, target: Node3D, dir: Vector3) -> void:
+	var d := Vector3(dir.x, 0.0, dir.z).normalized()
+	var at := SWEEP.contact(target, 1.9)
+	THRUST._star(parent, "splash", at, d, 2.8, 0.2, material("splat"))
+	PRO.emitter(parent, "spray_drop", Transform3D(PRO._dir_basis(Y.cross(d), d * 0.7 + Y), at + Geo.view(parent).z * 2.0), 0.3, 8, 0.5, Vector2(0.2, 0.36), Vector2(4.0, 8.0), 22.0, 45.0, 0.0, 0.0, 1.0).material_override = _drops()
+	SWEEP.react(parent, target, d * 0.5)
+
+
+## 돌풍(a_gust, 2026-12-26): 바람 칼날은 또렷한 초승달 하나, 돌풍은 날 없이 넓게 밀어내는 바람결 여러 겹과 휩쓸리는 흙·잎이다.
+static func gust(parent: Node, origin: Vector3, dir: Vector3, reach: float, angle: float) -> void:
+	var d := Vector3(dir.x, 0.0, dir.z).normalized()
+	for k in 3:   # 훅, 훅, 훅 잇달아 밀려 나가는 바람 테
+		_front(parent, "gust", origin, d, reach * [1.0, 0.98, 0.9][k], angle * [1.0, 0.9, 0.8][k], [0.4, 1.3, 2.1][k], 0.8, 0.075 * k, 0.4)
+	for k in 6:   # 앞으로 곧게 내닫는 실 같은 바람줄. 높이와 때가 어긋나 있어 물줄기처럼 한 점에서 퍼지지 않는다
+		var way := d.rotated(Y, deg_to_rad(angle * 0.42) * (k - 2.5) / 2.5)
+		THRUST._spear(parent, "wind", origin + THRUST.behind(parent, d) + way * 1.4 + Y * [1.0, 2.6, 1.6, 3.0, 1.2, 2.2][k], way, reach * [0.8, 0.7, 0.9, 0.74, 0.86, 0.7][k], [0.42, 0.3, 0.5, 0.3, 0.46, 0.34][k], [0.05, 0.0, 0.03, 0.07, 0.01, 0.05][k], 0.15, 0.0, 0.26, material("wind"))
+	PRO.emitter(parent, "leaf", Transform3D(PRO._dir_basis(Y.cross(d), d + Y * 0.2), origin + d * 1.0 + Y * 1.0), 0.6, 18, 0.65, Vector2(0.2, 0.34), Vector2(reach * 1.0, reach * 1.9), 3.0, angle * 0.42, 0.0, 0.0, 1.0)
+	for k in 4:   # 발목 높이로 밀려 가는 흙
+		var way := d.rotated(Y, deg_to_rad(angle * 0.4) * (k - 1.5) / 1.5)
+		PRO.emitter(parent, "quake_dust", Transform3D(PRO._dir_basis(Y.cross(way), way + Y * 0.08), origin + way * 1.6 + Y * 0.3), 0.4, 4, 0.65, Vector2(2.2, 3.6), Vector2(reach * 1.0, reach * 1.7), 0.0, 10.0, 0.0, 0.0, 1.0, Vector2.ZERO, 9.0).material_override = CUTS._dirt()
+	PRO.flash(parent, origin + d * reach * 0.4 + Y * 1.5, Color("9ff0d8"), 0.8, reach * 0.7, 0.03, 0.2)
+
+
+static func gust_land(parent: Node, target: Node3D, dir: Vector3) -> void:
+	var d := Vector3(dir.x, 0.0, dir.z).normalized()
+	SWEEP._sparks(parent, "steel_spark", SWEEP.contact(target, 2.0), d + Y * 0.2, 4, 0.3, Vector2(6.0, 12.0), 22.0, 0.0)
+	SWEEP.react(parent, target, d * 0.6)
 
 
 ## 전격탄(l_bolt, 2026-12-26): 지직거리는 작은 전기 구슬 하나가 날아간다. 재료는 라이트닝 체인의 번개 칸을 작게 쓴다.
@@ -445,6 +601,12 @@ static func rockfall(parent: Node, center: Vector3, r: float, delay: float) -> v
 
 
 static func warm(parent: Node, at: Vector3, target: Node3D) -> void:
+	snipe(parent, ElementSkills3D.FX.Projectile.fly(parent, at, at + Vector3(3.0, 0.5, 0.0), 0.3, "snipe"), target, 0.3)
+	snipe_land(parent, target, Vector3.RIGHT)
+	spray(parent, at, Vector3.RIGHT, 9.0, 70.0)
+	spray_land(parent, target, Vector3.RIGHT)
+	gust(parent, at, Vector3.RIGHT, 7.0, 70.0)
+	gust_land(parent, target, Vector3.RIGHT)
 	for kind in ["arrow", "earth", "water", "lightning", "wind"]:
 		var flight := ElementSkills3D.FX.Projectile.fly(parent, at, at + Vector3(3.0, 0.5, 0.0), 0.3, kind)
 		if kind == "arrow":

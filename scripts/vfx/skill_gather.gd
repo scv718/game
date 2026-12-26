@@ -24,12 +24,12 @@ static func begin(actor: MercenaryActor3D, lead: float) -> bool:
 	if lead > LEAD or ElementSkills3D.PRO.legacy or m.get("weapon_hand") == null:
 		return false
 	var def := CHAIN.next_skill(actor, lead)
-	var is_water := SHOT.is_water(def)
+	var is_water := SHOT.is_water(def) or SHOT.is_spray(def)
 	var is_fire: bool = is_water or def.get("kind") == "proj_aoe" and def.get("element") == "fire"
 	var is_stone := SHOT.is_stone(def)
 	var is_aimed := SHOT.is_aimed(def)
-	var shaped := "blade" if SHOT.is_blade(def) else ("lance" if SHOT.is_lance(def) else "")
-	if shaped == "" and not is_fire and not is_stone and not is_aimed and not (def.get("kind") == "line" and def.get("arrows", false)):
+	var shaped := "blade" if SHOT.is_blade(def) or SHOT.is_gust(def) else ("lance" if SHOT.is_lance(def) else "")
+	if shaped == "" and not is_fire and not is_stone and not is_aimed and not SHOT.is_snipe(def) and not (def.get("kind") == "line" and def.get("arrows", false)):
 		return false
 	var g := new()
 	g.name = &"SkillGather"

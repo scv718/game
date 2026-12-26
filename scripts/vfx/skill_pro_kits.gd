@@ -157,28 +157,6 @@ static func arrow_hit(parent: Node, point: Vector3, foot: Vector3, dir: Vector3,
 	PRO.flash(parent, at, Color("ffd27a"), 1.8 * s, 3.5 * s, 0.03, 0.18)
 	if mode == "low":
 		PRO.emitter(parent, "quake_dust", Transform3D(Basis.IDENTITY, foot + UP * 0.2), [0.5, 0.3], 5, 0.6, Vector2(0.9, 1.4), Vector2(0.4, 1.0), 0.0, 40.0, 0.0, 0.0, 1.0, Vector2(1.2, 2.2))
-	elif mode == "snipe":   # 큰 튐 한 겹 더(빛줄기는 발사 때 beam_late)
-		PRO.emitter(parent, "gold_spark", cone, 0.2, 30, 0.45, Vector2(0.12, 0.22), Vector2(8.0, 14.0), 6.0, 20.0, 0.0, 0.0, 1.0)
-
-
-## 저격 빛줄기: 화살이 닿는 순간(delay 뒤) 발사점→표적을 잇는다.
-static func beam_late(parent: Node, a: Vector3, b: Vector3, w: float, life: float, delay: float) -> void:
-	if delay <= 0.0:
-		_beam(parent, a, b + (b - a).normalized() * 1.5, w, life)
-		return
-	parent.get_tree().create_timer(delay, false, true).timeout.connect(func():
-		if is_instance_valid(parent) and parent.is_inside_tree():
-			_beam(parent, a, b + (b - a).normalized() * 1.5, w, life))
-
-
-## 두 점을 잇는 밝은 빛줄(가운데가 가장 밝고 끝이 가는 관). 굵기 w(m), life초.
-static func _beam(parent: Node, a: Vector3, b: Vector3, w: float, life: float) -> void:
-	var v := b - a
-	if v.length() < 0.1:
-		return
-	var y := v.normalized()
-	var x := y.cross(UP if absf(y.y) < 0.95 else Vector3.RIGHT).normalized()
-	VOL.shell(parent, VOL.tube(0.5, 0.5, 1.0), "gold", Transform3D(Basis(x, y, x.cross(y)).scaled_local(Vector3(w, v.length(), w)), a), life, 0.0, 0.0, Vector3(0.3, 1.0, 0.3), 0.06, 0.4, 2.0)
 
 
 ## ── 약점 실금(dagger_weakness_fracture) ── 참고: Dota2 Phantom Assassin Coup de Grace(영상은 못 봄 — 기억에 기댄 것: 붉은 튐 + 짧은 번쩍임)

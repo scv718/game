@@ -15,38 +15,21 @@ static func play(art: String, def: Dictionary, parent: Node, origin: Vector3, di
 	if d == Vector3.ZERO:
 		return
 	match art:
-		"hold_line":
-			shock_front(parent, origin, d, float(def.get("reach", reach)), float(def.get("angle", 95.0)), hit, "steel")
 		"axe_rend":
-			shock_front(parent, origin, d, reach, float(def.get("angle", 84.0)), hit, "iron")
+			shock_front(parent, origin, d, reach, float(def.get("angle", 84.0)), hit)
 		"axe_sunder":
 			sunder(parent, tp, d, hit)
 		"hamstring":
 			low_cut(parent, tp, d, hit)
-		# 8묶음: 나머지 무기 기술 — 0.1초 남짓 작은 강철 초승달뿐이라 약했다(시트 batch8/sheet_weapons_before.jpg)
-		"shield_push":
-			PRO._arc_front(parent, "steel", origin, d, float(def.get("reach", reach)), float(def.get("angle", 85.0)), 0.3, hit - 0.05, 1.4)
-			PRO.emitter(parent, "quake_dust", Transform3D(PRO._dir_basis(Y.cross(d), d + Y * 0.3), origin + d * 1.6 + Y * 0.3), Vector3(1.4, 0.0, 0.4), 10, 0.8, Vector2(1.4, 2.4), Vector2(3.0, 5.5), 0.0, 35.0, 0.0, hit, 1.0)
-			PRO.emitter(parent, "steel_spark", Transform3D(PRO._dir_basis(Y.cross(d), d), origin + d * 1.0 + Y * 1.0), 0.4, 20, 0.35, Vector2(0.06, 0.12), Vector2(6.0, 10.0), 6.0, 45.0, 0.0, hit, 1.0)
-		"finisher":
-			x_cut(parent, tp, d, hit + 0.2)
-		"dagger_interrupt":
-			thrust(parent, origin, d, maxf(2.4, origin.distance_to(tp) + 0.8), tp, Color(0.95, 0.95, 1.0), hit - 0.03, "steel", 0.8)
-			stab_glint(parent, origin + Y * 1.1, tp + d * 0.6, hit - 0.02)   # 8묶음 검토: 짧고 날카로운 찌르기 빛
-			# 끊김 표시: 맞은 머리 높이에서 사방으로 튀는 흰 별 + 짧은 고리
-			VOL.shell(parent, VOL.disk(0.82, 0.0), "steel", Transform3D(PRO._dir_basis(Y.cross(d), Y).scaled(Vector3(1.2, 1.0, 1.2)), tp + Y * 2.0), 0.3, hit, 0.0, Vector3(0.2, 1.0, 0.2), 0.1, 0.4)
-			PRO.emitter(parent, "steel_spark", Transform3D(Basis.IDENTITY, tp + Y * 2.0), 0.2, 16, 0.35, Vector2(0.08, 0.14), Vector2(5.0, 8.0), 2.0, 180.0, 0.0, hit, 1.0)
 
 
-## 전열 끊기·전열 파쇄: 내리찍은 자리에서 부채꼴 끝까지 밀려 나가는 충격 전선(밝은 결) + 그 뒤로 땅이 줄줄이 갈라지고 돌 조각이 솟았다 무너짐.
-## steel = 검(푸른 흰 결), iron = 도끼(붉게 달아오른 균열). (참고: LoL Sion Q 부채꼴 균열, Diablo IV Upheaval 앞으로 쏟아지는 흙, Lost Ark 디스트로이어 충격파)
-static func shock_front(parent: Node, origin: Vector3, d: Vector3, reach: float, angle: float, hit: float, look: String) -> void:
+## 전열 파쇄: 내리찍은 자리에서 부채꼴 끝까지 밀려 나가는 충격 전선(밝은 결) + 그 뒤로 땅이 줄줄이 갈라지고 돌 조각이 솟았다 무너짐.
+## 붉게 달아오른 균열. (참고: LoL Sion Q 부채꼴 균열, Diablo IV Upheaval 앞으로 쏟아지는 흙, Lost Ark 디스트로이어 충격파)
+static func shock_front(parent: Node, origin: Vector3, d: Vector3, reach: float, angle: float, hit: float) -> void:
 	var across := Y.cross(d)
 	var half := deg_to_rad(angle * 0.5)
-	var hot := Color("ff5a20") if look == "iron" else Color("9fd0ff")
-	var core := Color("ffd0a0") if look == "iron" else Color("f0f8ff")
-	if look != "iron":   # 최종 검토: 전열 파쇄에 옅은 하늘색이 섞여 예전 붉은 날보다 약했다 → 도끼는 붉은 것만
-		PRO._arc_front(parent, "steel", origin, d, reach, angle, 0.3, hit, 0.5, 0.2)
+	var hot := Color("ff5a20")
+	var core := Color("ffd0a0")
 	PRO.flash(parent, origin + d * 1.0 + Y * 0.8, core, 2.4, reach + 1.0, 0.05, 0.3, hit)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(Time.get_ticks_usec() % 100000)
@@ -66,7 +49,7 @@ static func shock_front(parent: Node, origin: Vector3, d: Vector3, reach: float,
 			ElementSkills3D._crystal(parent, origin + ray * dist, lean, rng.randf_range(0.9, 1.3), rng.randf_range(1.6, 2.2), t, 0.3, "rock")
 		PRO.emitter(parent, "rock", Transform3D(PRO._dir_basis(across, Y + d * 0.4), mid + Y * 0.2), Vector3(dist * sin(half) * 0.8, 0.0, 0.3), 5 + row * 2, 0.6, Vector2(0.25, 0.5), Vector2(5.0, 8.0), 20.0, 25.0, 0.0, t, 1.0)
 		PRO.emitter(parent, "quake_dust", Transform3D(PRO._dir_basis(across, d + Y * 0.4), mid + Y * 0.4), Vector3(dist * sin(half) * 0.7, 0.0, 0.3), 2 + row, 0.7, Vector2(1.4, 2.2), Vector2(1.5, 3.0), 0.0, 25.0, 0.0, t, 1.0)
-	PRO.emitter(parent, "iron_spark" if look == "iron" else "steel_spark", Transform3D(Basis.IDENTITY, origin + d * 1.0 + Y * 0.4), 0.4, 26, 0.4, Vector2(0.08, 0.16), Vector2(6.0, 11.0), 12.0, 70.0, 0.0, hit, 1.0)
+	PRO.emitter(parent, "iron_spark", Transform3D(Basis.IDENTITY, origin + d * 1.0 + Y * 0.4), 0.4, 26, 0.4, Vector2(0.08, 0.16), Vector2(6.0, 11.0), 12.0, 70.0, 0.0, hit, 1.0)
 
 
 ## 갑주 깨기: 최종 검토 — 흰 유리병처럼 보였다 → 주황 쇠빛으로 내려찍는 날 + 갈라지는 땅 + 튀는 큰 돌 파편과 쇠 불티.
@@ -126,7 +109,6 @@ static func _slash(parent: Node, mesh: Mesh, xf: Transform3D, col: Color, life: 
 	tw.tween_callback(mi.queue_free)
 
 
-
 ## 찌르기: 몸에서 표적 너머로 뻗는 가는 빛줄기(밝은 심 + 옅은 날빛) + 꿰뚫린 자리 불티 원뿔 + 발밑 흙먼지 차기.
 static func thrust(parent: Node, origin: Vector3, d: Vector3, length: float, tp: Vector3, col: Color, delay: float, metal: String, s: float) -> void:
 	var across := Y.cross(d)
@@ -138,19 +120,6 @@ static func thrust(parent: Node, origin: Vector3, d: Vector3, length: float, tp:
 	PRO.emitter(parent, metal + "_spark", Transform3D(PRO._dir_basis(across, d), tp + Y * 1.1), 0.2, int(22 * s), 0.35, Vector2(0.07, 0.13), Vector2(6.0, 11.0), 6.0, 30.0, 0.0, delay + 0.04, 1.0)
 	PRO.emitter(parent, "quake_dust", Transform3D(PRO._dir_basis(across, -d + Y * 0.3), origin + Y * 0.2), Vector3(0.5, 0.0, 0.2), 5, 0.6, Vector2(1.0, 1.6), Vector2(1.5, 3.0), 0.0, 30.0, 0.0, delay, 1.0)
 	PRO.flash(parent, tp + Y * 1.2, col, 2.0 * s, 3.0, 0.03, 0.2, delay + 0.04)
-
-
-## 결정타: 표적에 큰 붉은 X 두 줄(쇠빛 날 + 붉은 빛) + 땅에 X 베인 자국 + 큰 붉은 불티와 번쩍임.
-static func x_cut(parent: Node, tp: Vector3, d: Vector3, delay: float) -> void:
-	var across := Y.cross(d)
-	for k in 2:
-		var lean := deg_to_rad(40.0 if k == 0 else -40.0)
-		var b := Basis(across, Y, d).rotated(d, lean)
-		VOL.shell(parent, VOL.wall(0.0), "iron", Transform3D(b.scaled_local(Vector3(0.5, 4.2, 1.0)), tp + Y * 1.2 - b.y * 2.1), 0.5, delay + 0.07 * k, 0.0, Vector3(1.0, 0.1, 1.0), 0.06, 0.5, 2.0)
-		VOL.shell(parent, VOL.wall(0.0), "iron_glow", Transform3D(b.scaled_local(Vector3(0.22, 4.0, 1.0)), tp + Y * 1.2 - b.y * 2.0), 0.35, delay + 0.07 * k, 0.0, Vector3(1.0, 0.1, 1.0), 0.05, 0.4, 3.0)
-		PRO.ground(parent, "scorch", tp + Y * 0.03, Basis(across.rotated(Y, lean) * 0.25, Y, d.rotated(Y, lean) * 2.4), 1.4, 0.05, 0.0, delay + 0.07 * k, Color(0.12, 0.02, 0.02, 0.75), Color(0.0, 0.0, 0.0), Color(0.0, 0.0, 0.0))
-	PRO.emitter(parent, "iron_spark", Transform3D(Basis.IDENTITY, tp + Y * 1.2), 0.3, 30, 0.45, Vector2(0.1, 0.2), Vector2(5.0, 9.0), 8.0, 180.0, 0.0, delay, 1.0)
-	PRO.flash(parent, tp + Y * 1.3, Color("ff5a3a"), 3.5, 4.5, 0.05, 0.3, delay)
 
 
 ## 8묶음 검토: 단검 기본기(틈새 급습·비껴 찌르기)가 나간 줄 보이게 하는 짧고 날카로운 찌르기 빛 하나. 0.16초, 크지 않게.

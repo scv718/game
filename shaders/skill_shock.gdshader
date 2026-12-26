@@ -11,6 +11,7 @@ uniform float jet = 0.0;
 uniform float second = 1.0;           // 뒤따르는 둘째 고리
 uniform float ring_width = 1.0;       // 0 = 고리 없음
 uniform float rays = 1.0;
+uniform float heart = 1.0;            // 흰 심의 세기: 한꺼번에 여럿이 맞는 기술은 낮춰 흰 점이 줄지어 보이지 않게
 instance uniform float t = 0.0;
 instance uniform float turn = 0.0;
 instance uniform float seed = 0.0;
@@ -35,7 +36,7 @@ void fragment() {
 	float spin = texture(streak, vec2(seed + 0.3, ang * 1.0 + seed)).g + texture(streak, vec2(seed + 0.7, ang * 3.0)).g * 0.7;
 	float ray = smoothstep(0.3, 0.9, spin) * smoothstep(0.5 + 0.5 * out_t, 0.1, r) * smoothstep(0.35 * out_t - 0.12, 0.4 * out_t + 0.02, r);
 	ray *= rays;
-	float core = exp(-dot(q, q) * mix(26.0, 120.0, out_t)) * (1.0 - smoothstep(0.3, 0.8, t));
+	float core = exp(-dot(q, q) * mix(26.0, 120.0, out_t)) * (1.0 - smoothstep(0.3, 0.8, t)) * heart;
 	float reach = mix(0.45, 1.0, out_t);
 	float spike = jet * exp(-pow(q.y / max(0.075 * (1.0 - t) * (1.0 - max(q.x, -q.x * 2.2) / reach), 0.0008), 2.0)) * step(-reach * 0.45, q.x) * step(q.x, reach);
 	float fade = 1.0 - smoothstep(0.45, 1.0, t);

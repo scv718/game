@@ -359,7 +359,6 @@ static func fire_curtain(parent: Node, center: Vector3, r: float) -> void:
 	flash(parent, center + y * 1.6, Color("ff7a2a"), 3.0, r * 2.4, 0.2, 0.9)
 
 
-
 ## 화염 봉쇄: 가운데에서 양옆으로 땅이 갈라지며(발생) 판정 띠 전체에 불길(절정, duration초) → 불길이 잦아들며 녹고
 ## 연기가 남는다(사라짐) → 식어 가는 금(잔상). 불길은 판정 띠 안에서만 난다.
 static func fire_strip(parent: Node, center: Vector3, outward: Vector3, span: float, depth: float, duration: float) -> void:
@@ -887,45 +886,6 @@ static func earth_slam(parent: Node, origin: Vector3, dir: Vector3, reach: float
 	VOL.shell(parent, VOL.fan(angle, 1.6), "dust_bright", Transform3D(Basis(across, y, d).scaled(Vector3(reach, 1.0, reach)), origin + y * 0.1), 0.7, 0.0, 0.0, Vector3(0.2, 0.5, 0.2), 0.3, 0.4, 1.2)
 
 
-## 돌풍(basic, 부채꼴) v2(검토: 거의 안 보임): 청록 바람 결 두 겹이 부채꼴 전체를 채우며 앞으로 밀려 나가고(0.35초), 밝은 바람 결이
-## 그 위를 앞서 달리며, 흙먼지와 풀잎이 앞으로 쓸려 간다. 0.7초. (참고: LoL Janna Q, Dota2 Invoker Tornado, Windranger Gale Force)
-static func gust(parent: Node, origin: Vector3, dir: Vector3, reach: float, angle: float) -> void:
-	var y := Vector3.UP
-	var d := Vector3(dir.x, 0.0, dir.z).normalized()
-	var across := y.cross(d)
-	var face := Basis(across, y, d)
-	var b := _dir_basis(across, d)
-	var speed := reach / 0.32
-	VOL.shell(parent, VOL.fan(angle, 1.2), "wind", Transform3D(face.scaled(Vector3(reach, 1.2, reach)), origin + y * 0.2), 0.7, 0.0, 0.0, Vector3(0.15, 0.4, 0.15), 0.32, 0.45, 2.0)
-	VOL.shell(parent, VOL.fan(angle * 0.85, 1.6), "wind_glow", Transform3D(face.scaled(Vector3(reach * 0.95, 1.4, reach * 0.95)), origin + y * 0.4), 0.55, 0.05, 0.0, Vector3(0.15, 0.4, 0.15), 0.3, 0.4, 2.6)
-	VOL.shell(parent, VOL.fan(angle * 1.05, 0.4), "wind_shade", Transform3D(face.scaled(Vector3(reach, 1.0, reach)), origin + y * 0.08), 0.7, 0.0, 0.0, Vector3(0.2, 1.0, 0.2), 0.35, 0.5, 1.6)
-	emitter(parent, "speedline", Transform3D(b, origin + d * 0.6 + y * 0.9), Vector3(0.5, 0.1, 0.6), 40, 0.34, Vector2(1.3, 2.2), Vector2(speed * 0.8, speed), 0.0, angle * 0.42, 0.15, 0.0, 0.0)
-	emitter(parent, "dust", Transform3D(b, origin + d * 1.2 + y * 0.15), Vector3(0.6, 0.05, 0.6), 30, 0.7, Vector2(1.6, 2.6), Vector2(speed * 0.35, speed * 0.55), 0.0, angle * 0.45, 0.2, 0.02, 0.0)
-	emitter(parent, "leaf", Transform3D(b, origin + d * 1.0 + y * 0.5), 0.5, 34, 0.7, Vector2(0.22, 0.36), Vector2(speed * 0.5, speed * 0.75), 1.0, angle * 0.45, 0.2, 0.0, 0.0)
-	ground(parent, "wash", origin + d * reach * 0.5 + y * 0.18, Basis(across * reach * sin(deg_to_rad(angle * 0.5)), y, d * reach * 0.55), 0.8, 0.18, 0.0, 0.05,
-			Color(0.06, 0.16, 0.14, 0.3), Color("8fe0cc"), Color("e6fff8"))
-
-
-## 물보라(basic, 부채꼴) v2(검토: 거의 안 보임): 손끝에서 물줄기 결이 부채꼴로 뿜어져 끝까지 밀려 나가고(0.4초), 짙은 물빛 몸통 위에
-## 밝은 물살, 흩날리는 물방울, 끝 줄에서 튀는 물. (참고: LoL Nami R, Dota2 Morphling Waveform, Jakiro 원뿔 숨결)
-static func spray_cone(parent: Node, origin: Vector3, dir: Vector3, reach: float, angle: float) -> void:
-	var y := Vector3.UP
-	var d := Vector3(dir.x, 0.0, dir.z).normalized()
-	var across := y.cross(d)
-	var face := Basis(across, y, d)
-	var b := _dir_basis(across, d)
-	var speed := reach / 0.4
-	VOL.shell(parent, VOL.fan(angle * 1.05, 0.5), "water_deep", Transform3D(face.scaled(Vector3(reach, 1.0, reach)), origin + y * 0.12), 0.8, 0.0, 0.0, Vector3(0.12, 1.0, 0.12), 0.4, 0.5, 2.0)
-	VOL.shell(parent, VOL.fan(angle, 1.8), "water", Transform3D(face.scaled(Vector3(reach, 1.2, reach)), origin + y * 0.3), 0.8, 0.0, 0.0, Vector3(0.12, 0.4, 0.12), 0.4, 0.45, 2.4)
-	VOL.shell(parent, VOL.fan(angle * 0.8, 2.2), "water_glow", Transform3D(face.scaled(Vector3(reach * 0.95, 1.3, reach * 0.95)), origin + y * 0.5), 0.6, 0.05, 0.0, Vector3(0.12, 0.4, 0.12), 0.38, 0.4, 3.0)
-	emitter(parent, "spray", Transform3D(b, origin + d * 0.8 + y * 1.0), 0.4, 40, 0.42, Vector2(1.8, 2.8), Vector2(speed * 0.75, speed), 4.0, angle * 0.42, 0.16, 0.0, 0.0)
-	emitter(parent, "spray_drop", Transform3D(b, origin + d * 0.8 + y * 1.0), 0.3, 110, 0.5, Vector2(0.2, 0.36), Vector2(speed * 0.7, speed * 1.05), 6.0, angle * 0.45, 0.18, 0.0, 0.0)
-	for k in 7:   # 끝 줄에서 물이 튄다(a3: 더 크고 높게)
-		var ray := d.rotated(y, deg_to_rad(angle * 0.45) * (k - 3) / 3.0)
-		VOL.shell(parent, VOL.tube(0.3, 0.8, 1.2), "water", Transform3D(Basis.IDENTITY.scaled(Vector3(1.3, 2.6, 1.3)), origin + ray * reach * 0.9), 0.6, 0.34 + 0.02 * absf(k - 3), 0.3, Vector3(0.5, 0.1, 0.5), 0.15, 0.3, 1.5)
-		VOL.shell(parent, VOL.tube(0.2, 0.5, 1.2), "water_glow", Transform3D(Basis.IDENTITY.scaled(Vector3(0.9, 2.2, 0.9)), origin + ray * reach * 0.9), 0.45, 0.36 + 0.02 * absf(k - 3), -0.5, Vector3(0.5, 0.1, 0.5), 0.12, 0.3, 2.0)
-
-
 ## 회오리 깔때기 한 개(아래 좁고 위 넓음): 안쪽 그늘 → 청록 몸통 → 밝은 바람 결 → 흙 띠, 겹마다 도는 빠르기가 다르다.
 ## rough: 광풍용(더 거칠고 흙이 많음).
 static func _funnel(parent: Node, center: Vector3, r: float, height: float, dur: float, delay: float, rough := false) -> void:
@@ -1094,7 +1054,6 @@ static func _arc_front(parent: Node, look: String, origin: Vector3, dir: Vector3
 		mi.set_instance_shader_parameter(&"flow", v * 2.0)
 		mi.set_instance_shader_parameter(&"fade", minf(v * 6.0, 1.0) * (1.0 - smoothstep(0.6, 1.0, v))), 0.0, 1.0, grow)
 	tw.tween_callback(mi.queue_free)
-
 
 
 ## 보라 낙뢰(high) v2: 지연 동안 판 위에 보라 전기 막(위로 좁아지는 반투명 돔)이 서고 바닥에 전기 가지가 지글거림(예고)

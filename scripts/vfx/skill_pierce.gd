@@ -73,15 +73,19 @@ static func shoot(parent: Node, muzzle: Vector3, start: Vector3, end: Vector3, t
 	PRO.flash(parent, muzzle, Color("ffd890"), 1.5, 5.0, 0.02, 0.14)
 
 
-static func _ring(parent: Node, at: Vector3, dir: Vector3, size: float, seconds: float) -> void:
+static func _ring(parent: Node, at: Vector3, dir: Vector3, size: float, seconds: float, mat: ShaderMaterial = null, delay := 0.0) -> void:
 	if _quad == null:
 		_quad = QuadMesh.new()
 	var cam := Geo.view(parent)
 	var card := Geo.make(parent, _quad, &"PierceRing", at, Basis.from_scale(Vector3.ONE * size))
-	card.material_override = _material("ring")
+	card.material_override = mat if mat != null else _material("ring")
 	card.set_instance_shader_parameter(&"turn", atan2(dir.dot(cam.y), dir.dot(cam.x)))
 	card.set_instance_shader_parameter(&"seed", randf())
+	card.visible = delay <= 0.0
 	var tw := card.create_tween()
+	if delay > 0.0:
+		tw.tween_interval(delay)
+		tw.tween_callback(card.show)
 	tw.tween_method(func(t: float) -> void: card.set_instance_shader_parameter(&"t", t), 0.0, 1.0, seconds)
 	tw.tween_callback(card.queue_free)
 

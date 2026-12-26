@@ -54,13 +54,32 @@ static func _paint(m: ShaderMaterial, colors: Array) -> void:
 		m.set_shader_parameter([&"c_dark", &"c_body", &"c_hot"][i], colors[i])
 
 
-## a에서 dir 쪽으로 length만큼 뻗는 띠. lead초에 끝까지 나가고 hold초 버티다 tear초에 꼬리부터 끊긴다.
-static func _spear(parent: Node, kind: String, a: Vector3, dir: Vector3, length: float, width: float, delay: float, lead: float, hold: float, tear: float, mat: ShaderMaterial = null) -> void:
+## 화면 안쪽(위쪽)으로 쓸 때는 시전자가 그림보다 앞에 서 있다: 앞으로 당기는 대신 이만큼 옮겨 등을 덮지 않게 한다.
+static func behind(parent: Node, d: Vector3, pull := PULL) -> Vector3:
+	var z := Geo.view(parent).z
+	return z * -(pull + 0.5) if d.dot(z) < -0.4 else Vector3.ZERO
+
+
+## 맞는 자리. 화면 안쪽으로 쓸 때는 앞줄 용병보다 앞으로 꺼내는 공용 계산을 쓰지 않아 시전자 등 뒤에 남는다.
+static func struck(parent: Node, d: Vector3, target: Node3D, height: float) -> Vector3:
+	var push := behind(parent, d)
+	if push == Vector3.ZERO:
+		return SWEEP.contact(target, height)
+	var fix := (Y - Geo.view(target).y) * height if target.get("_monster_model") != null else Vector3.ZERO
+	return SWEEP.Contact.body(target, height) + fix + push
+
+
+static func strip() -> QuadMesh:
 	if _strip == null:
 		_strip = QuadMesh.new()
 		_strip.center_offset = Vector3(0.5, 0.0, 0.0)
+	return _strip
+
+
+## a에서 dir 쪽으로 length만큼 뻗는 띠. lead초에 끝까지 나가고 hold초 버티다 tear초에 꼬리부터 끊긴다.
+static func _spear(parent: Node, kind: String, a: Vector3, dir: Vector3, length: float, width: float, delay: float, lead: float, hold: float, tear: float, mat: ShaderMaterial = null) -> void:
 	var cam := Geo.view(parent)
-	var mi := Geo.make(parent, _strip, StringName("Thrust_" + kind), a + cam.z * PULL, Basis(dir * length, cam.z.cross(dir).normalized() * width, cam.z))
+	var mi := Geo.make(parent, strip(), StringName("Thrust_" + kind), a + cam.z * PULL, Basis(dir * length, cam.z.cross(dir).normalized() * width, cam.z))
 	mi.material_override = mat if mat != null else _material(kind)
 	mi.set_instance_shader_parameter(&"seed", randf())
 	mi.visible = delay <= 0.0
