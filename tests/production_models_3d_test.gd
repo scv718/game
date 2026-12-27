@@ -9,10 +9,11 @@ var checks := 0
 var failures := 0
 var contacts := 0
 var world: Node
-# -- harna 또는 -- noxia 로 같은 고용·저장 경로에서 무기와 공격 표식을 확인한다.
+# -- orbin, -- harna 또는 -- noxia 로 같은 고용·저장 경로에서 무기와 공격 표식을 확인한다.
+var orbin := OS.get_cmdline_user_args().has("orbin")
 var noxia := OS.get_cmdline_user_args().has("noxia")
 var harna := OS.get_cmdline_user_args().has("harna")
-var appearance := "eclipse_noxia" if noxia else ("banner_harna" if harna else "shadow_neb")
+var appearance := "feather_orbin" if orbin else "eclipse_noxia" if noxia else ("banner_harna" if harna else "shadow_neb")
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -167,10 +168,12 @@ func tavern() -> void:
 	var res := root.get_node("VillageResources")
 	res.add("gold",1000)
 	building.set_meta("upgrade_level",3)
-	var expected_name := "녹시아" if noxia else ("하르나" if harna else "네브")
+	var expected_name := "오르빈" if orbin else "녹시아" if noxia else ("하르나" if harna else "네브")
 	var expected_class := MercenaryData.MercClass.WARRIOR if harna else MercenaryData.MercClass.ROGUE
 	if noxia:
 		expected_class = MercenaryData.MercClass.MAGE
+	elif orbin:
+		expected_class = MercenaryData.MercClass.ARCHER
 	var selected := {}
 	for trial in range(1,5000):
 		MercCandidates.game_seed = trial
@@ -191,7 +194,7 @@ func tavern() -> void:
 	await frames(8)
 	var ui := TavernInteriorUI.find(self)
 	check(ui != null and ui.visible and ui._stage.actors.has(id),"visible guest")
-	if noxia:
+	if noxia or orbin:
 		var guest: Node = ui._stage.actors[id]
 		check(guest.player != null and guest.player.is_playing() and guest.has_node("TavernMotion"), "guest idle and greeting ready")
 	await shot("tavern-room")
@@ -228,7 +231,13 @@ func tavern() -> void:
 	if actor == null or actor._model3d == null:
 		return
 	var model := actor._model3d
-	if noxia:
+	if orbin:
+		check(model._skel.get_bone_count() == 79 and model.has_meta(&"bow_gear"), "79 bones and bow")
+		var gear = model.get_meta(&"bow_gear")
+		check(is_instance_valid(gear.quiver) and is_instance_valid(gear.shaft), "quiver and arrow")
+		var bow := model._player.get_animation("stance/longbow")
+		check(bow != null and absf(bow.get_marker_time("release") - 0.668) < 0.001, "bow release marker")
+	elif noxia:
 		var skel := model._skel
 		check(skel.get_bone_count() == 98 and skel.has_node("LegendHair") and skel.has_node("NeedleTrim"), "98 bones, hair and trim")
 		check(model.weapon_hand != null and model.weapon_back != null and model._carry != null and model._carry.get_script().resource_path.ends_with("/eclipse_noxia/carry.gd"), "needle and custom carry")
@@ -248,7 +257,7 @@ func tavern() -> void:
 	await frames(12)
 	await shot("night")
 	await strike(hero,false)
-	if harna or noxia:
+	if harna or noxia or orbin:
 		return
 	var trial := MercenaryData.new("trial_only","네브",MercenaryData.MercClass.ROGUE)
 	MercSprite3D.assign_look(trial.id,"legend_neb")
@@ -270,17 +279,20 @@ func strike(hero: MercenaryData, trial: bool) -> void:
 	foe.max_hp = 5000
 	world.add_child(foe)
 	foe.current_hp = 5000
-	foe.global_position = actor.global_position + Vector3(16.55 if noxia else 1.5, 0, 0)
+	foe.global_position = actor.global_position + Vector3(16.55 if noxia or orbin else 1.5, 0, 0)
 	foe.set_physics_process(false)
 	EnemyGrid3D.invalidate()
 	var model := actor._model3d
 	for i in 40:
 		model.update(12.0,1.0/60.0)
 		await physics_frame
-	check(model.weapon_back.visible and (harna or noxia or model.offhand_back.visible),"weapons stowed on run")
+	check(model.weapon_back.visible and (harna or noxia or orbin or model.offhand_back.visible),"weapons stowed on run")
 	actor._target = foe
-	if noxia:
-		await needle_pair(actor, foe)
+	if noxia or orbin:
+		if orbin:
+			await bow_shot(actor, foe)
+		else:
+			await needle_pair(actor, foe)
 		actor.queue_free()
 		foe.queue_free()
 		await frames(4)
@@ -356,3 +368,32 @@ func needle_pair(actor: MercenaryActor3D, foe: EnemyActor3D) -> void:
 	print("NEEDLE releases=", releases, " hits=", hits, " hp=", hp, " skill=", actor.last_skill)
 	check(spell_tick >= 0 and releases.size() == 2 and releases[0] - spell_tick == 60 and releases[1] - releases[0] == 60, "two casts one second apart")
 	check(hits.size() == 2 and releases.size() == 2 and hits[1] - hits[0] == 60 and absi(hits[0] - releases[0] - 46) <= 1 and actor.last_skill.is_empty(), "two delayed basic hits")
+
+
+func bow_shot(actor: MercenaryActor3D, foe: EnemyActor3D) -> void:
+	var model := actor._model3d
+	var gear = model.get_meta(&"bow_gear")
+	model.set_meta(&"bow_trace", true)
+	actor._attack_cd = 0.5
+	var hits: Array[int] = []
+	var launches: Array[int] = []
+	var hp := foe.current_hp
+	for tick in 210:
+		await physics_frame
+		if foe.current_hp != hp:
+			hits.append(tick)
+			hp = foe.current_hp
+		model.update(0.0, 1.0 / 60.0)
+		actor._attack_cd = maxf(0.0, actor._attack_cd - 1.0 / 60.0)
+		if not launches.is_empty():
+			continue
+		actor._attack_step()
+		if not gear.flight_log.is_empty():
+			launches.append(tick)
+			check(model.released_now() and gear.mode == "released", "arrow transfers at release")
+	print("BOW launch=", launches, " hits=", hits, " skill=", actor.last_skill)
+	check(gear.flight_log.size() == 1 and launches.size() == 1, "one arrow transferred")
+	if not launches.is_empty():
+		# 이 표적은 16.55m 거리이며 화살은 초당 28m 이동한다.
+		var flight_ticks := ceili(60.0 * actor.global_position.distance_to(foe.global_position) / RangedSkills3D.SHOT_SPEED)
+		check(hits.size() == 1 and absi(hits[0] - launches[0] - flight_ticks) <= 1, "one delayed arrow hit")

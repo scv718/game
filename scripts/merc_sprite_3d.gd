@@ -16,7 +16,7 @@ const LEGACY_LOOKS := ["dusk_cartographer", "rustcloak_swordsman", "mothbound_sc
 	"navy_musketeer",  # 2026-12-04 첫 레전더리(조총 사수, 궁수 직업)
 	"moon_selene",  # 2026-12-06 레전더리 달 마법사(셀레나, 마법사 직업)
 	"immortal_knight", "kardin_blade"]  # 2026-12-06 레전더리 전사 발테르(방어형)·카르딘(공격형, 가칭)
-const MODEL_LOOKS := ["shadow_neb", "banner_harna", "eclipse_noxia"]
+const MODEL_LOOKS := ["shadow_neb", "banner_harna", "eclipse_noxia", "feather_orbin"]
 const LOOKS := LEGACY_LOOKS + MODEL_LOOKS
 ## 막기 칸(2026-11-30, 방패병): 시트 폭이 19칸이면 13칸부터 막기 6칸(0 유지 + 1~5 피격, 흰 효과). 맞을 때만 재생한다.
 const BLOCK_COL := 13

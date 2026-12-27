@@ -201,7 +201,7 @@ static func attach(visual: Node3D, body_mesh: MeshInstance3D, look: String, swor
 	visual.add_child(m)
 	var instance := scene.instantiate() as Node3D
 	var hook: Script
-	if look in ["banner_harna", "eclipse_noxia"] and m._rig.get("motion_set") == look:
+	if look in ["banner_harna", "eclipse_noxia", "feather_orbin"] and m._rig.get("motion_set") == look:
 		hook = load("res://scripts/legend_motion/%s/entry.gd" % look) as Script
 		hook.call("prepare", instance)
 	if not m._build(instance):

@@ -28,6 +28,11 @@ static func fly(parent: Node, start: Vector3, end: Vector3, flight: float, kind:
 		tw.tween_method(_aim.bind(mi, weakref(caster), end, cb, size), 0.0, 1.0, hold)
 	tw.tween_method(_move.bind(mi, end, cb, size, follow, arc, height, on_advance), 0.0, 1.0, maxf(flight - hold, 0.001))
 	tw.tween_callback(mi.queue_free)
+	# Optional model-owned visual only. The tween, target, end time and damage timer are unchanged.
+	if kind == "arrow" and model != null and model.has_meta(&"bow_arrow_visual"):
+		var pass_arrow: Callable = model.get_meta(&"bow_arrow_visual")
+		if pass_arrow.is_valid():
+			pass_arrow.call(mi, end, flight)
 	return mi
 
 

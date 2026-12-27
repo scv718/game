@@ -24,7 +24,7 @@ const CLASS_WEIGHTS := {
 }
 ## 검사 외 직업의 외형. 여기 없는 외형은 모두 검사다.
 const CLASS_LOOKS := {
-	MercenaryData.MercClass.ARCHER: ["crossbow_ranger", "navy_musketeer"],   # 2026-12-03 짐승귀 궁수(비앙) 뺌(사용자: 수인 싫음). 예전 저장용 시트·이름은 남김
+	MercenaryData.MercClass.ARCHER: ["crossbow_ranger", "navy_musketeer", "feather_orbin"],   # 2026-12-03 짐승귀 궁수(비앙) 뺌(사용자: 수인 싫음). 예전 저장용 시트·이름은 남김
 	MercenaryData.MercClass.MAGE: ["greatstaff_mage", "dusk_cartographer", "mothbound_scholar", "rune_artificer", "temple_healer", "battle_medic",
 		"w2_spark_girl", "s2_tempest_witch", "f1_tsundere", "m1_lighter", "moon_selene", "eclipse_noxia"],
 	MercenaryData.MercClass.HEALER: ["grove_herbalist", "field_alchemist"],
@@ -55,7 +55,7 @@ const NAMES := ["아린", "세오", "루카", "미렐", "다온", "카일", "에
 ## 2026-11-19 사용자: "용병은 더 뽑을 거라 이름은 고정, 중복 캐릭터 안 나오게".
 ## 외형(캐릭터) = 고정 이름. 새 외형을 추가하면 여기에 이름을 붙인다(없으면 NAMES에서 외형 순서로).
 const LOOK_NAMES := {
-	"eclipse_noxia": "녹시아", "banner_harna": "하르나", "shadow_neb": "네브",
+	"feather_orbin": "오르빈", "eclipse_noxia": "녹시아", "banner_harna": "하르나", "shadow_neb": "네브",
 	"dusk_cartographer": "노엘", "rustcloak_swordsman": "카일", "mothbound_scholar": "미렐", "rose_sash_duelist": "시아",
 	"night_courier": "다온", "beastkin_archer": "비앙", "mountain_warder": "도윤", "field_alchemist": "이브",
 	"rune_artificer": "테오", "crimson_berserker": "레온", "temple_healer": "유나", "battle_medic": "하람",
@@ -71,7 +71,7 @@ const LOOK_NAMES := {
 }
 ## 캐릭터별 고정 등급(2026-12-01 사용자, Mercs Dev Roster에서 분류). 여기 없는 캐릭터는 예전처럼 그날 굴린 등급.
 const LOOK_GRADES := {
-	"eclipse_noxia": "legendary", "banner_harna": "legendary", "shadow_neb": "legendary",
+	"feather_orbin": "legendary", "eclipse_noxia": "legendary", "banner_harna": "legendary", "shadow_neb": "legendary",
 	"m3_knight": "epic", "f2_wanderer": "epic", "m2_veteran": "rare", "m1_bastard": "rare",
 	"rustcloak_swordsman": "common", "night_courier": "common", "mountain_warder": "common", "fortress_guardian": "rare",
 	"iron_vanguard": "common", "shortwand_elven_mage": "common",
