@@ -63,6 +63,7 @@ var _shroud: MeshInstance3D
 var _shroud_front: MeshInstance3D
 var _warning: MeshInstance3D
 var _delay: float
+var _falling_stone := false   # 공용 explode()와 착탄의 잔광 분리
 var _timer: SceneTreeTimer
 var _elapsed := 0.0
 var _flash: OmniLight3D
@@ -119,6 +120,7 @@ static func _ensure_meshes() -> void:
 
 
 func _start(radius: float, delay: float) -> void:
+	_falling_stone = true
 	_radius = radius
 	_view = Geo.view(self)
 	_delay = delay
@@ -388,6 +390,7 @@ static func _boom_mesh(v: int) -> QuadMesh:
 	var quad := QuadMesh.new()
 	var material := ShaderMaterial.new()
 	material.shader = BOOM
+	material.set_shader_parameter(&"flow_map", preload("res://assets/vfx/pro/noise_flow.png"))
 	material.set_shader_parameter(&"atlas", load(BOOM_TEX[v]))
 	material.render_priority = 20
 	quad.material = material
@@ -400,14 +403,14 @@ func _boom(ground: Vector3) -> void:
 	# 섬광이 공용 충돌 효과(MeteorImpact)를 맡는다(skill_ground_timing 시험이 이 이름으로 확인).
 	var fl := _flip(0, &"MeteorImpact", at + _view.z * 0.5, _radius * BOOM_FLASH_SIZE, FLASH_LEN, 5.0, 10.0, 1.0, randf() * TAU, 0.0)
 	fl.sorting_offset = 10.0
-	var sizes := [1.0, 0.9, 0.8]
+	var sizes := [0.96, 0.76, 0.59] if _falling_stone else [1.0, 0.9, 0.8]
 	for v in 3:
 		# 세 장을 원 안에서 조금씩 다른 쪽으로 비켜 겹쳐, 합친 모양이 둥근 공이 되지 않게
 		var off := Vector3.ZERO if v == 0 else Vector3(cos(TAU * v / 3.0 + 0.7), 0.0, sin(TAU * v / 3.0 + 0.7)) * _radius * 0.2
-		_flip(v, &"MeteorBlast", at + off - _view.z * 0.1 * v, _radius * BOOM_SIZE * sizes[v], CLOUD_LEN - v * 0.04, 8.0 + v * 2.0, 31.0 + v * 2.0, 0.0, TAU * v / 3.0 + randf_range(-0.5, 0.5), 0.02 + v * 0.035)
+		_flip(v, &"MeteorBlast", at + off - _view.z * 0.1 * v, _radius * BOOM_SIZE * sizes[v], CLOUD_LEN - v * 0.04, 8.0 + v * 2.0, 31.0 + v * 2.0, 0.0, TAU * v / 3.0 + randf_range(-0.5, 0.5), 0.02 + v * 0.035, off)
 
 
-func _flip(v: int, label: StringName, at: Vector3, size: float, seconds: float, a: float, b: float, flash: float, spin: float, delay: float) -> MeshInstance3D:
+func _flip(v: int, label: StringName, at: Vector3, size: float, seconds: float, a: float, b: float, flash: float, spin: float, delay: float, offset := Vector3.ZERO) -> MeshInstance3D:
 	# 세 장 중 둘은 한쪽으로 늘여(1.0~1.3배) 합친 윤곽이 둥근 공이 되지 않게
 	var stretch := Vector3(size * (1.0 + 0.15 * v), size * (1.0 + 0.3 * ((v + 1) % 3) / 2.0), size)
 	var mi := Geo.make(self, _meshes["boom%d" % v], label, at, Basis(_view.x * stretch.x, _view.y * stretch.y, _view.z * stretch.z))
@@ -415,6 +418,10 @@ func _flip(v: int, label: StringName, at: Vector3, size: float, seconds: float, 
 	mi.set_instance_shader_parameter(&"f1", b)
 	mi.set_instance_shader_parameter(&"flash", flash)
 	mi.set_instance_shader_parameter(&"spin", spin)
+	if _falling_stone:
+		var center := Vector2(offset.dot(_view.x), -offset.dot(_view.y))
+		mi.set_instance_shader_parameter(&"impact_space", Vector4(center.x, center.y, stretch.x, stretch.y) / _radius)
+		mi.set_instance_shader_parameter(&"impact_time", Vector2(delay, seconds))
 	mi.set_instance_shader_parameter(&"age", 0.0)
 	mi.visible = delay <= 0.0
 	var tw := mi.create_tween()
@@ -490,6 +497,22 @@ func _spawn_rays(list: Array[Dictionary], at: Vector3) -> void:
 
 ## 판 하나. root·length·width·travel은 판정 반지름의 배(travel만 판 길이의 배), side는 뿌리를 옆으로 비키는 거리.
 func _ray(list: Array[Dictionary], angle: float, root: float, length: float, width: float, start: float, life: float, travel: float, heat: float, kind: float, power: float, rng: RandomNumberGenerator, side := 0.0) -> void:
+	if _falling_stone:
+		# 흰 면이 갈라지기 시작할 때 그 틈을 따라가는 어두운 결. 공용 폭발은 기존 시간을 쓴다.
+		if kind == 1.0:
+			start = 0.038 + start * 0.33
+			width *= 0.69
+			life *= 0.73
+		elif kind == 0.0:
+			# 불티를 굵게 겹치지 않고, 몇 개만 먼저 밖으로 튄다.
+			width *= 0.63 if root > 0.36 else 0.51
+			if root < 0.40 and start < 0.34:
+				root += 0.12
+				power *= 0.72
+		else:
+			# 이른 세로 불티는 아래쪽을 비우고 비껴 솟는다.
+			angle += side * 0.58
+			width *= 0.76
 	var d := _view.x * cos(angle) + _view.y * sin(angle)
 	var n := _view.y * cos(angle) - _view.x * sin(angle)
 	if rng.randf() < 0.5:
@@ -767,9 +790,12 @@ func _throw_rocks(ground: Vector3) -> void:
 		rock.set_instance_shader_parameter(&"heat", rng.randf_range(0.5, 1.0))
 		var spin := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized()
 		var turns := rng.randf_range(4.0, 9.0)
+		var reveal := 0.22   # 공용 폭발의 바위가 보이기 시작하는 시점
+		if _falling_stone:
+			reveal = 0.105 + 0.035 * ((i * 3) % 4)
 		var fly := func(t: float, k: float) -> void:
 			rock.position = start.lerp(land, t) + Y * (4.0 * peak * t * (1.0 - t)) - global_position
-			rock.visible = t > 0.22   # 6차: 가운데 겹친 돌 외곽선이 섬광 위에 검은 테로 보였다
+			rock.visible = t > reveal
 			rock.basis = Basis(spin, turns * t).scaled(Vector3.ONE * size * k)
 		fly.call(0.0, 1.0)
 		# 값은 돌마다 같게: 입자 재질은 값 묶음마다 하나씩 만들어 두므로, 돌마다 다르면 칠 때마다 새로 만든다

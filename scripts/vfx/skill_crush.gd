@@ -1,10 +1,11 @@
 extends RefCounted
 ## 가로 베기(sword_sweep)를 철퇴·망치로 쓸 때와 전열 끊기(sword_hold_line)의 그림(2026-12-25~26). 피해·판정·시점은 그대로이고 여기는 보이는 것만 맡는다. 칼을 쓰는 용병은 skill_sweep.gd.
-## 흐름: 실제 판정 부채꼴 예고선 + 무기가 끄는 둔탁한 바람 → 피해 순간(hit)에 땅을 때려 충격 테 두 줄이 부채꼴로 밀려 나감
-## → 흙먼지 벽과 돌조각 → 갈라져 달아오른 금이 식으며 남음. 결정과 비교: D:/game-art/hero-skills-20261224/NEXT1.md, NEXT6.md
+## 둔기 가로 베기는 두 겹의 호를 밀어내고, 전열 끊기는 접촉한 지면을 각지게 갈라놓는다.
 const PRO := preload("res://scripts/vfx/skill_pro.gd")
 const Geo := preload("res://scripts/vfx/skill_geometry.gd")
 const SWEEP := preload("res://scripts/vfx/skill_sweep.gd")
+const FAULT := preload("res://scripts/vfx/skill_fault.gd")
+const FISSURE := preload("res://shaders/skill_fault.gdshader")
 const GROUND := preload("res://shaders/skill_crush.gdshader")
 const WAVE := preload("res://shaders/skill_crush_wave.gdshader")
 const SHOCK := preload("res://shaders/skill_shock.gdshader")
@@ -31,9 +32,14 @@ static func _material(kind: String) -> ShaderMaterial:
 	if _mats.has(kind):
 		return _mats[kind]
 	var m := ShaderMaterial.new()
-	m.shader = {"ground": GROUND, "wave": WAVE, "shock": SHOCK, "knock": SHOCK, "line_ground": GROUND, "line_wave": WAVE, "line_shock": SHOCK, "line_knock": SHOCK}.get(kind, SWEEP.SLASH)
+	if kind == "line_ground":
+		m.shader = FISSURE
+		m.render_priority = 11
+		_mats[kind] = m
+		return m
+	m.shader = {"ground": GROUND, "wave": WAVE, "shock": SHOCK, "knock": SHOCK, "line_shock": SHOCK, "line_knock": SHOCK}.get(kind, SWEEP.SLASH)
 	m.set_shader_parameter(&"streak", STREAK)
-	m.render_priority = {"ground": 9, "line_ground": 9, "drag": 10, "wave": 11, "line_wave": 11}.get(kind, 13)
+	m.render_priority = {"ground": 9, "drag": 10, "wave": 11}.get(kind, 13)
 	match kind:
 		"ground":
 			m.set_shader_parameter(&"marks", preload("res://assets/vfx/crush/ground.png"))
@@ -42,14 +48,6 @@ static func _material(kind: String) -> ShaderMaterial:
 			m.set_shader_parameter(&"ring_width", 1.8)
 			m.set_shader_parameter(&"squash", 0.5)   # 바닥에 누운 고리로
 			m.set_shader_parameter(&"rays", 0.25)
-		"line_ground":   # 찬 강철빛 금
-			m.set_shader_parameter(&"marks", preload("res://assets/vfx/crush/ground.png"))
-			m.set_shader_parameter(&"c_line", STEEL[1])
-			m.set_shader_parameter(&"c_glow", Color(0.7, 0.9, 1.5))
-		"line_wave":
-			m.set_shader_parameter(&"c_dark", STEEL[0])
-			m.set_shader_parameter(&"c_dust", STEEL[1])
-			m.set_shader_parameter(&"c_hot", STEEL[2])
 		"line_shock", "line_knock":
 			m.set_shader_parameter(&"second", 0.0)
 			m.set_shader_parameter(&"ring_width", 0.0)   # 고리를 넣으면 발밑 후광처럼 보인다
@@ -80,7 +78,8 @@ static func ground_mesh() -> PlaneMesh:
 static func _part(parent: Node3D, mesh: Mesh, kind: String) -> MeshInstance3D:
 	var mi := Geo.make(parent, mesh, StringName("Crush_" + kind), parent.global_position, Basis.IDENTITY)
 	mi.material_override = _material(kind)
-	mi.set_instance_shader_parameter(&"seed", randf())
+	if kind != "line_ground":
+		mi.set_instance_shader_parameter(&"seed", randf())
 	return mi
 
 
@@ -140,58 +139,67 @@ static func play(parent: Node, origin: Vector3, dir: Vector3, reach: float, angl
 	PRO.flash(parent, origin + d * reach * 0.5 + Y * 1.4, Color("ffe0b0"), 1.8, reach + 1.5, 0.02, 0.16, hit - 0.04)
 
 
-## 전열 끊기: 찍은 자리에서 찬 금이 부채꼴로 달려가고, 그 끝에 낮은 돌니가 가운데부터 양옆으로 솟아 앞줄을 갈라놓는다. 둔기 휘두르기는 옆으로 쓸고 불빛 금만 남는다.
-static func line(parent: Node, caster: Node3D, origin: Vector3, dir: Vector3, reach: float, angle: float, hit: float) -> void:
+## 전열 끊기와 메테오의 접촉 전용. 다른 기술과 음원 자체는 바꾸지 않는다.
+## 이미 휘두름이나 낙하가 끝난 뒤라 이 음원의 바람 소리를 건너뛰고 저음이 시작되는 곳에서 연다.
+static func impact_sound(parent: Node, at: Vector3, id := "skill_knight_smash") -> void:
+	var audio := parent.get_tree().root.get_node_or_null("AudioManager")
+	if audio == null or not audio.has_method("play_id"):
+		return
+	var player := audio.play_id(id, at) as AudioStreamPlayer
+	# 같은 프레임의 동종 효과가 합쳐진 경우 다른 재생 중인 소리를 옮기지 않는다.
+	if player == null or player.stream == null or PRO.legacy:
+		return
+	if player.stream.resource_path.ends_with("skill_knight_smash_01.wav"):
+		player.seek(0.2425)
+
+
+## 전열 끊기. 무기 동작 중에는 방위만 짚고 실제 접촉 때부터 금과 돌, 타격음을 같이 낸다.
+static func line(parent: Node, caster: Node3D, origin: Vector3, dir: Vector3, reach: float, angle: float, hit: float, on_contact: Callable = Callable()) -> void:
 	var d := Vector3(dir.x, 0.0, dir.z).normalized()
-	if d == Vector3.ZERO or not is_instance_valid(parent):
+	if d == Vector3.ZERO or not is_instance_valid(parent) or not parent.is_inside_tree():
 		return
 	var root := Node3D.new()
 	root.name = &"HoldLine"
 	parent.add_child(root)
 	root.add_to_group(&"skill_vfx_3d")
 	root.global_transform = Transform3D(Basis(Y.cross(d), Y, d), origin)
-	var ground := _part(root, ground_mesh(), "line_ground")
-	ground.transform = Transform3D(Basis.from_scale(Vector3(reach, 1.0, reach)), Y * 0.13)
-	_material("line_ground").set_shader_parameter(&"half_angle", deg_to_rad(angle * 0.5))
-	ground.set_instance_shader_parameter(&"reach", reach)
-	var waves: Array[MeshInstance3D] = []
-	for w in WAVES:
-		waves.append(_part(root, SWEEP._band(angle + 16.0), "line_wave"))
-	var cam := Geo.view(parent)
-	var front := cam.z * (FRONT if d.dot(cam.z) > -0.4 else -0.5)   # 화면 안쪽으로 찍을 때는 시전자 등을 덮지 않는다
-	var near := root.global_basis.inverse() * front
-	var step := func(now: float) -> void:
-		var after := now - hit + 0.03
-		ground.set_instance_shader_parameter(&"tele", smoothstep(0.0, 0.08, now) * (1.0 - smoothstep(hit - 0.02, hit + 0.08, now)))
-		ground.set_instance_shader_parameter(&"wave", lerpf(0.15, 1.08, 1.0 - pow(1.0 - clampf(after / 0.14, 0.0, 1.0), 2.0)) if after > 0.0 else 0.0)
-		ground.set_instance_shader_parameter(&"push", 1.0 - smoothstep(0.09, 0.3, after))
-		ground.set_instance_shader_parameter(&"age", clampf((now - hit) / LIFE, 0.0, 1.0))
-		for i in waves.size():
-			var u: float = (after - WAVES[i][4]) / WAVE_LIFE
-			waves[i].visible = u > 0.0 and u < 1.0
-			if waves[i].visible:
-				var out := 1.0 - pow(1.0 - minf(u * 2.2, 1.0), 2.5)
-				waves[i].transform = Transform3D(Basis.from_scale(Vector3.ONE * reach * lerpf([0.3, 0.2][i], [1.1, 0.8][i], out)), Y * [0.9, 0.5][i] + near)
-				waves[i].set_instance_shader_parameter(&"t", u)
-	step.call(0.0)
-	var tw := root.create_tween()
-	tw.tween_method(step, 0.0, hit + LIFE, hit + LIFE)
-	tw.tween_callback(root.queue_free)
+	var ground := _part(root, FAULT.fan(angle), "line_ground")
+	ground.transform = Transform3D(Basis.from_scale(Vector3(reach, 1.0, reach)), Y * 0.11)
 	SWEEP._glint(parent, caster, origin)
-	_shock(parent, "line_shock", origin + d * reach * 0.4 + Y * 0.6 + front, reach * 1.6, 0.24, hit - 0.02)
-	for k in 9:   # 돌니: 허리 아래 높이라 몸을 가리지 않는다
-		var u := (k - 4) / 4.0
+	# ElementSkills3D._land와 같은 일시정지·배속 기준. 예열은 소리 없이 호출한다.
+	var impact := _fracture.bind(weakref(ground), reach, angle, on_contact)
+	if hit <= 0.0:
+		impact.call()
+	else:
+		ground.create_tween().tween_method(func(t: float): ground.set_instance_shader_parameter(&"prepare", t), 0.0, 1.0, minf(0.10, hit))
+		parent.get_tree().create_timer(hit, false).timeout.connect(impact)
+
+
+static func _fracture(ground_ref: WeakRef, reach: float, angle: float, on_contact: Callable) -> void:
+	var ground := ground_ref.get_ref() as MeshInstance3D
+	if ground == null or not ground.is_inside_tree() or ground.is_queued_for_deletion():
+		return
+	var root := ground.get_parent() as Node3D
+	var parent := root.get_parent()
+	if root.is_queued_for_deletion() or parent == null or parent.is_queued_for_deletion():
+		return
+	if on_contact.is_valid():
+		on_contact.call()
+	var origin := root.global_position
+	var d := root.global_basis.z
+	ground.set_instance_shader_parameter(&"elapsed", 0.0)
+	var tw := ground.create_tween()
+	tw.tween_method(func(t: float): ground.set_instance_shader_parameter(&"elapsed", t), 0.0, 1.2, 1.2)
+	tw.tween_callback(root.queue_free)
+	_shock(parent, "line_shock", origin + d * reach * 0.4 + Y * 0.48 + Geo.view(parent).z * FRONT, reach * 0.88, 0.16, 0.0)
+	for u: float in [-0.88, 0.0, 0.88]:
 		var out := d.rotated(Y, deg_to_rad(angle * 0.5) * u)
-		var lean := Basis(out.cross(Y).normalized(), deg_to_rad(-24.0)) * Basis(Y, randf() * TAU)
-		var late := hit + 0.05 + 0.07 * absf(u)
-		var tooth := ElementSkills3D._crystal(parent, origin + out * reach * (0.92 + 0.05 * (k % 2)) + front, lean, randf_range(1.1, 1.4), [2.5, 1.8][k % 2], late, 0.42, "rock")
-		tooth.mesh = ElementSkills3D._crystal_mesh   # 얼음 결정의 뾰족한 꼴에 바위 재질
-		tooth.hide()   # 솟기 전의 납작한 조각이 몸 앞에 떠 보인다
-		tooth.create_tween().tween_callback(tooth.show).set_delay(late)
-		if k % 2 == 0:
-			PRO.emitter(parent, "quake_dust", Transform3D(PRO._dir_basis(Y.cross(out), out + Y * 0.2), origin + out * reach * 0.8 + Y * 0.3), 0.4, 4, 0.8, Vector2(2.0, 3.4), Vector2(2.0, 5.0), 0.0, 16.0, 0.0, hit + 0.04, 1.0, Vector2.ZERO, 6.0).material_override = SWEEP._dust()
-	PRO.emitter(parent, "rock", Transform3D(PRO._dir_basis(Y.cross(d), d * 0.8 + Y), origin + d * reach * 0.6 + Y * 0.3), reach * 0.3, 22, 0.65, Vector2(0.2, 0.42), Vector2(5.0, 10.0), 22.0, 36.0, 0.0, hit, 1.0)
-	PRO.flash(parent, origin + d * reach * 0.5 + Y * 1.4, Color("cfe0ff"), 1.8, reach + 1.5, 0.03, 0.2, hit - 0.04)
+		var at := origin + out * reach * 0.80 + Y * 0.21
+		var puff := Transform3D(PRO._dir_basis(Y.cross(out), out + Y * 0.2), at)
+		PRO.emitter(parent, "quake_dust", puff, 0.38, 4, 0.60, Vector2(1.2, 2.5), Vector2(2.5, 5.2), 0.0, 16.0, 0.0, 0.02 + absf(u) * 0.05, 1.0, Vector2.ZERO, 6.0).material_override = SWEEP._dust()
+	var chips := Transform3D(PRO._dir_basis(Y.cross(d), d * 0.8 + Y), origin + d * reach * 0.6 + Y * 0.24)
+	PRO.emitter(parent, "rock", chips, reach * 0.3, 18, 0.52, Vector2(0.19, 0.45), Vector2(5.0, 10.0), 22.0, 36.0, 0.0, 0.0, 1.0)
+	PRO.flash(parent, origin + d * reach * 0.55 + Y, Color("ffe1ac"), 1.24, reach + 0.9, 0.02, 0.15, 0.0)
 
 
 ## 땅이 받아쳐 몸이 위로 튄다
@@ -199,9 +207,9 @@ static func line_land(parent: Node, target: Node3D, dir: Vector3) -> void:
 	var d := Vector3(dir.x, 0.0, dir.z).normalized()
 	var cam := Geo.view(parent)
 	var back := d.dot(cam.z) < -0.4
-	var at := SWEEP.contact(target, 1.4) - (cam.z * 5.0 if back else Vector3.ZERO)
-	_shock(parent, "line_knock", at + cam.z * (0.0 if back else FRONT), 4.2, 0.22, 0.0)
-	SWEEP._sparks(parent, "steel_spark", at, Y + d * 0.4, 6, 0.36, Vector2(7.0, 14.0), 30.0, 0.0)
+	var at := SWEEP.contact(target, 1.08) - (cam.z * 5.0 if back else Vector3.ZERO)
+	_shock(parent, "line_knock", at + cam.z * (0.0 if back else FRONT), 2.65, 0.16, 0.0)
+	SWEEP._sparks(parent, "steel_spark", at, Y + d * 0.4, 5, 0.28, Vector2(6.0, 11.0), 30.0, 0.0)
 	SWEEP.react(parent, target, Y * 1.0 + d * 0.3)
 
 

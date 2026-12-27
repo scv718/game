@@ -13,6 +13,7 @@ const THRUST := preload("res://scripts/vfx/skill_thrust.gd")
 const FIREBALL := preload("res://scripts/vfx/skill_fireball.gd")
 const ROUND := preload("res://scripts/vfx/skill_round_cut.gd")
 const CHAIN := preload("res://scripts/vfx/skill_chain.gd")
+const WIND_FRONT := preload("res://shaders/skill_gust.gdshader")
 const DART := preload("res://shaders/skill_dart.gdshader")
 const Y := Vector3.UP
 const STONE := 1.9   # 돌덩이 지름(m)
@@ -22,6 +23,7 @@ const WATER := [Color(0.02, 0.12, 0.4), Color(0.12, 0.55, 1.0), Color(0.82, 0.98
 const KILL := [Color(0.3, 0.02, 0.02), Color(1.0, 0.27, 0.1), Color(1.0, 0.95, 0.82)]
 static var _mats := {}
 static var _strip: QuadMesh
+static var _gust_mesh: ArrayMesh
 
 
 static func is_aimed(def: Dictionary) -> bool:
@@ -272,8 +274,14 @@ static func material(kind: String) -> ShaderMaterial:
 	if _mats.has(kind):
 		return _mats[kind]
 	var m := ShaderMaterial.new()
+	if kind == "gust":
+		m.shader = WIND_FRONT
+		m.set_shader_parameter(&"noise", load(PRO.DIR + "noise_flow.png"))
+		m.render_priority = 10
+		_mats[kind] = m
+		return m
 	m.shader = {"lance": THRUST.THRUST, "pin": THRUST.THRUST, "jet": THRUST.THRUST, "wind": THRUST.THRUST, "scald": CRUSH.SHOCK, "splash": CRUSH.SHOCK, "splat": CRUSH.SHOCK, "gore": CRUSH.SHOCK, "bore": CRUSH.SHOCK, "sight": CRUSH.SHOCK,
-			"crown": CRUSH.WAVE, "gust": CRUSH.WAVE}.get(kind, SWEEP.SLASH)
+			"crown": CRUSH.WAVE}.get(kind, SWEEP.SLASH)
 	m.set_shader_parameter(&"streak", SWEEP.STREAK)
 	m.render_priority = 12
 	THRUST._paint(m, {"lance": FLAME, "scald": FLAME, "pin": KILL, "bore": KILL, "sight": KILL, "gore": KILL, "wind": GALE, "splash": WATER, "splat": WATER, "crown": WATER, "jet": WATER}.get(kind, GALE))
@@ -291,9 +299,9 @@ static func material(kind: String) -> ShaderMaterial:
 			m.set_shader_parameter(&"ring_width", 0.0)   # 고리가 있으면 조준경처럼 보인다
 			m.set_shader_parameter(&"second", 0.0)
 			m.set_shader_parameter(&"rays", 1.4)
-		"crown", "gust":   # 둔기의 바람 테를 물색·바람색으로: 바깥이 두꺼운 흰 거품
+		"crown":   # 물보라 바깥의 흰 거품
 			m.render_priority = 11
-			m.set_shader_parameter(&"c_dust", WATER[1] if kind == "crown" else GALE[1])
+			m.set_shader_parameter(&"c_dust", WATER[1])
 		"jet":
 			m.set_shader_parameter(&"blunt", 0.7)
 			m.set_shader_parameter(&"c_hot", Color(0.5, 0.86, 1.0))   # 심까지 희면 광선처럼 보인다
@@ -313,7 +321,7 @@ static func material(kind: String) -> ShaderMaterial:
 	return m
 
 
-## 부채꼴로 밀려 나가는 테 한 겹(물보라·돌풍). crest만큼 바깥이 들려 파도 머리가 된다.
+## 부채꼴로 밀려 나가는 물보라 한 겹. crest만큼 바깥이 들려 파도 머리가 된다.
 static func _front(parent: Node, kind: String, origin: Vector3, d: Vector3, reach: float, angle: float, height: float, crest: float, delay: float, seconds: float) -> void:
 	var cam := Geo.view(parent)
 	var mi := Geo.make(parent, SWEEP._band(angle + 14.0), StringName("Fan_" + kind), origin, Basis.from_scale(Vector3.ONE * 0.1))
@@ -363,18 +371,50 @@ static func spray_land(parent: Node, target: Node3D, dir: Vector3) -> void:
 	SWEEP.react(parent, target, d * 0.5)
 
 
-## 돌풍(a_gust, 2026-12-26): 바람 칼날은 또렷한 초승달 하나, 돌풍은 날 없이 넓게 밀어내는 바람결 여러 겹과 휩쓸리는 흙·잎이다.
+## 돌풍. 부채꼴 앞면 한 겹과 꼬리, 잎, 먼지를 한 메시에 담아 같은 시간과 반경으로 보낸다.
+## VERTEX.z는 셰이더에서 읽는 부분 번호다.
+static func _wind_front() -> ArrayMesh:
+	if _gust_mesh:
+		return _gust_mesh
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var first := 0
+	# 먼지 7개, 흐름 5줄, 낮게 말리는 앞면, 잎 18장, 양끝의 소용돌이 2개. 뒤에 그릴수록 더 선명해진다.
+	for part in 33:
+		var nx := 1
+		if part == 12 or part > 30:
+			nx = 40
+		elif part >= 7 and part < 12:
+			nx = 14
+		var ny := 18 if part == 12 else 1
+		for row in ny + 1:
+			for col in nx + 1:
+				var uv := Vector2(float(col) / nx, float(row) / ny)
+				st.set_uv(uv)
+				st.add_vertex(Vector3(uv.x, uv.y, part))
+		for row in ny:
+			for col in nx:
+				var a := first + row * (nx + 1) + col
+				var b := a + nx + 1
+				for index in [a, a + 1, b, b, a + 1, b + 1]:
+					st.add_index(index)
+		first += (nx + 1) * (ny + 1)
+	_gust_mesh = st.commit()
+	_gust_mesh.custom_aabb = AABB(Vector3(-6.0, -1.0, -1.0), Vector3(12.0, 6.0, 12.0))
+	return _gust_mesh
+
+
 static func gust(parent: Node, origin: Vector3, dir: Vector3, reach: float, angle: float) -> void:
 	var d := Vector3(dir.x, 0.0, dir.z).normalized()
-	for k in 3:   # 훅, 훅, 훅 잇달아 밀려 나가는 바람 테
-		_front(parent, "gust", origin, d, reach * [1.0, 0.98, 0.9][k], angle * [1.0, 0.9, 0.8][k], [0.4, 1.3, 2.1][k], 0.8, 0.075 * k, 0.4)
-	for k in 6:   # 앞으로 곧게 내닫는 실 같은 바람줄. 높이와 때가 어긋나 있어 물줄기처럼 한 점에서 퍼지지 않는다
-		var way := d.rotated(Y, deg_to_rad(angle * 0.42) * (k - 2.5) / 2.5)
-		THRUST._spear(parent, "wind", origin + THRUST.behind(parent, d) + way * 1.4 + Y * [1.0, 2.6, 1.6, 3.0, 1.2, 2.2][k], way, reach * [0.8, 0.7, 0.9, 0.74, 0.86, 0.7][k], [0.42, 0.3, 0.5, 0.3, 0.46, 0.34][k], [0.05, 0.0, 0.03, 0.07, 0.01, 0.05][k], 0.15, 0.0, 0.26, material("wind"))
-	PRO.emitter(parent, "leaf", Transform3D(PRO._dir_basis(Y.cross(d), d + Y * 0.2), origin + d * 1.0 + Y * 1.0), 0.6, 18, 0.65, Vector2(0.2, 0.34), Vector2(reach * 1.0, reach * 1.9), 3.0, angle * 0.42, 0.0, 0.0, 1.0)
-	for k in 4:   # 발목 높이로 밀려 가는 흙
-		var way := d.rotated(Y, deg_to_rad(angle * 0.4) * (k - 1.5) / 1.5)
-		PRO.emitter(parent, "quake_dust", Transform3D(PRO._dir_basis(Y.cross(way), way + Y * 0.08), origin + way * 1.6 + Y * 0.3), 0.4, 4, 0.65, Vector2(2.2, 3.6), Vector2(reach * 1.0, reach * 1.7), 0.0, 10.0, 0.0, 0.0, 1.0, Vector2.ZERO, 9.0).material_override = CUTS._dirt()
+	if d.is_zero_approx():
+		return
+	var mi := Geo.make(parent, _wind_front(), &"Fan_gust", origin, Basis(Y.cross(d), Y, d))
+	mi.material_override = material("gust")
+	mi.set_instance_shader_parameter(&"radius", reach)
+	mi.set_instance_shader_parameter(&"half_arc", deg_to_rad(0.5 * angle))
+	var tw := mi.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	tw.tween_method(func(age: float): mi.set_instance_shader_parameter(&"age", age), 0.0, 1.0, 0.50)
+	tw.tween_callback(mi.queue_free)
 	PRO.flash(parent, origin + d * reach * 0.4 + Y * 1.5, Color("9ff0d8"), 0.8, reach * 0.7, 0.03, 0.2)
 
 

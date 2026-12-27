@@ -40,7 +40,9 @@ static func perform(def: Dictionary, caster: Node3D, origin: Vector3, dir: Vecto
 			_speed_back(caster, hit + 0.5)
 	var tp: Vector3 = first.global_position if is_instance_valid(first) else origin + dir * 2.0
 	var side := Vector3(-dir.z, 0.0, dir.x)
-	_sound(str(def.get("art_sfx", "skill_blade_wave")), origin, parent)
+	var art_sfx := str(def.get("art_sfx", "skill_blade_wave"))
+	if str(def.get("art", "")) != "hold_line" or ARMS.PRO.legacy:
+		_sound(art_sfx, origin, parent)
 	match str(def.get("art", "")):
 		"quick_cut":   # 반 걸음 들어가며 왼쪽·오른쪽 두 번 벤다
 			if movable:
@@ -160,7 +162,7 @@ static func perform(def: Dictionary, caster: Node3D, origin: Vector3, dir: Vecto
 				Blade.wave(parent, origin, dir, float(def.get("reach", reach)), float(def.get("angle", 95.0)), hit, ink, false)
 				_land_crack(origin + dir * 1.2, 2.0, parent, hit)
 			else:   # 2026-12-26 전열 끊기 전용 그림
-				CRUSH.line(parent, caster, origin, dir, float(def.get("reach", reach)), float(def.get("angle", 95.0)), hit)
+				CRUSH.line(parent, caster, origin, dir, float(def.get("reach", reach)), float(def.get("angle", 95.0)), hit, CRUSH.impact_sound.bind(parent, origin, art_sfx))
 			ElementSkills3D._shake(parent, 0.2, 0.3, hit)
 		"finisher":   # 기를 모았다가 표적 뒤로 꿰뚫어 지나가며 X자로 벤다
 			if movable:

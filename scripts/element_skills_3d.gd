@@ -824,8 +824,7 @@ static func _land_in_area(def: Dictionary, center: Vector3, dmg: int, dir: Vecto
 	if not is_instance_valid(parent) or not parent.is_inside_tree() or parent.is_queued_for_deletion():
 		return
 	if def.get("ground3d") == "meteor":
-		# shortcut: 전용 충돌음이 없어 가장 묵직한 기존 음(발테르 대지 분쇄와 공유)을 쓴다. 전용 음이 생기면 바꾼다.
-		_play_sound({"sfx": "skill_knight_smash"}, center, parent.get_tree())
+		FX.CRUSH.impact_sound(parent, center)
 	var hits := EnemyGrid3D.near(parent.get_tree(), center, float(def.get("radius", 4.0)))
 	_land(def, hits, center, dmg, dir, parent, ink)
 

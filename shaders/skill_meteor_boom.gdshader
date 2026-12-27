@@ -15,6 +15,11 @@ instance uniform float f1 = 63.0;      // 마지막 칸
 instance uniform float flash = 0.0;
 instance uniform float spin = 0.0;
 instance uniform float opacity = 1.0;
+// 메테오만 사용한다. 좌표는 회전하는 연속 그림 대신 착탄점과 반경을 공유한다.
+// XY는 각 판의 중심 차이, ZW는 폭과 높이. 공용 폭발의 기본 크기는 0이다.
+instance uniform vec4 impact_space = vec4(0.0);
+instance uniform vec2 impact_time = vec2(0.0);
+uniform sampler2D flow_map : filter_linear_mipmap, repeat_enable;
 
 vec4 cell(float f, vec2 uv, float lod) {
 	vec2 c = vec2(mod(f, 8.0), floor(f / 8.0));
@@ -74,6 +79,28 @@ void fragment() {
 		float clear = 0.6 * smoothstep(0.6, 1.0, age);
 		a *= smoothstep(clear, clear + 0.22, soot * 0.8 + lum * 0.7);
 		a *= 1.0 - smoothstep(0.88, 1.0, age);
+	}
+	// 앞의 섬광 뒤에 따라오는 세 장도 지면의 같은 틈을 공유한다.
+	// 반지름만으로 걷으면 테두리가 고리로 남아, 불길이 휘는 자리마다 먼저 틈이 열린다.
+	if (impact_space.z > 0.0) {
+		float now = impact_time.x + age * impact_time.y;
+		vec2 p = (UV - 0.5) * impact_space.zw + impact_space.xy;
+		float cooling = smoothstep(0.055, 0.245, now);
+		vec2 grain_uv = p * mix(0.65, 0.46, cooling) + vec2(0.72, 0.74 + now * 0.33);
+		vec2 wisps = textureLod(flow_map, grain_uv, 0.0).rg - 0.5;
+		vec2 drift = p + vec2(0.1, 0.04) + wisps * 0.57;
+		float dist = length(drift * vec2(1.0, 1.14));
+		// 발밑은 먼저 걷히고 한쪽으로 뻗은 불티 아래에 불길이 남는다.
+		float cut = 0.46 + 0.17 * cooling + 0.1 * p.y;
+		float rim_fire = smoothstep(cut - 0.21, cut + 0.19, dist - 0.39 * wisps.x + 0.16 * bump);
+		float pockets = smoothstep(-0.21, 0.28, wisps.x + 0.94 * wisps.y + 0.28 * bump - 0.07 * p.x);
+		float flame = rim_fire * mix(0.13, 1.0, pockets);
+		float split_time = 0.067 + 0.042 * flame + 0.016 * wisps.y;
+		float opened = smoothstep(0.023, split_time, now);
+		float density = 0.024 + flame * (0.74 - 0.39 * cooling);
+		float warm = smoothstep(0.01, 0.067, now) * (1.0 - smoothstep(0.28, 0.51, now));
+		col *= mix(vec3(1.0), vec3(1.42, 0.66, 0.18) * (0.64 + 0.3 * flame + 0.08 * bump), warm);
+		a *= mix(1.0, density, opened * (1.0 - smoothstep(0.31, 0.57, now)));
 	}
 	ALBEDO = col;
 	ALPHA = clamp(a * opacity * inside, 0.0, 1.0);
