@@ -1,5 +1,6 @@
 {
  "kardin_blade": {
+  "carry_motion": true,
   "attack": "A light swordsman holding a sword in the right hand twists the ",
   "idle": "idle",
   "run": "run",
@@ -706,6 +707,7 @@
   "carry_motion": true
  },
  "polearm_lancer": {
+  "carry_motion": true,
   "attack": "A lancer holding a long spear horizontally with both hands_ rig",
   "idle": "idle",
   "run": "run",
@@ -803,6 +805,7 @@
   }
  },
  "moon_selene": {
+  "carry_motion": true,
   "attack": "A mage holding a long staff in the right hand sweeps the staff ",
   "idle": "idle",
   "run": "run",
@@ -894,6 +897,7 @@
   "animated_grip": true
  },
  "greatstaff_mage": {
+  "carry_motion": true,
   "attack": "A mage holding a tall staff with both hands raises it up in fro",
   "idle": "idle",
   "run": "run",
@@ -984,6 +988,7 @@
   "draw_time": 0.116
  },
  "crossbow_ranger": {
+  "carry_motion": true,
   "attack": "A ranger holding a crossbow with both hands raises it to should",
   "idle": "idle",
   "run": "run",
@@ -1272,6 +1277,7 @@
   "carry_motion": true
  },
  "m1_lighter": {
+  "carry_motion": true,
   "attack": "shoot",
   "idle": "idle",
   "run": "run",
@@ -1525,6 +1531,7 @@
   ]
  },
  "mothbound_scholar": {
+  "carry_motion": true,
   "weapon": "mothbound_scholar",
   "idle": "idle",
   "run": "run",
@@ -1640,6 +1647,7 @@
   }
  },
  "crimson_berserker": {
+  "carry_motion": true,
   "weapon": "crimson_berserker",
   "idle": "idle",
   "run": "run",
@@ -2052,6 +2060,7 @@
   "carry_motion": true
  },
  "navy_musketeer": {
+  "carry_motion": true,
   "weapon": "navy_musketeer",
   "idle": "idle",
   "run": "run",
