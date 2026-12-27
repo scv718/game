@@ -199,7 +199,16 @@ static func attach(visual: Node3D, body_mesh: MeshInstance3D, look: String, swor
 	m.name = "MercModel3D"
 	m._rig = _rigs[look] if sword == "" else MercSwords3D.fit(_rigs, look, sword)
 	visual.add_child(m)
-	if not m._build(scene.instantiate()):
+	var instance := scene.instantiate() as Node3D
+	var hook: Script
+	if look in ["banner_harna", "eclipse_noxia"] and m._rig.get("motion_set") == look:
+		hook = load("res://scripts/legend_motion/%s/entry.gd" % look) as Script
+		hook.call("prepare", instance)
+	if not m._build(instance):
+		m.queue_free()
+		return null
+	if hook != null and not hook.call("bind_model", m):
+		push_error(look + " motion binding failed")
 		m.queue_free()
 		return null
 	if body_mesh != null:
@@ -276,7 +285,7 @@ func _build(model: Node3D) -> bool:
 		if ResourceLoader.exists(draw_path):
 			var library := load(draw_path) as AnimationLibrary
 			if library != null and library.has_animation(&"draw"):
-				_carry = Carry.new()
+				_carry = preload("res://scripts/legend_carry_3d.gd").new() if _rig.motion_set == "shadow_neb" else Carry.new()
 				_carry.setup(self, library)
 	if _rig.has("pierce_axis") and not _motions.is_empty():
 		_pierce = PierceOrigin.new()
@@ -286,6 +295,13 @@ func _build(model: Node3D) -> bool:
 	_sheath(false)
 	if _player.has_animation(_idle):
 		_player.play(_idle)
+	if _rig.get("motion_set") == "shadow_neb":
+		_player.advance(0.0)
+		_skel.force_update_all_bone_transforms()
+		for node in _skel.get_children():
+			if node is BoneAttachment3D:
+				node.on_skeleton_update()
+		_upright()
 	return true
 
 

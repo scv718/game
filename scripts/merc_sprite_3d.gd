@@ -5,7 +5,8 @@ class_name MercSprite3D
 ## 그림은 카메라를 정면으로 본다(BILLBOARD_ENABLED). FIXED_Y는 내려다보는 카메라에서 세로가 눌린다.
 
 const SHEET_DIR := "res://assets/production/ai_mercs/sheets/"
-const LOOKS := ["dusk_cartographer", "rustcloak_swordsman", "mothbound_scholar", "rose_sash_duelist", "night_courier",
+## 구형 저장에서 외형을 지정하지 않은 용병의 해시 순서를 보존한다.
+const LEGACY_LOOKS := ["dusk_cartographer", "rustcloak_swordsman", "mothbound_scholar", "rose_sash_duelist", "night_courier",
 	"mountain_warder", "field_alchemist", "rune_artificer", "crimson_berserker",
 	"temple_healer", "battle_medic", "grove_herbalist", "fortress_guardian", "iron_vanguard",
 	"greatstaff_mage", "shortwand_elven_mage", "crossbow_ranger", "dagger_shadow_scout", "polearm_lancer",
@@ -15,6 +16,8 @@ const LOOKS := ["dusk_cartographer", "rustcloak_swordsman", "mothbound_scholar",
 	"navy_musketeer",  # 2026-12-04 첫 레전더리(조총 사수, 궁수 직업)
 	"moon_selene",  # 2026-12-06 레전더리 달 마법사(셀레나, 마법사 직업)
 	"immortal_knight", "kardin_blade"]  # 2026-12-06 레전더리 전사 발테르(방어형)·카르딘(공격형, 가칭)
+const MODEL_LOOKS := ["shadow_neb", "banner_harna", "eclipse_noxia"]
+const LOOKS := LEGACY_LOOKS + MODEL_LOOKS
 ## 막기 칸(2026-11-30, 방패병): 시트 폭이 19칸이면 13칸부터 막기 6칸(0 유지 + 1~5 피격, 흰 효과). 맞을 때만 재생한다.
 const BLOCK_COL := 13
 const BLOCK_FRAMES := 6
@@ -47,12 +50,14 @@ static func look_for(merc_id: String) -> String:
 	# 새 게임 기본 병사는 일반 창병 외형으로 통일한다(MercenaryHireSync3D.STARTERS).
 	if merc_id.begins_with("starter_"):
 		return STARTER_LOOK
-	return LOOKS[absi(hash(merc_id)) % LOOKS.size()]
+	return LEGACY_LOOKS[absi(hash(merc_id)) % LEGACY_LOOKS.size()]
 
 const STARTER_LOOK := "polearm_lancer"
 
 
 static func sheet_path(look: String) -> String:
+	if look in MODEL_LOOKS:
+		return "res://ui/portraits/" + look + ".png"
 	return SHEET_DIR + look + ".png"
 
 
@@ -66,6 +71,8 @@ static func ghost_path(look: String) -> String:
 
 ## visual 아래에 스프라이트를 붙이고 body_mesh를 숨긴다. 시트가 없으면 null(캡슐 유지).
 static func attach(visual: Node3D, body_mesh: MeshInstance3D, look: String, ghost := false) -> AnimatedSprite3D:
+	if look in MODEL_LOOKS:
+		return null  # 초상 이미지는 동작 시트가 아니다.
 	var path := ghost_path(look) if ghost and ResourceLoader.exists(ghost_path(look)) else sheet_path(look)
 	if visual == null or not ResourceLoader.exists(path):
 		return null
@@ -129,6 +136,8 @@ static func cell_of(sheet: Texture2D) -> int:
 
 ## 초상화용 얼굴 영역(88칸 기준 (20,18,48,48)을 칸 크기에 맞춰 옮긴다).
 static func portrait_region(sheet: Texture2D) -> Rect2:
+	if sheet != null and sheet.resource_path.begins_with("res://ui/portraits/"):
+		return Rect2(26, 14, 140, 140)
 	var d := cell_of(sheet) - CELL
 	return Rect2(20 + d / 2.0, 18 + d, 48, 48)
 

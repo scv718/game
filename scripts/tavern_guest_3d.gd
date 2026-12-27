@@ -38,6 +38,10 @@ func setup(key: String, seat_index: int, with_mug := true) -> void:
 	var paths := asset_paths(key)
 	model_key = paths[0].get_file().get_basename()
 	var model := (load(paths[0]) as PackedScene).instantiate() as Node3D
+	# 녹시아 원본은 재생기가 없다. 주점은 인사·잔 동작만 쓰고 전투 장비는 연결하지 않는다.
+	if key == "eclipse_noxia":
+		var hook := load("res://scripts/legend_motion/eclipse_noxia/entry.gd") as Script
+		hook.call("prepare", model)
 	if paths.has(EVE_MESH):
 		var body := model.get_node("Armature/Skeleton3D/" + EVE_RIG) as MeshInstance3D
 		body.mesh = load(EVE_MESH) as ArrayMesh
