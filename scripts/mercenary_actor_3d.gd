@@ -13,6 +13,7 @@ const RETREAT_WEDGE := preload("res://scripts/retreat_wedge_3d.gd")
 const SIDESTEP := preload("res://scripts/sidestep_thrust_3d.gd")
 const IRON_STANDARD := preload("res://scripts/iron_standard_3d.gd")
 const BRACE := preload("res://scripts/brace_strike_3d.gd")
+const COVER := preload("res://scripts/cover_uppercut_3d.gd")
 const WEIGHT_BREAK := preload("res://scripts/weight_break_3d.gd")
 const LEGEND := preload("res://scripts/legendary_kits_3d.gd")
 const VFX_PROFILES = preload("res://scripts/mercenary_vfx_profiles_3d.gd")
@@ -683,6 +684,8 @@ func _prepare_attack_vfx(turn_slots: Array) -> void:
 		return
 	if is_instance_valid(_target):
 		_face_towards(_target.global_position, 1.0)
+	if _vfx_look == "crossbow_ranger" and _attack_cd > 0.0 and ElementSkills3D.SIEGE_WEDGE.aim(self, _ground_skill_slots(), lead) != null:
+		return
 	if not on_wall and merc_data != null and merc_data.merc_class == MercenaryData.MercClass.ARCHER \
 			and _snare_aim == null and _fixed_aim == null and get_tree().has_group(RETURN_FIRE.REPORTS):
 		if _return_aim == null:
@@ -694,7 +697,8 @@ func _prepare_attack_vfx(turn_slots: Array) -> void:
 		# 대기가 남은 리그는 공격 차례 전부터 준비한다. 그 틱에는 아직 선별한 칸이 없다.
 		if _attack_cd > 0.0:
 			turn_slots = IRON_STANDARD.usable_slots(self, _ground_skill_slots())
-		if WEIGHT_BREAK.preferred(self, turn_slots, lead) != null or BRACE.prepare(self, turn_slots, lead):
+		if WEIGHT_BREAK.preferred(self, turn_slots, lead) != null or BRACE.prepare(self, turn_slots, lead) \
+				or COVER.preferred(self, turn_slots, lead) != null:
 			return
 	if merc_data != null and merc_data.merc_class == MercenaryData.MercClass.MAGE \
 			and SKILL_FX.Lightning.Chain.gather(self, lead):
@@ -933,6 +937,10 @@ func _attack_step() -> void:
 				return
 	elif _attack_cd <= 0.0 and on_wall and merc_data != null and merc_data.merc_class == MercenaryData.MercClass.ARCHER:
 		turn_slots = _ground_skill_slots()
+	if _vfx_look == "crossbow_ranger" and turn_slots.any(func(s): return s.id == ElementSkills3D.SIEGE_WEDGE.ID):
+		if ElementSkills3D.SIEGE_WEDGE.take_turn(self, turn_slots):
+			return
+		needs_sight = not on_wall
 	# 조준 취소 또는 대열 미충족으로 넘어가는 평타에도 같은 사선을 쓴다.
 	if needs_sight or turn_slots.any(func(s): return s.def.get("kind") == "volley_cordon"):
 		var visible_target := SNARE_AIM.fallback_target(self)
@@ -963,6 +971,10 @@ func _attack_step() -> void:
 				hit_target = charging
 			elif WEIGHT_BREAK.blocked_fallback(self, turn_slots):
 				return  # 타격 직전에 막힌 표적에게 대체 평타가 벽을 뚫고 들어가지 않는다.
+			else:
+				var attacker := COVER.preferred(self, turn_slots, 0.0)
+				if attacker != null:
+					hit_target = attacker
 		var attack_effect := VFX_PROFILES.attack_for(_vfx_look)
 		var impact_position: Vector3 = hit_target.global_position + Vector3.UP * VFX_PROFILES.impact_height(attack_effect)
 		var attack_direction: Vector3 = hit_target.global_position - global_position

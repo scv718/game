@@ -26,8 +26,10 @@ const SPLIT_RIDGE := preload("res://scripts/split_ridge_3d.gd")
 const VOLLEY_CORDON := preload("res://scripts/volley_cordon_3d.gd")
 const IRON_STANDARD := preload("res://scripts/iron_standard_3d.gd")
 const BRACE := preload("res://scripts/brace_strike_3d.gd")
+const COVER := preload("res://scripts/cover_uppercut_3d.gd")
 const WEIGHT_BREAK := preload("res://scripts/weight_break_3d.gd")
 const FIXED_SHOT := preload("res://scripts/fixed_shot_3d.gd")
+const SIEGE_WEDGE := preload("res://scripts/siege_wedge_3d.gd")
 const BURN_TICKS := preload("res://scripts/burn_ticks_3d.gd")
 const EMBER_TRANSFER := preload("res://scripts/ember_transfer_3d.gd")
 const ECLIPSE_SUTURE := preload("res://scripts/eclipse_suture_3d.gd")
@@ -173,6 +175,9 @@ const SKILLS := {
 	"sword_round_cut": {"name": "회전 베기", "tier": "high", "kind": "self_aoe", "power": 1.25, "radius": 4.5, "cooldown": 12.0, "art": "round_cut", "delay": 0.34, "art_sfx": "skill_blade_wave"},
 	"sword_hold_line": {"name": "전열 끊기", "tier": "high", "kind": "cone", "power": 1.15, "angle": 95.0, "stun": 0.8, "cooldown": 12.0, "hit": "ground_slam", "art": "hold_line", "delay": 0.3, "art_sfx": "skill_knight_smash"},
 	"sword_finisher": {"name": "결정타", "tier": "high", "kind": "single", "power": 2.3, "cooldown": 13.0, "hit": "critical_burst", "art": "finisher", "delay": 0.34, "art_sfx": "skill_execute"},
+	"axe_cover_uppercut": {"name": "교대 올려치기", "tier": "mid", "kind": "cover_uppercut", "candidate": true,
+		"element": "", "power": 1.10, "radius": EnemyActor3D.ATTACK_RANGE, "duration": 1.2, "cooldown": 9.0,
+		"note": "옆에서 싸우는 아군의 체력 비율이 더 낮으면 공격자를 올려친다. 1.2초 안에 그 적이 아군에게 가하는 다음 근접 평타를 한 번 대신 받는다."},
 	"axe_weight_break": {"name": "무게 꺾기", "tier": "mid", "kind": "weight_break", "candidate": true,
 		"power": 1.20, "push": 1.4, "duration": 0.16, "cooldown": 12.0,
 		"note": "아군 전열을 향해 돌격하는 근접 적 하나를 받아친다. 돌격을 끝내고 옆으로 최대 1.4유닛 비껴낸다."},
@@ -220,6 +225,9 @@ const SKILLS := {
 	"bow_path_snare": {"name": "길목 멈춤살", "tier": "mid", "kind": "path_snare", "candidate": true, "arrows": true,
 		"power": 0.75, "radius": 1.1, "lead": 0.45, "windup": 0.18, "duration": 3.0, "bind": 0.6, "cooldown": 8.0,
 		"sfx": "merc_bow_shot", "note": "후열이나 방어 지점으로 오는 적 앞에 화살을 꽂는다. 3초 안에 처음 밟은 일반 근접 적 하나에게 피해를 주고 0.6초 동안 이동을 막는다."},
+	"bow_siege_wedge": {"name": "공성 쐐기살", "tier": "high", "kind": "siege_wedge", "candidate": true, "arrows": true,
+		"shot_power": 1.0, "duration": 2.5, "reduction": 0.35, "cooldown": 12.0,
+		"note": "마을 수비 중 성문이나 시설을 공격하는 공성병에게 쇠뇌를 쏜다. 적중 후 2.5초 안에 같은 시설을 치는 다음 일반 공격 한 번의 피해를 35% 줄인다."},
 	"bow_return_fire": {"name": "맞불 사격", "tier": "mid", "kind": "return_fire", "candidate": true, "arrows": true,
 		"power": 1.20, "window": 1.4, "hold": 0.45, "duration": 3.0, "cooldown": 11.0,
 		"sfx": "merc_bow_shot", "note": "같은 방어 구역 아군을 막 맞힌 사수에게 반격한다. 3초 안에 준비된 다음 일반 사격 한 번을 0.45초 늦춘다."},
@@ -424,7 +432,7 @@ static func _try_cast_slots(slots: Array, merc: MercenaryData, cds: Dictionary, 
 	for s in list:
 		# 60Hz에서 5초를 빼면 약 1e-14초가 남아 서리 자국이 한 공격 차례 늦어질 수 있다.
 		var remaining := float(cds.get(s.id, 0.0))
-		if remaining > 0.0 and not (s.id in ["i_frost_trace", "axe_weight_break", "dagger_retreat_wedge", "bow_legend_cordon", "dagger_sidestep", "e_split_ridge", "dagger_low_smoke"] and is_zero_approx(remaining)):
+		if remaining > 0.0 and not (s.id in ["i_frost_trace", "axe_weight_break", "axe_cover_uppercut", "dagger_retreat_wedge", "bow_legend_cordon", "dagger_sidestep", "e_split_ridge", "dagger_low_smoke"] and is_zero_approx(remaining)):
 			continue
 		var def: Dictionary = s.def.duplicate()
 		def.rune_action = Runes3D.Combat.action(tower if tower != null else caster, true, def, passive_mod(merc, "power"))
@@ -459,7 +467,7 @@ static func _try_cast_slots(slots: Array, merc: MercenaryData, cds: Dictionary, 
 				roles = []
 			hits = cast(def, origin, dmg, reach, parent, caster, weapon_target, roles)
 			cast_plays_sound = true
-		if hits == WEIGHT_BREAK.MISSED and def.get("kind") == WEIGHT_BREAK.KIND:
+		if hits == WEIGHT_BREAK.MISSED and def.get("kind") in [WEIGHT_BREAK.KIND, COVER.KIND]:
 			return str(def.name)  # 회피는 한 차례만 사용한다. 대기나 두 번째 평타는 없다.
 		if hits > 0:
 			cds[s.id] = float(def.cooldown) * passive_mod(merc, "cooldown")
@@ -523,6 +531,8 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 		return WEIGHT_BREAK.strike(def, caster, weapon_target, base_damage)
 	if def.get("kind") == "brace_strike":
 		return BRACE.strike(def, caster, weapon_target, base_damage)
+	if def.get("kind") == COVER.KIND:
+		return COVER.strike(def, caster, weapon_target, base_damage)
 	if def.get("kind") == SIDESTEP.KIND:
 		if not SIDESTEP.strike(def, caster, weapon_target, base_damage):
 			return 0
@@ -558,6 +568,8 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 		if sent > 0:
 			_play_sound(def, origin, tree)
 		return sent
+	if def.get("kind") == SIEGE_WEDGE.KIND:
+		return SIEGE_WEDGE.fire(caster, weapon_target, def, base_damage)
 	if def.get("kind") == "return_fire":
 		if not caster is MercenaryActor3D or caster._return_aim == null \
 				or not caster._return_aim.release(caster, weapon_target, def, base_damage):

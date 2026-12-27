@@ -194,6 +194,7 @@ func _rig_releases() -> void:
 		unit._target = target
 		for id in E.SKILLS:
 			unit._skill_cds[id] = 99.0
+		unit._skill_cds["legacy"] = 99.0  # 평타 검사 중 등급 기술의 선발동 방지
 		if rig._rig.get("hand_shot", false):
 			Arsenal3D.hold(unit, 30.0)
 		var ranged := unit.merc_data.is_ranged()
@@ -316,7 +317,7 @@ func _skill_table() -> void:
 		if def.kind == "ember_transfer":
 			_target(arena, target.global_position + Vector3.FORWARD * 3.0)
 		cases[id] = [from, target]
-	_check(cases.size() == 62 and cases.has("e_split_ridge"), "35 elemental spells, 12 sword arts and 15 archer skills")
+	_check(cases.size() == 63 and cases.has("e_split_ridge") and cases.has("bow_siege_wedge"), "35 elemental spells, 12 sword arts and 16 archer skills")
 	await physics_frame
 	await physics_frame
 	for id in cases:
@@ -329,6 +330,8 @@ func _skill_table() -> void:
 		if def.kind == "path_snare":
 			# 시전자와 실제 접근이 있어야 조준한다. 설치 후 진입은 path_snare_3d_test에서 검사한다.
 			_check(hits == 0, "no ground shot at a stationary dummy without an archer")
+		elif def.kind == "siege_wedge":
+			_check(hits == 0, "no siege wedge without an archer and a structure target")
 		elif def.kind == "frost_trace":
 			_check(hits == 0, "no frost trace without its staff release marker")
 		elif def.kind == "split_ridge":
@@ -351,6 +354,9 @@ func _skill_table() -> void:
 		var target: Target = cases[id][1]
 		if E.SKILLS[id].kind == "path_snare":
 			_check(target.hits.is_empty(), "no delayed damage without a planted arrow")
+			continue
+		if E.SKILLS[id].kind == "siege_wedge":
+			_check(target.hits.is_empty(), "no delayed wedge hit without an archer")
 			continue
 		if E.SKILLS[id].kind == "frost_trace":
 			_check(target.hits.is_empty(), "no frost trace damage without a live mage")

@@ -5,6 +5,7 @@ const VFX = preload("res://scripts/vfx_player_3d.gd")
 const SPECIALS := preload("res://scripts/monster_skills_3d.gd")
 const RETURN_FIRE := preload("res://scripts/return_fire_3d.gd")
 const RETURN_FIRE_DELAY := preload("res://scripts/return_fire_delay_3d.gd")
+const COVER := preload("res://scripts/cover_uppercut_3d.gd")
 const TRAITS := preload("res://scripts/merc_traits_3d.gd")
 
 ## TASK-3D-CMB-001-1 첫 일반 근접 Enemy Actor3D.
@@ -81,6 +82,7 @@ var _shadow_lock: SceneTreeTimer
 var _pressure_shift: Node
 var _weight_shift: Node
 var _return_fire_delay: RETURN_FIRE_DELAY
+var _uppercut: COVER
 var _eclipse_rates: Dictionary
 var _eclipse_rate := 1.0
 var _gate_target: Node = null
@@ -1011,6 +1013,10 @@ func _tick_attack(delta: float) -> void:
 				_attack_cd = attack_interval
 				return
 		var hit_target: Node = _target
+		var transfer := _uppercut
+		if transfer != null and attack_damage > 0 and not _is_ranged() and role != MonsterRoles3D.Role.SIEGE:
+			hit_target = transfer.take(self)
+		var covered := hit_target != _target
 		if hit_target.has_method("take_damage"):
 			var melee := hit_target is MercenaryActor3D and not _is_ranged()
 			var receipt := Callable()
@@ -1018,9 +1024,11 @@ func _tick_attack(delta: float) -> void:
 				receipt = RETURN_FIRE.record.bind(self, hit_target)
 			Runes3D.Combat.direct(Runes3D.Combat.action(self, false), hit_target, attack_damage,
 					self if melee else null, receipt, self if hit_target is MercenaryActor3D and not melee and not receipt.is_valid() else null, self if receipt.is_valid() else null)
+			if covered:
+				transfer.react(self)
 		if role == MonsterRoles3D.Role.SUPPORT:   # 2026-12-09 응시자: 맞은 용병은 잠시 받는 피해가 늘어난다
 			hit_target.set_meta("exposed_until", Time.get_ticks_msec() + int(MonsterRoles3D.EXPOSE_SECONDS * 1000.0))
-		attack_performed.emit(_target)
+		attack_performed.emit(hit_target if covered else _target)
 		_attack_cd = attack_interval
 
 
@@ -1102,7 +1110,9 @@ func _tick_structure_attack(delta: float) -> void:
 		var target := _structure_target
 		attack_performed.emit(target)
 		_attack_cd = attack_interval
-		if SiegeTarget3D.damage(target, int(round(attack_damage * siege_multiplier))):
+		var damage := roundi(attack_damage * siege_multiplier)
+		var destroyed := ElementSkills3D.SIEGE_WEDGE.submit(self, target, damage) if has_meta(ElementSkills3D.SIEGE_WEDGE.MARK) else SiegeTarget3D.damage(target, damage)
+		if destroyed:
 			if target.is_in_group(SiegeTarget3D.WALL_SEGMENT_GROUP):
 				_start_gap_walk(target)
 			_structure_target = null
@@ -1536,7 +1546,11 @@ func _tick_gate_attack(delta: float) -> void:
 	_face_towards(_gate_target.global_position, delta)
 	if _attack_cd <= 0.0:
 		if _gate_target.has_method("take_damage"):
-			_gate_target.take_damage(int(round(attack_damage * siege_multiplier)))
+			var damage := roundi(attack_damage * siege_multiplier)
+			if has_meta(ElementSkills3D.SIEGE_WEDGE.MARK):
+				ElementSkills3D.SIEGE_WEDGE.submit(self, _gate_target, damage)
+			else:
+				_gate_target.take_damage(damage)
 		attack_performed.emit(_gate_target)
 		_attack_cd = attack_interval
 
