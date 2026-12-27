@@ -71,6 +71,7 @@ var _studio := preload("res://scripts/facility_stage_3d.gd").new()
 var _residents := {}
 var _card: PanelContainer
 var _card_box: VBoxContainer
+var _compact_card := false
 var _level_table: GridContainer
 var _manage_workers: Button
 
@@ -196,6 +197,12 @@ func _fit_panel() -> void:
 	_upgrade_button.custom_minimum_size = Vector2(200, 0) * k
 	_sign[0].position = Vector2(28, 26) * k
 	_sign[0].size = Vector2.ZERO
+	# 낮은 창에서는 통로에 선 손님의 발과 호버 이름 아래에 상세판을 둔다.
+	_compact_card = view.y < 680.0
+	if _compact_card:
+		_card_box.add_theme_constant_override("separation", 2)
+	else:
+		_card_box.remove_theme_constant_override("separation")
 	_card.custom_minimum_size.x = 268 * k
 	Kit.hang(_card, k, 0.0)
 	_place_card.call_deferred()
@@ -208,7 +215,7 @@ func _place_card() -> void:
 	# 해상도가 작아질 때 이전 글꼴로 계산한 간판 크기를 남기지 않는다.
 	(_sign[0] as Control).reset_size()
 	_card.reset_size()
-	_card.position = Vector2(40 * k, get_viewport_rect().size.y - 40 * k - _card.size.y)
+	_card.position = Vector2(40 * k, get_viewport_rect().size.y - (18 if _compact_card else 40) * k - _card.size.y)
 
 
 func _refresh_summary() -> void:
@@ -360,9 +367,10 @@ func _draw_person(b: Button, figure: Texture2D, title: String, hurt: bool, tall:
 func _fill_card(m: MercenaryData) -> void:
 	Kit.label(_card_box, m.display_name, "Title")
 	Kit.label(_card_box, "%s %s, 레벨 %d" % [MercCandidates.GRADE_NAMES.get(str(m.get_meta("grade", "common")), "일반"), m.get_class_name_ko(), m.level], "Small")
-	var bar := _hp_bar(m)
-	bar.custom_minimum_size.y = 12 * k
-	_card_box.add_child(bar)
+	if not _compact_card:
+		var bar := _hp_bar(m)
+		bar.custom_minimum_size.y = 12 * k
+		_card_box.add_child(bar)
 	Kit.label(_card_box, "체력 %d / %d" % [MercCare3D.hp(m), m.max_hp])
 	Kit.label(_card_box, _condition(m), "Bad" if MercCare3D.is_wounded(m) or MercCare3D.is_fatigued(m) else "Good")
 	var more := Button.new()
