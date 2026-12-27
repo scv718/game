@@ -2,7 +2,7 @@ extends Control
 class_name DeathLedgerView
 
 ## TASK-016-5 Death Ledger View → 2026-12-23 추모관(방 안으로). 읽기 전용 열람 창.
-## 추모관 뜰의 묘비가 기록 한 줄이다. 촛불 = 돌아올 이, 푸른 불꽃 = 망령으로 돌아온 이, 꺼진 묘비 = 귀환이 끝난 이.
+## 추모관 안의 묘비가 기록 한 줄이다. 촛불 = 돌아올 이, 푸른 불꽃 = 망령으로 돌아온 이, 꺼진 묘비 = 귀환이 끝난 이.
 ## 묘비를 누르면 그 위로 모습이 떠오르고 오른쪽 판에 쓰러질 때의 기록이 나온다. 아래 줄에서 상태·종류·이름으로 거른다.
 ## record 삭제/정화/부활/망령 방지 기능은 없다. 시간을 멈추지 않는다.
 ## DeathLedger의 record_added / record_status_changed를 받아 열려 있으면 다시 그린다.
@@ -24,8 +24,9 @@ var k := 1.0
 var _kind_filter := -1
 var _status_filter := -1
 var _selected_id := ""
-var _room: TextureRect
+var _room := preload("res://scripts/facility_stage_3d.gd").new()
 var _sign: Array
+var _aura := TextureRect.new()
 var _ghost: TextureRect
 var _scroll: ScrollContainer
 var _record_list: GridContainer
@@ -50,12 +51,28 @@ func _ready() -> void:
 			_ledger.record_status_changed.connect(_on_ledger_changed)
 	_build_layout()
 	get_viewport().size_changed.connect(_fit)
-	_fit()
 	visible = false
+	_fit()
+	visibility_changed.connect(_sync_hall)
 
 
 func _build_layout() -> void:
-	_room = Kit.backdrop(self, preload("res://ui/rooms/memorial.webp"))
+	add_child(_room)
+	add_child(Kit.shade(0.5, 0.32))
+	# 장미창의 빛은 인물 뒤에서만 줄여 망령의 얼굴이 읽히게 한다.
+	var shade := GradientTexture2D.new()
+	shade.gradient = Gradient.new()
+	shade.gradient.offsets = PackedFloat32Array([0.0, 0.52, 1.0])
+	shade.gradient.colors = PackedColorArray([Color("101628fa"), Color("161931db"), Color("17192a00")])
+	shade.fill = GradientTexture2D.FILL_RADIAL
+	shade.fill_from = Vector2(0.5, 0.5)
+	shade.fill_to = Vector2(1.0, 0.5)
+	shade.width = 256
+	shade.height = 256
+	_aura.texture = shade
+	_aura.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_aura.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(_aura)
 	_ghost = TextureRect.new()
 	_ghost.name = "Ghost"
 	_ghost.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -117,20 +134,24 @@ func _fit() -> void:
 	var view := get_viewport_rect().size
 	k = Kit.scale_for(view)
 	theme = Kit.theme(Kit.ROOM, k)
-	_room.modulate = Color(0.55, 0.6, 0.86) if Style.night else Color(0.86, 0.86, 0.94)
 	var right := minf(528 * k, view.x * 0.36)
 	var width := view.x - right - 28 * k
+	if is_visible_in_tree():
+		_room.present(&"memorial", width)
 	_sign[0].position = Vector2(28, 26) * k
 	_sign[0].size = Vector2.ZERO
 	_board.position = Vector2(width, 100 * k)
 	_board.size = Vector2(right, view.y - 128 * k)
+	Kit.hang(_bar, k, 0.0)
 	_bar.size = Vector2(width - 56 * k, 0)
-	_bar.position = Vector2(28 * k, view.y - 92 * k)
+	_bar.position = Vector2(28 * k, view.y - _bar.size.y - 18 * k)
 	var yard := minf(COLUMNS * 158 * k, width - 56 * k)
-	_scroll.position = Vector2(28 * k, view.y * 0.46)
-	_scroll.size = Vector2(yard, view.y * 0.54 - 146 * k)
+	_scroll.position = Vector2((width - yard) * 0.5, view.y * 0.46)
+	_scroll.size = Vector2(yard, maxf(0, _bar.position.y - _scroll.position.y - 12 * k))
 	_ghost.size = Vector2(yard, view.y * 0.36)
-	_ghost.position = Vector2(28 * k, view.y * 0.1)
+	_ghost.position = Vector2(_scroll.position.x, view.y * 0.1)
+	_aura.size = Vector2.ONE * view.y * 0.59
+	_aura.position = _ghost.position + (_ghost.size - _aura.size) * 0.5
 	_refresh()
 
 
@@ -153,12 +174,21 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## 열 때마다 현재 Ledger 상태를 다시 조회해 표시한다.
 func open() -> void:
-	visible = true
-	_fit()
+	if visible:
+		_fit()
+	else:
+		visible = true
 
 
 func close() -> void:
 	visible = false
+
+
+func _sync_hall() -> void:
+	if is_visible_in_tree():
+		_fit()
+	else:
+		_room.dismiss()
 
 
 func toggle() -> void:
@@ -178,6 +208,15 @@ func _on_ledger_changed(_record_id: String = "", _status: int = -1) -> void:
 		_refresh()
 
 
+# 저장된 직업 코드는 유지하고 명단과 같은 직업 이름으로도 검색한다.
+func _profession(rec: DeathRecord) -> String:
+	if rec.source_kind == DeathRecord.SourceKind.MERCENARY:
+		var key: Variant = MercenaryData.CLASS_NAMES.find_key(rec.class_or_type)
+		if key != null:
+			return MercenaryData.CLASS_NAMES_KO.get(key, rec.class_or_type)
+	return rec.class_or_type
+
+
 func _matches(rec: DeathRecord) -> bool:
 	if _kind_filter >= 0 and rec.source_kind != _kind_filter:
 		return false
@@ -186,7 +225,7 @@ func _matches(rec: DeathRecord) -> bool:
 	var query := _search.text.strip_edges().to_lower()
 	if query == "":
 		return true
-	return (rec.display_name + " " + rec.class_or_type + " " + rec.record_id + " " + rec.source_uid).to_lower().contains(query)
+	return (rec.display_name + " " + rec.class_or_type + " " + _profession(rec) + " " + rec.record_id + " " + rec.source_uid).to_lower().contains(query)
 
 
 ## DeathLedger.get_all_records()를 다시 조회해 묘비를 다시 세운다.
@@ -220,6 +259,11 @@ func _refresh() -> void:
 func _empty_row(text: String) -> void:
 	var empty := Kit.label(_record_list, text)
 	empty.set_meta("row_text", text)
+	empty.custom_minimum_size = Vector2(maxf(0, _scroll.size.x - 4 * k), maxf(0, _scroll.size.y - 14 * k))
+	empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	empty.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	empty.add_theme_color_override("font_outline_color", Color("21181b"))
+	empty.add_theme_constant_override("outline_size", maxi(3, roundi(6 * k)))
 
 
 func _select(id: String) -> void:
@@ -231,7 +275,8 @@ func _stone(rec: DeathRecord) -> Button:
 	var b := Button.new()
 	b.name = "Record_" + rec.record_id
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(minf(148 * k, _scroll.size.x / COLUMNS - 10 * k), 176 * k)
+	var tall := clampf((_scroll.size.y - 14 * k) * 0.5, 114 * k, 164 * k)
+	b.custom_minimum_size = Vector2(minf(148 * k, _scroll.size.x / COLUMNS - 10 * k), tall)
 	# 테스트·검수용 원문(영문 상태명)
 	b.set_meta("row_text", "%s / %s / Day %d / %s" % [rec.display_name, rec.get_source_kind_name(), rec.death_day, rec.get_status_name()])
 	b.tooltip_text = "%s, %d일차 %s" % [KIND_KO.get(rec.source_kind, "?"), rec.death_day, "낮" if rec.death_phase == DeathRecord.DeathPhase.DAY else "밤"]
@@ -242,56 +287,68 @@ func _stone(rec: DeathRecord) -> Button:
 	return b
 
 
-## 도트 한 칸 = 4. 용병은 십자 묘비, 적은 이름만 새긴 낮은 돌.
+## 바닥에 놓인 석판과 명패를 한 칸 안에서 함께 줄인다.
 func _draw_stone(b: Button, title: String, status: int, person: bool, chosen: bool) -> void:
-	var u := 4.0 * k
-	var at := Vector2(roundf(b.size.x / 2 - 11 * u), 14 * u if person else 20 * u)
-	var tall := 22 if person else 16
-	var block := func(x: float, y: float, w: float, h: float, color: Color): b.draw_rect(Rect2(at + Vector2(x, y) * u, Vector2(w, h) * u), color)
-	var done := status == DeathRecord.Status.RESOLVED
-	var face := Color("dfe3f2") if chosen else Color("9aa0b4") if b.is_hovered() else Color("7c8298") if not done else Color("5f6478")
-	block.call(-3, tall - 1, 28, 3, Color(0, 0, 0, 0.35))
-	block.call(1, 0, 20, tall, face.darkened(0.45))
-	block.call(0, 2, 22, tall - 2, face.darkened(0.45))
-	block.call(2, 1, 18, tall - 2, face)
-	block.call(1, 3, 20, tall - 4, face)
-	block.call(17, 3, 4, tall - 4, face.darkened(0.16))
-	var cut := face.darkened(0.55)
+	var center := b.size.x * 0.5
+	var label_h := 29 * k
+	var u := minf((b.size.y - label_h - 6 * k) / 110.0, b.size.x / 116.0)
+	var ready := status == DeathRecord.Status.PENDING
+	var active := status == DeathRecord.Status.ACTIVE
+	var edge := Color("ffd489") if chosen else Color("ac9473") if b.is_hovered() else Color("655a62")
+	var slate := Color("50556b") if chosen else Color("3c4256") if b.is_hovered() else Color("303143")
+	var mark := Style.GHOST if active else Color("fff2ce") if ready else Color("a5a6b5")
+	var top := 26 if person else 40
+	var points := PackedVector2Array([
+		Vector2(-41, 99), Vector2(-41, top + 13), Vector2(-31, top + 4),
+		Vector2(0, top), Vector2(31, top + 4), Vector2(41, top + 13), Vector2(41, 99)
+	])
+	b.draw_set_transform(Vector2(center, b.size.y - label_h - 110 * u), 0, Vector2.ONE * u)
+	b.draw_rect(Rect2(-51, 94, 102, 15), Color("161329bb"))
+	b.draw_colored_polygon(points, slate)
+	points.append(points[0])
+	b.draw_polyline(points, edge, 3.0, true)
+	b.draw_rect(Rect2(-46, 94, 92, 9), slate.lightened(0.17))
+	b.draw_rect(Rect2(-46, 94, 92, 2), edge)
+	for side in [-1, 1]:
+		b.draw_line(Vector2(side * 34, top + 15), Vector2(side * 34, 92), edge, 1.4, true)
+		b.draw_circle(Vector2(side * 31, top + 12), 2.1, edge)
 	if person:
-		block.call(10, 5, 2, 11, cut)
-		block.call(6, 8, 10, 2, cut)
+		b.draw_arc(Vector2(0, 62), 23, 0, TAU, 28, edge, 1.4, true)
+		b.draw_rect(Rect2(-2, 45, 4, 35), mark)
+		b.draw_rect(Rect2(-12, 55, 24, 4), mark)
 	else:
-		for y in [5, 8, 11]:
-			block.call(5, y, 12 if y < 11 else 7, 1, cut)
-	if status == DeathRecord.Status.PENDING:   # 촛불
-		block.call(9, -5, 4, 5, Color("efe6cf"))
-		block.call(10, -9, 2, 4, Color("ffcf6a"))
-		block.call(10, -8, 1, 2, Color("fff3c8"))
-	elif status == DeathRecord.Status.ACTIVE:   # 망령의 불꽃
-		for f in [[4, -4, 4, 5], [9, -9, 4, 10], [14, -5, 4, 6]]:
-			block.call(f[0], f[1], f[2], f[3], Style.GHOST)
-		block.call(10, -5, 2, 5, Color("e2fff8"))
-	else:   # 다 탄 초
-		block.call(9, -2, 4, 2, Color("a49c88"))
+		for i in 3:
+			var dx := 21 - (6 if i == 2 else 0)
+			b.draw_line(Vector2(-dx, 61 + i * 8), Vector2(dx, 61 + i * 8), mark, 2.8, true)
+	b.draw_rect(Rect2(-6, top - 10, 12, 12), mark)
+	b.draw_rect(Rect2(-9, top - 1, 18, 3), edge)
+	if ready or active:
+		var flame := Style.GHOST if active else Color("ffb644")
+		b.draw_circle(Vector2(0, top - 15), 13, Color(flame, 0.18))
+		b.draw_colored_polygon(PackedVector2Array([Vector2(0, top - 24), Vector2(6, top - 15), Vector2(0, top - 8), Vector2(-6, top - 15)]), flame)
+		b.draw_circle(Vector2(0, top - 14), 2.5, Color("fff6df"))
+	b.draw_set_transform(Vector2.ZERO)
 	var font := Style.BODY
-	var points := maxi(12, roundi(16 * k))
-	var y := at.y + tall * u + 24 * k
-	if chosen:
-		b.draw_rect(Rect2(4 * k, y - 19 * k, b.size.x - 8 * k, 26 * k), Style.tone("b"))
+	var size_px := maxi(12, roundi(16 * k))
 	var name_ := title
-	while name_.length() > 2 and font.get_string_size(name_, HORIZONTAL_ALIGNMENT_LEFT, -1, points).x > b.size.x - 14 * k:
+	while name_.length() > 2 and font.get_string_size(name_, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x > b.size.x - 14 * k:
 		name_ = name_.left(name_.length() - 2) + "…"
-	b.draw_string(font, Vector2(0, y), name_, HORIZONTAL_ALIGNMENT_CENTER, b.size.x, points, Style.DARK_TEXT if chosen else Style.BONE)
+	var strip := Rect2(3 * k, b.size.y - label_h, b.size.x - 6 * k, label_h)
+	b.draw_rect(strip, Style.tone("b") if chosen else Color("1a141cea"))
+	b.draw_string(font, Vector2(0, strip.position.y + 21 * k), name_, HORIZONTAL_ALIGNMENT_CENTER, b.size.x, size_px, Style.DARK_TEXT if chosen else Style.BONE)
 
 
 ## 고른 이의 모습. 돌아온 망령은 푸르게, 돌아올 이는 옅게, 끝난 이는 거의 보이지 않게.
 func _raise_ghost(rec: DeathRecord) -> void:
 	_ghost.texture = null
+	_aura.hide()
+	_room.modulate = Color.WHITE if rec == null else Color("bab7d3")
 	if rec == null:
 		return
 	var look := _look(rec)
 	if look != "":
 		_ghost.texture = Kit.figure(look)
+		_aura.visible = _ghost.texture != null
 	_ghost.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if _ghost.texture != null and _ghost.texture.get_width() > 120 else CanvasItem.TEXTURE_FILTER_NEAREST
 	(_ghost.material as ShaderMaterial).set_shader_parameter("strength", {DeathRecord.Status.ACTIVE: 0.92, DeathRecord.Status.PENDING: 0.5}.get(rec.status, 0.22))
 
@@ -321,6 +378,11 @@ func _build_detail(rec: DeathRecord) -> void:
 	Kit.clear(_detail)
 	if rec == null:
 		Kit.label(_detail, "묘비를 누르면 쓰러질 때의 기록이 여기에 나옵니다.", "", true)
+		for status in STATUS_KO:
+			var cell := _cell()
+			var heading := Kit.label(cell, STATUS_KO[status], "Head")
+			heading.add_theme_color_override("font_color", Style.GHOST if status == DeathRecord.Status.ACTIVE else Style.BONE)
+			Kit.label(cell, STATUS_HELP[status], "Small", true)
 		return
 	var head := HBoxContainer.new()
 	_detail.add_child(head)
@@ -337,7 +399,7 @@ func _build_detail(rec: DeathRecord) -> void:
 	names.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(names)
 	Kit.label(names, rec.display_name, "Title", true)
-	Kit.label(names, "%s, %s, 레벨 %d" % [KIND_KO.get(rec.source_kind, "?"), rec.class_or_type if rec.class_or_type != "" else "직업 미기록", rec.level], "Small", true)
+	Kit.label(names, "%s, %s, 레벨 %d" % [KIND_KO.get(rec.source_kind, "?"), _profession(rec) if rec.class_or_type != "" else "직업 미기록", rec.level], "Small", true)
 	var state := _cell()
 	Kit.label(state, STATUS_KO.get(rec.status, "?"), "Head").add_theme_color_override("font_color", Style.GHOST if rec.status == DeathRecord.Status.ACTIVE else Style.BONE)
 	Kit.label(state, STATUS_HELP.get(rec.status, ""), "", true)

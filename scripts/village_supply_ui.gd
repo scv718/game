@@ -117,6 +117,7 @@ func _exit_tree() -> void:
 func _build_ui() -> void:
 	var shade := ColorRect.new()
 	shade.name = "Shade"
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shade.color = Color(0.025, 0.035, 0.05, 0.8)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
@@ -564,8 +565,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func open() -> void:
-	_set_section("")
-	_show_panel()
+	open_section("")
 
 
 ## 시설 클릭 진입: 해당 시설이 다루는 행·탭만 보인다(주방=요리, 연금술 공방=포션, 교역소=거래).
@@ -576,10 +576,8 @@ func open_section(section: String, only_modes: Array = []) -> void:
 		_mode_buttons[mode].visible = only_modes.is_empty() or only_modes.has(mode)
 	if not only_modes.is_empty() and _section == "alchemy":
 		_set_guild_mode(str(only_modes[0]))
-	# 가게 안에서 열면 내부 그림이 비치도록 바탕을 옅게
-	var shade := get_node_or_null("Shade") as ColorRect
-	if shade != null:
-		shade.color.a = 0.0 if ShopInteriorUI.is_open(get_tree()) else 0.8
+	var shop := ShopInteriorUI.find(get_tree())
+	$Shade.visible = shop == null or not shop.visible
 	_show_panel()
 
 
@@ -614,6 +612,9 @@ func _set_section(section: String) -> void:
 func _fit_counter() -> void:
 	k = Kit.scale_for(size)
 	theme = Kit.theme(Kit.ROOM, k)
+	# 위의 간판과 돈주머니 위로 밧줄이 지나가지 않게 한다.
+	Kit.hang(_menu, k, 32 * k)
+	Kit.hang(_counter, k, 12 * k)
 	for button in _shelf.get_children():
 		_size_product(button)
 	_place.call_deferred()
@@ -843,4 +844,5 @@ func close() -> void:
 		if shop.kind in ShopInteriorUI.COUNTER_ONLY:
 			shop.close()
 		else:
+			shop.close_panel()
 			shop.show_tags(true)

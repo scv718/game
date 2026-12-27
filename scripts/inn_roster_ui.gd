@@ -16,6 +16,7 @@ class_name InnRosterUI
 
 ## 2026-12-23 방 안으로: 여관 안에 용병들이 서 있고, 누르면 앞으로 나온다. 오른쪽 판 = 탭(용병 명단 / 주민·시설 / 여관 확장).
 ## 기존 배치·업그레이드 로직과 노드는 그대로 두고 배치만 다시 짠다.
+const Guest := preload("res://scripts/tavern_guest_3d.gd")
 const Kit := preload("res://scripts/window_kit.gd")
 const Style := preload("res://scripts/board_style.gd")
 const WorkerBoard := preload("res://scripts/worker_shelf.gd")
@@ -66,6 +67,8 @@ var selected_id := ""
 var _tabs: TabContainer
 var _sign: Array
 var _hall: Control
+var _studio := preload("res://scripts/facility_stage_3d.gd").new()
+var _residents := {}
 var _card: PanelContainer
 var _card_box: VBoxContainer
 var _level_table: GridContainer
@@ -87,6 +90,7 @@ func _ready() -> void:
 	_refresh_facilities()
 	_refresh_mercenaries()
 	visible = false
+	visibility_changed.connect(_show_guests)
 
 
 func _scroll(child: Control, name_text: String, target: Node) -> ScrollContainer:
@@ -107,10 +111,8 @@ func _move(node: Control, parent: Node) -> Control:
 
 
 func _build_layout() -> void:
-	var room := Kit.backdrop(self, preload("res://assets/production/tavern_interior/tavern_interior.png"), true)
-	var ambience := ShaderMaterial.new()   # 벽난로와 촛불이 흔들린다
-	ambience.shader = preload("res://shaders/interior_ambience.gdshader")
-	room.material = ambience
+	add_child(_studio)
+	add_child(Kit.shade(0.54, 0.32))
 	_hall = Control.new()
 	_hall.name = "Hall"
 	_hall.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -195,8 +197,10 @@ func _fit_panel() -> void:
 	_sign[0].position = Vector2(28, 26) * k
 	_sign[0].size = Vector2.ZERO
 	_card.custom_minimum_size.x = 268 * k
+	Kit.hang(_card, k, 0.0)
 	_place_card.call_deferred()
-	if visible:
+	if is_visible_in_tree():
+		_studio.arrange(panel.position.x)
 		_refresh_mercenaries()
 
 
@@ -232,11 +236,17 @@ func _alive() -> Array:
 
 # ── 방 안의 용병들 ───────────────────────────────────────────
 
-## 명단에서 누구든 고를 수 있다. 배경 인물은 카드와 겹치지 않는 한 줄만 그린다.
+## 고른 용병은 복도 앞에 크게, 나머지는 방문 앞과 통로 양옆에 선다.
 func _seat_people() -> void:
 	Kit.clear(_hall)
 	Kit.clear(_card_box)
 	var people := _alive()
+	for id in _residents.keys():
+		if not people.any(func(m): return m.id == id):
+			_residents[id].queue_free()
+			_residents.erase(id)
+		else:
+			_residents[id].hide()
 	_card.visible = _tabs.current_tab == 0
 	if people.is_empty():
 		selected_id = ""
@@ -249,24 +259,71 @@ func _seat_people() -> void:
 	var view := get_viewport_rect().size
 	var room := ($Panel as Panel).position.x
 	var others := people.filter(func(m): return m.id != selected_id)
-	var count := mini(5, others.size())
-	var step := room * 0.84 / maxi(count, 1)
-	var tall := minf(view.y * 0.195, step * 1.29)
-	for i in count:
-		_person(others[i], Vector2(room * 0.1 + step * (i + 0.5), view.y * (0.445 + 0.014 * (i % 2))), tall, false)
+	var crowded := others.size() > 6
+	var first := mini(others.size(), 6)
+	var near_aisle := [0.139, 0.91, 0.272, 0.774, 0.396]
+	for i in mini(others.size(), first + near_aisle.size()):
+		var spot: Vector2
+		var tall := 0.182 if crowded else 0.214
+		if i < first:
+			spot = Vector2(lerpf(0.098, 0.952, (i + 0.5) / first), 0.407 + 0.006 * (i % 2))
+		else:
+			spot = Vector2(near_aisle[i - first], 0.635)
+			tall = 0.19
+		_person(others[i], Vector2(spot.x * room, spot.y * view.y), tall * view.y, false)
 	var hero: MercenaryData = MercenaryRoster.get_mercenary(selected_id)
-	_person(hero, Vector2(room * 0.61, view.y * 0.925), minf(view.y * 0.405, room * 0.49), true)
+	_person(hero, Vector2(0.583 * room, 0.892 * view.y), 0.367 * view.y, true)
 	_fill_card(hero)
 
 
+## 화면의 같은 발 위치에서 바닥과 만나는 곳에 본편 용병을 세운다.
+## 마을에 아직 3D 모습이 없는 용병은 도감의 그림을 쓴다.
+func _place_guest(id: String, look: String, feet: Vector2, tall: float, front: bool) -> bool:
+	if _studio.camera == null or (look != "field_alchemist" and not Guest.asset_paths(look)[0].begins_with(MercModel3D.DIR)):
+		return false
+	var camera: Camera3D = _studio.camera
+	var point := _studio.screen_to_world(feet)
+	var floor_hit = Plane(Vector3.UP, 0.048).intersects_ray(camera.project_ray_origin(point), camera.project_ray_normal(point))
+	if floor_hit == null:
+		return false
+	var position_3d: Vector3 = floor_hit
+	var person: Guest = _residents.get(id)
+	if person != null and person.look != look:
+		person.queue_free()
+		person = null
+	if person == null:
+		person = Guest.new()
+		_studio.room.add_child(person)
+		person.setup(look, -1, false)
+		_residents[id] = person
+	person.position = position_3d
+	var unit := feet.y - _studio.project(position_3d + Vector3.UP * Guest.HEIGHT).y
+	person.scale = Vector3.ONE * clampf(tall / maxf(1, unit), 0.53, 1.07)
+	person.visible = true
+	person.face_player(front)
+	return true
+
+
+func _show_guests() -> void:
+	if is_visible_in_tree():
+		_studio.present(&"inn", ($Panel as Panel).position.x)
+		_seat_people()
+	else:
+		_residents.clear()
+		_studio.dismiss()
+
+
 func _person(m: MercenaryData, feet: Vector2, tall: float, front: bool) -> void:
-	var figure := Kit.figure(Kit.look_of(get_tree(), m.id))
+	var look := Kit.look_of(get_tree(), m.id)
+	var figure: Texture2D = null if _place_guest(m.id, look, feet, tall, front) else Kit.figure(look)
 	var b := Button.new()
 	b.name = "Guest_" + m.id
 	b.focus_mode = Control.FOCUS_NONE
 	for state in ["normal", "hover", "pressed", "focus"]:
 		b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
-	b.size = Vector2(tall * 0.72, tall + 30 * k)
+	var width := tall * 0.63 if front else minf(tall * 0.72, ($Panel as Panel).position.x * 0.126)
+	b.tooltip_text = m.display_name + ("  부상" if MercCare3D.is_wounded(m) else "")
+	b.size = Vector2(width, tall + 30 * k)
 	b.position = feet - Vector2(b.size.x / 2, tall)
 	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if figure != null and figure.get_width() > 120 else CanvasItem.TEXTURE_FILTER_NEAREST
 	b.draw.connect(_draw_person.bind(b, figure, m.display_name, MercCare3D.is_wounded(m), tall, front))
@@ -291,6 +348,8 @@ func _draw_person(b: Button, figure: Texture2D, title: String, hurt: bool, tall:
 		return
 	var points := maxi(12, roundi(16 * k))
 	var text := title + ("  부상" if hurt else "")
+	while text.length() > 2 and Style.BODY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, points).x > b.size.x - 12 * k:
+		text = text.left(text.length() - 2) + "…"
 	var w := Style.BODY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, points).x
 	var left := clampf(middle - w / 2 - 8 * k, -b.position.x, $Panel.position.x - b.position.x - w - 16 * k)
 	var plate := Rect2(left, tall + 2 * k, w + 16 * k, 26 * k)
@@ -386,6 +445,28 @@ func _open_worker_board() -> void:
 		hud.toggle_workers()
 
 
+## 목록에는 내부 노드 이름 대신 일터 종류와 마을에서의 순서를 쓴다.
+const JOB_KO := {
+	WorkerData.Job.LUMBERJACK: "벌목꾼",
+	WorkerData.Job.MINER: "광부",
+	WorkerData.Job.FARMER: "농부",
+}
+const SITE_KO := {
+	WorkerData.Job.LUMBERJACK: "벌목장",
+	WorkerData.Job.MINER: "채석장",
+	WorkerData.Job.FARMER: "농장",
+}
+
+
+func _site_name(facility: Node) -> String:
+	for job in WORKPLACE_GROUPS:
+		if facility.is_in_group(WORKPLACE_GROUPS[job]):
+			var peers := _get_facilities_for_job(job)
+			var title: String = SITE_KO[job]
+			return "%s %d" % [title, peers.find(facility) + 1] if peers.size() > 1 else title
+	return "일터"
+
+
 func _refresh_facilities() -> void:
 	_facility_capacity.clear()
 	Kit.clear(_facility_list)
@@ -401,7 +482,7 @@ func _refresh_facilities() -> void:
 			continue
 		var cap: int = f.get_slot_capacity() if f.has_method("get_slot_capacity") else 0
 		_facility_capacity[f] = cap
-		var title: String = WorkerBoard.title_of(f) if local else (f.get_worker_label() if f.has_method("get_worker_label") else str(f.name))
+		var title: String = WorkerBoard.title_of(f) if local else _site_name(f)
 		Kit.label(_facility_list, "%s  %d / %d" % [title, _get_facility_filled(f), cap])
 	_manage_workers.visible = local
 	_manage_workers.disabled = local and (GameTime.get_phase() != GameTime.Phase.DAY or UnitCommand3D.battle_on(get_tree()))
@@ -427,7 +508,8 @@ func _refresh() -> void:
 			info.clip_text = true
 			info.tooltip_text = info.text
 		else:
-			info.text = "%s (%s) - %s" % [w.display_name, w.get_job_name(), _status_text(w)]
+			info.text = "%s (%s) · %s" % [w.display_name, JOB_KO.get(w.job, "일꾼"), _status_text(w, true)]
+			info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var target := _pick_target(w)
 		var assign := Button.new()
@@ -586,12 +668,14 @@ func _mercenary_detail_text(m: MercenaryData) -> String:
 	return ", ".join(parts)
 
 
-func _status_text(w: WorkerData) -> String:
+func _status_text(w: WorkerData, localized := false) -> String:
 	if not w.is_assigned():
 		return "미배치"
 	var f := w.get_workplace()
 	if not is_instance_valid(f):
-		return "Unassigned"
+		return "미배치"
+	if localized:
+		return _site_name(f)
 	var label: String = WORKPLACE_LABELS.get(w.job, "Workplace")
 	return "%s %s" % [label, f.name]
 

@@ -43,6 +43,20 @@ func _ready() -> void:
 	GameSettings.call_deferred("apply_to_current_scene")
 
 
+# 시설 선택은 HUD가 키 처리 중에 해제한다. 같은 Esc가 뒤이어 옵션까지 열지 않게 한다.
+func _unhandled_key_input(event: InputEvent) -> void:
+	if from_title or visible or not event.is_action_pressed("ui_cancel"):
+		return
+	var hud := get_tree().get_first_node_in_group("command_hud_3d")
+	if hud == null or not is_instance_valid(hud.selected_building) or _other_window() != hud.context_panel:
+		return
+	hud.close_context()
+	var selection := get_tree().get_first_node_in_group("world_selection_3d")
+	if selection != null:
+		selection.clear_selection()
+	get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_action_pressed("ui_cancel"):
 		return
@@ -83,10 +97,11 @@ func is_open() -> bool:
 
 
 func _other_window() -> Node:
-	for group_name in ["merc_detail_window", "world_map_overlay", "dungeon_preparation_ui", "expedition_ui", "care_ui", "death_ledger_view", "recruitment_ui", "inn_roster_ui", "village_supply_ui"]:
+	for group_name in ["kingdom_letters_ui", "merc_detail_window", "world_map_overlay", "dungeon_preparation_ui", "expedition_ui", "care_ui", "death_ledger_view", "recruitment_ui", "inn_roster_ui", "village_supply_ui"]:
 		for node in get_tree().get_nodes_in_group(group_name):
 			if node is Control and node.is_visible_in_tree():
 				return node
+			# 왕국 서신이나 치료소처럼 CanvasLayer 자체를 숨기지 않는 창도 있다.
 			if node is CanvasLayer and node.has_method("is_open") and node.is_open():
 				return node
 	var hud := get_tree().get_first_node_in_group("command_hud_3d")

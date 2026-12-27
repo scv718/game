@@ -54,6 +54,8 @@ var _keeper_tag: Label
 var k := 1.0
 var _sign: Array
 var _purse: PanelContainer
+var leave_button := Button.new()
+var _bench_label := Control.new()
 var _station: Control
 var _station_tag: Label
 var _title: Label
@@ -126,6 +128,13 @@ func _ready() -> void:
 	_stage.picked.connect(close_panel.unbind(1))   # 판이 펴진 채 빈 곳을 누름
 	_stage.hide()
 	add_child(_stage)
+	# 작업대 명패는 투영한 물건의 바깥에 그린다. 클릭은 같은 작업대로 전달한다.
+	_bench_label.name = "StationLabel"
+	_bench_label.mouse_filter = MOUSE_FILTER_PASS
+	_bench_label.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	_stage.notice.add_child(_bench_label)
+	_stage.notice.resized.connect(_align_bench_label)
+	_stage.notice.visibility_changed.connect(_align_bench_label)
 	_shade = Kit.shade(0.5, 0.5)
 	add_child(_shade)
 	# 작업대: 그림 위 투명 영역(마우스를 올리면 금빛 테두리)
@@ -184,13 +193,12 @@ func _ready() -> void:
 	var bar := HBoxContainer.new()
 	_purse.add_child(bar)
 	_status = Kit.label(bar, "", "Head")
-	var leave := Button.new()
-	leave.name = "LeaveButton"
-	leave.text = "나가기"
-	leave.tooltip_text = "마을로 나가기 (Esc)"
-	leave.focus_mode = Control.FOCUS_NONE
-	leave.pressed.connect(close)
-	bar.add_child(leave)
+	leave_button.name = "LeaveButton"
+	leave_button.text = "나가기"
+	leave_button.tooltip_text = "마을로 나가기 (Esc)"
+	leave_button.focus_mode = Control.FOCUS_NONE
+	leave_button.pressed.connect(close)
+	bar.add_child(leave_button)
 	_build_panel()
 	resized.connect(_layout)
 	var resources := get_node_or_null("/root/VillageResources")
@@ -231,6 +239,8 @@ func _build_panel() -> void:
 # ── 열고 닫기 ────────────────────────────────────────────────
 
 func open_shop(shop_kind: String) -> void:
+	if visible:
+		close()
 	kind = shop_kind
 	_forge_id = ""
 	var def: Array = SHOPS[kind]
@@ -411,6 +421,14 @@ func _layout() -> void:
 
 
 ## 글자 크기가 바뀐 뒤의 폭으로 오른쪽 끝에 맞춘다.
+func _align_bench_label() -> void:
+	var notice := _stage.notice
+	_bench_label.visible = not notice.caption.is_empty()
+	if _bench_label.visible:
+		_bench_label.size = Vector2(Stage.Badge.span(notice.caption), 29) * notice.factor
+		_bench_label.position = Vector2((notice.size.x - _bench_label.size.x) * 0.5, -38 * notice.factor)
+
+
 func _place_purse() -> void:
 	_sign[0].size = Vector2.ZERO
 	_purse.size = Vector2.ZERO

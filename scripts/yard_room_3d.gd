@@ -5,9 +5,13 @@ extends "res://scripts/market_room_3d.gd"
 
 ## 부대가 설 자리의 가운데. rooms.py의 SQUADS와 같다.
 const SQUADS := [Vector3(-7.0, 0, -2.6), Vector3(-2.7, 0, -2.6), Vector3(1.6, 0, -2.6), Vector3(-4.9, 0, 3.4), Vector3(-0.5, 0, 3.4)]
+const HALF := Vector2(1.95, 1.05)   # 흰 선의 반폭과 반깊이
 const MIDDLE := Vector3(-2.7, 0.0, 0.4)
 const SPAN := 13.6   # 다섯 자리의 폭과 여백
 const FACING := Vector3(-28.0, 3.0, 0.0)
+
+
+var _selection: MeshInstance3D
 
 
 func _init() -> void:
@@ -38,3 +42,39 @@ func _lighting() -> void:
 	]
 	_fill.position = Vector3(-2.5, 4.5, 4.5)
 	_fill.omni_range = 13.0
+
+
+## 선택선은 마당에 놓아 병사와 부대장 뒤로 가려지게 한다.
+func mark_slot(index: int, color: Color) -> void:
+	if index < 0 or index >= SQUADS.size():
+		if _selection != null:
+			_selection.hide()
+		return
+	if _selection == null:
+		var ink := GradientTexture2D.new()
+		ink.width = 256
+		ink.height = 128
+		ink.fill = GradientTexture2D.FILL_SQUARE
+		ink.fill_from = Vector2(0.5, 0.5)
+		ink.fill_to = Vector2.ONE
+		ink.gradient = Gradient.new()
+		ink.gradient.offsets = PackedFloat32Array([0, 0.86, 0.90, 0.931, 0.945, 0.98, 0.988, 1])
+		ink.gradient.colors = PackedColorArray([
+			Color(color, 0.14), Color(color, 0.24), Color("905228aa"), Color("693514bf"),
+			color, color, Color("8f4f22dc"), Color(color, 0.0)
+		])
+		var paint := StandardMaterial3D.new()
+		paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		paint.albedo_texture = ink
+		var quad := QuadMesh.new()
+		quad.size = HALF * 2.06
+		quad.orientation = PlaneMesh.FACE_Y
+		quad.material = paint
+		_selection = MeshInstance3D.new()
+		_selection.name = &"SquadMark"
+		_selection.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_selection.mesh = quad
+		add_child(_selection)
+	_selection.position = SQUADS[index] + Vector3.UP * 0.008
+	_selection.show()

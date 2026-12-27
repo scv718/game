@@ -9,7 +9,6 @@ const Style := preload("res://scripts/board_style.gd")
 const Stage := preload("res://scripts/tavern_stage_3d.gd")
 const Yard := preload("res://scripts/yard_room_3d.gd")
 const Guest := preload("res://scripts/tavern_guest_3d.gd")
-const HALF := Vector2(1.95, 1.05)   # 흰 선의 반폭과 반깊이
 
 var hud: Control
 var k := 1.0
@@ -120,6 +119,8 @@ func _eye(free: float) -> Transform3D:
 
 ## data = {roster, elites, bench, notes, night, fighting}
 func fill(data: Dictionary) -> void:
+	# 일반병과 용병 통계를 줄로 나눠, 마지막 인원 단위만 아래로 밀리지 않게 한다.
+	summary.text = summary.text.replace("   |   ", "\n")
 	fit()
 	var roster: Node = data.roster
 	if not roster.squads.any(func(q): return q.id == chosen):
@@ -234,6 +235,7 @@ func _process(delta: float) -> void:
 func _place() -> void:
 	if _stage.room == null:
 		return
+	var selected := -1
 	for i in list.get_child_count():
 		var card := list.get_child(i) as Control
 		if not card.has_meta("plate"):   # 안내 한 줄
@@ -241,20 +243,18 @@ func _place() -> void:
 			card.position = Vector2(28 * k, size.y - card.size.y - 12 * k)
 			continue
 		var middle: Vector3 = Yard.SQUADS[i]
-		var corners := PackedVector2Array()
-		for c in [Vector3(-HALF.x, 0, -HALF.y), Vector3(HALF.x, 0, -HALF.y), Vector3(HALF.x, 0, HALF.y), Vector3(-HALF.x, 0, HALF.y)]:
-			corners.append(_stage.project(middle + c))
+		if card.get_meta("squad") == chosen:
+			selected = i
+		var front_left := _stage.project(middle + Vector3(-Yard.HALF.x, 0, Yard.HALF.y))
+		var front_right := _stage.project(middle + Vector3(Yard.HALF.x, 0, Yard.HALF.y))
 		var top: float = _stage.project(middle + Vector3(0, Guest.HEIGHT, -0.5)).y
 		var plate: Control = card.get_meta("plate")
-		var left := maxf(corners[3].x, 8 * k)
-		plate.size = Vector2(corners[2].x - left, 0)
+		var left := maxf(front_left.x, 8 * k)
+		plate.size = Vector2(front_right.x - left, 0)
 		card.position = Vector2(left, top)
-		card.size = Vector2(plate.size.x, corners[3].y - top + plate.size.y + 8 * k)
-		plate.position = Vector2(0, corners[3].y - top + 8 * k)
-		for j in 4:
-			corners[j] -= card.position
-		card.set_meta("corners", corners)
-		card.queue_redraw()
+		card.size = Vector2(plate.size.x, front_left.y - top + plate.size.y + 8 * k)
+		plate.position = Vector2(0, front_left.y - top + 8 * k)
+	(_stage.room as Yard).mark_slot(selected, Style.TORCH)
 
 
 func _lane(data: Dictionary, index: int) -> void:
@@ -264,7 +264,7 @@ func _lane(data: Dictionary, index: int) -> void:
 	var lane := Control.new()
 	lane.name = "SquadCard_" + str(squad.id)
 	lane.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	lane.draw.connect(_draw_mark.bind(lane, str(squad.id)))
+	lane.set_meta("squad", str(squad.id))
 	lane.gui_input.connect(func(event: InputEvent):
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			_choose(str(squad.id)))
@@ -300,16 +300,6 @@ func _lane(data: Dictionary, index: int) -> void:
 		leader_picker(roster, squad, column)
 
 
-## 고른 부대는 흰 선을 따라 금빛으로 두른다.
-func _draw_mark(card: Control, id: String) -> void:
-	var corners: PackedVector2Array = card.get_meta("corners", PackedVector2Array())
-	if id != chosen or corners.is_empty():
-		return
-	card.draw_colored_polygon(corners, Color(Style.TORCH, 0.16))
-	corners.append(corners[0])
-	card.draw_polyline(corners, Style.TORCH, maxf(2.0, 3 * k), true)
-
-
 func _draw_flag(node: Control, number: String, color: Color) -> void:
 	var w := node.size.x
 	var h := minf(node.size.y, 52 * k)
@@ -321,8 +311,6 @@ func _choose(id: String) -> void:
 	if chosen == id or _last.is_empty():
 		return
 	chosen = id
-	for lane in list.get_children():
-		lane.queue_redraw()
 	_fill_detail(_last[0])
 	fit.call_deferred()
 

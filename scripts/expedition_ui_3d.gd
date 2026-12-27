@@ -27,6 +27,7 @@ const VIOLET := Color("9d7cf0")
 
 const MIN_WINDOW := Vector2(1072, 624)
 const MAX_WINDOW := Vector2(1256, 744)
+const Kit := preload("res://scripts/window_kit.gd")
 const BOSS_SIZE := 62.0
 
 const FOOD_NAMES := {
@@ -41,6 +42,8 @@ enum View { PREP, MAP, NODE, RESULT }
 var _view: View = View.PREP
 var _is_open := false
 var _root: Control
+var _studio := preload("res://scripts/facility_stage_3d.gd").new()
+var _corner: Array
 var _backdrop: ColorRect
 var _window: PanelContainer
 var _title: Label
@@ -130,6 +133,7 @@ func close() -> void:
 	_is_open = false
 	_backdrop.visible = false
 	_window.visible = false
+	_studio.dismiss()
 	_clear_view()
 
 
@@ -223,6 +227,9 @@ func _build() -> void:
 	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(_backdrop)
+	_backdrop.add_child(_studio)
+	_corner = Kit.signboard(_backdrop, "원정대 회관", "정찰과 원정 준비")
+	_corner[0].set_meta("own_theme", true)
 
 	_window = PanelContainer.new()
 	_window.name = "Window"
@@ -269,6 +276,14 @@ func _build() -> void:
 
 
 func _fit_window() -> void:
+	if _is_open and _view == View.PREP:
+		_fit_hall()
+		return
+	_corner[0].hide()
+	_studio.dismiss()
+	_window.theme = null
+	_window.custom_minimum_size = Vector2.ZERO
+	_window.add_theme_stylebox_override("panel", _box(PANEL, EDGE, 0))
 	var available := _root.size - Vector2(24, 24)
 	if available.x <= 0.0 or available.y <= 0.0:
 		return
@@ -451,6 +466,45 @@ func _rebuild() -> void:
 	_fit_window()
 
 
+## 준비 중에는 작전대와 안내판을 함께 보여 주고, 출발 뒤에는 기존 지도 영역을 복원한다.
+func _fit_hall() -> void:
+	if not _is_open:
+		return
+	var empty := _site_id == ""
+	var viewport_size := get_viewport().get_visible_rect().size
+	var k := Kit.scale_for(viewport_size)
+	var inset := Vector2(28, 26) * k
+	_corner[0].visible = true
+	_corner[0].position = inset
+	_corner[0].theme = Kit.theme(Kit.ROOM, k)
+	_corner[0].size = Vector2.ZERO
+	_window.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_window.scale = Vector2.ONE
+	if empty:
+		_window.theme = Kit.theme(Kit.ROOM, k)
+		_window.custom_minimum_size = Vector2.ZERO
+		Kit.hang(_window, k, 64 * k)
+		_window.size = Vector2(minf(viewport_size.x - 2 * inset.x, maxf(438, 581 * k)), maxf(252, 311 * k))
+	else:
+		_window.theme = null
+		_window.add_theme_stylebox_override("panel", _box(PANEL, EDGE, 0))
+		_window.custom_minimum_size = Vector2.ZERO
+		_window.size = (viewport_size - Vector2(340, 52)).clamp(MIN_WINDOW, MAX_WINDOW)
+	var limit_x := viewport_size.x - 2.0 * inset.x
+	if not empty and viewport_size.x >= 1280.0:
+		limit_x = minf(limit_x, viewport_size.x - 340.0)
+	var shrink := minf(1.0, minf(limit_x / _window.size.x, (viewport_size.y - 2 * inset.y) / _window.size.y))
+	_window.scale = Vector2.ONE * shrink
+	var free := viewport_size - _window.size * shrink
+	_window.position = (free / 2.0).round()
+	if empty or free.x > 313:
+		_window.position.x = roundf(free.x - inset.x)
+		_studio.present(&"expedition", _window.position.x)
+	else:
+		_corner[0].hide()
+		_studio.dismiss()
+
+
 func _fill(c: Control) -> void:
 	c.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_body.add_child(c)
@@ -605,6 +659,8 @@ func _build_no_site() -> void:
 	var scouting: bool = exploration != null and exploration.is_exploring(exploration.RUINS_REGION)
 	var msg := _label("북동쪽 폐허 정찰 중" if scouting else "북동쪽 폐허를 정찰하면 원정을 떠날 수 있습니다.", v, 16)
 	msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_theme_constant_override("separation", 20)
 	if scouting:
 		_live["scouting"] = msg
 		_live["scout_progress"] = _bar(v, 0, GOLD)

@@ -11,9 +11,9 @@ func _init() -> void:
 	hall = SQUARE
 	stations = {&"Keeper": Vector3(0.05, 0.1, -2.2)}   # 점원은 발판 위에 선다
 	board = []
-	view = Vector3(-1.75, 4.55, 9.6)
-	view_angle = Vector3(-17.5, -10.0, 0.0)
-	view_fov = 30.0
+	view = Vector3(-1.48, 3.03, 6.82)
+	view_angle = Vector3(-13.2, -9.1, 0)
+	view_fov = 32.0
 
 
 func _lighting() -> void:

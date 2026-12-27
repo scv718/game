@@ -3,6 +3,7 @@ extends Control
 ## 대륙 지도(2026-12-24): 지도 창(WorldMapOverlay)의 '대륙' 화면. 펼친 두 쪽을 지도 한 장이 덮는다.
 ## 바탕 그림에는 땅과 건물만 있고, 길·이름·게이트는 WorldRoads 상태에 따라 여기서 그린다.
 
+const Square := preload("res://scripts/trade_square_view.gd")
 const Data := preload("res://scripts/world_roads_data.gd")
 const Roads := preload("res://scripts/world_roads.gd")
 const Kit := preload("res://scripts/window_kit.gd")
@@ -46,6 +47,7 @@ var _trimmed: Array = []
 var _card: PanelContainer
 var _count: Label
 var _caravan_note: Label
+var _square: Square
 var _panel: PanelContainer
 var _info: VBoxContainer
 # 파견·교역 쪽지에서 내용이 긴 목록만 스크롤한다.
@@ -69,6 +71,7 @@ func _ready() -> void:
 	focus_mode = Control.FOCUS_NONE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	mouse_exited.connect(func(): _set_hover(""))
+	visibility_changed.connect(_on_visibility_changed)
 	get_node("/root/VillageResources").changed.connect(func(_id, _amount): _update())
 	get_node("/root/GameTime").phase_changed.connect(func(_phase, _day): _refresh.call_deferred())
 	_card = Kit.board(self)
@@ -221,7 +224,34 @@ func select(id: String) -> void:
 		_escorts.clear()
 		_escort_scroll = 0
 	selected = id
+	if _can_visit():
+		_visit()
+	else:
+		_refresh()
+
+
+func _can_visit() -> bool:
+	# 복원한 지도에 도시만 남았더라도 마을에서 이어지는 길이 있어야 한다.
+	return Square.Stage.SQUARES.has(selected) and _roads != null and _roads.is_linked(selected) \
+		and Data.distances(Data.HOME, _roads.is_linked).has(selected)
+
+
+func _visit() -> void:
+	if not is_visible_in_tree() or not _can_visit():
+		return
+	if _square == null:
+		_square = Square.new()
+		# _continent는 책의 종이 영역에서 잘린다. 광장만 지도 창 전체에 펼친다.
+		get_parent().add_child(_square)
+		_square.view_changed.connect(_refresh)
+	_square.visit(selected)
 	_refresh()
+
+
+func _on_visibility_changed() -> void:
+	if not is_visible_in_tree() and _square != null and _square.visible:
+		_live.clear()
+		_square.leave()
 
 
 func gate_shown(id: String) -> bool:
@@ -258,6 +288,17 @@ func _refresh() -> void:
 	_choices = null
 	_selected_market = null
 	Kit.clear(_info)
+	if _square != null and _square.visible:
+		if selected != _square.site or not _can_visit():
+			_square.leave()
+		else:
+			_panel.hide()
+			Kit.clear(_square.rows)
+			if _square.counter.visible:
+				_fill_trade(_square.rows)
+			_update()
+			queue_redraw()
+			return
 	var chosen := _party_of(selected)
 	if chosen.is_empty() and selected.begins_with("party:"):   # 보고 있던 일행이 돌아왔다
 		selected = ""
@@ -335,6 +376,8 @@ func _heading(title: String, detail := "") -> void:
 
 func _update() -> void:
 	if is_visible_in_tree():
+		if _square != null and _square.visible and _square.counter.visible:
+			_square.update_gold()
 		for action in _live:
 			action.call()
 
@@ -348,8 +391,14 @@ func _fill_site() -> void:
 	if special and not (state == "linked" and Data.SPECIALTY.has(selected)) and (_plan.is_empty() or locked):
 		Kit.label(_info, detail, "", true)
 	if state == "linked":
-		if Data.SPECIALTY.has(selected):
-			_fill_trade()
+		if Square.Stage.SQUARES.has(selected):
+			Kit.label(_info, "특산품  " + Data.SPECIALTY[selected])
+			if _can_visit():
+				_add_primary("VisitSquare", "광장 들어가기", func(): return "", _visit)
+			else:
+				Kit.label(_info, "마을과 이어진 길이 없습니다.", "Bad", true)
+		elif Data.SPECIALTY.has(selected):
+			_fill_trade(_info)
 		elif not special:
 			Kit.label(_info, "연결 완료  ·  이웃한 길목으로 갈 수 있습니다.", "Good", true)
 		return
@@ -595,23 +644,45 @@ func _draw_tags(taken: Array[Rect2]) -> void:
 
 
 ## 특산품이 있는 곳: 여기서 산 물건을 어디에 팔지 고르고 상단을 보낸다.
-func _fill_trade() -> void:
-	_pair("특산품", Data.SPECIALTY[selected], "Small", "Accent")
+func _fill_trade(info: VBoxContainer) -> void:
+	# 낮은 화면에서는 광장 간판에도 있는 특산품 이름을 생략해 발송 단추까지 한 번에 보인다.
+	var compact: bool = info != _info and _square.size.y < 860.0 * k and _roads.caravan.is_empty()
+	if info == _info:
+		_pair("특산품", Data.SPECIALTY[selected], "Small", "Accent")
+	elif not compact:
+		Kit.label(info, "특산품  " + Data.SPECIALTY[selected])
+		info.add_child(HSeparator.new())
+		Kit.label(info, "상단", "Head")
 	if not _roads.caravan.is_empty():
 		var out: Dictionary = _roads.caravan
-		Kit.label(_info, "%s → %s" % [_site_name(out.from), _site_name(out.to)], "Head", true)
-		Kit.label(_info, "%d일차 아침 귀환  ·  %d골드 예정" % [out.back, out.payout], "Good", true)
+		Kit.label(info, "%s → %s" % [_site_name(out.from), _site_name(out.to)], "Head", true)
+		Kit.label(info, "%d일차 아침 귀환  ·  %d골드 예정" % [out.back, out.payout], "Good", true)
 		if out.has("risk") or out.has("robbed"):
-			Kit.label(_info, "도적 피해 시  %d골드 회수" % int(out.stake * Data.CARAVAN_KEEP), "Small", true)
+			Kit.label(info, "도적 피해 시  %d골드 회수" % int(out.stake * Data.CARAVAN_KEEP), "Small", true)
 		return
 	var markets: Array = _roads.markets(selected)
 	if markets.is_empty():
-		Kit.label(_info, "길이 이어진 도시가 하나 더 있으면 상단을 보낼 수 있습니다.", "", true)
+		Kit.label(info, "길이 이어진 도시가 하나 더 있으면 상단을 보낼 수 있습니다.", "", true)
 		return
 	if not markets.any(func(m): return m.to == _sell_to):
 		_sell_to = markets[0].to
-	_pair("판매처  %d곳" % markets.size(), "소요일  ·  이익률", "", "Small")
-	var list := _choice_list("Markets", 238)
+	var list: VBoxContainer
+	var scroll: ScrollContainer
+	if info == _info:
+		_pair("판매처  %d곳" % markets.size(), "소요일  ·  이익률", "", "Small")
+		list = _choice_list("Markets", 238)
+	else:
+		Kit.label(info, "상단이 특산품을 팔 도시" if compact else "여기서 산 특산품을 팔 도시", "Small")
+		scroll = ScrollContainer.new()
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		info.add_child(scroll)
+		list = VBoxContainer.new()
+		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		list.add_theme_constant_override("separation", roundi(3 * k))
+		scroll.add_child(list)
+		_choices = scroll
+		scroll.resized.connect(_show_choice, CONNECT_DEFERRED)
+		list.resized.connect(_show_choice, CONNECT_DEFERRED)
 	for m in markets:
 		var b := _choice(list, "%s    %d일    +%d%%" % [_site_name(m.to), m.days, int(m.rate * 100)], m.to == _sell_to)
 		b.name = "Sell_" + m.to
@@ -622,13 +693,18 @@ func _fill_trade() -> void:
 			_refresh.call_deferred())
 		if m.to == _sell_to:
 			_selected_market = b
-	var funds := HBoxContainer.new()
-	_info.add_child(funds)
-	Kit.label(funds, "맡길 골드", "").size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var balance := Kit.label(funds, "", "Small")
-	_live.append(func(): balance.text = "보유  %d골드" % _roads._res().get_amount("gold"))
+	if scroll != null:
+		scroll.custom_minimum_size.y = minf(ceilf(list.get_combined_minimum_size().y) + 2.0, 100 * k if compact else 224 * k)
+	if info == _info:
+		var funds := HBoxContainer.new()
+		_info.add_child(funds)
+		Kit.label(funds, "맡길 골드", "").size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var balance := Kit.label(funds, "", "Small")
+		_live.append(func(): balance.text = "보유  %d골드" % _roads._res().get_amount("gold"))
+	else:
+		Kit.label(info, "맡길 골드", "Small")
 	var row := HBoxContainer.new()
-	_info.add_child(row)
+	info.add_child(row)
 	for amount in Data.STAKES:
 		var b := _choice(row, str(amount), amount == _stake)
 		b.name = "Stake_%d" % amount
@@ -637,12 +713,17 @@ func _fill_trade() -> void:
 			_stake = amount
 			_refresh.call_deferred())
 	var deal: Dictionary = _roads.quote(selected, _sell_to, _stake)
-	# 판매처를 스크롤해도 선택한 목적지와 예상 금액은 아래에 남긴다.
-	_pair(_site_name(_sell_to), "%d일차 아침 귀환" % deal.back, "Accent", "Small")
-	_pair("예상 회수액", "%d골드  (+%d)" % [deal.payout, deal.payout - _stake], "", "Good")
-	_pair("도적 위험 %d%%" % maxi(1, roundi(deal.risk * 100)), "피해 시 %d골드" % deal.robbed, "Small", "Bad")
+	if info == _info:
+		# 판매처를 스크롤해도 선택한 목적지와 예상 금액은 아래에 남긴다.
+		_pair(_site_name(_sell_to), "%d일차 아침 귀환" % deal.back, "Accent", "Small")
+		_pair("예상 회수액", "%d골드  (+%d)" % [deal.payout, deal.payout - _stake], "", "Good")
+		_pair("도적 위험 %d%%" % maxi(1, roundi(deal.risk * 100)), "피해 시 %d골드" % deal.robbed, "Small", "Bad")
+	else:
+		Kit.label(info, "%d일 뒤 아침에 %d골드를 가지고 돌아옵니다." % [deal.days, deal.payout], "Good", true)
+		Kit.label(info, "맡기는 돈 %d, 이익 %d" % [_stake, deal.payout - _stake], "Small")
+		Kit.label(info, "도적을 만날 위험 %d%%. 만나면 %d골드만 돌아옵니다." % [maxi(1, roundi(deal.risk * 100)), deal.robbed], "Small", true)
 	var from := selected
-	_add_primary("SendButton", "상단 보내기", func(): return _roads.send_block(from, _sell_to, _stake), func(): _roads.send(from, _sell_to, _stake))
+	_add_primary("SendButton", "상단 보내기", func(): return _roads.send_block(from, _sell_to, _stake), func(): _roads.send(from, _sell_to, _stake), info)
 
 
 func _choice(parent: Node, text: String, on: bool) -> Button:
@@ -655,22 +736,27 @@ func _choice(parent: Node, text: String, on: bool) -> Button:
 	return b
 
 
-## 버튼은 같은 자리에 유지하고 불가 사유는 바로 위에서 설명한다.
-func _add_primary(id: String, text: String, block: Callable, action: Callable) -> void:
-	var reason := Kit.label(_info, "", "Bad", true)
-	reason.name = "BlockReason"
+func _add_primary(id: String, text: String, block: Callable, action: Callable, parent: VBoxContainer = null) -> void:
+	var box := parent if parent != null else _info
+	var reason: Label
+	if box == _info:
+		reason = Kit.label(box, "", "Bad", true)
+		reason.name = "BlockReason"
 	var b := Button.new()
 	b.name = id
 	b.text = text
 	b.theme_type_variation = "Primary"
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(action)
-	_info.add_child(b)
+	box.add_child(b)
 	_live.append(func():
 		var why: String = block.call()
 		b.disabled = why != ""
-		reason.visible = not why.is_empty()
-		reason.text = why
+		if reason != null:
+			reason.visible = not why.is_empty()
+			reason.text = why
+		else:
+			b.text = text if why.is_empty() else why
 		b.tooltip_text = why)
 
 
