@@ -4,6 +4,8 @@ import os
 import subprocess
 import sys
 from array import array
+from contextlib import contextmanager
+from itertools import pairwise
 from math import cos, pi, sin, sqrt, tau
 from pathlib import Path
 from random import choice, random, seed
@@ -24,6 +26,8 @@ func _initialize() -> void:
             arrays[Mesh.ARRAY_COLOR] = file.get_buffer(file.get_32() * 4).to_color_array()
             arrays[Mesh.ARRAY_TEX_UV] = file.get_buffer(file.get_32() * 4).to_vector2_array()
             arrays[Mesh.ARRAY_INDEX] = file.get_buffer(file.get_32() * 4).to_int32_array()
+            if file.get_position() < file.get_length():
+                arrays[Mesh.ARRAY_TEX_UV2] = file.get_buffer(file.get_32() * 4).to_vector2_array()
             mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
             mesh.surface_set_name(mesh.get_surface_count()-1, key)
         if ResourceSaver.save(mesh, "res://assets/production/dungeon_rooms/" + room + ".res", ResourceSaver.FLAG_COMPRESS) != OK:
@@ -75,6 +79,18 @@ STONE, METAL, FLOOR, GREEN, CLOTH, SOUL = range(6)
 class Surface:
     def __init__(self):
         self.data = [array(t) for t in "ffffI"]
+        self.pivots = array("f")
+
+    @contextmanager
+    def rotating(self, x, y, rpm):
+        """Encode the signed speed in UV.y and the pivot in UV2 for this run of stone vertices."""
+        uv = self.data[3]
+        start = len(uv)
+        yield
+        count = (len(uv) - start) // 2
+        uv[start + 1 :: 2] = array("f", [rpm]) * count
+        self.pivots.extend(array("f", [0]) * (start - len(self.pivots)))
+        self.pivots.extend(array("f", [x, y]) * count)
 
     def face(self, pts, c, kind=STONE, out=up, uv=None):
         n = norm(cross(sub(pts[1], pts[0]), sub(pts[2], pts[0])))
@@ -95,8 +111,12 @@ class Surface:
                 idx.extend((start, start + i, start + i - 1) if flip else (start, start + i - 1, start + i))
 
     def save(self, path):
+        buffers = self.data
+        if self.pivots:
+            self.pivots.extend(array("f", [0]) * (len(self.data[3]) - len(self.pivots)))
+            buffers = [*buffers, self.pivots]
         with path.open("wb") as f:
-            for data in self.data:
+            for data in buffers:
                 f.write(len(data).to_bytes(4, "little"))
                 data.tofile(f)
 
@@ -194,14 +214,17 @@ def arch(x, y, z, r, w, num, c, broken=False):
         plaque(poly, z + (0.08 if key else rnd(-0.018, 0.018)), 0.49, dye(c, rnd(0.78, 1.13)), 0.032)
 
 
-def floor_tiles():
-    box(0, -0.26, 1.76, 23, 0.18, 10, "292528", 0)
+def floor_tiles(first_row=None, level=False):
+    # Under planted feet, fill the seams just below the lids to keep a dark joint without a drop.
+    box(0, -0.26, 1.76, 23, 0.25975 if level else 0.18, 10, "292528", 0)
     runner = variant == "boss" and not crypt
     channel = variant == "drain"
     if runner or channel:
         width = 3.36 if runner else 2.29
         box(0, -0.025, 0.38, width, 0.025, 7.24, stone, 0, kind=FLOOR)
-    for j in range(-5 if crypt else -3, 5):
+    if first_row is None:
+        first_row = -5 if crypt else -3
+    for j in range(first_row, 5):
         z = j * 1.08
         x = -11 - rnd(0, 1.3)
         while x < 10:
@@ -230,8 +253,14 @@ def floor_tiles():
                 parts = [pts[:1] + seam + pts[5:], pts[1:5] + seam[::-1]]
             for part in parts:
                 h = rnd(-0.014, 0) - (0.008 if runner or channel else 0)
+                if level:
+                    h = 0
                 prism(
-                    [(px, h, pz) for px, pz in part], (0, 0.19, 0), dye(tint, rnd(0.97, 1.03)), 0.033, FLOOR
+                    [(px, h, pz) for px, pz in part],
+                    (0, 0.19, 0),
+                    dye(tint, rnd(0.97, 1.03)),
+                    0.018 if level else 0.033,
+                    FLOOR,
                 )
             x += w
 
@@ -278,6 +307,15 @@ def flame(x, y, z, h):
     if h > 0.3:
         for _ in range(16):
             sprite((x + rnd(-0.18, 0.18), y + 0.12, z + rnd(-0.12, 0.12)), rnd(0.01, 0.027), 255)
+
+
+MIST, SHAFT, SPRAY, BUBBLE, CINDERS, AURA, STAR, STEAM = range(8)
+
+
+def veil(x, y, z, w, h, effect, lean=0):
+    corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+    pts = [(x + a * w + b * lean, y + b * h * 0.857, z - b * h * 0.514) for a, b in corners]
+    motes.face(pts, (128, rnd(0, 255), effect), out=front, uv=corners)
 
 
 def drifting_dust():
@@ -331,6 +369,23 @@ def drifting_dust():
             mode = 83
         pts = [(x + a * s, y + b * s * (0.26 if mode == 83 else 1), z) for a, b in uv]
         motes.face(pts, (mode, rnd(0, 255), 0), out=front, uv=uv)
+    if variant != "depth":
+        if crypt:
+            for x in [-7.15, -3.9, 1.05, 5.74]:
+                veil(x, 0.14, -3.11, rnd(1.1, 2.6), rnd(0.18, 0.39), MIST)
+            for i in range(11):
+                veil(rnd(-7, 7), rnd(0.1, 0.69), -3.23, 0.037, 0.045, BUBBLE)
+        elif variant in ("corridor", "stairs", "colonnades", "base", "pool"):
+            for x, w in [(-0.6, 0.54), (0.14, 0.18), (0.5, 0.05), (1.15, 0.32)]:
+                veil(x, 1.12, -3.35, w, 1.62, SHAFT, 1.26)
+        else:
+            veil(-5.43, 1.21, -3.33, 0.71, 1.67, SHAFT, 0.91)
+            veil(-6.28, 1.21, -3.33, 0.14, 1.67, SHAFT, 0.91)
+        for sign in [-1, 1]:
+            veil(sign * 8.42, 1.28, -1.96, 1.15, 1.32, AURA)
+        if variant in ("pool", "drain"):
+            for i in range(24):
+                veil(rnd(-0.77, 0.77), 0.07, -3.16, 0.03, 0.038, SPRAY)
 
 
 def brazier(x, z, base=0):
@@ -917,7 +972,7 @@ def boss():
                         skull(x * s + 0.331 * k, 0.086 + j * 0.44, rnd(-4.52, -4.39), rnd(0.124, 0.18))
             for x, h in [(1.95, 1.16), (4.33, 0.72), (6.84, 0.53)]:
                 chain((s * (x - 0.84), 2.48, -3.78), (s * (x + 0.84), 2.46, -3.74), h)
-            chain((s * 0.43, 1.91, -3.94), (s * 2.66, 2.82, -3.54), 0.93)
+            chain((s * 0.23, 1.66, -3.94), (s * 2.66, 2.43, -3.54), 0.86)
             candles(1.38 * s, 0.33, -3.59, 5)
             candles(s * 3.98, 0, -3.73, 5)
             candelabra(s * 2.34, -3.45)
@@ -931,17 +986,17 @@ def boss():
     if crypt:
         # Suspended bronze funeral bell and the blue flame under its lip.
         lathe(
-            (0, 0.61, -4.02),
+            (0, 0.59, -3.96),
             [
                 (0, 1.04),
-                (0.1, 1.03),
-                (0.24, 0.87),
-                (0.37, 0.78),
-                (0.88, 0.65),
-                (1.08, 0.58),
-                (1.18, 0.4),
-                (1.22, 0.19),
-                (1.46, 0.13),
+                (0.09, 1.03),
+                (0.18, 0.87),
+                (0.28, 0.78),
+                (0.66, 0.65),
+                (0.81, 0.58),
+                (0.9, 0.4),
+                (0.94, 0.19),
+                (1.07, 0.13),
             ],
             "89663d",
             32,
@@ -949,64 +1004,74 @@ def boss():
             0.72,
         )
         for y, r in [
-            (0.63, 1.066),
-            (0.8, 0.954),
-            (0.97, 0.812),
-            (1.48, 0.687),
-            (1.56, 0.675),
-            (1.78, 0.455),
+            (0.6, 1.066),
+            (0.73, 0.954),
+            (0.87, 0.812),
+            (1.27, 0.687),
+            (1.35, 0.675),
+            (1.49, 0.455),
         ]:
-            lathe((0, y, -4.02), [(0, r), (0.048, r)], "e2ac58", 32, METAL, 0.72)
+            lathe((0, y, -3.96), [(0, r), (0.039, r)], "e2ac58", 32, METAL, 0.72)
+        rod((-0.24, 1.64, -3.95), (0.24, 1.64, -3.95), 0.072, brass)
         lathe((0, 0.34, -4.02), [(0, 0.81), (0.09, 0.98), (0.17, 0.87)], "81ffdc", 24, SOUL, 0.82)
         for i in range(-5, 6):
             a = i * 0.249
-            x, z = 0.735 * sin(a), -4.01 + 0.54 * cos(a)
+            x, z = 0.735 * sin(a), -3.94 + 0.54 * cos(a)
             plaque(
-                [(x - 0.046, 1.23), (x, 1.34), (x + 0.046, 1.23), (x, 1.11)], z, 0.023, brass, 0.01, METAL
+                [(x - 0.046, 1.08), (x, 1.19), (x + 0.046, 1.08), (x, 0.96)], z, 0.023, brass, 0.01, METAL
             )
-        skull(0, 1.02, -3.42, 0.269)
+        skull(0, 0.89, -3.36, 0.237)
         for x in [-0.74, -0.56, 0.56, 0.74]:
             flame(x, 0.44, -3.43, rnd(0.29, 0.47))
     else:
         for r, c, k, z in [
-            (1.04, brass, METAL, -4.51),
-            (0.95, iron, METAL, -4.42),
-            (0.71, "ffae39", SOUL, -4.33),
-            (0.6, "782420", METAL, -4.24),
+            (0.73, brass, METAL, -3.93),
+            (0.665, iron, METAL, -3.86),
+            (0.559, "ffae39", SOUL, -3.79),
+            (0.454, "782420", METAL, -3.72),
         ]:
-            disc(0, 1.14, z, r, c, k)
+            disc(0, 1.04, z, r, c, k)
         for i in range(16):
             angle = tau * i / 16
-            pt = lambda d, a: (cos(a) * d, 1.14 + sin(a) * d)
+            pt = lambda d, a: (cos(a) * d, 1.04 + sin(a) * d)
             plaque(
-                [pt(0.42, angle - 0.14), pt(0.96 if i % 2 == 0 else 0.73, angle), pt(0.42, angle + 0.14)],
-                -4.16,
-                0.12,
+                [pt(0.31, angle - 0.14), pt(0.71 if i % 2 == 0 else 0.54, angle), pt(0.31, angle + 0.14)],
+                -3.64,
+                0.09,
                 "ffbb52",
                 0.013,
                 METAL,
             )
-        disc(0, 1.14, -4.1, 0.37, brass)
-        disc(0, 1.14, -4.02, 0.266, "ffab41", SOUL)
+        disc(0, 1.04, -3.57, 0.301, brass)
+        disc(0, 1.04, -3.49, 0.213, "ffab41", SOUL)
+        veil(0, 1.04, -3.34, 0.94, 0.86, AURA)
         for s in [-1, 1]:
-            for i in range(6):
-                y = 1.33 - i * 0.146
-                span = 2.45 - 0.14 * i
+            for i in range(5):
+                y = 1.181 - i * 0.153
+                span = 2.32 - 0.185 * i
+                z = -4.03 + i * 0.039
                 plaque(
                     [
-                        (s * 0.76, y),
-                        (s * span, y + 0.52),
-                        (s * (span - 0.24), y + 0.19),
-                        (s * 0.71, y - 0.19),
+                        (s * 0.57, y),
+                        (s * span, y + 0.48),
+                        (s * (span - 0.24), y + 0.13),
+                        (s * 0.5, y - 0.18),
                     ],
-                    -4.06 + i * 0.031,
+                    z,
                     0.12,
-                    brass,
-                    0.028,
+                    "9f572c" if i % 2 else brass,
+                    0.022,
                     METAL,
                 )
+                rod(
+                    (s * 0.69, y - 0.038, z + 0.013),
+                    (s * (span - 0.21), y + 0.335, z + 0.013),
+                    0.018,
+                    "ffdc88",
+                )
+                disc(s * 0.77, y + 0.019, z + 0.046, 0.041, "ffdd96", METAL, 8)
             for j in range(3):
-                flame(s * (1.13 + j * 0.19), 0.33, -3.93, rnd(0.29, 0.68))
+                flame(s * (1.13 + j * 0.19), 0.33, -3.65, rnd(0.24, 0.49))
 
 
 def lamps(x):
@@ -1047,16 +1112,58 @@ def recess(x, r, h, broken=False):
             block(x + s * (r + 0.136), k * h / 3, -4.13, 0.31, h / 3, 0.55, stone, 0.018)
 
 
+DISTANT = 14
+
+
+def passage(x, radius, spring, offset=0.0):
+    # Forced perspective behind a doorway in the shallow orthographic set.
+    # The two inner arches and the rising steps converge on a patch of light.
+    fog = "5472a2" if crypt else "5589ac"
+    deep = "303749" if crypt else "3a525b"
+    for i, (scale, color) in enumerate([(0.91, deep), (0.58, fog)]):
+        r = radius * scale
+        u = x + offset * (0.57 + 0.43 * i)
+        v = spring + 0.08 * i
+        z = -4.49 + i * 0.088
+        outline = [(u - r, 0.05), (u + r, 0.05)]
+        outline.extend((u + r * cos(t * pi / 14), v + r * sin(t * pi / 14)) for t in range(15))
+        plaque(outline, z, 0.023, color, 0, DISTANT)
+        arch(u, v, z + 0.044, r, 0.082, 11, "454656")
+        for s in [-1, 1]:
+            box(u + (r + 0.045) * s, 0, z, 0.09, v, 0.084, "47474f", 0.008)
+    box(x, 0, -4.301, radius * 1.81, 0.226, 0.276, dark, 0.011)
+    for i in range(4):
+        width = radius * (1.7 - i * 0.23)
+        box(x + offset * i / 3, 0.224 + i * 0.063, -4.213 - 0.042 * i, width, 0.065, 0.063, deep, 0.008)
+    for i in [-1, 0, 1]:
+        u = x + offset + i * radius * 0.29
+        v = spring + 0.07 + radius * (0.56 - 0.09 * abs(i))
+        if variant == "corridor" and x < 0:
+            rod((u, 0.46, -4.356), (u, v, -4.356), 0.022, iron)
+        elif radius > 0.9:
+            box(
+                u - 0.08, 0.44, -4.372, 0.19, 0.15 + 0.11 * sin(i * 5 + x), 0.024, "242941", 0, kind=DISTANT
+            )
+            if i != -1:
+                box(u, 0.44, -4.361, 0.13, 0.37 - i * 0.14, 0.028, "273e54", 0, kind=DISTANT)
+
+
 def corridor():
     wall()
     for x in [-6.96, -3.45, 0, 3.45, 6.96]:
-        recess(x, 1.26, 0.81, x in [0, 3.45])
+        recess(x, 1.26, 0.63, x in [0, 3.45])
         if x <= 0:
+            if x != -3.45:
+                passage(x, 1.15, 0.62, 0.09 if x else -0.11)
+            else:
+                chain((x - 1.14, 1.62, -4.03), (x + 0.91, 1.83, -4.08), 0.86)
+                for i in range(5):
+                    block(x - 1.1 + i * 0.43, 0.25, -4.08, 0.41, rnd(0.23, 0.61), 0.37, dark)
             for i in range(3):
                 box(x, i * 0.089, -4.05 - 0.14 * i, 2.54, 0.09, 0.74 - 0.16 * i, stone)
         else:
             for i in range(4):
-                block(x + rnd(-0.36, 0.39), i * 0.31, -3.84, 1.61 - 0.24 * i, 0.33, 0.58, stone)
+                block(x + rnd(-0.48, 0.41), i * 0.31, -3.84, 1.74 - 0.26 * i, 0.33, 0.58, stone)
             rubble(x, -3.65, 0.29, 27)
     for x in [-5.2, -1.72, 1.72, 5.2]:
         pillar(x, -4.19, 1.16 if x > 0 else 2.86, x > 0)
@@ -1071,21 +1178,27 @@ def corridor():
 
 def stairs():
     wall()
+    recess(0, 1.57, 0.8)
+    passage(0, 1.49, 0.78)
     for i in range(8):
-        z = -3.19 - i * 0.225
+        z = -3.19 - i * 0.164
+        step = i * 0.117
         for j in range(-2, 3):
             box(
                 j * (0.98 - i * 0.036),
-                i * 0.186,
+                step,
                 z,
                 0.968 - i * 0.036,
-                0.191,
-                0.242,
+                0.119,
+                0.189,
                 dye(choice(["758642", "697450", "566942", "82895b"]), rnd(0.79, 1.05)),
-                0.028,
+                0.021,
             )
         for s in [-1, 1]:
-            box(s * (2.5 - i * 0.088), i * 0.186, z, 0.27, 0.33, 0.238, "607047")
+            x = s * (2.5 - i * 0.088)
+            box(x, step, z, 0.27, 0.27, 0.179, "607047")
+            box(x, step + 0.27, z, 0.285, 0.04, 0.179, brass, 0.01, kind=METAL)
+            box(s * (1.42 - i * 0.054), step + 0.118, z, 0.052, 0.009, 0.14, brass, 0, kind=METAL)
     for s in [-1, 1]:
         for j in range(3):
             x = s * (3.01 + 2.45 * j)
@@ -1093,8 +1206,8 @@ def stairs():
             roots((x, 2.84, -3.61), (x - s * 0.91, 0.1, -3.63), 0.16)
             foliage(x, 2.57, -3.55, 2.27)
             rubble(x, -3.86, 0.28, 13)
-        for j in range(12):
-            foliage(s * rnd(1.73, 2.69), rnd(0.41, 2.58), -3.61, rnd(0.47, 1.4))
+        for j in range(9 if s < 0 else 6):
+            foliage(s * rnd(1.69, 2.4), rnd(0.41, 2.58), -3.83, rnd(0.47, 1.4))
         for j in range(5):
             foliage(s * (3.9 + j * 0.61), 0.03, -4.09, 1.0, False)
     lamps(2.82)
@@ -1116,8 +1229,25 @@ def ossuary():
         x = index * 0.78
         box(x, 0, -3.66, 1.49, 0.18, 0.99, trim)
         box(x, 0.18, -3.66, 1.38, 0.46, 0.83, stone)
-        box(x, 0.64, -3.66, 1.47, 0.092, 0.91, brass)
-        box(x + 0.17 * index, 0.74, -3.93, 1.42, 0.2, 0.75, trim, 0.043, index * 0.32)
+        box(x, 0.64, -3.66, 1.47, 0.092, 0.91, brass, kind=METAL)
+        if index < 0:
+            box(x, 0.733, -3.66, 1.32, 0.014, 0.72, "151622", 0.006)
+            box(x - 0.35, 0.752, -3.942, 1.42, 0.177, 0.71, trim, 0.043, -0.46)
+            skull(x + 0.29, 0.75, -3.54, 0.173)
+            for j in range(3):
+                a = (x - 0.48 + j * 0.14, 0.759, -3.52)
+                rod(a, add(a, (0.12, 0.024, 0.121)), 0.025, bone, STONE)
+        else:
+            box(x, 0.735, -3.66, 1.446, 0.15, 0.86, trim, 0.032)
+            box(x, 0.884, -3.66, 1.29, 0.052, 0.71, stone, 0.016)
+            box(x, 0.935, -3.66, 0.924, 0.037, 0.099, brass, 0.012, kind=METAL)
+            box(x - 0.143, 0.936, -3.66, 0.111, 0.037, 0.423, brass, 0.012, kind=METAL)
+            candles(x + 0.419, 0.94, -3.83, 3)
+        for side in [-1, 1]:
+            u = x + 0.514 * side
+            box(u, 0.183, -3.212, 0.093, 0.454, 0.073, "856138", 0.01, kind=METAL)
+            disc(u, 0.487, -3.166, 0.085, brass, METAL, 8)
+            disc(u, 0.487, -3.129, 0.037, iron, METAL, 8)
         skull(x, 0.167, -3.24, 0.21)
         rubble(index * 1.96, -3.75, 0.32, 21)
         for i in range(7):
@@ -1171,6 +1301,10 @@ def pool():
 
 def colonnades():
     wall()
+    for x in [-6.48, -2.52, 0.09, 5.21]:
+        recess(x, 0.96, 0.59, x < 0)
+        if x > 0:
+            passage(x, 0.91, 0.57, -0.04)
     for i, x in enumerate([-7.5, -5.34, -3.61, -1.34, 1.62, 3.87, 6.39]):
         begin = len(solid.data[0])
         pivot = 0.48
@@ -1244,8 +1378,31 @@ def library():
         for i in range(38):
             x, z = rnd(0.16, 2.89) * s, rnd(-3.91, -3.19)
             box(x, rnd(0.08, 0.41), z, rnd(0.03, 0.125), 0.04, 0.074, "e46c19", 0.008, kind=CINDER)
-    box(0, 0.07, -3.64, 1.51, 0.49, 0.73, "472a1b")
+    box(0, 0, -3.64, 1.51, 0.56, 0.73, "472a1b")
+    box(0, 0.54, -3.64, 1.57, 0.078, 0.792, "89623f", 0.016)
+    box(0, 0.069, -3.64, 1.538, 0.064, 0.76, brass, 0.012, kind=METAL)
+    for j in range(13):
+        veil(rnd(-1.69, 1.69), 0.23, -3.26, 0.025, 0.042, CINDERS)
+    for x in [-4.26, -3.52, 1.93, 4.73]:
+        for i in range(4):
+            flame(x + rnd(-0.22, 0.22), 0.18, -3.79, rnd(0.24, 0.61))
+        veil(x, 0.53, -3.35, 0.84, 0.69, AURA)
+    for i in range(-3, 4):
+        x = i * 0.211
+        height = 1.33 - 0.47 * abs(sin(i * 2.364 + 0.31))
+        box(x, height, -4.4, 0.208, 1, 0.09, "351e17", 0.009)
+        if i % 3:
+            box(x, height, -4.342, 0.174, 0.026, 0.032, "ae4824", 0, kind=CINDER)
     for s in [-1, 1]:
+        box(s * 0.577, 0.135, -3.271, 0.069, 0.405, 0.051, brass, 0.008, kind=METAL)
+        disc(s * 0.577, 0.383, -3.216, 0.064, "ce9d56", METAL, 8)
+        prism(
+            [(0, 0.635, -3.994), (s * 0.658, 0.753, -3.99), (s * 0.658, 0.708, -3.231), (0, 0.59, -3.216)],
+            (0, 0.057, 0),
+            "722c24",
+            0.019,
+            METAL,
+        )
         for j in range(4):
             prism(
                 [
@@ -1304,8 +1461,22 @@ def altar():
                 METAL,
             )
     plaque([(-0.16, 0.353), (0.23, 0.353), (0.23, 1.222), (-0.16, 1.222)], -3.725, 0.15, trim, 0.01, SOUL)
-    for y, r, c, k in [(1.7, 0.437, brass, METAL), (1.7, 0.3, "77cbc7", SOUL)]:
-        plaque([(-r * 0.74, y), (0, y + r), (r * 0.74, y), (0, y - r)], -3.89 - r, 0.12, c, 0.036, k)
+    # A cut gem set into a split bronze mount; keep the crown below the frame.
+    for s in [-1, 1]:
+        rod((s * 0.583, 1.235, -3.789), (s * 0.314, 1.49, -3.761), 0.043, brass)
+        rod((s * 0.314, 1.49, -3.761), (s * 0.259, 1.674, -3.736), 0.032, brass)
+        candle(s * 0.764, 1.237, -3.93, 0.211)
+    for r, c, k in [(0.358, brass, METAL), (0.268, "77cbc7", SOUL)]:
+        y = 1.475
+        plaque([(-r * 0.74, y), (0, y + r), (r * 0.74, y), (0, y - r)], -3.36 - r, 0.095, c, 0.022, k)
+    for side in [-1, 1]:
+        solid.face(
+            [(0, 1.71, -3.61), (0.17 * side, 1.48, -3.61), (0, 1.251, -3.61), (0, 1.47, -3.498)],
+            "81ece6" if side > 0 else "4585a2",
+            METAL,
+            front,
+        )
+    veil(0, 1.46, -3.36, 0.64, 0.61, AURA)
     lamps(2.34)
 
 
@@ -1341,6 +1512,7 @@ def drain():
 def gate():
     wall()
     recess(0, 2.17, 0.44)
+    passage(0, 1.84, 0.52, -0.12)
     for i in range(-7, 8):
         x = i * 0.28
         rod((x, 0.11, -3.99), (x, 2.96, -3.99), 0.07, choice([rust, "673b28", "b26036"]), METAL, 8)
@@ -1356,6 +1528,8 @@ def gate():
         for j in range(4):
             x = s * (3.71 + j * 1.21)
             recess(x, 0.396, 1.13)
+            if (s < 0 and j in [0, 2]) or (s > 0 and j == 1):
+                passage(x, 0.33, 1.09)
             for k in [-1, 0, 1]:
                 rod((x + k * 0.17, 0, -4.32), (x + k * 0.17, 1.44, -4.32), 0.031, rust)
     disc(0, 1.06, -3.54, 0.441, iron)
@@ -1399,7 +1573,7 @@ def guardroom():
         box(s * 4.43, 0.76, -4.34, 6.65, 0.19, 0.26, wood)
         for i in range(6):
             x = s * (1.48 + i * 0.288)
-            y = 1.56 + 0.32 * sin(0.73 * i)
+            y = 1.105 + 0.162 * sin(0.73 * i + 0.46 * s)
             rod((x, 0.03, -3.96), (x + 0.18, y, -4.12), 0.031, wood, STONE)
             plaque(
                 [(x + 0.072, y), (x + 0.177, y + 0.39), (x + 0.28, y), (x + 0.17, y - 0.13)],
@@ -1409,19 +1583,51 @@ def guardroom():
                 0.011,
                 METAL,
             )
-        for j in range(3):
+            rod((x + 0.179, y - 0.09, -4.022), (x + 0.179, y + 0.305, -4.022), 0.011, "ffdc92")
+        for j in range(3 if s > 0 else 1):
             x = s * (2.86 + j * 0.87)
             lathe((x, 0, -3.83), [(0, 0.347), (0.21, 0.384), (0.58, 0.41), (0.94, 0.36)], wood, 12)
             for y, r in [(0.096, 0.38), (0.55, 0.428), (0.86, 0.396)]:
                 lathe((x, y, -3.83), [(0, r), (0.08, r)], iron, 12, METAL)
+            for i in range(1, 6):
+                a = pi * i / 6
+                edge = (x + 0.364 * cos(a), 0.86, -3.83 + 0.364 * sin(a))
+                mid = (x + 0.414 * cos(a), 0.46, -3.83 + 0.414 * sin(a))
+                rod(edge, mid, 0.011, "311e16", STONE, 4)
+                rod(mid, (edge[0], 0.144, edge[2]), 0.011, "311e16", STONE, 4)
         for x in [2.73, 4.51, 6.28]:
-            shield(x * s, 1.33, -3.71, "204b61" if crypt else "a32b23")
+            if x != 4.51 or s > 0:
+                shield(x * s, 1.22, -3.71, "204b61" if crypt else "a32b23")
         box(0.96 * s, 0, -3.48, 0.138, 0.79, 0.16, wood)
-        candle(0.95 * s, 0.86, -3.49, 0.33)
-        rod((s * 0.86, 1.93, -4.16), (-s * 0.86, 0.61, -4.16), 0.065, "c5c5c5", METAL)
+        candle(0.95 * s, 0.89, -3.49, 0.25 if s > 0 else 0.39)
+        plaque(
+            [(-s * 0.47, 0.86), (s * 0.69, 1.445), (s * 0.895, 1.64), (s * 0.61, 1.57), (-s * 0.57, 0.99)],
+            -4.081,
+            0.046,
+            "bfcade",
+            0.014,
+            METAL,
+        )
+        rod((-s * 0.89, 0.72, -4.06), (-s * 0.5, 0.93, -4.06), 0.061, iron)
+        rod((-s * 0.687, 1.154, -4.017), (-s * 0.359, 0.71, -4.017), 0.052, brass)
+        disc(-s * 0.89, 0.72, -4.006, 0.088, brass, METAL, 8)
+    for i in range(2):
+        x, y = -4.13 + i * 0.22, 0.492 * i
+        box(x, y, -3.89, 1.36, 0.481, 0.853, "543122")
+        for offset in [-0.49, 0.49]:
+            box(x + offset, y, -3.89, 0.086, 0.49, 0.886, iron, 0.01, kind=METAL)
+        for offset in [0.043, 0.389]:
+            box(x, y + offset, -3.432, 1.39, 0.061, 0.057, brass, 0.01, kind=METAL)
+        disc(x, y + 0.24, -3.394, 0.095, brass, METAL, 8)
+    standard(-4.23, -4.1)
     box(0, 0.72, -3.86, 2.37, 0.17, 1.03, wood)
     box(0, 0.89, -3.83, 1.27, 0.017, 0.61, "e7ca87", 0.003, 0.19, CLOTH)
-    shield(0, 1.49, -4.01, "18345a" if crypt else "8d2721")
+    route = [(-0.51, -3.88), (-0.26, -3.776), (-0.17, -3.919), (0.14, -3.78), (0.39, -3.603)]
+    for point, end in pairwise(route):
+        rod((point[0], 0.918, point[1]), (end[0], 0.918, end[1]), 0.022, "8b3926", STONE)
+    for x, z in [route[0], route[-1]]:
+        lathe((x, 0.91, z), [(0, 0.052), (0.115, 0.033)], "9a2720", 8)
+    shield(0, 1.223, -3.967, "18345a" if crypt else "8d2721")
     lamps(2.08)
 
 

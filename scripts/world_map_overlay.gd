@@ -22,6 +22,10 @@ const Kit := preload("res://scripts/window_kit.gd")
 const Style := preload("res://scripts/board_style.gd")
 const ContinentMap := preload("res://scripts/continent_map.gd")
 const Roads := preload("res://scripts/world_roads.gd")
+const Terrain := preload("res://scripts/natural_world_3d.gd")
+const Frontier := preload("res://scripts/frontier_3d.gd")
+const Zones := preload("res://scripts/map_zones_3d.gd")
+const TOWN_ICON := preload("res://ui/maps/town.png")
 const STATE_KO := {ExplorationRegion.DiscoveryState.UNKNOWN: "미발견", ExplorationRegion.DiscoveryState.EXPLORING: "탐험 중", ExplorationRegion.DiscoveryState.DISCOVERED: "발견 완료"}
 const WORLD_SIZE := 3072
 const WORLD_HALF := 1536
@@ -36,7 +40,9 @@ var _exploration: Node = null
 var _scout_dispatch: Node = null
 var _selected_region_id := ""
 var _frame: Panel
+var _progress_percent := -1
 var _region_list: VBoxContainer
+var _survey_progress: ProgressBar
 var _legend: Label
 var _book_tabs: HBoxContainer
 ## 2026-12-24: 마을 주변(기존 지도) / 대륙(길 잇기) 두 화면. 두 단추로 바꾸고, 창을 닫아도 보던 쪽이 남는다.
@@ -65,8 +71,9 @@ func _on_language_changed(_locale: String) -> void:
 
 
 func _refresh_language() -> void:
-	_title_label.text = GameSettings.text("world_map")
-	_hint_label.text = "지역 표식을 누르면 오른쪽에 나옵니다. 노란 사각형이 지금 화면입니다." if GameSettings.locale == "ko" else GameSettings.text("map_hint")
+	_title_label.text = "마을 주변" if GameSettings.locale == "ko" and _is_3d_runtime() else GameSettings.text("world_map")
+	_hint_label.text = "표식이나 이름을 눌러 지역을 선택하세요." if GameSettings.locale == "ko" else "Select a marker or name."
+	_legend.text = "노란 테두리   현재 시야     ·     파란 선   물길" if GameSettings.locale == "ko" else "Yellow frame   Camera     ·     Blue line   River"
 	_close_button.text = "닫기  M" if GameSettings.locale == "ko" else GameSettings.text("close_m")
 
 
@@ -99,12 +106,19 @@ func _build_window() -> void:
 	%Panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())   # 지도 그림을 가리지 않게
 	_region_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var info: VBoxContainer = _explore_button.get_parent()
-	info.add_child(HSeparator.new())
-	Kit.label(info, "탐사 지역", "Head")
+	_survey_progress = ProgressBar.new()
+	_survey_progress.name = "SurveyProgress"
+	_survey_progress.show_percentage = false
+	_survey_progress.max_value = 1.0
+	_survey_progress.custom_minimum_size.y = 10
+	_survey_progress.add_theme_stylebox_override("background", Style.flat(Color("bba988"), 0))
+	_survey_progress.add_theme_stylebox_override("fill", Style.flat(Color("895320"), 0))
+	info.add_child(_survey_progress)
+	_survey_progress.hide()
 	_region_list = VBoxContainer.new()
 	_region_list.name = "RegionList"
 	info.add_child(_region_list)
-	_legend = Kit.label(self, "초록 점은 정착지, 보라 점은 포탈, 파란 줄은 개울입니다.\n탐사 지역은 회색이 미발견, 주황이 탐험 중, 초록이 발견 완료입니다.\n발견한 던전은 원정 준비(P)에서 출발합니다.", "Small", true)
+	_legend = Kit.label(self, "", "Small", true)
 	_legend.name = "Legend"
 	_continent = ContinentMap.new()
 	_continent.hide()
@@ -122,10 +136,13 @@ func _build_window() -> void:
 		b.pressed.connect(show_continent.bind(entry[1]))
 		row.add_child(b)
 	get_viewport().size_changed.connect(_layout_window)
+	# 지도 버튼은 HUD 크기가 바뀌면 교체된다. 새 버튼에 대기 중인 길목 알림을 복원한다.
+	get_viewport().size_changed.connect(_mark_asking, CONNECT_DEFERRED)
 	_layout_window()
 	(func():
 		if is_inside_tree():
-			Roads.service(get_tree()).changed.connect(_mark_asking)).call_deferred()
+			Roads.service(get_tree()).changed.connect(_mark_asking)
+			_mark_asking()).call_deferred()
 
 
 func _layout_window() -> void:
@@ -147,14 +164,14 @@ func _layout_window() -> void:
 	_map_container.size = Vector2(side, side)
 	_hint_label.position = _map_container.position + Vector2(0, side + 8 * k)
 	_hint_label.size = Vector2(side, 0)
-	_legend.position = _hint_label.position + Vector2(0, 32 * k)
+	_legend.position = _hint_label.position + Vector2(0, 23 * k)
 	_legend.size = Vector2(side, 0)
 	var right := Kit.page_rect(book, k, 1)
 	_region_panel.position = right.position
 	_region_panel.size = right.size
 	_view_switch.add_theme_stylebox_override("panel", Style.flat(Kit.PAGE.BG, 3 * k, Color("6b4a2c"), maxi(1, roundi(2 * k))))
 	_view_switch.reset_size()
-	_view_switch.position = left.position + Vector2(240 * k, 0)
+	_position_switch(book)
 	for b in _view_switch.get_child(0).get_children():
 		b.set_pressed_no_signal(b.get_meta("continent") == _continent.visible)
 	for node in [_title_label, _hint_label, _legend, _map_container, _region_panel]:
@@ -164,6 +181,11 @@ func _layout_window() -> void:
 		var sheet := ContinentMap.ART_SIZE * minf(paper.size.x / ContinentMap.ART_SIZE.x, paper.size.y / ContinentMap.ART_SIZE.y)
 		_continent.show_at(Rect2((paper.get_center() - sheet / 2).round(), sheet.round()), k)
 	queue_redraw()
+
+func _position_switch(book: Rect2) -> void:
+	# 지도 위를 덮지 않도록 탭과 닫기 단추 사이의 빈자리에 둔다.
+	_view_switch.position = Vector2(book.end.x - 96 * k - _view_switch.size.x, book.position.y - _view_switch.size.y - 3 * k).round()
+
 
 
 func show_continent(on: bool) -> void:
@@ -181,10 +203,13 @@ func open_party(id: int) -> void:
 
 ## 길 위의 일행이 묻고 있으면 화면 아래 지도 단추와 '대륙' 단추에 느낌표를 붙인다.
 func _mark_asking() -> void:
+	if not is_inside_tree():
+		return
 	var on: bool = not Roads.service(get_tree()).asking().is_empty()
 	var row := _view_switch.get_child(0)
 	(row.get_child(1) as Button).text = "대륙 !" if on else "대륙"
 	_view_switch.reset_size()
+	_position_switch(Kit.book_rect(get_viewport_rect().size, k))
 	var hud := get_tree().get_first_node_in_group("command_hud_3d")
 	var button: Control = hud.find_child("Dock_map", true, false) if hud != null else null
 	if button == null:
@@ -272,14 +297,26 @@ func _gui_input(event: InputEvent) -> void:
 func _handle_map_click(click_pos: Vector2) -> void:
 	if not _is_open or _exploration == null or _continent.visible:
 		return
-	var world_pos := map_to_world(click_pos)
-	if _is_3d_runtime():
-		world_pos /= WorldCoords3D.PX_TO_UNIT
+	if not Rect2(_map_origin(), _map_container.size).has_point(click_pos):
+		return
+	var local := _is_3d_runtime()
 	for region in _exploration.get_regions():
-		if region.contains_world_position(world_pos):
+		var marker := world_to_map(_region_point(region))
+		var hit := marker.distance_to(click_pos) <= maxf(12.0, 12.0 * k)
+		if local:
+			hit = hit or _map_name_rect(marker, region.display_name, false).has_point(click_pos)
+		else:
+			hit = hit or region.contains_world_position(map_to_world(click_pos))
+		if hit:
 			select_region(region.region_id)
 			return
 	select_region("")
+
+
+func _region_point(region: ExplorationRegion) -> Vector2:
+	if _is_3d_runtime() and region.region_id == _exploration.RUINS_REGION:
+		return Zones.DUNGEON_CENTER
+	return _layout_point(region.world_position)
 
 
 ## TASK-026-4: explore 버튼은 ScoutDispatch(UNKNOWN region에 expedition 파견) 우선,
@@ -287,9 +324,20 @@ func _handle_map_click(click_pos: Vector2) -> void:
 func _on_explore_pressed() -> void:
 	if _exploration == null or _selected_region_id == "":
 		return
+	var region: ExplorationRegion = _exploration.get_region(_selected_region_id)
+	if region == null:
+		return
+	if region.get_discovery_state() == ExplorationRegion.DiscoveryState.DISCOVERED:
+		var expedition := get_tree().get_first_node_in_group("expedition_ui")
+		if expedition != null and _is_3d_runtime():
+			close()
+			expedition.open()
+		return
 	var scout := _resolve_scout_dispatch()
 	if scout != null and scout.has_method("dispatch_scout"):
-		scout.dispatch_scout(_selected_region_id)
+		if not scout.dispatch_scout(_selected_region_id):
+			_region_status_label.text = "지금은 정찰대를 보낼 수 없습니다. 파견 중인 용병을 확인하세요." if GameSettings.locale == "ko" else "Scouting unavailable. Check deployed mercenaries."
+			return
 	else:
 		_exploration.start_exploration(_selected_region_id)
 	_refresh_region_panel()
@@ -314,81 +362,95 @@ func _on_region_state_changed(_region_id: String) -> void:
 func _refresh_region_panel() -> void:
 	if _region_panel == null:
 		return
-	if _exploration == null:
-		_resolve_exploration()
+	_resolve_exploration()
 	if _exploration == null:
 		_region_panel.visible = false
 		return
 	_region_panel.visible = not _continent.visible
-	_refresh_region_list()
-	if _selected_region_id == "":
-		_region_title_label.text = GameSettings.text("region_none")
-		_region_status_label.text = GameSettings.text("region_click")
-		_explore_button.disabled = true
-		_explore_button.text = GameSettings.text("explore")
-		return
+	var local := _is_3d_runtime()
+	var ko := GameSettings.locale == "ko"
 	var region: ExplorationRegion = _exploration.get_region(_selected_region_id)
 	if region == null:
 		_selected_region_id = ""
-		_refresh_region_panel()
+	_refresh_region_list()
+	_region_list.visible = not local or region == null or _region_list.get_child_count() > 1
+	_explore_button.visible = region != null or not local
+	_explore_button.tooltip_text = ""
+	_survey_progress.hide()
+	_hint_label.text = "표식이나 이름을 눌러 지역을 선택하세요." if ko else "Select a marker or name."
+	if region == null:
+		_region_title_label.text = "정찰할 곳" if local and ko else GameSettings.text("region_none")
+		_region_status_label.text = GameSettings.text("region_click")
+		_region_status_label.visible = not local
+		_explore_button.disabled = true
+		_explore_button.text = GameSettings.text("explore")
 		return
+	_region_status_label.show()
 	_region_title_label.text = region.display_name
+	if local:
+		_hint_label.text = "빈 곳을 누르면 목록으로 돌아갑니다." if ko else "Click empty ground to see the region list."
 	match region.get_discovery_state():
 		ExplorationRegion.DiscoveryState.UNKNOWN:
-			_region_status_label.text = ("미발견, 위험도 %d (참고 값), 조사 %d초\n정찰을 보내면 시간이 흐르는 동안 조사합니다." if GameSettings.locale == "ko" \
-				else "UNKNOWN | Risk %d | %ds survey") % [region.base_risk, int(region.exploration_duration)]
 			_explore_button.disabled = false
-			_explore_button.text = GameSettings.text("explore")
+			_explore_button.text = "정찰 보내기" if ko else GameSettings.text("explore")
+			_region_status_label.text = ("정찰 %d초   ·   위험도 %d" if ko else "UNKNOWN | %ds survey | Risk %d") % [int(region.exploration_duration), region.base_risk]
 		ExplorationRegion.DiscoveryState.EXPLORING:
-			_region_status_label.text = ("탐험 중 %d%%" if GameSettings.locale == "ko" else "EXPLORING | %d%%") \
-				% int(round(_exploration.get_progress(region.region_id) * 100.0))
+			var progress: float = _exploration.get_progress(region.region_id)
+			_region_status_label.text = ("정찰 중  %d%%" if ko else "EXPLORING | %d%%") % roundi(progress * 100.0)
 			_explore_button.disabled = true
 			_explore_button.text = GameSettings.text("exploring")
+			if local:
+				_explore_button.hide()
+				_survey_progress.show()
+				_survey_progress.value = progress
 		ExplorationRegion.DiscoveryState.DISCOVERED:
 			var features := ", ".join(PackedStringArray(region.get_discovered_features()))
-			_region_status_label.text = ("발견 완료, 발견물: %s\n원정 준비(P)에서 던전으로 출발할 수 있습니다." if GameSettings.locale == "ko" \
-				else "DISCOVERED | Found: %s") % features
-			_explore_button.disabled = true
-			_explore_button.text = GameSettings.text("discovered")
+			var can_open := local and get_tree().get_first_node_in_group("expedition_ui") != null
+			_region_status_label.text = "정찰 완료  ·  유적 입구 발견" if ko and region.region_id == _exploration.RUINS_REGION else ("정찰 완료" if ko else "DISCOVERED | Found: %s" % features)
+			_explore_button.disabled = not can_open
+			_explore_button.text = ("원정대 보기" if ko else "Expedition") if can_open else GameSettings.text("discovered")
 
 
 func _refresh_region_list() -> void:
 	if _region_list == null:
 		return
-	for child in _region_list.get_children():
-		_region_list.remove_child(child)
-		child.queue_free()
+	var remaining := _region_list.get_children()
 	for region in _exploration.get_regions():
 		var state: int = region.get_discovery_state()
-		var text: String = "%s, %s" % [region.display_name, STATE_KO.get(state, "?")]
-		if state == ExplorationRegion.DiscoveryState.EXPLORING:
-			text += " %d%%" % int(round(_exploration.get_progress(region.region_id) * 100.0))
-		var b := Button.new()
-		b.name = "Region_" + region.region_id
-		b.text = text
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.toggle_mode = true
-		b.focus_mode = Control.FOCUS_NONE
+		var title: String = region.display_name
+		if region.region_id != _selected_region_id and GameSettings.locale == "ko":
+			title += "   ·   " + str(STATE_KO.get(state, "?"))
+		var key := "Region_" + str(region.region_id)
+		var b := _region_list.get_node_or_null(key) as Button
+		if b == null:
+			b = Button.new()
+			b.name = key
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.toggle_mode = true
+			b.focus_mode = Control.FOCUS_NONE
+			b.pressed.connect(select_region.bind(region.region_id))
+			_region_list.add_child(b)
+		b.visible = region.region_id != _selected_region_id or not _is_3d_runtime()
+		b.text = title
 		b.set_pressed_no_signal(region.region_id == _selected_region_id)
-		b.pressed.connect(select_region.bind(region.region_id))
-		_region_list.add_child(b)
-
-
-func _has_exploring_region() -> bool:
-	if _exploration == null:
-		return false
-	for region in _exploration.get_regions():
-		if region.get_discovery_state() == ExplorationRegion.DiscoveryState.EXPLORING:
-			return true
-	return false
+		remaining.erase(b)
+	for old in remaining:
+		_region_list.remove_child(old)
+		old.queue_free()
 
 
 func _process(_delta: float) -> void:
-	# EXPLORING 중에는 진행도 표시를 실시간 갱신한다(열려 있을 때만).
-	if not _is_open or not _has_exploring_region():
+	if not _is_open or _continent.visible or _exploration == null:
 		return
-	_refresh_region_panel()
-	queue_redraw()
+	for region in _exploration.get_regions():
+		if region.get_discovery_state() == ExplorationRegion.DiscoveryState.EXPLORING:
+			var percent := roundi(_exploration.get_progress(region.region_id) * 100.0)
+			if percent != _progress_percent:
+				_progress_percent = percent
+				_refresh_region_panel()
+				queue_redraw()
+			return
+	_progress_percent = -1
 
 
 func world_to_map(world_pos: Vector2) -> Vector2:
@@ -531,55 +593,112 @@ func _draw() -> void:
 	var offset := (draw_size - scaled_size) * 0.5
 	var bounds_rect := Rect2(_map_origin() + offset, scaled_size)
 
-	draw_rect(bounds_rect, Color(0.16, 0.23, 0.11, 0.96))
-	draw_rect(bounds_rect, Color("4a2f1c"), false, 3.0 * k)
-	if _is_3d_runtime():
-		_draw_natural_world_map()
-
-	var clearing_half: Vector2 = _world_map.get("CLEARING_HALF") if _world_map != null else Vector2(192, 192)
-	var clearing_center := world_to_map(Vector2.ZERO)
-	var clearing_size := clearing_half * 2.0 * (WorldCoords3D.PX_TO_UNIT if _is_3d_runtime() else 1.0) * scale_f
-	var clearing_rect := Rect2(clearing_center - clearing_size * 0.5, clearing_size)
-	draw_rect(clearing_rect, Color(0.25, 0.35, 0.22, 0.5))
-	draw_rect(clearing_rect, Color(0.5, 0.65, 0.5, 0.7), false, 1.0)
-
-	_draw_landmarks(scale_f)
-	_draw_exploration_regions()
+	var local := _is_3d_runtime()
+	if local:
+		_draw_natural_world_map(bounds_rect, scale_f)
+	else:
+		draw_rect(bounds_rect, Color(0.16, 0.23, 0.11, 0.96))
+		draw_rect(bounds_rect, Color("4a2f1c"), false, 3.0 * k)
+		var half: Vector2 = _world_map.get("CLEARING_HALF") if _world_map != null else Vector2(192, 192)
+		var clearing := Rect2(world_to_map(Vector2.ZERO) - half * scale_f, half * 2.0 * scale_f)
+		draw_rect(clearing, Color(0.25, 0.35, 0.22, 0.5))
+		draw_rect(clearing, Color(0.5, 0.65, 0.5, 0.7), false, 1.0)
 
 	var vp := _get_camera_viewport_rect()
 	if vp.size.x > 0.0 and vp.size.y > 0.0:
 		var vp_tl := world_to_map(vp.position)
 		var vp_size := vp.size * scale_f
 		var vp_rect := Rect2(vp_tl, vp_size)
-		draw_rect(vp_rect, Color(1.0, 0.9, 0.3, 0.7), false, 2.0)
+		if local:
+			draw_rect(vp_rect, Color("70543e"), false, 3.6 * k)
+		draw_rect(vp_rect, Color("f6d555"), false, 2.0 * k)
 		var cam_center := world_to_map(vp.position + vp.size * 0.5)
 		draw_circle(cam_center, 3.0, Color(1.0, 0.9, 0.3, 0.9))
+	_draw_landmarks(scale_f)
+	_draw_exploration_regions()
 
 
-func _draw_natural_world_map() -> void:
-	var corrupt_a := world_to_map(Vector2(-WorldCoords3D.WORLD_HALF_UNITS, -430.0))
-	var corrupt_b := world_to_map(Vector2(-850.0, 550.0))
-	draw_rect(Rect2(corrupt_a, corrupt_b - corrupt_a), Color(0.18, 0.065, 0.2, 0.92))
-	var north_ridge := PackedVector2Array()
-	var south_ridge := PackedVector2Array()
-	for z in range(-1000, -99, 24):
-		north_ridge.append(world_to_map(Vector2(-850.0 + sin(z * .007) * 27.0, z)))
-	for z in range(100, 1001, 24):
-		south_ridge.append(world_to_map(Vector2(-850.0 + sin(z * .007) * 27.0, z)))
-	draw_polyline(north_ridge, Color(0.5, 0.48, 0.43, 1.0), 7.0, true)
-	draw_polyline(south_ridge, Color(0.5, 0.48, 0.43, 1.0), 7.0, true)
+func _draw_natural_world_map(bounds: Rect2, unit: float) -> void:
+	var center := bounds.get_center()
+	var half := WorldCoords3D.WORLD_HALF_UNITS
+	draw_rect(bounds, Color("e3d3a9"))
+	# 본편의 숲 밀도와 평원에 맞춘 수목 기호. 전역 난수는 쓰지 않는다.
+	var noise := FastNoiseLite.new()
+	noise.seed = Terrain.SEED + 22
+	noise.frequency = 0.0065
+	for z in range(-1080, 1110, 80):
+		for x in range(-780, 1110, 68):
+			var p := Vector2(x, z)
+			if MapLayout3D.DEFENSE_PLAINS.has_point(p) or absf(x - Terrain.river_x(z)) < 53.0:
+				continue
+			var density := noise.get_noise_2d(x, z)
+			if density < 0.08 or p.distance_to(Zones.DUNGEON_CENTER) < 125.0:
+				continue
+			var tip := center + (p + Vector2(24 * sin(z * 0.12 + x * 0.07), 23 * cos(x * 0.11 + z * 0.04))) * unit
+			var r := unit * (19.0 + density * 20.0)
+			draw_circle(tip, r * 1.65, Color("82956128"))
+			draw_line(tip + Vector2(0, r * 0.7), tip + Vector2(0, r * 1.5), Color("6f643d"), 1.2 * k)
+			draw_colored_polygon(PackedVector2Array([tip + Vector2.UP * r * 1.45, tip + Vector2(-r, r), tip + Vector2(r, r)]), Color("536b49cb"))
+	# 서쪽 오염 지대와 방벽의 통로, 동쪽 강과 지류, 실제 유적 입구로 이어지는 길.
+	var west := PackedVector2Array([bounds.position])
 	var river := PackedVector2Array()
-	for z in range(-int(WorldCoords3D.WORLD_HALF_UNITS), int(WorldCoords3D.WORLD_HALF_UNITS) + 1, 12):
-		var x := 336.0 + sin(z * 0.016 / 3.0) * 81.0 + sin(z * 0.033 / 3.0 + 0.7) * 27.0
-		river.append(world_to_map(Vector2(x, z)))
-	draw_polyline(river, Color(0.1, 0.48, 0.65, 1.0), 8.0, true)
-	var portal_world := WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates()["west"])
+	var creek := PackedVector2Array()
+	for z in range(-int(half), int(half) + 1, 16):
+		var edge := Frontier.WALL_X + 68.0 * cos((z - Frontier.WEST_GATE_Z) * 0.011) + 38.0 * sin(z * 0.024)
+		west.append(center + Vector2(edge, z) * unit)
+		river.append(center + Vector2(Terrain.river_x(z), z) * unit)
+		if abs(z) <= 560:
+			creek.append(center + Vector2(Terrain.tributary_center(z), z) * unit)
+	west.append(Vector2(bounds.position.x, bounds.end.y))
+	draw_colored_polygon(west, Color("99818e"))
+	var gap := center + Vector2(Frontier.WALL_X, Frontier.WEST_GATE_Z) * unit
+	for direction in [-1, 1]:
+		var end := Vector2(gap.x, center.y + direction * bounds.size.y * 0.5)
+		draw_line(gap + Vector2(0, direction * 6 * k), end, Color("72604c"), 3 * k)
+		draw_dashed_line(gap + Vector2(0, direction * 6 * k), end, Color("54483e"), 5 * k, 6 * k)
+	draw_polyline(river, Color("50859a"), 42.0 * unit, true)
+	draw_polyline(river, Color("8eb6bf"), 21.0 * unit, true)
+	draw_polyline(creek, Color("6496a6"), 15.0 * unit, true)
+	var trail := PackedVector2Array([center])
+	for p in Zones.DUNGEON_TRAIL:
+		trail.append(center + p * unit)
+	draw_polyline(trail, Color("f5e3bc"), 4.0 * k, true)
+	draw_polyline(trail, Color("987349"), 1.7 * k, true)
+	draw_rect(bounds, Color("6c5138"), false, 2.0 * k)
+	var portal_world := WorldCoords3D.to_world_xz(MapLayout3D.outer_spawn_candidates().west)
 	var portal := world_to_map(Vector2(portal_world.x - 14, portal_world.z))
-	draw_circle(portal, 13.0, Color(0.48, 0.02, 0.75, 0.5))
-	draw_circle(portal, 7.0, Color(0.88, 0.18, 1.0, 1.0))
+	draw_circle(portal, 11 * k, Color("5e3369ad"))
+	draw_circle(portal, 6 * k, Color("35203e"))
+	draw_circle(portal, 4 * k, Color("d2a8ef"))
+	_draw_map_name(portal, "서쪽 포탈" if GameSettings.locale == "ko" else "West portal", true)
+
+
+func _map_name_rect(pos: Vector2, title: String, below: bool) -> Rect2:
+	var px := maxi(13, roundi(15 * k))
+	var w := ceilf(Style.BODY.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x) + 16.0
+	var h := ceilf(Style.BODY.get_height(px)) + 6.0
+	var x := clampf(pos.x - w * 0.5, _map_origin().x + 4, _map_origin().x + _map_container.size.x - w - 4)
+	var y := pos.y + 16 * k if below else pos.y - h - 16 * k
+	return Rect2(Vector2(x, y).round(), Vector2(w, h))
+
+
+func _draw_map_name(pos: Vector2, title: String, below: bool) -> void:
+	var font: Font = Style.BODY
+	var px := maxi(13, roundi(15 * k))
+	var label := _map_name_rect(pos, title, below)
+	draw_rect(label, Color("f5e7c6"))
+	draw_rect(label, Color("694924"), false, 1.25 * k)
+	draw_string(font, label.position + Vector2(0, font.get_ascent(px) + 3), title, HORIZONTAL_ALIGNMENT_CENTER, label.size.x, px, Color("392511"))
 
 
 func _draw_landmarks(scale_f: float) -> void:
+	# 3D 마을에 없는 옛 포탈·성문을 중앙에 겹쳐 그리지 않는다.
+	if _is_3d_runtime():
+		var village := world_to_map(Vector2.ZERO)
+		var icon_size := Vector2(34, 29) * k
+		draw_texture_rect(TOWN_ICON, Rect2(village - icon_size * 0.5, icon_size), false)
+		_draw_map_name(village, "마을" if GameSettings.locale == "ko" else "Village", true)
+		return
 	if _world_map == null:
 		return
 	var font: Font = Style.BODY
@@ -665,13 +784,13 @@ func _draw_landmark_marker(pos: Vector2, color: Color, radius: float, label: Str
 
 ## TASK-EXP-001-2 ExplorationRegion 상태 마커.
 ## UNKNOWN = 회색 외곽선, EXPLORING = 호박색 + 진행도 arc, DISCOVERED = 채워진 초록.
-## 기존 Dungeon landmark와 겹치지 않게 라벨은 marker 하단에 표시한다.
+## 3D에서는 마을 아래쪽의 이름과 구분되도록 북동쪽 표식 위에 표시한다.
 func _draw_exploration_regions() -> void:
 	if _exploration == null or not _exploration.is_inside_tree():
 		return
 	var font: Font = Style.BODY
 	for region in _exploration.get_regions():
-		var pos := world_to_map(_layout_point(region.world_position))
+		var pos := world_to_map(_region_point(region))
 		var state: int = region.get_discovery_state()
 		var col := Color(0.55, 0.62, 0.7, 0.95)
 		var label_suffix := " (?)"
@@ -692,6 +811,10 @@ func _draw_exploration_regions() -> void:
 			var progress: float = _exploration.get_progress(region.region_id)
 			draw_arc(pos, 9.0, -PI / 2.0, -PI / 2.0 + TAU * progress, 24,
 				Color(0.95, 0.75, 0.3, 0.8), 2.0)
+		if _is_3d_runtime():
+			draw_circle(pos, 7.0, Color("4d3520"), false, 1.9)
+			_draw_map_name(pos, region.display_name, false)
+			continue
 		draw_string(font, pos + Vector2(-90, 22) * k, region.display_name + label_suffix,
 			HORIZONTAL_ALIGNMENT_CENTER, 180 * k, maxi(10, roundi(12 * k)), Color(1.0, 1.0, 1.0, 0.9))
 
@@ -703,4 +826,3 @@ func _draw_road_line(road: Array, scale_f: float) -> void:
 	for p in road:
 		pts.append(world_to_map(_layout_point(p)))
 	draw_polyline(pts, Color(0.35, 0.28, 0.18, 0.6), 1.0)
-

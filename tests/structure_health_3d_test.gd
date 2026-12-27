@@ -27,7 +27,22 @@ func _visuals(piece: Node) -> Array:
 	return piece.get_children().filter(func(c): return c.has_meta("wall_visual"))
 
 
+func _click(point: Vector2) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = point
+	root.push_input(motion)
+	await _frames(2)
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.position = point
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		root.push_input(click)
+		await process_frame
+
+
 func _run() -> void:
+	root.size = Vector2i(1280, 720)
 	root.get_node("GameTime").set_auto_advance(false)
 	var main: Node = load("res://scenes/main_3d.tscn").instantiate()
 	root.add_child(main)
@@ -93,8 +108,25 @@ func _run() -> void:
 	gate.take_damage(50)
 	_check(StructureHealth3D.ratio_of(gate) < 1.0 and not StructureHealth3D.is_down(gate) and StructureHealth3D.name_of(gate).ends_with("문"), "gate health and name are readable (%s %.2f)" % [StructureHealth3D.name_of(gate), StructureHealth3D.ratio_of(gate)])
 
-	# 낮 클릭: 수리·업그레이드 창
-	hud.select_structure(piece)
+	hud._event("성벽 아래 알림", true)
+	hud._refresh()
+	await _frames(4)
+	var alert: Rect2 = hud.events.get_global_rect()
+	var label := health._tooltip_rect(alert.position - Vector2(20, 16), Vector2(160, 64))
+	_check(hud.tags.marks.z_index < health.z_index, "health values stay above squad flags")
+	_check(alert.has_area() and label.has_area() and not label.intersects(alert), "wall tooltip avoids the event log")
+	_check(not health._tooltip_rect(hud.dock.get_global_rect().get_center(), Vector2(160, 64)).has_area(), "the command bar hides underlying wall tooltips")
+
+	# 같은 위치에서 원정 편성창이 클릭을 받고, 닫은 뒤에만 목책이 선택된다.
+	var expedition := get_first_node_in_group("expedition_ui")
+	expedition.open()
+	await _frames(4)
+	_check(not health._tooltip_rect(mid, Vector2(160, 64)).has_area(), "opening an expedition hides wall tooltips")
+	await _click(mid)
+	_check(expedition.is_open() and hud.selected_building == null, "clicking expedition controls never selects a wall behind the panel")
+	expedition.close()
+	await _frames(3)
+	await _click(mid)
 	await _frames(3)
 	_check(hud.selected_building == piece and hud.context_panel.visible, "clicking a palisade by day opens its repair window")
 	print("STRUCTURE_HEALTH_ASSERTIONS=%d/%d" % [checks - failures, checks])

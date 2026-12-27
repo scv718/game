@@ -210,15 +210,16 @@ func _refresh_candidate_states() -> void:
 			btn.text = "정원 부족" if btn.disabled else "고용 (0)"
 
 
-func _on_hire_pressed(candidate_id: String) -> void:
-	if WorkerRoster.get_worker(candidate_id) != null:
-		return
+static func hire_worker_candidate(candidate_id: String) -> WorkerData:
 	for c in CANDIDATES:
-		if c.id != candidate_id:
-			continue
-		var worker := WorkerData.new(c.id, c.name, c.job)
-		WorkerRoster.add_worker(worker)
-		break
+		if c.id == candidate_id:
+			var worker := WorkerData.new(c.id, c.name, c.job)
+			return worker if WorkerRoster.add_worker(worker) else null
+	return null
+
+
+func _on_hire_pressed(candidate_id: String) -> void:
+	hire_worker_candidate(candidate_id)
 	_refresh_candidate_states()
 
 

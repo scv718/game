@@ -1,7 +1,7 @@
 extends "res://scripts/command_hud_3d.gd"
 
-## 시간판 HUD(2026-12-22 사용자 선택 "가" + 일꾼 끌어 옮기기 + 부대 휘장).
-## 마을 화면: 왼쪽 위 시간판·자원·오늘 할 일, 건물 처마 간판, 아래 일꾼 선반. 건설판은 B나 건설 단추로 연다.
+## 마을에서는 시간·자원·주요 할 일, 건물 간판을 표시한다.
+## 건설은 B나 건설 단추, 일꾼 배치는 상단 일꾼 수에서 연다.
 ## 배치·전투 화면: 오른쪽 위 정예 초상과 부대 휘장, 지도 위 진지 깃발, 밤에는 아래 명령판.
 ## 두 화면은 elites_open으로 바뀌고(Tab), 밤에는 늘 전투 화면이다. 창 안 내용과 명령은 부모 HUD 것을 그대로 쓴다.
 
@@ -9,6 +9,7 @@ const Style := preload("res://scripts/board_style.gd")
 const Clock := preload("res://scripts/board_clock.gd")
 const Tags := preload("res://scripts/board_tags.gd")
 const Shelf := preload("res://scripts/worker_shelf.gd")
+const Construction := preload("res://scripts/construction_menu.gd")
 const Preview := preload("res://scripts/post_preview_3d.gd")
 const NightPrep := preload("res://scripts/night_prep_3d.gd")
 const NightPrepUI := preload("res://scripts/night_prep_ui.gd")
@@ -27,18 +28,19 @@ const GLYPHS := {
 
 var k := 1.0   # 화면 높이 900을 1로 본 배율
 var plaque: PanelContainer
-var worker_label: Label
+var worker_button: Button
+var workers_open := false
 var food_label: Label
 var gain_labels := {}
 var graves: Button
 var checklist: PanelContainer
 var slat_list: VBoxContainer
+var _task_scroll: ScrollContainer
 var fold: Button
 var report: Button
 var repairs: Button
 var folded := false
-var tray: PanelContainer
-var tray_list: VBoxContainer
+var tray: Construction
 var build_button: Button
 var build_open := false
 var tray_title: Label
@@ -60,7 +62,6 @@ var pan_start := Vector2.ZERO
 var danger_target: Node3D
 var scroll: ScrollContainer
 var _dawn_stock := {}
-var _tray_key := ""
 var _slat_key := ""
 var _glide := Vector3.INF
 var _glide_last := Vector3.INF
@@ -124,7 +125,6 @@ func _rescale() -> void:
 	management_buttons.clear()
 	dock = null
 	_squad_row_key = ""
-	_tray_key = ""
 	_slat_key = ""
 	_squad_key = ""
 	_build_clock()
@@ -184,30 +184,31 @@ func _build_clock() -> void:
 	var face: Rect2 = dial.face()
 	date_label = _say("", dial, 27 * LEFT, Style.BONE, true)
 	date_label.position = face.position + Vector2(10 * s, -5 * s)
-	time_label = _say("", dial, 14 * LEFT, Style.TORCH)
-	time_label.position = Vector2(face.position.x + 11 * s, face.end.y - 25 * s)
+	time_label = _say("", dial, 16 * LEFT, Style.TORCH)
+	time_label.position = Vector2(face.position.x + 11 * s, face.end.y - 28 * s)
 	time_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	var speeds := _row(dial)
 	speeds.add_theme_constant_override("separation", 0)
-	speeds.position = Vector2(face.position.x + 150 * s, face.position.y + face.size.y / 2 - 15 * s)
+	speeds.position = Vector2(face.position.x + 142 * s, face.get_center().y - 18 * s)
 	var entries := [[GameTime.TIME_SCALE_PAUSE, "멈춤 (Space)"], [GameTime.TIME_SCALE_1X, "보통 속도"], [GameTime.TIME_SCALE_2X, "2배속"]]
 	for i in 3:
 		var b := _button("", speeds, GameTime.set_time_scale.bind(entries[i][0]))
 		b.name = "Speed%d" % i
 		b.toggle_mode = true
 		b.tooltip_text = entries[i][1]
-		b.custom_minimum_size = Vector2(32, 30) * s
+		b.custom_minimum_size = Vector2(36, 36) * s
 		_dress(b, StyleBoxEmpty.new(), 12 * LEFT)
 		b.draw.connect(_draw_speed.bind(b, i))
 		speed_buttons.append(b)
 	graves = _button("", dial, _send_action.bind("death_ledger"))
 	graves.name = "Graves"
 	graves.tooltip_text = "죽은 이는 모두 기록되고 한 번 망령으로 돌아온다. 사망 기록부 (L)"
-	_dress(graves, StyleBoxEmpty.new(), 13 * LEFT, false, Color("c8fff5"), Color.WHITE)
+	_dress(graves, StyleBoxEmpty.new(), 15 * LEFT, false, Style.GHOST, Color.WHITE)
 	graves.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	graves.vertical_icon_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	graves.size = Vector2(124 * s, 22 * s)
-	graves.position = face.end - graves.size - Vector2(4, 1) * s
+	graves.clip_text = true
+	graves.custom_minimum_size = Vector2(110, 35) * s
+	graves.size = graves.custom_minimum_size
+	graves.position = face.end - graves.size - Vector2(6 * s, (face.size.y - graves.size.y) * 0.5)
 
 
 func _draw_speed(b: Button, i: int) -> void:
@@ -251,15 +252,22 @@ func _build_resources() -> void:
 		stack.alignment = BoxContainer.ALIGNMENT_CENTER
 		stack.add_theme_constant_override("separation", roundi(-5 * s))
 		stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		resource_labels[entry[0]] = _say("0", stack, 15 * LEFT)
+		resource_labels[entry[0]] = _say("0", stack, 17 * LEFT)
 		gain_labels[entry[0]] = _say("", stack, 12 * LEFT, Style.GOOD)
 	# 오른쪽 위: 사람 수와 식량
 	plaque = _panel(self)
 	plaque.name = "Plaque"
+	# 최초 배치 전 (0, 0)에서 일꾼 단추의 도움말이 떠 첫 Esc를 삼키지 않게 한다.
+	plaque.hide()
 	plaque.add_theme_stylebox_override("panel", Style.wood(9 * k, 3 * k))
 	var people := _row(plaque)
-	people.add_theme_constant_override("separation", roundi(20 * k))
-	worker_label = _count(people, "일꾼", "일꾼 / 민가가 받을 수 있는 사람")
+	people.add_theme_constant_override("separation", roundi(15 * k))
+	worker_button = _button("", people, toggle_workers)
+	worker_button.name = "ManageWorkers"
+	worker_button.tooltip_text = "일꾼 고용과 배치"
+	worker_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	worker_button.custom_minimum_size.y = 30 * k
+	_dress(worker_button, Style.flat(Color("382316"), 4 * k), 16, false, Style.TORCH, Color.WHITE)
 	squad_label = _count(people, "일반병", "지금 병력 / 훈련장 상한")
 	food_label = _count(people, "식량", "지금 식재료와 요리로 버틸 수 있는 날")
 
@@ -288,7 +296,7 @@ func _stock_changed(_id = null, _amount = null) -> void:
 func _food_days() -> int:
 	var need := PopulationConsumption.get_population_count() * int(PopulationConsumption.CONSUMPTION_CONFIG.per_capita_per_day)
 	if need <= 0:
-		return 99
+		return -1
 	var filling := 0
 	for id in VillageResources.FOOD_DEFS:
 		filling += int(VillageResources.get_food(id)) * int(VillageResources.get_food_efficiency(id))
@@ -655,13 +663,11 @@ func _build_board() -> void:
 	move_child(tags, 0)
 	shelf = Shelf.new(self, k)
 	add_child(shelf)
-	tray = _panel(self)
-	tray.name = "BuildTray"
-	tray.add_theme_stylebox_override("panel", Style.wood(11 * k, 3 * k))
-	tray_list = _column(tray)
-	tray_list.add_theme_constant_override("separation", roundi(8 * k))
+	tray = Construction.new(self, k)
+	add_child(tray)
 	build_button = _button("", self, toggle_build)
 	build_button.name = "BuildButton"
+	management_buttons.assign([build_button])
 	build_button.icon = _icon("dock_build")
 	build_button.add_theme_constant_override("icon_max_width", roundi(24 * k))
 	build_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -687,16 +693,10 @@ func _build_board() -> void:
 	events.z_index = 4   # 진지 깃발보다 앞
 	for label in events.get_children():
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.add_theme_font_override("font", Style.head())
-		label.add_theme_font_size_override("font_size", fs(17))
-		label.add_theme_constant_override("outline_size", 6)
-	# 마을 전경 단추도 같은 나무판으로
-	var overview := hud.get_parent().get_node_or_null("VillageOverview3D")
-	if overview != null:
-		for b in [overview._enter, overview._battle]:
-			b.reparent(self)   # 창이 열리면 창 밑으로 들어가게
-			_dress(b, Style.wood(5 * k, 3 * k), 13, false)
-			b.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		label.add_theme_font_override("font", Style.BODY)
+		label.add_theme_font_size_override("font_size", fs(16))
+		label.add_theme_constant_override("outline_size", 1)
+		label.add_theme_stylebox_override("normal", Style.flat(Color(0.10, 0.07, 0.05, 0.94), 6 * k))
 	checklist = _panel(self)
 	checklist.name = "FieldReport"
 	checklist.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
@@ -712,7 +712,12 @@ func _build_board() -> void:
 	fold.tooltip_text = "목록 접기와 펼치기 (V)"
 	fold.add_theme_font_override("font", Style.head())
 	fold.add_theme_font_size_override("font_size", fs(17 * LEFT))
-	slat_list = _column(column)
+	_task_scroll = ScrollContainer.new()
+	_task_scroll.name = "ReportScroll"
+	_task_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.add_child(_task_scroll)
+	slat_list = _column(_task_scroll)
+	slat_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slat_list.add_theme_constant_override("separation", roundi(10 * k * LEFT))
 	slat_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -798,6 +803,7 @@ func toggle_build() -> void:
 	else:
 		build_open = not build_open
 	if build_open:
+		workers_open = false
 		_close_menu()
 		close_context()
 	_refresh()
@@ -838,105 +844,33 @@ func _title_of(asset: String) -> String:
 	return NAMES.get(asset, TownBuilder3D.LABELS.get(asset, asset))
 
 
-## 건설판: 건설 목록(BuildingPlacement3D)에 있는 것을 종류별로 모두 늘어놓는다. 마을과 생산은 첫 줄, 방어는 둘째 줄.
-func _refresh_tray() -> void:
-	var placement := get_tree().get_first_node_in_group("building_placement")
-	var catalog: Array = placement.get_building_catalog().filter(func(e): return e.asset_name != "move")
-	var key := str(catalog.map(func(e): return [e.asset_name, build_reason(e.asset_name)]))
-	if key == _tray_key:
-		return
-	_tray_key = key
-	management_buttons.assign([build_button])
-	for child in tray_list.get_children():
-		tray_list.remove_child(child)
-		child.queue_free()
-	var lines := [_row(tray_list), _row(tray_list)]
-	var groups := {}
-	for line in lines:
-		line.add_theme_constant_override("separation", roundi(18 * k))
-	for entry in catalog:
-		if not groups.has(entry.category):
-			var group := _column(lines[int(entry.category == "Defense")])
-			group.add_theme_constant_override("separation", roundi(3 * k))
-			_say(placement._category_display_name(entry.category), group, 13, Style.TORCH)
-			groups[entry.category] = _row(group)
-			groups[entry.category].add_theme_constant_override("separation", roundi(6 * k))
-		var asset: String = entry.asset_name
-		var reason := build_reason(asset)
-		var b := _button("", groups[entry.category], _pick_build.bind(asset))
-		b.name = "Build_" + asset
-		var cost := "석재 1로 4칸" if asset == "road_stone" else TownBuilder3D.cost_text(_cost_of(asset))
-		b.set_meta("label", "%s (%s)\n%s%s" % [_title_of(asset), cost, BuildingPlacement3D.CATALOG_HINTS.get(asset, "놓을 자리를 눌러 짓기"), "\n지금은 못 짓습니다: " + reason if reason != "" else ""])
-		b.tooltip_text = b.get_meta("label")
-		b.custom_minimum_size = Vector2(86, 98) * k
-		_dress(b, Style.flat(Color(0, 0, 0, 0.27), 4 * k), 14)
-		b.draw.connect(_draw_build.bind(b, _title_of(asset), load("res://ui/build/%s.png" % asset), _cost_of(asset), reason))
-		management_buttons.append(b)
-	var tools := _column(lines[0])
-	tools.alignment = BoxContainer.ALIGNMENT_END
-	var move := _button("건물 옮기기", tools, begin_move)
-	move.name = "Dock_move"
-	move.set_meta("label", "지은 건물 옮기기 (G)")
-	move.tooltip_text = move.get_meta("label")
-	move.icon = _icon("dock_move")
-	move.add_theme_constant_override("icon_max_width", roundi(24 * k))
-	move.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	move.custom_minimum_size = Vector2(128, 44) * k
-	_dress(move, Style.flat(Color(0, 0, 0, 0.27), 6 * k), 13, false)
-	management_buttons.append(move)
-
-
-func _draw_build(b: Button, title: String, picture: Texture2D, cost: Dictionary, reason: String) -> void:
-	var dark := reason != "" or b.disabled
-	var frame := Rect2(5 * k, 5 * k, b.size.x - 10 * k, 47 * k)
-	b.draw_rect(frame.grow(2), Style.tone("d"))
-	b.draw_texture_rect(picture, frame, false, Color(0.4, 0.4, 0.4) if dark else (Color(1.15, 1.15, 1.1) if b.is_hovered() else Color.WHITE))
-	_centered(b, title, frame.end.y + 18 * k, 14, Color(Style.BONE, 0.6) if dark else (Style.TORCH if b.is_hovered() else Style.BONE), true)
-	var line := frame.end.y + 37 * k
-	if reason != "" and not reason.ends_with("부족"):   # 자원이 모자란 것은 아래 비용이 붉어져 보인다
-		_centered(b, reason.trim_prefix("건축 ") if reason.begins_with(EngineerWorks3D.NAME) else "잠김", line, 12, Style.BAD)
-		return
-	if cost.is_empty():
-		_centered(b, "무료", line, 12.5, Style.GOOD)
-		return
-	var size := fs(12.5)
-	var width := 0.0
-	for id in cost:
-		width += 18 * k + Style.BODY.get_string_size(str(cost[id]), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 4 * k
-	var x := (b.size.x - width + 4 * k) / 2
-	for id in cost:
-		b.draw_texture_rect(ItemIcons.texture_for(id), Rect2(x, line - 13 * k, 16 * k, 16 * k), false)
-		x += 18 * k
-		b.draw_string(Style.BODY, Vector2(x, line), str(cost[id]), HORIZONTAL_ALIGNMENT_LEFT, -1, size, Style.BONE if VillageResources.get_amount(id) >= int(cost[id]) else Style.BAD)
-		x += Style.BODY.get_string_size(str(cost[id]), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 4 * k
-
-
 # ── 왼쪽: 매단 널빤지(할 일, 남은 적) ────────────────────────
 
 func _slat(parent: Node, icon: Texture2D, text: String, chip: String, callback: Callable, raid := false) -> Button:
 	var s := k * LEFT
 	var b := _button(text, parent, callback)
-	var box: StyleBox = Style.wood(12 * s, 3 * s)
-	box.pins = true
-	box.raid = raid
-	b.custom_minimum_size = Vector2(330, 48) * s
+	var box := Style.flat(Color("512127") if raid else Color(0.16, 0.105, 0.073, 0.94), 9 * s)
+	box.border_width_left = maxi(2, roundi(3 * k))
+	box.border_color = Color("dd7151") if raid else Color("956338")
+	b.custom_minimum_size = Vector2(370, 47) * s
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.clip_text = true
+	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	b.add_theme_constant_override("icon_max_width", roundi(28 * s))
 	b.add_theme_constant_override("h_separation", roundi(11 * s))
 	if chip != "":
 		var tab := PanelContainer.new()
 		tab.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var brass := Style.flat(Style.tone("b"), 4 * s)
-		brass.content_margin_left = 11 * s
-		brass.content_margin_right = 11 * s
+		var brass := Style.flat(Color("ffd27a18"), 3 * s)
+		brass.content_margin_left = 8 * s
+		brass.content_margin_right = 8 * s
 		tab.add_theme_stylebox_override("panel", brass)
 		b.add_child(tab)
 		var label := _label("", tab)
-		label.add_theme_font_size_override("font_size", fs(13.5 * LEFT))
-		label.add_theme_color_override("font_color", Style.DARK_TEXT)
+		label.add_theme_font_size_override("font_size", fs(15 * LEFT))
+		label.add_theme_color_override("font_color", Style.TORCH)
 		label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
-	_dress(b, box, 14 * LEFT, false)
+	_dress(b, box, 16 * LEFT, false)
 	_fill_slat(b, icon, text, chip)
 	return b
 
@@ -979,6 +913,7 @@ func _again_chip(slat: Button, callback: Callable) -> void:
 	again.offset_right = chip.offset_left - 6 * s
 	again.offset_left = again.offset_right - need.x
 	again.offset_top = chip.offset_top
+	slat.get_theme_stylebox("normal").content_margin_right = -again.offset_left + 6 * s
 	again.offset_bottom = chip.offset_bottom
 
 
@@ -1065,9 +1000,9 @@ func _repeat_prep(prep: Node) -> void:
 	_refresh()
 
 
-## 부모의 창 목록에 밤 준비 창을 더한다.
 func _modal_open() -> bool:
-	return super() or NightPrepUI.is_open_in(get_tree())
+	var expedition := get_tree().get_first_node_in_group("expedition_ui")
+	return (expedition != null and expedition.is_open()) or super() or NightPrepUI.is_open_in(get_tree())
 
 
 ## [이름, 그림, 글, 단추 글, 할 일, 습격 판인지, (있으면) 어제처럼]
@@ -1095,20 +1030,14 @@ func _day_slats() -> Array:
 		return out
 	var places: Array = Shelf.sites(get_tree())
 	if not places.any(func(s): return s is Farm3D):
-		out.append(["farm", _icon("items/crop"), "식재료를 기르는 곳이 없다", "농장 짓기", func(): get_tree().get_first_node_in_group("building_placement")._on_catalog_item_pressed("farm"), false])
-	for site in places:
-		var free: int = site.get_slot_capacity() - WorkerRoster.get_workers_for_workplace(site).size()
-		if free > 0 and not site is Farm3D:
-			var resting: bool = WorkerRoster.get_unassigned().any(func(w): return Shelf.block_reason(w, site) == "")
-			out.append(["hire%d" % site.get_instance_id(), _icon("items/" + ("stone" if site is Quarry3D else "wood")), "%s 일꾼 자리 %d" % [Shelf.title_of(site), free], "보내기" if resting else "고용", fill_site.bind(site), false])
+		out.append(["farm", _icon("items/crop"), "식재료가 필요합니다", "농장 짓기", func(): get_tree().get_first_node_in_group("building_placement")._on_catalog_item_pressed("farm"), false])
+	elif _resource_amount("meal") == 0 and _resource_amount("food") > 0:
+		out.append(["cook", _icon("items/meal_hearty_stew"), "요리할 재료가 있습니다", "요리", func(): ShopInteriorUI.open_in(get_tree(), "svc_kitchen"), false])
 	var fresh := _new_faces()
 	if fresh > 0:
-		out.append(["tavern", _icon("dock_recruit"), "주점에 새 용병 %d명" % fresh, "보기", func(): TavernInteriorUI.open_in(get_tree()), false])
-	if _resource_amount("meal") == 0 and _resource_amount("food") > 0:
-		out.append(["cook", _icon("items/meal_hearty_stew"), "식재료로 요리할 수 있다", "요리", func(): ShopInteriorUI.open_in(get_tree(), "svc_kitchen"), false])
-	out = out.slice(0, 4)
+		out.append(["tavern", _icon("dock_recruit"), "새 용병 %d명" % fresh, "주점", func(): TavernInteriorUI.open_in(get_tree()), false])
 	out.append_array(_prep_slats())
-	out.append(["report", _icon("threat"), ("오늘 밤 적 %d" % coming if coming > 0 else "오늘 밤 습격 없음") + (", 빈 용병 %d" % bench if bench > 0 else ""), "배치", _set_view.bind(true), true])
+	out.append(["report", _icon("threat"), ("오늘 밤 적 %d명" % coming if coming > 0 else "오늘 밤 습격 없음") + (", 미배치 %d명" % bench if bench > 0 else ""), "배치", _set_view.bind(true), true])
 	return out
 
 
@@ -1139,9 +1068,14 @@ func _night_slats() -> Array:
 
 func _refresh_slats(battle: bool) -> void:
 	var rows := _night_slats() if battle else _day_slats()
+	var expedition := get_tree().get_first_node_in_group("expedition_ui")
+	if expedition != null:
+		var notice: String = expedition.hud_notice()
+		if not notice.is_empty():
+			rows.push_front(["expedition", _icon("dock_expedition"), notice, "보기", Callable(expedition, "open"), false])
 	var title := "남은 적  %d" % get_tree().get_nodes_in_group("enemies_3d").size() if battle else ("해 지기 전에" if elites_visible() else "오늘 할 일")
-	fold.text = title
-	slat_list.visible = not folded
+	fold.text = title + ("   +" if folded else "   −")
+	_task_scroll.visible = not folded
 	var key := str([battle, Style.night, rows.map(func(r): return [r[0], r[2], r[3], r[5], r.size()])])
 	if key == _slat_key:
 		return
@@ -1176,6 +1110,8 @@ func _refresh_slats(battle: bool) -> void:
 			b.tooltip_text = "\n".join(_tonight_preview())
 		elif r[0] == "repairs":
 			repairs = b
+		elif r[0] == "prep":
+			b.tooltip_text = r[2]
 		if battle and not (r[4] as Callable).is_valid():
 			b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -1184,12 +1120,30 @@ func _refresh_slats(battle: bool) -> void:
 
 func drop_worker(worker: WorkerData, site: Workplace3D) -> void:
 	var failed: String = Shelf.move(worker, site)
-	_event(failed if failed != "" else ("%s: %s" % [worker.display_name, "쉼터" if site == null else Shelf.title_of(site)]), failed != "")
+	_event(failed if failed != "" else ("%s: %s" % [Shelf.worker_name(worker), "휴식" if site == null else Shelf.title_of(site)]), failed != "")
+	_refresh()
+
+
+func toggle_workers() -> void:
+	if elites_visible() or _building() or _modal_open():
+		return
+	workers_open = not workers_open
+	if workers_open:
+		build_open = false
+		_close_menu()
+		close_context()
 	_refresh()
 
 
 func fill_site(site: Workplace3D) -> void:
-	_event(Shelf.fill(site), false)
+	if not is_instance_valid(site):
+		return
+	var hire := Shelf.available(site) == null
+	var why := Shelf.fill(site)
+	if why.is_empty():
+		_event(("%s에 한 명을 고용해 배치했습니다" if hire else "%s에 한 명을 배치했습니다") % Shelf.title_of(site), false)
+	else:
+		_event(why, true)
 	_refresh()
 
 
@@ -1216,6 +1170,8 @@ func toggle_elites() -> void:
 func _set_view(post: bool) -> void:
 	if elites_open == post or not post and UnitCommand3D.battle_on(get_tree()):
 		return
+	workers_open = false
+	build_open = false
 	elites_open = post
 	if selected_squad != "":
 		close_context()
@@ -1228,6 +1184,7 @@ func _turn_board(phase: int, _day: int) -> void:
 	var night := phase == GameTime.Phase.NIGHT
 	Style.set_night(night)
 	selected_squad = ""
+	workers_open = false
 	_squad_row_key = ""
 	_slat_key = ""
 	if not night:
@@ -1289,8 +1246,8 @@ func _building() -> bool:
 
 ## 판이 가리는 자리인지.
 func covered(rect: Rect2) -> bool:
-	for panel in [top, resource_panel, checklist, plaque, elite_panel, squad_row, context_panel, shelf, tray, build_button, command_tray, unit_panel, dock, flip]:
-		if panel.visible and panel.get_global_rect().intersects(rect):
+	for panel in [top, resource_panel, checklist, plaque, elite_panel, squad_row, context_panel, shelf, tray, build_button, command_tray, unit_panel, dock, flip, map, gate_summary, gate_panel, open_menu]:
+		if is_instance_valid(panel) and panel.visible and panel.get_global_rect().intersects(rect):
 			return true
 	return false
 
@@ -1303,6 +1260,7 @@ func _building_selected(target: Node) -> void:
 
 
 func select_structure(node: Node3D) -> void:
+	workers_open = false
 	selected_squad = ""
 	super(node)
 
@@ -1377,16 +1335,19 @@ func _refresh() -> void:
 	date_label.text = "%d일차" % GameTime.get_day_number()
 	time_label.text = "%s 때까지 %d:%02d" % ["해 뜰" if night else "해 질", int(left) / 60, int(left) % 60]
 	var ghosts := DeathLedger.get_pending_records().size()
-	graves.text = "%d 돌아올 망령" % ghosts if ghosts > 0 else "기록 %d" % DeathLedger.get_death_count()
+	graves.visible = ghosts > 0
+	graves.text = "망령 %d" % ghosts
 	var foes := get_tree().get_nodes_in_group("enemies_3d")
 	dial.set_state(night, GameTime.get_phase_progress(), ghosts, foes.size(), foes.any(func(e): return e.get_meta("tier", "") == "boss"))
 	for id in gain_labels:
 		var gain: int = _dawn_stock[id][1]
 		gain_labels[id].text = "+%d" % gain
 		gain_labels[id].visible = gain > 0 and not night
-	worker_label.text = "%d / %d" % [WorkerRoster.get_count(), SquadCapacity.house_count(get_tree()) * SquadCapacity.RESIDENTS_PER_HOUSE]
+	worker_button.text = "일꾼  %d명  %s" % [WorkerRoster.get_count(), "▴" if workers_open else "▾"]
+	worker_button.tooltip_text = "고용과 배치  ·  민가 빈자리 %d명" % SquadCapacity.spare_housing(get_tree())
 	var days := _food_days()
-	food_label.text = "%d일치" % days if days < 99 else "넉넉함"
+	food_label.get_parent().visible = days >= 0
+	food_label.text = "%d일치" % days if days < 99 else "99일 이상"
 	food_label.add_theme_color_override("font_color", Style.BAD if days < 2 else Style.BONE)
 	flip_post.text = "전투" if battle else "배치"
 	flip_town.disabled = battle
@@ -1394,9 +1355,9 @@ func _refresh() -> void:
 		if entry[0].get_meta("on", []) != [entry[1], night]:
 			entry[0].set_meta("on", [entry[1], night])
 			_dress(entry[0], Style.flat(Style.tone("b"), 6 * k, Style.tone("d"), roundi(3 * k)) if entry[1] else Style.wood(6 * k, 3 * k), 18, true, Style.DARK_TEXT if entry[1] else Style.BONE, Style.DARK_TEXT if entry[1] else Style.TORCH)
-	_refresh_tray()
+	if build_open:
+		tray.refresh()
 	_refresh_slats(battle)
-	shelf.refresh()
 	tags.refresh()
 	if is_instance_valid(preview):
 		preview.sync(not battle and elites_visible())
@@ -1417,15 +1378,29 @@ func _layout() -> void:
 	top.position = Vector2(side, 0)
 	resource_panel.size = Vector2.ZERO
 	resource_panel.position = Vector2(side + 6 * k, dial.custom_minimum_size.y + 4 * k)
-	checklist.size = Vector2.ZERO
-	checklist.position = Vector2(side + 6 * k, resource_panel.position.y + resource_panel.size.y + 15 * k)
-	var left_bottom := checklist.position.y + checklist.get_combined_minimum_size().y
+	var placing := _building()
+	tray.visible = build_open and not placing and not battle
+	checklist.visible = not tray.visible and not placing
+	checklist.position = Vector2(side + 6 * k, resource_panel.position.y + resource_panel.size.y + 10 * k)
+	if tray.visible:
+		tray.position = checklist.position
+		tray.fit(floor_y - tray.position.y)
 	gate_summary.visible = battle and not gate_summary.text.is_empty()
 	gate_summary.size = Vector2(330 * k * LEFT, 0)
+	# 길목 질문·원정·수리·습격이 동시에 떠도 제목과 성문 상태는 항상 화면 안에 둔다.
+	var room := floor_y - checklist.position.y - fold.get_combined_minimum_size().y - gap
+	if gate_summary.visible:
+		room -= gate_summary.size.y + gap
+	var full := ceilf(slat_list.get_combined_minimum_size().y)
+	var height := minf(full, maxf(48.0 * k, floorf(room)))
+	_task_scroll.custom_minimum_size = Vector2(0, height)
+	_task_scroll.mouse_filter = Control.MOUSE_FILTER_STOP if full > height else Control.MOUSE_FILTER_IGNORE
+	checklist.size = Vector2.ZERO
+	var left_bottom := checklist.position.y + checklist.get_combined_minimum_size().y
 	gate_summary.position = Vector2(checklist.position.x, left_bottom + gap)
 	gate_panel.visible = gate_summary.visible and gates_open and gate_list.get_child_count() > 0
 	gate_panel.size = Vector2(256, 0)
-	gate_panel.position = Vector2(gate_summary.position.x + 330 * k * LEFT + gap, checklist.position.y)
+	gate_panel.position = Vector2(checklist.position.x + checklist.size.x + gap, checklist.position.y)
 	gate_panel.z_index = 5
 	# 오른쪽 아래
 	dock.size = Vector2.ZERO
@@ -1435,22 +1410,13 @@ func _layout() -> void:
 	for b in [flip_town, flip_post]:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var right_bottom := flip.position.y - gap
-	var overview := hud.get_parent().get_node_or_null("VillageOverview3D")
-	if overview != null:
-		var x := view.x - side
-		for b in [overview._enter, overview._battle]:
-			b.size = Vector2.ZERO
-			x -= b.size.x
-			b.position = Vector2(x, right_bottom - b.size.y)
-			x -= 6 * k
-		right_bottom -= overview._enter.size.y + gap
 	if open_menu != null:
 		open_menu.size = Vector2.ZERO
 		open_menu.position = Vector2(view.x - side - open_menu.size.x, dock.position.y - open_menu.size.y - 4 * k)
 	# 오른쪽 위
-	plaque.visible = not post
 	plaque.size = Vector2.ZERO
 	plaque.position = Vector2(view.x - side - plaque.size.x, 0)
+	plaque.visible = not post
 	elite_panel.visible = post
 	elite_panel.size = Vector2.ZERO
 	elite_panel.position = Vector2(view.x - side - elite_panel.size.x, 0)
@@ -1458,16 +1424,26 @@ func _layout() -> void:
 	squad_row.size = Vector2.ZERO
 	squad_row.position = Vector2(view.x - side - 12 * k - squad_row.size.x, elite_panel.size.y + 5 * k)
 	var ceiling := 12 * k + (plaque.size.y if not post else elite_panel.size.y + (squad_row.size.y if squad_row.get_child_count() > 0 else 0.0))
-	map.visible = GameSettings.show_minimap
-	map.size = Vector2(196, 144)
+	if post or placing or context_panel.visible or tray.visible or _modal_open():
+		workers_open = false
+	shelf.visible = workers_open
+	if workers_open:
+		shelf.refresh()
+		shelf.fit(Vector2(view.x - side, ceiling), right_bottom)
+	# 작은 화면에서는 부대 휘장 밑에 실제로 남은 높이만 사용한다.
+	var map_h := minf(144.0, right_bottom - ceiling - gap)
+	map.visible = GameSettings.show_minimap and not placing and open_menu == null and map_h >= 88
+	map.size = Vector2(196, 144) * clampf(map_h / 144.0, 0.60, 1.0)
 	map.position = Vector2(view.x - side - map.size.x, right_bottom - map.size.y)
+	if workers_open and map.get_rect().intersects(shelf.get_rect()):
+		map.hide()
 	scroll.custom_minimum_size.y = minf(context.get_combined_minimum_size().y, maxf(90, right_bottom - ceiling - 40 * k))
 	context_panel.size = Vector2(minf(maxf(RIGHT_W, 336 * k), 420), 0)
 	_position_window(context_panel, Vector2(view.x - side - context_panel.size.x, ceiling), ceiling if not context_panel.has_meta("pc_position") else 0.0, right_bottom)
 	if map.visible and context_panel.visible and context_panel.get_rect().intersects(map.get_rect()):
 		map.position = Vector2(context_panel.position.x - map.size.x - gap, map.position.y)
-		if map.position.y < squad_row.position.y + squad_row.size.y and post:
-			map.position.y = squad_row.position.y + squad_row.size.y + gap
+		if map.position.x < checklist.position.x + checklist.size.x + gap or map.get_rect().intersects(context_panel.get_rect()):
+			map.hide()
 	# 가운데 아래
 	unit_panel.visible = unit_panel.visible and battle
 	unit_panel.size = Vector2(396 * k, 0)
@@ -1476,30 +1452,25 @@ func _layout() -> void:
 	elite_commands.visible = command_tray.visible
 	command_tray.size = Vector2.ZERO
 	command_tray.position = Vector2((view.x - command_tray.size.x) / 2, floor_y - command_tray.size.y)
-	shelf.visible = not post and not _building()
-	shelf.size = Vector2.ZERO
-	shelf.position = Vector2(side + 4 * k, floor_y - shelf.size.y)
-	tray.visible = build_open and not _building()
-	tray.size = Vector2.ZERO
-	build_button.visible = not battle and not _building()
-	build_button.text = "건설 닫기 (B)" if tray.visible else "건설 (B)"
+	build_button.visible = not battle and not placing
+	build_button.text = "닫기 (B)" if tray.visible else "건설 (B)"
+	build_button.custom_minimum_size = Vector2(116 * k, 46 * k)
 	build_button.size = Vector2.ZERO
-	var tray_top := floor_y - tray.size.y
-	# 건설판은 가운데. 일터가 많거나 할 일 목록이 길면 오른쪽으로 비켜선다
-	var from := shelf.position.x + shelf.size.x + gap if shelf.visible else side
-	if tray.visible and left_bottom > tray_top:
-		from = maxf(from, checklist.position.x + checklist.size.x + gap)
-	var wide := tray.size.x if tray.visible else build_button.size.x
-	var middle := clampf((view.x - wide) / 2, from, maxf(from, dock.position.x - wide - gap))
-	tray.position = Vector2(middle, tray_top)
-	build_button.position = Vector2(middle + (wide - build_button.size.x) / 2, (tray_top - 4 * k if tray.visible else floor_y) - build_button.size.y)
+	build_button.position = Vector2(dock.position.x - gap - build_button.size.x, floor_y - build_button.size.y)
 	var base: Control = unit_panel if unit_panel.visible else (command_tray if battle else build_button)
 	tray_title.visible = battle and not unit_panel.visible
 	tray_title.text = "모두에게 명령"
 	tray_title.size = Vector2.ZERO
 	tray_title.position = Vector2(base.position.x + (base.size.x - tray_title.size.x) / 2, base.position.y - tray_title.size.y - 2 * k)
-	events.size = Vector2(minf(620 * k, view.x - 2 * side), 0)
-	events.position = Vector2((view.x - events.size.x) / 2, (tray_title.position.y if tray_title.visible else base.position.y) - events.get_combined_minimum_size().y - gap)
+	if map.visible and (map.get_rect().intersects(base.get_rect()) or (gate_panel.visible and map.get_rect().intersects(gate_panel.get_rect()))):
+		map.hide()
+	var event_left := tray.position.x + tray.size.x + gap if tray.visible else checklist.position.x + checklist.size.x + gap
+	var event_right := dock.position.x - gap
+	if battle and map.visible:
+		event_right = minf(event_right, map.position.x - gap)
+	events.size = Vector2(minf(510 * k, maxf(110.0, event_right - event_left)), 0)
+	var bottom := tray_title.position.y if tray_title.visible else (base.position.y if base.visible else floor_y)
+	events.position = Vector2((event_right + event_left - events.size.x) * 0.5, bottom - events.get_combined_minimum_size().y - gap)
 	squad_window.fit()
 	core_alert.position = Vector2((view.x - 600) / 2, 120)
 	core_alert.size = Vector2(600, 0)
@@ -1558,6 +1529,9 @@ func _input(event: InputEvent) -> void:
 				dragging = null
 			if event.button_index == MOUSE_BUTTON_MIDDLE:
 				panning = false
+		elif workers_open and not shelf.get_global_rect().has_point(event.position) and not worker_button.get_global_rect().has_point(event.position):
+			workers_open = false
+			_layout()
 		elif open_menu != null and not open_menu.get_global_rect().has_point(event.position) and not menu_anchor.get_global_rect().has_point(event.position):
 			_close_menu()
 	elif event is InputEventMouseMotion:
@@ -1571,6 +1545,9 @@ func _input(event: InputEvent) -> void:
 				camera.pan_camera(camera.ground_point_from_screen(pan_start) - camera.ground_point_from_screen(event.position))
 			pan_start = event.position
 			accept_event()
+	elif event is InputEventKey and event.pressed and workers_open and event.keycode == KEY_ESCAPE and not _modal_open():
+		toggle_workers()
+		accept_event()
 	elif event is InputEventKey and event.pressed and open_menu != null:
 		_close_menu()
 		if event.keycode == KEY_ESCAPE:
@@ -1584,6 +1561,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	var expedition := get_tree().get_first_node_in_group("expedition_ui")
+	if expedition != null and expedition.is_open():
+		return
 	if build_open and event.is_action_pressed("ui_cancel") and not _building() and not _window_open():
 		toggle_build()
 		get_viewport().set_input_as_handled()

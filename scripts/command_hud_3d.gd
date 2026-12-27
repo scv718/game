@@ -13,7 +13,8 @@ const PALETTE := DESIGN.WOOD_PALETTE
 const RIGHT_W := 340.0          # 오른쪽 아래 선택 창 폭
 const SQUAD_COLORS := [Color("d77a68"), Color("79a9ce"), Color("79b69b"), Color("c8a65e"), Color("a88fc2")]
 const RESOURCE_NAMES := {"gold": "골드", "wood": "목재", "stone": "석재", "food": "식재료", "meal": "요리"}
-const TOAST_SECONDS := 8.0
+const TOAST_SECONDS := 3.0
+const ALERT_SECONDS := 6.0
 const RESOURCES := [["gold", "gold"], ["wood", "wood"], ["stone", "stone"], ["food", "food"], ["meal", "meal"]]
 
 var hud: CanvasLayer
@@ -73,9 +74,13 @@ var gate_cursor := 0
 var elites_open := false
 var pulse := 0.0
 var _clock := 0.0
+var _resume_speed := 1.0
 
 
 func _ready() -> void:
+	GameTime.time_scale_changed.connect(func(value: float):
+		if value > 0:
+			_resume_speed = value)
 	name = "CommandHUD"
 	add_to_group("command_hud_3d")
 	hud = get_parent()
@@ -100,7 +105,10 @@ func _ready() -> void:
 	hud.get_node("TacticalCommandUI3D/TacticalPanel").hide()
 	hud.get_node("TacticalCommandUI3D").mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for path in ["TavernRecruitmentUI", "InnRosterUI", "DeathLedgerView"]:
-		(hud.get_node(path) as Control).z_index = 50
+		var window := hud.get_node(path) as Control
+		window.z_index = 50
+		# 클릭은 z_index와 무관하게 노드 순서를 따른다. 실내 버튼 아래 미니맵이 먼저 받지 않도록 한다.
+		hud.move_child.call_deferred(window, -1)
 	_ensure_town_builder()
 	_ensure_squad_roster()
 	_ensure_villager_life()
@@ -872,7 +880,7 @@ func _build_events() -> void:
 	events.alignment = BoxContainer.ALIGNMENT_BEGIN
 	events.add_theme_constant_override("separation", 2)
 	add_child(events)
-	for i in 4:
+	for i in 2:
 		var label := _label("", events)
 		label.add_theme_font_size_override("font_size", 14)
 		label.add_theme_constant_override("outline_size", 4)
@@ -1651,6 +1659,7 @@ func _farm_window(farm: Farm3D) -> void:
 
 
 const QUARRY_SITE := preload("res://scripts/medieval_quarry_site_3d.gd")
+const SiteActions := preload("res://scripts/worker_shelf.gd")
 
 
 func _work_site_window(site: Workplace3D) -> void:
@@ -1714,7 +1723,7 @@ func _work_site_worker_list(site: Workplace3D, workers: Array, night: bool) -> v
 
 func _work_site_worker_row(site: Workplace3D, worker: WorkerData, night: bool) -> void:
 	var row := _row(context)
-	var name_label := _label(worker.display_name, row)
+	var name_label := _label(SiteActions.worker_name(worker), row)
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var state := _muted(_label("", row), 12)
@@ -1745,13 +1754,24 @@ func _available_site_workers(site: Workplace3D) -> Array[WorkerData]:
 	var waiting := WorkerRoster.get_unassigned()
 	if site is Farm3D:
 		return waiting.filter(func(worker): return worker.job == WorkerData.Job.FARMER and WorkerRoster.get_actor(worker) == null)
-	return waiting
+	return waiting.filter(func(worker): return worker.job != WorkerData.Job.FARMER and WorkerRoster.get_actor(worker) == null)
 
 
 func _work_site_assignment(site: Workplace3D, title: String) -> void:
 	var waiting := _available_site_workers(site)
 	if waiting.is_empty():
-		_muted(_label("대기 농부 없음 · 주점에서 고용" if site is Farm3D else "대기 인력 없음", context), 12)
+		if site is Farm3D:
+			var reason := SiteActions.fill_block(site)
+			var hire := _button("농부 고용 후 배치", context, func():
+				var error := SiteActions.fill(site)
+				_event("농부를 고용해 배치했습니다" if error.is_empty() else error, not error.is_empty())
+				_refresh_context())
+			hire.name = "HireFarmer"
+			hire.disabled = not reason.is_empty()
+			if hire.disabled:
+				_muted(_label(reason, context), 13)
+		else:
+			_muted(_label("대기 인력 없음", context), 12)
 		return
 	var row := _row(context)
 	var picker := OptionButton.new()
@@ -1762,7 +1782,7 @@ func _work_site_assignment(site: Workplace3D, title: String) -> void:
 	picker.tooltip_text = "광장의 대기 인력"
 	row.add_child(picker)
 	for worker in waiting:
-		picker.add_item(worker.display_name)
+		picker.add_item(SiteActions.worker_name(worker))
 		picker.set_item_metadata(picker.item_count - 1, worker.id)
 	var assign := _button("배치", row, func():
 		var worker := WorkerRoster.get_worker(str(picker.get_selected_metadata()))
@@ -1773,7 +1793,7 @@ func _work_site_assignment(site: Workplace3D, title: String) -> void:
 			elif is_instance_valid(site):
 				assigned = WorkerRoster.move_to_site(worker, site)
 			if assigned:
-				_event("%s · %s 배치" % [worker.display_name, title], false)
+				_event("%s · %s 배치" % [SiteActions.worker_name(worker), title], false)
 			else:
 				_event("%s에 배치할 수 없습니다" % title, true)
 		_refresh_context())
@@ -2099,12 +2119,12 @@ func _context_signature() -> String:
 				gate_state += _tower_soldier_hint(tower)
 	if is_instance_valid(selected_building) and selected_building is Farm3D:
 		var farm := selected_building as Farm3D
-		var farmers := WorkerRoster.get_workers_for_workplace(farm).map(func(worker): return [worker.id, worker.display_name])
-		var waiting := _available_site_workers(farm).map(func(worker): return [worker.id, worker.display_name])
+		var farmers := WorkerRoster.get_workers_for_workplace(farm).map(func(worker): return [worker.id, SiteActions.worker_name(worker)])
+		var waiting := _available_site_workers(farm).map(func(worker): return [worker.id, SiteActions.worker_name(worker)])
 		gate_state += "farm" + JSON.stringify([farm.crop_definition.id, farmers, waiting, SiegeTarget3D.is_destroyed(farm)])
 	if is_instance_valid(selected_building) and selected_building.has_meta("work_site"):
-		var crew := QUARRY_SITE.miners_of(selected_building).map(func(worker): return [worker.id, worker.display_name])
-		var waiting := WorkerRoster.get_unassigned().map(func(worker): return [worker.id, worker.display_name])
+		var crew := QUARRY_SITE.miners_of(selected_building).map(func(worker): return [worker.id, SiteActions.worker_name(worker)])
+		var waiting := WorkerRoster.get_unassigned().map(func(worker): return [worker.id, SiteActions.worker_name(worker)])
 		gate_state += "site" + JSON.stringify([QUARRY_SITE.level_of(selected_building), crew, waiting,
 			QUARRY_SITE.hire_block_reason(selected_building), QUARRY_SITE.upgrade_block_reason(selected_building)])
 	if is_instance_valid(selected_building) and CoreUpgrades.supports(selected_building):
@@ -2193,7 +2213,7 @@ func _core_failed(_core: Node) -> void:
 	core_alert.show()
 
 
-## 알림은 화면 위쪽에 잠깐 띄웠다가 사라진다. 전체 기록은 event_items에 남는다.
+## 알림은 두 건까지만 잠깐 띄운다. 최근 기록은 event_items에 남는다.
 func _event(text: String, urgent: bool) -> void:
 	event_items.push_front({"text": text, "urgent": urgent, "time": _clock})
 	if event_items.size() > 40:
@@ -2204,7 +2224,17 @@ func _event(text: String, urgent: bool) -> void:
 func _refresh_toasts() -> void:
 	if events == null:
 		return
-	var showing: Array = event_items.filter(func(entry): return _clock - float(entry.time) < TOAST_SECONDS).slice(0, 4)
+	var showing: Array[Dictionary] = []
+	for entry in event_items:
+		var age := _clock - float(entry.time)
+		if age >= ALERT_SECONDS:
+			break
+		if not entry.urgent and age >= TOAST_SECONDS:
+			continue
+		if showing.is_empty() or showing[0].text != entry.text:
+			showing.append(entry)
+		if showing.size() == 2:
+			break
 	var signature := ",".join(showing.map(func(entry): return "%s@%s" % [entry.text, entry.time]))
 	if events.get_meta("signature", "") == signature:
 		return
@@ -2244,7 +2274,7 @@ func _draw_map_selection() -> void:
 
 
 func _modal_open() -> bool:
-	for group_name in ["recruitment_ui", "inn_roster_ui", "village_supply_ui", "world_map_overlay", OperationsBoard3D.GROUP, TavernInteriorUI.GROUP, ShopInteriorUI.GROUP, MercDetailWindow3D.GROUP]:
+	for group_name in ["recruitment_ui", "inn_roster_ui", "death_ledger_view", "village_supply_ui", "world_map_overlay", OperationsBoard3D.GROUP, TavernInteriorUI.GROUP, ShopInteriorUI.GROUP, MercDetailWindow3D.GROUP]:
 		var window := get_tree().get_first_node_in_group(group_name)
 		if window is Control and window.visible:
 			return true
@@ -2280,5 +2310,5 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		toggle_elites()
 		get_viewport().set_input_as_handled()
 	elif event.keycode == KEY_SPACE and not _modal_open():
-		GameTime.set_time_scale(GameTime.TIME_SCALE_1X if GameTime.get_time_scale() == GameTime.TIME_SCALE_PAUSE else GameTime.TIME_SCALE_PAUSE)
+		GameTime.set_time_scale(_resume_speed if GameTime.get_time_scale() == GameTime.TIME_SCALE_PAUSE else GameTime.TIME_SCALE_PAUSE)
 		get_viewport().set_input_as_handled()

@@ -489,10 +489,21 @@ func _check_map(main: Node) -> void:
 	_check(not overlay.is_open(), "the map does not open by itself")
 	overlay.open_party(roads.parties[0].id)
 	await process_frame
-	_check(overlay.is_open() and map._info.has_node("Answer_0") and map._info.has_node("Answer_1"), "the note offers the answers")
-	map._info.get_node("Answer_0").pressed.emit()
+	root.size = Vector2i(960, 540)
+	for frame in 8:
+		await process_frame
+	# 크기가 바뀌면 하단 버튼도 새로 생성된다. 실제로 표시 중인 지도의 배지를 다시 찾는다.
+	button = get_first_node_in_group("command_hud_3d").find_child("Dock_map", true, false)
+	_check(is_instance_valid(button) and button.has_node("RoadAsk") and button.get_node("RoadAsk").visible, "the new map button keeps the pending question after resizing")
+	var first := map._info.find_child("Answer_1", true, false) as Button
+	var skip := map._info.get_node_or_null("Answer_0") as Button
+	_check(overlay.is_open() and is_instance_valid(skip) and is_instance_valid(first), "the note offers the answers")
+	_check(map.get_global_rect().encloses(map._panel.get_global_rect()) and is_instance_valid(skip) and map.get_global_rect().encloses(skip.get_global_rect()), "the whole note and skip action fit at 960x540")
+	_check(is_instance_valid(first) and map._choices.get_global_rect().has_point(first.get_global_rect().get_center()), "a choice is accessible inside the scrolling list")
+	if skip != null:
+		skip.pressed.emit()
 	await process_frame
-	_check(roads.asking().is_empty() and not map._info.has_node("Answer_0") and not button.get_node("RoadAsk").visible, "after passing by, the marks go away")
+	_check(roads.asking().is_empty() and not map._info.has_node("Answer_0") and is_instance_valid(button) and button.has_node("RoadAsk") and not button.get_node("RoadAsk").visible, "after passing by, the marks go away")
 	_pass_day()
 	await process_frame
 	_check(map.selected == "" and map._pins.is_empty() and a.alive, "when the party is home its note closes")

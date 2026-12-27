@@ -48,6 +48,10 @@ var _count: Label
 var _caravan_note: Label
 var _panel: PanelContainer
 var _info: VBoxContainer
+# 파견·교역 쪽지에서 내용이 긴 목록만 스크롤한다.
+var _choices: ScrollContainer
+var _max_list_height := 0.0
+var _selected_market: Button
 var _zoom_box: VBoxContainer
 var _caravan_line := PackedVector2Array()
 var _party_list: VBoxContainer
@@ -72,7 +76,6 @@ func _ready() -> void:
 	var column := VBoxContainer.new()
 	_card.add_child(column)
 	column.add_theme_constant_override("separation", 1)
-	Kit.label(column, "대륙 전도", "Head")
 	for state in STATE_KO:
 		var row := HBoxContainer.new()
 		column.add_child(row)
@@ -82,7 +85,7 @@ func _ready() -> void:
 		sample.draw.connect(_draw_sample.bind(sample, state))
 		row.add_child(sample)
 		Kit.label(row, STATE_KO[state], "Small")
-	Kit.label(column, "휠로 확대, 끌어서 이동", "Small")
+	_card.tooltip_text = "휠로 확대하거나 축소합니다. 지도를 끌어 이동합니다."
 	_count = Kit.label(column, "", "Accent")
 	_caravan_note = Kit.label(column, "", "Good")
 	_party_list = VBoxContainer.new()
@@ -93,6 +96,7 @@ func _ready() -> void:
 	_panel.name = "SitePanel"
 	_info = VBoxContainer.new()
 	_panel.add_child(_info)
+	_panel.minimum_size_changed.connect(_place_panel, CONNECT_DEFERRED)
 	_zoom_box = VBoxContainer.new()
 	add_child(_zoom_box)
 	for entry in [["+", "확대", WHEEL_STEP * WHEEL_STEP], ["−", "축소", 1.0 / WHEEL_STEP / WHEEL_STEP]]:
@@ -129,6 +133,7 @@ func show_at(sheet: Rect2, scale_k: float) -> void:
 		_card.find_child("Sample_" + state, true, false).custom_minimum_size = Vector2(46, 20) * k
 	_card.position = Vector2(12, 12) * k
 	_card.reset_size()
+	_info.add_theme_constant_override("separation", maxi(4, roundi(6 * k)))
 	for b in _zoom_box.get_children():
 		b.custom_minimum_size = Vector2(38, 38) * k
 		for state in ["normal", "hover", "pressed"]:
@@ -250,6 +255,8 @@ func _refresh() -> void:
 	_fill_party_list()
 	_card.reset_size()
 	_live.clear()
+	_choices = null
+	_selected_market = null
 	Kit.clear(_info)
 	var chosen := _party_of(selected)
 	if chosen.is_empty() and selected.begins_with("party:"):   # 보고 있던 일행이 돌아왔다
@@ -261,7 +268,7 @@ func _refresh() -> void:
 	if not chosen.is_empty():
 		_fill_party(chosen)
 	elif Data.GATES.has(selected):
-		Kit.label(_info, Data.GATES[selected][0], "Title")
+		_heading(Data.GATES[selected][0])
 		Kit.label(_info, Data.GATES[selected][3], "", true)
 	elif selected != "":
 		_fill_site()
@@ -272,8 +279,58 @@ func _refresh() -> void:
 
 
 func _place_panel() -> void:
-	_panel.reset_size()
-	_panel.position = Vector2(size.x - _panel.size.x - 12 * k, 12 * k)
+	if not is_inside_tree() or not _panel.visible:
+		return
+	var pad := ceilf(12 * k)
+	var need := _panel.get_combined_minimum_size()
+	if is_instance_valid(_choices):
+		# 창 안쪽의 지도에는 별도 클리핑 경계가 있어 실제 지도 높이를 사용한다.
+		var list := _choices.get_child(0) as Control
+		var rows := minf(_max_list_height, ceilf(list.get_combined_minimum_size().y) + 2)
+		need.y += minf(rows, maxf(0, floorf(size.y - pad * 2) - need.y))
+	_panel.size = need.ceil()
+	_panel.position = Vector2(floorf(size.x - _panel.size.x - pad), pad)
+	queue_redraw()
+
+
+func _choice_list(id: String, height: float) -> VBoxContainer:
+	_choices = ScrollContainer.new()
+	_choices.name = id
+	_choices.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_choices.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_info.add_child(_choices)
+	_max_list_height = height * k
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", roundi(3 * k))
+	_choices.add_child(list)
+	_choices.resized.connect(_show_choice, CONNECT_DEFERRED)
+	list.resized.connect(_show_choice, CONNECT_DEFERRED)
+	return list
+
+
+func _show_choice() -> void:
+	if not is_instance_valid(_choices) or not _choices.is_inside_tree():
+		return
+	if is_instance_valid(_selected_market):
+		# 가운데에 맞춰 선택한 행의 위·아래가 소수점 배율에서도 잘리지 않게 한다.
+		_choices.scroll_vertical = roundi(_selected_market.get_rect().get_center().y - _choices.size.y * 0.5)
+	elif _choices.name == "Escorts":
+		_choices.scroll_vertical = _escort_scroll
+
+
+func _heading(title: String, detail := "") -> void:
+	var head := HBoxContainer.new()
+	_info.add_child(head)
+	var place := Kit.label(head, title, "Head")
+	place.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	place.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	place.mouse_filter = Control.MOUSE_FILTER_PASS
+	place.tooltip_text = title + ("\n" + detail if detail != "" else "")
+	var close := Kit.close_button(head, "", select.bind(""))
+	close.name = "CloseSite"
+	close.tooltip_text = "선택한 곳 닫기"
+	close.custom_minimum_size.x = 36 * k
 
 
 func _update() -> void:
@@ -284,20 +341,17 @@ func _update() -> void:
 
 func _fill_site() -> void:
 	var state := state_of(selected)
-	Kit.label(_info, Data.SITES[selected][0], "Title")
-	var locked: bool = _roads.is_locked(selected)
-	if locked:
-		Kit.label(_info, "잠김", "Bad")
-	elif selected != Data.HOME:
-		Kit.label(_info, STATE_KO[state], {"linked": "Good", "open": "Accent", "unknown": "Small"}[state])
 	var special := Data.is_special(selected)
-	if special:
-		Kit.label(_info, Data.SITES[selected][4], "", true)
+	var detail: String = Data.SITES[selected][4] if special else ""
+	_heading(_site_name(selected), detail)
+	var locked: bool = _roads.is_locked(selected)
+	if special and not (state == "linked" and Data.SPECIALTY.has(selected)) and (_plan.is_empty() or locked):
+		Kit.label(_info, detail, "", true)
 	if state == "linked":
 		if Data.SPECIALTY.has(selected):
 			_fill_trade()
 		elif not special:
-			Kit.label(_info, "이웃한 길목을 이을 수 있습니다.", "", true)
+			Kit.label(_info, "연결 완료  ·  이웃한 길목으로 갈 수 있습니다.", "Good", true)
 		return
 	if locked:
 		Kit.label(_info, _roads.party_block(selected) + ".", "", true)
@@ -338,10 +392,7 @@ func _fill_send() -> void:
 	if _plan.is_empty():
 		Kit.label(_info, _roads.party_block(selected) + ".", "", true)
 		return
-	_info.add_child(HSeparator.new())
-	Kit.label(_info, "길 이을 일행", "Head")
-	Kit.label(_info, "지나는 길목 %d곳이 모두 이어집니다." % _plan.new.size() if _plan.new.size() > 1 else "이 길목이 이어집니다.")
-	Kit.label(_info, "%d일차 아침에 돌아옵니다." % (_roads._today() + _plan.nights), "Good")
+	_pair("새 길목  %d곳" % _plan.new.size(), "%d일차 아침 귀환" % (_roads._today() + _plan.nights), "", "Good")
 	var load_row := HBoxContainer.new()
 	load_row.name = "Load"
 	_info.add_child(load_row)
@@ -350,29 +401,28 @@ func _fill_send() -> void:
 		var need := Kit.label(load_row, str(_plan.cost[id]), "Num")
 		need.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_live.append(func(): need.add_theme_color_override("font_color", Kit.PAGE.TEXT if _roads._res().get_amount(id) >= _plan.get("cost", {}).get(id, 0) else Kit.PAGE.BAD))
-	_info.add_child(HSeparator.new())
 	if _plan.risk > 0.0:
-		_pair("도적을 만날 위험", "%d%%,  %d명" % [maxi(1, roundi(_plan.risk * 100)), _plan.foes], "", "Bad")
+		_pair("도적 %d명" % _plan.foes, "조우 확률 %d%%" % maxi(1, roundi(_plan.risk * 100)), "", "Bad")
 	else:
-		Kit.label(_info, "처음 보내는 일행은 도적을 만나지 않습니다.", "Good", true)
+		Kit.label(_info, "첫 파견은 도적을 만나지 않습니다.", "Good")
 	_escorts = _escorts.filter(func(id): return _roads.escort_block(id, _escorts.slice(0, _escorts.find(id))) == "")
-	_pair("호위", "%d / %d명" % [_escorts.size(), Data.ESCORT_MAX], "Head", "Small")
+	_pair("호위", "%d / %d명" % [_escorts.size(), Data.ESCORT_MAX], "", "Small")
 	_fill_escorts()
 	if _escorts.is_empty():
 		if _plan.risk > 0.0:
-			Kit.label(_info, "호위가 없으면 도적에게 집니다. 하루 늦어지고 %d골드를 더 씁니다." % int(_plan.cost.gold * Data.LOSE_GOLD), "Small", true)
+			Kit.label(_info, "호위 없이 만나면 하루 지연 · %d골드 추가" % int(_plan.cost.gold * Data.LOSE_GOLD), "Bad", true)
 	else:
-		var end: Dictionary = _roads.forecast(_escorts, _plan.foes)
-		var hp := "체력 약 %d%%가 남습니다." % roundi(end.hp * 100)
-		if end.sure and end.hp >= 0.35:
-			Kit.label(_info, "도적을 만나면 이기고 " + hp, "Good", true)
-		else:
-			Kit.label(_info, "도적을 만나면 집니다." if end.never else "도적을 만나면 아슬아슬합니다.", "Bad", true)
+		if _plan.risk > 0.0:
+			var end: Dictionary = _roads.forecast(_escorts, _plan.foes)
+			if end.sure and end.hp >= 0.35:
+				Kit.label(_info, "승리 예상  ·  남는 체력 약 %d%%" % roundi(end.hp * 100), "Good", true)
+			else:
+				Kit.label(_info, "패배 예상" if end.never else "승부가 불확실합니다.", "Bad")
 		var share := roundi(_roads.night_share(_escorts) * 100)
-		Kit.label(_info, "밤 전투력이 약 %d%% 줄어듭니다." % share if share > 0 else "쉬던 용병이라 밤 전투력은 그대로입니다.", "Bad" if share > 0 else "Good", true)
+		Kit.label(_info, "밤 전투력 약 −%d%%" % share if share > 0 else "밤 전투력 변화 없음", "Bad" if share > 0 else "Good")
 	var to := selected
 	_add_primary("LinkButton", "일행 보내기", func(): return _roads.party_block(to, _escorts), func(): _roads.send_party(to, _escorts))
-	Kit.label(_info, "해 지기 전에는 취소할 수 있습니다.", "Small")
+	Kit.label(_info, "해가 지기 전까지 취소 가능", "Small")
 
 
 func _fill_escorts() -> void:
@@ -384,15 +434,8 @@ func _fill_escorts() -> void:
 	for m in mercs:
 		why[m.id] = "" if m.id in _escorts else _roads.escort_block(m.id, _escorts)
 	mercs.sort_custom(func(a, b): return (why[a.id] == "") and (why[b.id] != ""))
-	var scroll := ScrollContainer.new()
-	scroll.name = "Escorts"
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size.y = (minf(mercs.size(), 3.5) * 43 - 3) * k
-	_info.add_child(scroll)
-	var list := VBoxContainer.new()
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", roundi(3 * k))
-	scroll.add_child(list)
+	var list := _choice_list("Escorts", 186)
+	var scroll := _choices
 	for m in mercs:
 		var b := _choice(list, "", m.id in _escorts)
 		b.name = "Escort_" + m.id
@@ -404,9 +447,17 @@ func _fill_escorts() -> void:
 		b.add_child(row)
 		var face := Kit.picture(row, Style.portrait(Kit.look_of(get_tree(), m.id)), Vector2(34, 32) * k)
 		face.modulate.a = 0.5 if b.disabled else 1.0
-		Kit.label(row, m.display_name, "Small" if b.disabled else "").size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var label := Kit.label(row, m.display_name, "Small" if b.disabled else "")
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		var hurt := roundi(MercCare3D.hp_ratio(m) * 100)
-		Kit.label(row, why[m.id] if b.disabled else "%s%s" % [m.get_class_name_ko(), ", 체력 %d%%" % hurt if hurt < 100 else ""], "Small")
+		var detail: String = why[m.id] if b.disabled else "%s%s" % [m.get_class_name_ko(), "  %d%%" % hurt if hurt < 100 else ""]
+		var role := Kit.label(row, detail, "Small")
+		if b.disabled:
+			role.custom_minimum_size.x = 155 * k
+			role.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			role.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		b.tooltip_text = m.display_name + "  ·  " + detail
 		b.pressed.connect(func():
 			if m.id in _escorts:
 				_escorts.erase(m.id)
@@ -414,26 +465,21 @@ func _fill_escorts() -> void:
 				_escorts.append(m.id)
 			_escort_scroll = scroll.scroll_vertical
 			_refresh.call_deferred())
-	(func():
-		if is_instance_valid(scroll):
-			scroll.scroll_vertical = _escort_scroll).call_deferred()
 
 
 ## 떠난 일행의 쪽지. 이벤트가 있으면 여기서 고른다.
 func _fill_party(p: Dictionary) -> void:
-	Kit.label(_info, "%s 일행" % _site_name(p.to), "Title")
+	_heading("%s 일행" % _site_name(p.to))
 	var names: Array = _roads.escorts_of(p).map(func(m): return m.display_name)
-	Kit.label(_info, "호위 없음" if names.is_empty() else "호위  " + ", ".join(names))
-	Kit.label(_info, "%d일차 아침에 돌아옵니다." % _roads.back_day(p), "Good")
-	if not p.new.is_empty():
-		Kit.label(_info, "앞으로 이을 길목 %d곳" % p.new.size(), "Small")
+	Kit.label(_info, "호위 없음" if names.is_empty() else "호위  " + ", ".join(names), "Small", true)
+	_pair("남은 길목  %d곳" % p.new.size(), "%d일차 아침 귀환" % _roads.back_day(p), "", "Good")
 	if p.news != "":
 		Kit.label(_info, p.news + ".", "Accent", true)
 	if not p.bag.is_empty():
 		Kit.label(_info, "돌아올 때 받을 것  " + Events.goods(p.bag), "Small", true)
 	if _roads.can_cancel(p):
 		_info.add_child(HSeparator.new())
-		Kit.label(_info, "해가 지면 떠납니다. 그 전에 취소하면 실은 것을 모두 돌려받습니다.", "Small", true)
+		Kit.label(_info, "해 지기 전에 취소하면 짐을 모두 돌려받습니다.", "Small", true)
 		_add_primary("CancelButton", "취소하고 돌려받기", func(): return "", func(): _roads.cancel_party(p.id))
 	if p.ask == "":
 		return
@@ -441,26 +487,29 @@ func _fill_party(p: Dictionary) -> void:
 	_info.add_child(HSeparator.new())
 	Kit.label(_info, event.name, "Head")
 	Kit.label(_info, event.text, "", true)
+	var answers := _choice_list("RoadChoices", 370)
 	for i in event.choices.size():
 		var choice: Dictionary = event.choices[i]
-		var b := _answer(p, i, choice.text, "")
+		var b := _answer(answers, p, i, choice.text, "")
 		_live.append(func():
 			var why: String = _roads.choice_block(p, choice)
 			b.disabled = why != ""
 			b.text = "%s\n%s" % [choice.text, Events.result_line(choice)] + ("" if why == "" else "\n" + why))
-	_answer(p, -1, "그냥 지나간다", "얻는 것도 잃는 것도 없음")
-	Kit.label(_info, "해 질 때까지 고르지 않으면 그냥 지나갑니다.", "Small", true)
+	var skip := _answer(_info, p, -1, "그냥 지나간다", "")
+	skip.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	skip.tooltip_text = "얻거나 잃는 것 없이 지나갑니다."
+	Kit.label(_info, "해 질 때까지 고르지 않으면 지나갑니다.", "Small", true)
 
 
-func _answer(p: Dictionary, index: int, text: String, result: String) -> Button:
+func _answer(parent: Control, p: Dictionary, index: int, text: String, result: String) -> Button:
 	var b := Button.new()
 	b.name = "Answer_%d" % (index + 1)
-	b.text = "%s\n%s" % [text, result]
+	b.text = text if result.is_empty() else "%s\n%s" % [text, result]
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(func(): _roads.choose(p.id, index))
-	_info.add_child(b)
+	parent.add_child(b)
 	return b
 
 
@@ -547,15 +596,13 @@ func _draw_tags(taken: Array[Rect2]) -> void:
 
 ## 특산품이 있는 곳: 여기서 산 물건을 어디에 팔지 고르고 상단을 보낸다.
 func _fill_trade() -> void:
-	Kit.label(_info, "특산품  " + Data.SPECIALTY[selected])
-	_info.add_child(HSeparator.new())
-	Kit.label(_info, "상단", "Head")
+	_pair("특산품", Data.SPECIALTY[selected], "Small", "Accent")
 	if not _roads.caravan.is_empty():
 		var out: Dictionary = _roads.caravan
-		Kit.label(_info, "%s에서 %s까지 가는 중입니다." % [_site_name(out.from), _site_name(out.to)], "", true)
-		Kit.label(_info, "%d일차 아침에 %d골드를 가지고 돌아옵니다." % [out.back, out.payout], "Good", true)
+		Kit.label(_info, "%s → %s" % [_site_name(out.from), _site_name(out.to)], "Head", true)
+		Kit.label(_info, "%d일차 아침 귀환  ·  %d골드 예정" % [out.back, out.payout], "Good", true)
 		if out.has("risk") or out.has("robbed"):
-			Kit.label(_info, "도적을 만나면 %d골드만 돌아옵니다." % int(out.stake * Data.CARAVAN_KEEP), "Small", true)
+			Kit.label(_info, "도적 피해 시  %d골드 회수" % int(out.stake * Data.CARAVAN_KEEP), "Small", true)
 		return
 	var markets: Array = _roads.markets(selected)
 	if markets.is_empty():
@@ -563,17 +610,10 @@ func _fill_trade() -> void:
 		return
 	if not markets.any(func(m): return m.to == _sell_to):
 		_sell_to = markets[0].to
-	Kit.label(_info, "여기서 산 특산품을 팔 도시", "Small")
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size.y = minf(markets.size(), 5.5) * 42 * k
-	_info.add_child(scroll)
-	var list := VBoxContainer.new()
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", roundi(3 * k))
-	scroll.add_child(list)
+	_pair("판매처  %d곳" % markets.size(), "소요일  ·  이익률", "", "Small")
+	var list := _choice_list("Markets", 238)
 	for m in markets:
-		var b := _choice(list, "%s,  %d일,  이익 %d%%" % [_site_name(m.to), m.days, int(m.rate * 100)], m.to == _sell_to)
+		var b := _choice(list, "%s    %d일    +%d%%" % [_site_name(m.to), m.days, int(m.rate * 100)], m.to == _sell_to)
 		b.name = "Sell_" + m.to
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size.y = 39 * k
@@ -581,8 +621,12 @@ func _fill_trade() -> void:
 			_sell_to = m.to
 			_refresh.call_deferred())
 		if m.to == _sell_to:
-			scroll.ensure_control_visible.call_deferred(b)
-	Kit.label(_info, "맡길 골드", "Small")
+			_selected_market = b
+	var funds := HBoxContainer.new()
+	_info.add_child(funds)
+	Kit.label(funds, "맡길 골드", "").size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var balance := Kit.label(funds, "", "Small")
+	_live.append(func(): balance.text = "보유  %d골드" % _roads._res().get_amount("gold"))
 	var row := HBoxContainer.new()
 	_info.add_child(row)
 	for amount in Data.STAKES:
@@ -593,9 +637,10 @@ func _fill_trade() -> void:
 			_stake = amount
 			_refresh.call_deferred())
 	var deal: Dictionary = _roads.quote(selected, _sell_to, _stake)
-	Kit.label(_info, "%d일 뒤 아침에 %d골드를 가지고 돌아옵니다." % [deal.days, deal.payout], "Good", true)
-	Kit.label(_info, "맡기는 돈 %d, 이익 %d" % [_stake, deal.payout - _stake], "Small")
-	Kit.label(_info, "도적을 만날 위험 %d%%. 만나면 %d골드만 돌아옵니다." % [maxi(1, roundi(deal.risk * 100)), deal.robbed], "Small", true)
+	# 판매처를 스크롤해도 선택한 목적지와 예상 금액은 아래에 남긴다.
+	_pair(_site_name(_sell_to), "%d일차 아침 귀환" % deal.back, "Accent", "Small")
+	_pair("예상 회수액", "%d골드  (+%d)" % [deal.payout, deal.payout - _stake], "", "Good")
+	_pair("도적 위험 %d%%" % maxi(1, roundi(deal.risk * 100)), "피해 시 %d골드" % deal.robbed, "Small", "Bad")
 	var from := selected
 	_add_primary("SendButton", "상단 보내기", func(): return _roads.send_block(from, _sell_to, _stake), func(): _roads.send(from, _sell_to, _stake))
 
@@ -610,10 +655,13 @@ func _choice(parent: Node, text: String, on: bool) -> Button:
 	return b
 
 
-## 할 수 있으면 text, 없으면 block()이 준 이유를 적는 큰 단추.
+## 버튼은 같은 자리에 유지하고 불가 사유는 바로 위에서 설명한다.
 func _add_primary(id: String, text: String, block: Callable, action: Callable) -> void:
+	var reason := Kit.label(_info, "", "Bad", true)
+	reason.name = "BlockReason"
 	var b := Button.new()
 	b.name = id
+	b.text = text
 	b.theme_type_variation = "Primary"
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(action)
@@ -621,7 +669,9 @@ func _add_primary(id: String, text: String, block: Callable, action: Callable) -
 	_live.append(func():
 		var why: String = block.call()
 		b.disabled = why != ""
-		b.text = text if why == "" else why)
+		reason.visible = not why.is_empty()
+		reason.text = why
+		b.tooltip_text = why)
 
 
 func _site_name(id: String) -> String:
@@ -667,7 +717,7 @@ func _build_lines() -> void:
 
 
 func _draw() -> void:
-	if _roads == null or _art == null:
+	if _roads == null or _art == null or minf(size.x, size.y) <= 4 * k:
 		return
 	draw_set_transform(_offset, 0, Vector2.ONE * _zoom)
 	draw_texture_rect(_art, Rect2(Vector2.ZERO, ART_SIZE), false)
@@ -781,14 +831,21 @@ func _draw_labels() -> Array[Rect2]:
 			rank = 4
 		ranks[id] = rank * 100 + i
 	order.sort_custom(func(a, b): return ranks[a] < ranks[b])
-	var taken: Array[Rect2] = []
+	var taken: Array[Rect2] = [_card.get_rect(), _zoom_box.get_rect()]
+	if _panel.visible:
+		taken.append(_panel.get_rect())
+	var map_rect := Rect2(Vector2.ZERO, size).grow(-2 * k)
+	var wide := _zoom > _fit_zoom() * 1.25
 	var names := Data.REGION_NAMES.map(func(n): return Rect2(to_screen(Vector2(n[0] - n[2] / 2.0, n[1] - n[3] / 2.0)), Vector2(n[2], n[3]) * _zoom))
 	for id in order:
+		# 전도에서는 경로와 거점부터 읽는다. 작은 마을은 가리키거나 확대하면 표시한다.
+		if not wide and ranks[id] >= 400 and id != _sell_to:
+			continue
 		var gate: bool = Data.GATES.has(id)
 		var kind: String = "gate" if gate else Data.SITES[id][2]
 		var special: bool = not gate and Data.is_special(id)
 		var points: float = LABEL_SIZE.get(kind, 21.0)
-		var font_size := roundi(clampf(points * _zoom, (13.0 + (points - 21.0) * 0.25) * k, points * 0.95 * k))
+		var font_size := maxi(11, roundi(clampf(points * _zoom, (14.0 + (points - 21.0) * 0.25) * k, points * 0.95 * k)))
 		var text: String = Data.GATES[id][0] if gate else Data.SITES[id][0]
 		var pad := Vector2(6, 2) * k if special else Vector2.ONE * k
 		var box := Vector2(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x, font.get_height(font_size) * 0.86) + pad * 2
@@ -805,8 +862,13 @@ func _draw_labels() -> Array[Rect2]:
 		var area := Rect2(place.round(), box)
 		if ranks[id] >= 400 and names.any(func(other): return other.intersects(area)):
 			continue
-		if ranks[id] >= 100 and taken.any(func(other): return other.intersects(area)):
-			continue
+		if not map_rect.encloses(area) or taken.any(func(other): return other.intersects(area)):
+			if ranks[id] >= 100:
+				continue
+			var alt := Rect2(at - (area.get_center() - at) - box * 0.5, box)
+			if not map_rect.encloses(alt) or taken.any(func(other): return other.intersects(alt)):
+				continue
+			area = alt
 		taken.append(area)
 		var ink := INK
 		if kind == "home":

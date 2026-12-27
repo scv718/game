@@ -88,17 +88,30 @@ func _run() -> void:
 	ui._refresh()
 	await _frames(4)
 	# 마을 화면
-	_check(ui.shelf.is_visible_in_tree() and not ui.tray.visible and ui.build_button.is_visible_in_tree() and not ui.elite_panel.visible, "town view shows workers and a build button; the build board starts closed")
+	_check(not ui.shelf.visible and not ui.tray.visible and ui.build_button.is_visible_in_tree() and not ui.elite_panel.visible, "town opens without permanent worker cards")
+	_check(main.find_child("OpenVillageOverview", true, false) == null and main.find_child("VillageOverviewControls", true, false) == null, "no village preview controls")
+	_check(not ui.graves.visible and ui.worker_button.is_visible_in_tree(), "empty record count hidden, workforce available")
+	await _click(ui.speed_buttons[2])
+	await _key(KEY_SPACE)
+	_check(time.get_time_scale() == 0, "pause at double speed")
+	await _key(KEY_SPACE)
+	_check(time.get_time_scale() == 2, "double speed restored")
+	await _click(ui.speed_buttons[1])
+	await _click(ui.worker_button)
+	_check(ui.shelf.is_visible_in_tree(), "worker count opens staffing")
 	var workers := root.get_node("WorkerRoster")
 	await _click(ui.shelf.find_child("EmptySlot", true, false))
 	_check(workers.get_count() == 1, "clicking an empty slot hires a worker")
 	if workers.get_count() == 1:
 		var worker: WorkerData = workers.get_workers()[0]
 		var sites: Array = ui.Shelf.sites(self)
-		await _drag(ui.shelf.find_child("Worker_" + worker.id, true, false), ui.shelf.get_child(1).get_child(1))
+		await _drag(ui.shelf.find_child("Worker_" + worker.id, true, false), ui.shelf.find_child("Site_%d" % sites[1].get_instance_id(), true, false))
 		_check(worker.get_workplace() == sites[1], "dragging a worker moves them to the other site")
-		await _drag(ui.shelf.find_child("Worker_" + worker.id, true, false), ui.shelf.get_child(ui.shelf.get_child_count() - 1).get_child(1))
+		await _drag(ui.shelf.find_child("Worker_" + worker.id, true, false), ui.shelf.find_child("Rest", true, false))
 		_check(not worker.is_assigned(), "dragging a worker to the rest plate frees them")
+	await _key(KEY_ESCAPE)
+	_check(not ui.shelf.visible and not main.get_node("OptionsMenu").visible, "escape closes only the worker list")
+	await _inn_staffing(workers)
 	var tavern: Button = ui.tags.find_child("Sign_tavern", true, false)
 	_check(tavern != null and tavern.is_visible_in_tree(), "tavern sign hangs in the town view")
 	await _click(tavern)
@@ -140,11 +153,22 @@ func _run() -> void:
 	_check(ui.selected_squad == squad.id and ui.context_panel.visible, "clicking a banner opens that squad")
 	await _click(ui.tags.flags["camp"])
 	_check(DefensePosts3D.post_of_squad(squad) == "camp", "clicking a flag stations the picked squad")
+	ui.close_context()
+	await _key(KEY_U)
+	_check(ui.squad_window.visible and not ui.squad_summary.visible, "training opens on the selected unit, without duplicate totals")
+	await _click(ui.squad_window.find_child("SquadDetails", true, false))
+	_check(ui.squad_summary.is_visible_in_tree() and ui.squad_summary.text.contains("감시탑"), "expanded staffing includes tower assignments")
+	await _click(ui.squad_window.find_child("SquadDetails", true, false))
+	await _key(KEY_ESCAPE)
+	_check(not ui.squad_window.visible, "closing the training view returns to the field")
 	# 밤에는 전투 화면으로 바뀌고 아침에 돌아온다
 	await _click(ui.flip_town)
 	time.advance(time.get_phase_duration() + 0.1)
 	await _frames(10)
 	_check(ui.elite_panel.visible and ui.command_tray.visible and not ui.tray.visible and not ui.shelf.visible, "night switches to the battle view")
+	root.size = Vector2i(960, 540)
+	await _frames(8)
+	_check(not ui.map.visible or (not ui.squad_row.get_global_rect().intersects(ui.map.get_global_rect()) and not ui.flip.get_global_rect().intersects(ui.map.get_global_rect())), "minimap clears banners and controls at 960x540")
 	await _key(KEY_B)
 	_check(not ui.build_open and not ui.build_button.visible and not placement.is_catalog_open(), "B builds nothing during battle")
 	_check(ui.flip_town.disabled and not ui.preview.visible, "the town view and the preview are closed during battle")
@@ -153,18 +177,51 @@ func _run() -> void:
 
 
 ## 건설판: B와 단추로 여닫기, 목록이 빠짐없는지, 못 짓는 이유, 다른 창·글자 입력 중의 B, 민가 한 채 짓기.
+func _inn_staffing(workers: Node) -> void:
+	# 이 해상도에서는 두 번째 주민의 배치 버튼 바로 아래에 마을 미니맵이 있다.
+	var previous := root.size
+	root.size = Vector2i(960, 540)
+	var resident := WorkerData.new("test_lumber", "Lumberjack A", WorkerData.Job.LUMBERJACK)
+	workers.add_worker(resident)
+	await _frames(6)
+	var inn := get_first_node_in_group("inn_roster_ui")
+	inn.open()
+	inn._tabs.current_tab = 1
+	await _frames(6)
+	var assign: Button = inn._assign_buttons[resident.id]
+	_check(inn._manage_workers.is_visible_in_tree() and assign.text.contains("벌목장"), "residents have a named site and a link to hiring")
+	await _click(assign)
+	_check(resident.is_assigned() and resident.get_workplace().has_meta("work_site"), "the inn gets the click over the minimap")
+	if resident.is_assigned():
+		await _click(inn._unassign_buttons[resident.id])
+		_check(not resident.is_assigned(), "the inn can return that resident to rest")
+	await _click(inn._manage_workers)
+	_check(not inn.visible and ui.shelf.is_visible_in_tree(), "the inn opens village worker management")
+	if inn.visible:
+		inn.close()
+	if ui.shelf.visible:
+		await _key(KEY_ESCAPE)
+	inn._tabs.current_tab = 0
+	workers.remove_worker(resident)
+	root.size = previous
+	await _frames(10)
+
+
 func _build_board(main: Node, placement: Node) -> void:
 	await _key(KEY_B)
 	_check(ui.tray.is_visible_in_tree() and not placement.is_catalog_open(), "B opens the build board, not the old list")
 	var catalog: Array = placement.get_building_catalog().map(func(e): return e.asset_name)
 	_check(catalog.all(func(id): return ui.tray.find_child("Dock_move" if id == "move" else "Build_" + id, true, false) != null and (id == "move" or ResourceLoader.exists("res://ui/build/%s.png" % id))), "every catalog entry has a tile and a picture")
-	for size in [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(1152, 648), Vector2i(1600, 900)]:
+	for size in [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(1152, 648), Vector2i(1024, 768), Vector2i(960, 540), Vector2i(2560, 1080), Vector2i(1600, 900)]:
 		root.size = size
 		await _frames(4)
 		ui._refresh()
 		await _frames(2)
 		var board: Rect2 = ui.tray.get_global_rect()
-		_check(Rect2(Vector2.ZERO, size).encloses(board) and [ui.shelf, ui.dock, ui.flip, ui.checklist, ui.build_button].all(func(p): return not p.get_global_rect().intersects(board)), "the build board stays clear of the other panels at %s" % size)
+		_check(Rect2(Vector2.ZERO, size).encloses(board) and [ui.top, ui.resource_panel, ui.dock, ui.flip, ui.build_button, ui.map].all(func(p): return not p.visible or not p.get_global_rect().intersects(board)), "build board clears active controls at %s" % size)
+		_check(not ui.shelf.visible and not ui.checklist.visible and not ui.tags.visible, "building replaces jobs and tags at %s" % size)
+		for tile in ui.tray.find_children("Build_*", "Button", true, false):
+			_check(board.encloses(tile.get_global_rect()) and tile.size.y >= 34 and tile.is_visible_in_tree(), "%s is inside the board at %s" % [tile.name, size])
 	await _key(KEY_B)
 	_check(not ui.tray.visible, "B closes the build board")
 	await _click(ui.build_button)

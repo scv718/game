@@ -64,7 +64,14 @@ func _run() -> void:
 	var side := _text(hud.squad_side)
 	_check(roster.get_count() == 11 and hud.squad_summary.text.contains("정예 5/5 · 부대장 5/5 · 대기 1명"), "eleven hires fill five elite slots, five commands and one reserve")
 	_check(side.contains("용병10") and side.contains("정예와 부대장 자리가 찼습니다") and side.count("지상 출전 · 서문") == 5, "reserve has a reason and ground elites have posts")
-	_check(_text(hud.squad_list).count("· 부대장 용병") == 5, "each squad names its leader")
+	var picks: Array[Node] = hud.squad_list.find_children("LeaderPick", "OptionButton", true, false)
+	_check(picks.size() == 5, "all five squads have their own leader selector")
+	for i in mini(picks.size(), squads.squads.size()):
+		var picker := picks[i] as OptionButton
+		var squad: Dictionary = squads.squads[i]
+		var leader: String = squads.leader_name(squad)
+		_check(picker.is_visible_in_tree() and picker.get_selected_metadata() == squad.elite_id and not leader.is_empty() and picker.text.begins_with(leader), "squad %d shows its actual leader in the selector" % (i + 1))
+	_check(not _text(hud.squad_list).contains("· 부대장 용병"), "the same leader is not repeated on the plate")
 	time._phase = time.Phase.NIGHT
 	_check(live.spawn_night_actors() == 10 and live.get_actor("prep_10") == null, "ten ground actors, reserve absent")
 	live.despawn_night_actors()

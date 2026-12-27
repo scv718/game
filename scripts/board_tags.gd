@@ -42,6 +42,7 @@ func _ready() -> void:
 			_add_flag(post)
 	marks = Control.new()
 	marks.name = "SquadMarks"
+	marks.z_index = -1  # 성벽에 마우스를 올렸을 때 체력 숫자를 가리지 않는다.
 	marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	marks.draw.connect(_draw_marks)
 	add_child(marks)
@@ -142,7 +143,7 @@ func _draw_sign(b: Button) -> void:
 	b.draw_rect(Rect2(edge, edge, s - edge * 2, s - edge * 2), Color("c98a2c") if alert else Style.tone("m"))
 	b.draw_rect(Rect2(edge, edge, s - edge * 2, edge), Style.tone("h"))
 	b.draw_texture_rect(b.get_meta("icon"), Rect2(6 * k, 7 * k, 24 * k, 24 * k), false)
-	if not (alert or b.is_hovered() or b.get_meta("site")):
+	if not b.is_hovered() and not (ui.workers_open and b.get_meta("site")):
 		return
 	var title: String = b.get_meta("title")
 	var note: String = b.get_meta("note", "")
@@ -154,14 +155,20 @@ func _draw_sign(b: Button) -> void:
 	if not crew.is_empty():
 		wide += int(crew[1]) * (pip + 3 * k) + 3 * k
 	var tall := 21.0 * k
-	var left := (s - wide) / 2
-	b.draw_rect(Rect2(left, s, wide, tall), dark)
+	var world := b.global_position
+	var left := clampf((s - wide) / 2, 3 - world.x, get_viewport_rect().size.x - world.x - wide - 3)
+	var top := s
+	if world.y + top + tall > get_viewport_rect().size.y or ui.covered(Rect2(world + Vector2(left, top), Vector2(wide, tall))):
+		top = -tall - 7 * k
+		if world.y + top < 0 or ui.covered(Rect2(world + Vector2(left, top), Vector2(wide, tall))):
+			return
+	b.draw_rect(Rect2(left, top, wide, tall), dark)
 	var x := left + 8 * k
-	x += _text(b, Vector2(x, s + 16 * k), title, 13.5, Style.BONE) + 6 * k
+	x += _text(b, Vector2(x, top + 16 * k), title, 13.5, Style.BONE) + 6 * k
 	if note != "":
-		_text(b, Vector2(x, s + 16 * k), note, 13.5, Style.TORCH)
+		_text(b, Vector2(x, top + 16 * k), note, 13.5, Style.TORCH)
 	for i in (int(crew[1]) if not crew.is_empty() else 0):
-		b.draw_rect(Rect2(x + i * (pip + 3 * k), s + 7 * k, pip, pip), Color("a7dd7c") if i < int(crew[0]) else Color("5a4a3c"))
+		b.draw_rect(Rect2(x + i * (pip + 3 * k), top + 7 * k, pip, pip), Color("a7dd7c") if i < int(crew[0]) else Color("5a4a3c"))
 
 
 # ── 진지 깃발 ─────────────────────────────────────────────
@@ -278,32 +285,31 @@ func _draw_omen() -> void:
 
 func _process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
-	var shown: bool = camera != null and ui.world_view_ready()
+	var shown: bool = camera != null and ui.world_view_ready() and not ui.build_open
 	visible = shown
 	if not shown:
 		return
 	var post_view: bool = ui.elites_visible()
-	var room := get_viewport_rect().grow(20 * k)
+	var room := get_viewport_rect()
 	var right := camera.global_basis.x
 	for node in signs:
 		if not is_instance_valid(node):
 			continue
 		var b: Button = signs[node]
 		var at: Vector3 = node.global_position + b.get_meta("offset") + right * float(b.get_meta("half"))
-		b.visible = not post_view and node.is_visible_in_tree() and not camera.is_position_behind(at)
-		if not b.visible:
-			continue
-		var p := camera.unproject_position(at) - Vector2(b.size.x / 2, 0)
-		b.visible = room.has_point(p) and not ui.covered(Rect2(p, b.size))
-		b.position = p.round()
-		var beat := fposmod(Time.get_ticks_msec() / 1500.0, 1.0)
-		b.rotation = deg_to_rad([13, -10, 5, 0][mini(3, int((beat - 0.6) * 10))]) if beat > 0.6 and b.get_meta("alert", false) and not b.get_meta("site") else 0.0
+		var p := (camera.unproject_position(at) - Vector2(b.size.x / 2, 0)).round()
+		var extent := Rect2(p - Vector2(0, 7 * k), b.size + Vector2(0, 10 * k))
+		b.visible = not post_view and node.is_visible_in_tree() and not camera.is_position_behind(at) and room.encloses(extent) and not ui.covered(extent)
+		if b.visible:
+			if p != b.position and (b.is_hovered() or ui.workers_open):
+				b.queue_redraw()
+			b.position = p
 	for post in flags:
 		var b: Button = flags[post]
 		b.visible = post_view
 		if post_view:
 			b.position = (camera.unproject_position(DefensePosts3D.point_of(get_tree(), post)) + Vector2(58, -58) * k).round()
-			b.visible = not ui.covered(Rect2(b.position, b.size))
+			b.visible = room.encloses(Rect2(b.position, b.size)) and not ui.covered(Rect2(b.position, b.size))
 	marks.visible = post_view
 	if post_view:
 		var rows := []

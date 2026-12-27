@@ -28,6 +28,8 @@ var _detail_board: PanelContainer
 var _detail: VBoxContainer
 var _side_board: PanelContainer
 var _last: Array = []
+var _numbers: HBoxContainer
+var _expanded := false
 
 
 func _init(owner_hud: Control) -> void:
@@ -57,11 +59,12 @@ func _ready() -> void:
 	_detail_board.add_child(column)
 	_detail = VBoxContainer.new()
 	column.add_child(_detail)
-	var numbers := HBoxContainer.new()
-	column.add_child(numbers)
+	_numbers = HBoxContainer.new()
+	column.add_child(_numbers)
 	for entry in [["soldiers", "일반병"], ["leaders", "부대장"], ["elites", "정예"]]:
-		cards[entry[0]] = Kit.stat(numbers, entry[1], "")
+		cards[entry[0]] = Kit.stat(_numbers, entry[1], "")
 	summary = Kit.label(column, "", "Small", true)
+	summary.hide()
 	_side_board = Kit.board(self)
 	var side_scroll := ScrollContainer.new()
 	side_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -125,7 +128,8 @@ func fill(data: Dictionary) -> void:
 	Kit.clear(list)
 	for i in roster.squads.size():
 		_lane(data, i)
-	var hint := Kit.label(list, "낮에는 용병을 끌어다 놓거나 이름을 눌러 부대장을 정합니다.", "Small", true)
+	var hint := Kit.label(list, "", "Small", true)
+	hint.visible = data.night or data.fighting
 	if data.night:
 		hint.text = "부대장은 낮에 바꿀 수 있습니다."
 	elif data.fighting:
@@ -285,8 +289,11 @@ func _lane(data: Dictionary, index: int) -> void:
 	column.add_theme_constant_override("separation", roundi(2 * k))
 	row.add_child(column)
 	var leader: String = roster.leader_name(squad)
-	Kit.label(column, "%s  · 부대장 %s  · %s" % [squad.name, leader if leader != "" else "없음", DefensePosts3D.name_of(DefensePosts3D.post_of_squad(squad))], "Small", true)
 	var note := str(data.notes.get(squad.elite_id, "")) if leader != "" else ""
+	var where := "%s   ·   %s" % [squad.name, DefensePosts3D.name_of(DefensePosts3D.post_of_squad(squad))]
+	if data.night and not leader.is_empty() and note.is_empty():
+		where += "   ·   " + leader
+	Kit.label(column, where, "Small", true)
 	if note != "":
 		Kit.label(column, "부대장 %s · %s" % [leader, note], "Accent", true)
 	if not data.night:
@@ -327,6 +334,19 @@ func _fill_detail(data: Dictionary) -> void:
 	_detail.add_child(head)
 	var squad: Dictionary = roster.get_squad(chosen)
 	Kit.label(head, str(squad.get("name", "부대 없음")), "Title", true)
+	var detail := Button.new()
+	detail.name = "SquadDetails"
+	detail.text = "요약" if _expanded else "상세"
+	detail.tooltip_text = "병력 정원, 감시탑 배치와 대기 인원"
+	detail.focus_mode = Control.FOCUS_NONE
+	detail.pressed.connect(func():
+		_expanded = not _expanded
+		_fill_detail(data)
+		_fill_side(data)
+		fit.call_deferred())
+	head.add_child(detail)
+	_numbers.visible = not _expanded
+	summary.visible = _expanded
 	var plan := Button.new()
 	plan.text = "작전판"
 	plan.tooltip_text = "방어 진지를 바꾸는 작전판 (O)"
@@ -349,7 +369,7 @@ func _fill_detail(data: Dictionary) -> void:
 			var tactic: String = SquadTactics3D.describe(roster._elite_data(squad.elite_id))
 			Kit.label(_detail, ("지상에 합류하면: " if data.notes.has(squad.elite_id) else "") + tactic, "", true)
 		else:
-			Kit.label(_detail, "부대장이 없어도 싸울 수 있지만, 부대장을 세우면 병사가 강해집니다.", "", true)
+			Kit.label(_detail, "부대장을 세우면 병사가 강해집니다.", "", true)
 		if data.night:
 			var orders := HBoxContainer.new()
 			_detail.add_child(orders)
@@ -360,23 +380,28 @@ func _fill_detail(data: Dictionary) -> void:
 				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				b.pressed.connect(roster.command_squad.bind(squad.id, order[1]))
 				orders.add_child(b)
-	Kit.label(_detail, "부대 %d / %d, 한 부대에 %d명 (훈련장 레벨 %d), 일반병 최대 %d" % [roster.squads.size(), TrainingGround3D.MAX_SQUADS, roster.squad_size(),
-		TrainingGround3D.level_of(TrainingGround3D.find(get_tree())), TrainingGround3D.soldier_limit(get_tree())], "Small", true)
+	if _expanded:
+		Kit.label(_detail, "훈련장 Lv.%d   ·   부대 %d/%d   ·   부대당 %d명" % [TrainingGround3D.level_of(TrainingGround3D.find(get_tree())), roster.squads.size(), TrainingGround3D.MAX_SQUADS, roster.squad_size()], "Small", true)
 
 
 func _fill_side(data: Dictionary) -> void:
 	Kit.clear(side)
 	var names := func(people: Array) -> String: return ", ".join(people.map(func(m): return m.display_name)) if not people.is_empty() else "없음"
+	var elite_names := Kit.label(side, "정예  " + names.call(data.elites), "Small", true)
+	elite_names.name = "EliteRoster"
+	elite_names.visible = _expanded
+	var bench_names := Kit.label(side, "대기  " + names.call(data.bench), "Small", true)
+	bench_names.name = "BenchRoster"
+	bench_names.visible = _expanded and not data.bench.is_empty()
 	if not data.bench.is_empty():
 		Kit.label(side, "대기 용병 %d" % data.bench.size(), "Head")
 		for m in data.bench:
 			_merc(data, m)
-	Kit.label(side, "개별 출전 정예 %d / %d" % [data.elites.size(), SquadRoster3D.ELITE_SLOTS], "Head")
+	Kit.label(side, "개별 출전 정예", "Head")
 	for m in data.elites:
 		_merc(data, m)
-	Kit.label(side, "정예: " + names.call(data.elites), "Small", true).name = "EliteRoster"
-	Kit.label(side, "대기: " + names.call(data.bench), "Small", true).name = "BenchRoster"
-	Kit.label(side, "성벽 수비대는 부대, 정예와 따로 움직입니다.", "Small", true)
+	if _expanded:
+		Kit.label(side, "성벽 수비대는 부대, 정예와 따로 움직입니다.", "Small", true)
 
 
 func _merc(data: Dictionary, m: MercenaryData) -> void:
@@ -430,7 +455,7 @@ func leader_picker(roster: Node, squad: Dictionary, parent: Node) -> void:
 	pick.fit_to_longest_item = false
 	pick.clip_text = true
 	pick.custom_minimum_size.x = 150 * k
-	pick.add_item("없음")
+	pick.add_item("부대장 없음")
 	pick.set_item_metadata(0, "")
 	var choices: Array = roster.available_elites()
 	var current: MercenaryData = MercenaryRoster.get_mercenary(squad.elite_id) if squad.elite_id != "" else null

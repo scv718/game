@@ -1,7 +1,7 @@
 extends SceneTree
 
 const ResourcesScript := preload("res://scripts/village_resources.gd")
-const EXPECTED_CHECKS := 31
+const EXPECTED_CHECKS := 35
 
 class InputProbe extends Node:
 	var clicks := 0
@@ -83,11 +83,16 @@ func _run() -> void:
 	var before_actions := _actions.size()
 	_panel._trade_rows.wood.buy.pressed.emit()
 	_check(resources.get_amount("wood") == 2 and resources.get_amount("gold") == 12 and _actions.size() == before_actions + 1, "purchase button executes once even when completion observer presses it again")
+	_check(_panel._feedback_label.text.contains("목재 2개"), "feedback names the traded product and quantity")
+	_panel._trade_rows.wood.quantity.value = 999
+	_check(_panel._feedback_label.text.is_empty(), "editing quantity clears the previous receipt")
+	_check(_panel._trade_rows.wood.buy.disabled and _panel._trade_rows.wood.buy.tooltip_text.contains("골드") and _panel._trade_rows.wood.sell.tooltip_text.contains("재고"), "both unavailable directions explain the shortfall")
 	_panel._trade_rows.wood.quantity.value = 1
 	_panel._trade_rows.wood.sell.pressed.emit()
 	_check(resources.get_amount("wood") == 1 and resources.get_amount("gold") == 14 and _panel._stock_label.text.contains("골드 14"), "sale button pays the quoted gold and refreshes stock")
 	resources.set_capacity("wood", 1)
 	_check(_panel._trade_rows.wood.buy.disabled and not _panel._trade_rows.wood.sell.disabled, "capacity changes distinguish buying from selling")
+	_check(_panel._trade_rows.wood.buy.tooltip_text.contains("공간") and _panel._trade_rows.wood.sell.tooltip_text.contains("개당"), "storage and available trades have distinct tips")
 	resources.set_capacity("gold", 14)
 	_panel._trade_rows.wood.sell.pressed.emit()
 	_check(_panel._trade_rows.wood.sell.disabled and resources.get_amount("wood") == 1 and resources.get_amount("gold") == 14, "gold capacity prevents a forced sale from deleting goods")

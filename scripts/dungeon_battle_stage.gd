@@ -6,6 +6,7 @@ extends SubViewportContainer
 ## shortcut: 피격은 깜빡임+밀림, 사망은 쓰러지며 가라앉기(CRUMBLES는 조각나 무너짐). 정식 피격/사망 모션이 생기면 _hurt/_fall만 바꾼다.
 ## 특수 행동 예고: 몸을 젖히고 이름이 뜨며, 노리는 용병 발밑에 붉은 원이 차오른다. 다 차면 터진다.
 
+const Claw := preload("res://scripts/sluice_claw_3d.gd")
 const Room := preload("res://scripts/dungeon_room_3d.gd")
 const FX := preload("res://scripts/dungeon_battle_fx.gd")
 const Labels := preload("res://scripts/dungeon_battle_labels.gd")
@@ -68,7 +69,7 @@ static func model_paths(party_looks: Array) -> Array:
 	return out
 
 
-func setup(battle: DungeonPanelBattle, dungeon_id := "ne_ruins", place := "", boss := false) -> void:
+func setup(battle: DungeonPanelBattle, dungeon_id := "ne_ruins", place := "", boss := false, depth := 0) -> void:
 	_battle = battle
 	custom_minimum_size.y = 260.0
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -82,6 +83,7 @@ func setup(battle: DungeonPanelBattle, dungeon_id := "ne_ruins", place := "", bo
 	_arena = Room.new()
 	_arena.name = "DungeonRoom"
 	_arena.kind = dungeon_id
+	_arena.depth = depth
 	_arena.variant = "boss" if boss else Room.PLACES.get(place, "")
 	viewport.add_child(_arena)
 	_labels = Labels.new()
@@ -102,6 +104,8 @@ func setup(battle: DungeonPanelBattle, dungeon_id := "ne_ruins", place := "", bo
 		var look: String = ENEMY_LOOKS.get(unit.get("kind", ""), "statue_sentinel")
 		if dungeon_id == "ne_crypt" and unit.get("kind", "") == "warden":
 			look = CRYPT_WARDEN
+		if unit.get("kind") == Claw.KIND:
+			look = Claw.KIND
 		var spots := BOSS_SPOTS if boss else SPOTS
 		_add_actor(unit, spots[index] * U if index < spots.size() else Room.enemy_spot(index), look)
 		var model: Node3D = _actors.enemy[-1].model
@@ -135,7 +139,17 @@ func _add_actor(unit: Dictionary, origin: Vector3, look: String) -> void:
 	visual.add_child(body)
 	body.position.y = 0.55 * U
 	body.scale = Vector3.ONE * U
-	var model: Node3D = MonsterModel3D.attach(visual, body, look) if enemy else MercModel3D.attach(visual, body, look, MercSwords3D.borrowed_by_id(str(unit.get("merc_id", ""))))
+	var model: Node3D
+	if enemy and look == Claw.KIND:
+		model = Claw.new()
+		visual.add_child(model)
+		model.setup(unit, _battle.elapsed, 0.74 * U)
+		actor.set_meta(&"ground_anchor", model)
+		body.hide()
+	elif enemy:
+		model = MonsterModel3D.attach(visual, body, look)
+	else:
+		model = MercModel3D.attach(visual, body, look, MercSwords3D.borrowed_by_id(str(unit.get("merc_id", ""))))
 	var sprite: AnimatedSprite3D = null
 	if model is MonsterModel3D:
 		visual.scale = Vector3.ONE * minf(1.0, MAX_ENEMY_HEIGHT / maxf(0.01, model.display_height))
@@ -162,7 +176,7 @@ func _add_actor(unit: Dictionary, origin: Vector3, look: String) -> void:
 
 
 static func _height_of(model: Node3D, visual: Node3D) -> float:
-	return model.display_height * visual.scale.y if model is MonsterModel3D else MercModel3D.HEIGHT
+	return model.display_height * visual.scale.y if model is MonsterModel3D or model is Claw else MercModel3D.HEIGHT
 
 
 var _ground := {}   # 시전자 칸 → 땅에 남은 반응 그림
@@ -174,6 +188,8 @@ func _process(delta: float) -> void:
 	_clock += delta
 	for side in _actors:
 		for view in _actors[side]:
+			if view.model is Claw and view.dead:
+				view.model.advance_death(delta)
 			var pace := 0.45 if view.status.has("slow") else 1.0   # 느려지면 몸짓도 처진다
 			if view.get("frozen", false):
 				pace = 0.0
@@ -188,6 +204,14 @@ func _refresh_actors() -> void:
 	for units in [_battle.party, _battle.enemies]:
 		for unit in units:
 			var view: Dictionary = _actors[unit.side][unit.slot]
+			if view.model is Claw and unit.alive:
+				var toward := Vector3.ZERO
+				var count := 0
+				for member in _battle.party:
+					if member.alive and member.front:
+						toward += _actors.party[member.slot].origin - view.origin
+						count += 1
+				view.model.sync(unit, _battle.elapsed, toward * 0.72 / maxi(1, count))
 			if not unit.alive and not view.dead:
 				_fall(view, unit.side == "enemy")
 			if unit.side == "enemy":
@@ -237,6 +261,9 @@ func _show_status(view: Dictionary, unit: Dictionary) -> void:
 func _fall(view: Dictionary, enemy: bool) -> void:
 	view.dead = true
 	_set_flash(view, false)
+	if view.model is Claw:
+		view.model.die()
+		return
 	if view.look in CRUMBLES:
 		_crumble(view)
 		return
@@ -369,7 +396,10 @@ func _hit_spot(view: Dictionary) -> Vector3:
 
 
 func _set_flash(view: Dictionary, on: bool) -> void:
-	if view.model != null:
+	if view.model is Claw:
+		if on:
+			view.model.hurt(_battle.elapsed)
+	elif view.model != null:
 		view.model.set_flash(on)
 	elif view.sprite != null:
 		view.sprite.modulate = Color(1.0, 0.45, 0.4) if on else Color.WHITE
@@ -436,6 +466,11 @@ func _on_acted(attacker: Dictionary, target: Dictionary, healing: bool) -> void:
 	var spot := _hit_spot(destination)
 	var direction: Vector3 = (spot - source.origin).normalized()
 	var missed: bool = destination.get("missed", -1.0) == _battle.elapsed
+	if source.model is Claw:
+		source.model.contact(attacker, _battle.elapsed, _arena.to_global(spot))
+		if not missed:
+			_hurt(destination, direction, 0.0)
+		return
 	_swing(source, attacker, direction)
 	if attacker.get("ranged", false) or healing:
 		var arrive := _shot(source.origin, spot, Color("#9ce4bb") if healing else Color("#fdd191"))

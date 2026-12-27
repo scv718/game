@@ -17,6 +17,27 @@ const PLACES := {
 	"녹슨 철문": "gate",
 	"잊힌 경비실": "guardroom",
 }
+## depth는 지하의 절대 층수다. 기존 7층 지도는 0을 사용한다.
+const DEPTH_NAMES := [
+	"무너진 회랑", "이끼 낀 계단", "잊힌 경비실", "기울어진 주랑", "날개 해의 옥좌",
+	"부서진 납골실", "검게 탄 서고", "녹슨 철문", "갈라진 제단", "침묵의 종루",
+	"쌍수차 취수장", "빗살 수문", "녹독 배양조", "뒤집힌 나루", "범람의 대수문",
+	"폐광 승강장", "탈선한 광차길", "푸른 광맥", "발파 지휘소", "천공기의 심장",
+	"불씨 송풍실", "쇳물 분배로", "갈라진 모루", "사슬 담금터", "왕의 주조로",
+	"일식의 전실", "서약의 저울", "빛을 가둔 성가대", "찢어진 성화실", "검은 해의 성소",
+	"거수의 갈비굴", "창백한 균사림", "고치의 요람", "조수 없는 바다", "뼈의 아가리",
+	"별을 잃은 관측대", "쌍월의 거울못", "떨어진 별의 정원", "멎은 모래시계", "뒤집힌 천구",
+	"서문의 그림자", "붉은 닻의 부두", "균열의 수정벽", "뒤틀린 성문교", "경계의 두 눈",
+	"봉인축 하부", "태양을 잇는 도관", "이름 없는 왕좌", "아홉 인장의 방", "서쪽 게이트의 심장",
+]
+const SHALLOW_ROOMS := [
+	"corridor", "stairs", "guardroom", "colonnades", "boss",
+	"ossuary", "library", "gate", "altar", "boss",
+]
+const DEPTH_LIGHTS := [
+	Color("51cfea"), Color("ffb754"), Color("ff642b"), Color("ffdc88"),
+	Color("55f5c9"), Color("999fff"), Color("fc517a"), Color("ff9156"),
+]
 const ROOMS := {
 	"ne_ruins": {
 		"mesh": "res://assets/production/dungeon_rooms/ne_ruins.res",
@@ -46,6 +67,7 @@ const FINISHES := {
 }
 
 var variant := ""
+var depth := 0
 var kind := "ne_ruins"
 var _shell := Node3D.new()   # 방 단위 → 월드(UNIT배)
 var _torches: Array[OmniLight3D] = []
@@ -63,8 +85,34 @@ static func enemy_spot(index: int) -> Vector3:
 	return (ENEMY_SPOTS[index % ENEMY_SPOTS.size()] + Vector3(2.4 * (index / ENEMY_SPOTS.size()), 0, 0)) * UNIT
 
 
+static func depth_name(number: int) -> String:
+	return DEPTH_NAMES[number - 1] if number >= 1 and number <= DEPTH_NAMES.size() else ""
+
+
+static func depth_mesh(number: int) -> String:
+	if depth_name(number).is_empty():
+		return ""
+	if number <= SHALLOW_ROOMS.size():
+		var theme := "ne_ruins" if number <= 5 else "ne_crypt"
+		return "res://assets/production/dungeon_rooms/%s_%s.res" % [theme, SHALLOW_ROOMS[number - 1]]
+	return "res://assets/production/dungeon_rooms/depths/floor_%02d.res" % number
+
+
 func _ready() -> void:
+	var selected := depth_mesh(depth)
+	if selected.is_empty() or not ResourceLoader.exists(selected):
+		depth = 0
+		selected = ""
+	elif depth <= 10:
+		kind = "ne_ruins" if depth <= 5 else "ne_crypt"
+		variant = SHALLOW_ROOMS[depth - 1]
+	else:
+		variant = "depth"
 	var style: Dictionary = ROOMS.get(kind, ROOMS["ne_ruins"])
+	if depth > 10:
+		style = style.duplicate()
+		style.torch = DEPTH_LIGHTS[floori((depth - 11) / 5.0)]
+		style.ambient = Color("8898bd").lerp(style.torch, 0.2)
 	_shell.scale = Vector3.ONE * UNIT
 	add_child(_shell)
 	var camera := Camera3D.new()
@@ -77,17 +125,21 @@ func _ready() -> void:
 	env.background_color = style.background
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = style.ambient
-	env.ambient_light_energy = 0.37
+	env.ambient_light_energy = 0.43
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.09
+	env.tonemap_white = 5.1
 	env.ssao_enabled = true
-	env.ssao_radius = 0.55 * UNIT
+	env.ssao_radius = 0.62 * UNIT
 	env.ssao_intensity = 2.5
 	env.ssao_power = 1.48
+	env.ssao_detail = 0.84
 	env.ssao_light_affect = 0.61
 	env.glow_enabled = true
-	env.glow_intensity = 0.72
-	env.glow_strength = 0.89
-	env.glow_hdr_threshold = 1.12
+	env.glow_intensity = 0.84
+	env.glow_strength = 0.91
+	env.glow_hdr_threshold = 1.04
 	camera.environment = env
 	add_child(camera)
 	camera.position = Vector3(0.0, 11.0, 16.0) * UNIT
@@ -95,7 +147,9 @@ func _ready() -> void:
 	camera.look_at_from_position(camera.position, Vector3(0.0, 1.1, -0.55) * UNIT)
 	camera.current = true
 	var path: String = style.mesh
-	if not variant.is_empty():
+	if not selected.is_empty():
+		path = selected
+	elif not variant.is_empty():
 		var candidate := path.get_basename() + "_" + variant + ".res"
 		if ResourceLoader.exists(candidate):
 			path = candidate
@@ -120,16 +174,20 @@ func _apply_finishes(hall: MeshInstance3D, interior: ArrayMesh) -> void:
 			continue
 		var mat := ShaderMaterial.new()
 		mat.shader = FINISHES[surface]
+		if depth > 10:
+			mat.set_shader_parameter(&"depth_color", DEPTH_LIGHTS[floori((depth - 11) / 5.0)])
 		if surface == "stone":
 			_floor = mat
+			mat.set_shader_parameter(&"depth", depth)
 			mat.set_shader_parameter(&"boss", variant == "boss")
 			mat.set_shader_parameter(&"seal_floor", variant in ["", "boss", "altar", "ossuary"])
-			mat.set_shader_parameter(&"flooded", variant == "pool")
+			mat.set_shader_parameter(&"flooded", variant == "pool" or depth in [11, 13, 14, 15, 24, 34, 37])
 			mat.set_shader_parameter(&"drain", variant == "drain")
 			mat.set_shader_parameter(&"moss", variant == "stairs")
 			mat.set_shader_parameter(&"ashes", variant == "library")
 			mat.set_shader_parameter(&"rift", variant == "altar")
-		mat.set_shader_parameter(&"crypt", kind == "ne_crypt")
+			mat.set_shader_parameter(&"portcullis", variant == "gate")
+		mat.set_shader_parameter(&"crypt", _cold_room())
 		hall.set_surface_override_material(i, mat)
 
 
@@ -150,20 +208,49 @@ func _flame(at: Vector3, tint: Color, energy: float, radius: float) -> void:
 	_flame_energy.append(energy * LIGHT_GAIN)
 
 
+func _cold_room() -> bool:
+	if depth > 10:
+		return depth <= 15 or depth >= 31
+	return kind == "ne_crypt"
+
+
+func _depth_lighting(tint: Color) -> void:
+	var center := tint
+	var fill := Color("9dbceb")
+	if depth <= 15 or depth >= 31:
+		fill = Color("ffd192") if depth < 36 else Color("899eff")
+	if depth == 13:
+		center = Color("b6ed57")
+	elif depth == 18:
+		center = Color("57deff")
+	elif depth == 24:
+		center = Color("82ccff")
+	elif depth == 30:
+		center = Color("ff8738")
+	elif depth == 37:
+		fill = Color("9587f9")
+	elif depth == 45:
+		center = Color("bf6194")
+	_light(Vector3(-0.15, 1.3, -2.94), center, 4.7, 4.2)
+	_light(Vector3(-5.7, 1.68, -3.31), fill, 3.7, 4.4)
+	_light(Vector3(5.19, 1.37, -3.47), tint.lerp(fill, 0.27), 2.7, 4.0)
+
+
 func _lighting(tint: Color) -> void:
-	var crypt := kind == "ne_crypt"
+	var crypt := _cold_room()
 	var key := DirectionalLight3D.new()
-	key.light_energy = 0.36 if crypt else 0.44
-	key.light_color = Color("bfdcff") if crypt else Color("d7dcf2")
-	key.rotation_degrees = Vector3(-56.0, -32.0, 0.0)
+	key.light_energy = 0.42 if crypt else 0.52
+	key.light_color = Color("b8d9ff") if crypt else Color("d0dcff")
+	key.rotation_degrees = Vector3(-49.0, -38.0, 0.0)
 	key.shadow_enabled = true
 	key.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	key.directional_shadow_max_distance = 36.0 * UNIT
-	key.shadow_normal_bias = 0.37
-	key.light_angular_distance = 2.6
+	key.shadow_bias = 0.035
+	key.shadow_normal_bias = 0.29
+	key.light_angular_distance = 3.2
 	add_child(key)
 	for side in [-1.0, 1.0]:
-		_light(Vector3(side * 5.1, 2.95, 2.77), Color("ffe5ce"), 5.2, 6.2)
+		_light(Vector3(side * 5.1, 2.95, 2.77), Color("ffe5ce"), 5.5, 6.5)
 		if not variant.is_empty():
 			_flame(Vector3(side * 8.27, 1.68, -2.23), tint, 7.0 if crypt else 11.0, 5.6)
 			_flame(Vector3(side * 2.21, 1.42, -3.05), tint, 6.4, 3.95)
@@ -174,7 +261,9 @@ func _lighting(tint: Color) -> void:
 		else:
 			_flame(Vector3(side * 8.27, 1.68, -2.01), tint, 12.0, 5.7)
 			_flame(Vector3(side * 1.25, 0.69, -4.55), tint, 4.8, 2.7)
-	if variant in ["pool", "drain"]:
+	if depth > 10:
+		_depth_lighting(tint)
+	elif variant in ["pool", "drain"]:
 		_light(Vector3(0.4, 1.89, -3.4), Color("75d7ff"), 5.3, 5.1)
 	elif variant == "library":
 		_flame(Vector3(0, 0.93, -3.36), Color("ff5f1f"), 6.0, 4.1)
@@ -192,8 +281,13 @@ func _process(delta: float) -> void:
 	if _floor:
 		var contacts := PackedVector2Array()
 		for child in get_children():
-			if child != _shell and child.get_class() == "Node3D" and child.visible:
+			if child is Node3D and child.has_meta(&"look") and child.visible:
 				var p: Vector3 = child.position / UNIT
+				# 모델 자체가 걷거나 돌진하면 그 발밑으로 접촉 그림자를 옮긴다.
+				if child.has_meta(&"ground_anchor"):
+					var anchor: Variant = child.get_meta(&"ground_anchor")
+					if is_instance_valid(anchor) and anchor is Node3D and anchor.is_inside_tree():
+						p = to_local(anchor.global_position) / UNIT
 				contacts.append(Vector2(p.x, p.z))
 				if contacts.size() == 12:
 					break

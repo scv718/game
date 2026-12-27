@@ -276,6 +276,22 @@ func _run() -> void:
 		roads._linked[id] = true
 	roads.changed.emit()
 	_check(Data.GATES.keys().all(map.gate_shown) and Data.roads().all(func(r): return map.road_state(r) == "linked"), "every road can be linked and then all gates are known")
+	# 목적지는 스크롤 안에, 견적과 보내기는 실제 지도 클리핑 경계 안에 남는다.
+	roads.caravan.clear()
+	map.select("mirse")
+	map._info.find_child("Sell_laden", true, false).pressed.emit()
+	await process_frame
+	map._info.find_child("Stake_100", true, false).pressed.emit()
+	for dims in [Vector2i(960, 540), Vector2i(1024, 768), Vector2i(1152, 648), Vector2i(1280, 720), Vector2i(1366, 768), Vector2i(1920, 1080), Vector2i(2560, 1080)]:
+		root.size = dims
+		for frame in 8:
+			await process_frame
+		var clip := map.get_global_rect()
+		var send: Button = map._info.get_node("SendButton")
+		var target: Button = map._info.find_child("Sell_laden", true, false)
+		_check(clip.encloses(map._panel.get_global_rect()) and clip.encloses(send.get_global_rect()), "Mirse panel and dispatch stay inside ContinentMap at %s" % dims)
+		_check(map._choices.get_global_rect().grow(0.1).encloses(target.get_global_rect()) and target.button_pressed and map._stake == 100, "selected seller stays visible at %s" % dims)
+		_check(not overlay._view_switch.get_global_rect().intersects(map._card.get_global_rect()), "view switch clears the map legend at %s" % dims)
 	overlay.close()
 	overlay.open()
 	_check(map.visible and map.is_visible_in_tree(), "the window remembers the continent page")

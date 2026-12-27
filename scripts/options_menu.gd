@@ -18,6 +18,7 @@ var _was_paused := false
 ## 게임 속도(일시정지 / ×1 / ×2). 화면 HUD에서 옮겨 왔다. Space 키로도 일시정지를 토글한다(CommandHUD).
 var speed_buttons: Array[Button] = []
 const GAME_SPEEDS := [0.0, 1.0, 2.0]
+var _page_buttons: Dictionary = {}
 
 
 func _ready() -> void:
@@ -33,6 +34,8 @@ func _ready() -> void:
 		_build_display(resume_button.get_parent(), speed_slider.get_parent().get_index() + 1)
 	else:
 		_build_game_speed()
+	_build_pages()
+	get_viewport().size_changed.connect(_fit_options)
 	GameTime.time_scale_changed.connect(func(_scale: float): _refresh_game_speed())
 	GameSettings.language_changed.connect(_refresh_text)
 	_refresh_controls()
@@ -63,6 +66,7 @@ func open() -> void:
 	_refresh_controls()
 	_refresh_save()
 	_refresh_audio()
+	_show_page("Display" if from_title else "Game")
 	resume_button.grab_focus()
 
 
@@ -82,6 +86,8 @@ func _other_window() -> Node:
 	for group_name in ["merc_detail_window", "world_map_overlay", "dungeon_preparation_ui", "expedition_ui", "care_ui", "death_ledger_view", "recruitment_ui", "inn_roster_ui", "village_supply_ui"]:
 		for node in get_tree().get_nodes_in_group(group_name):
 			if node is Control and node.is_visible_in_tree():
+				return node
+			if node is CanvasLayer and node.has_method("is_open") and node.is_open():
 				return node
 	var hud := get_tree().get_first_node_in_group("command_hud_3d")
 	if hud != null and is_instance_valid(hud.squad_window) and hud.squad_window.is_visible_in_tree():
@@ -108,6 +114,62 @@ func _close_other_window() -> bool:
 	else:
 		window.close()
 	return true
+
+
+func _build_pages() -> void:
+	var column := resume_button.get_parent() as VBoxContainer
+	column.add_theme_constant_override("separation", 10)
+	var tabs := HBoxContainer.new()
+	tabs.name = "OptionsTabs"
+	column.add_child(tabs)
+	column.move_child(tabs, title_label.get_index() + 1)
+	for id in ["Game", "Display", "Audio"]:
+		if (id == "Game" and from_title) or (id == "Audio" and mute_check == null):
+			continue
+		var tab := Button.new()
+		tab.name = "Options_" + id
+		tab.toggle_mode = true
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.pressed.connect(_show_page.bind(id))
+		tabs.add_child(tab)
+		_page_buttons[id] = tab
+	controls_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if is_instance_valid(save_status):
+		save_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_show_page("Display" if from_title else "Game")
+
+
+func _show_page(id: String) -> void:
+	for key in _page_buttons:
+		_page_buttons[key].set_pressed_no_signal(key == id)
+	var column := resume_button.get_parent()
+	for row in column.get_children():
+		var key := str(row.name)
+		if key in ["GameSpeedRow", "SaveRow", "SaveStatus"]:
+			row.visible = id == "Game"
+		elif key in ["DisplayRow", "ConfineMouse", "ShowMinimap", "LanguageRow", "SpeedRow"]:
+			row.visible = id == "Display"
+		elif key == "MuteAll" or key.begins_with("Volume_"):
+			row.visible = id == "Audio"
+		elif key == "ToggleBattleDetail":
+			row.visible = id == "Display" and _battle_view != null and _battle_view.battle_detail_available()
+			if row.visible:
+				row.set_pressed_no_signal(_battle_view.is_battle_detailed())
+	controls_label.visible = id == ("Display" if from_title else "Game")
+	_fit_options()
+
+
+func _fit_options() -> void:
+	if not is_node_ready() or not visible:
+		return
+	var view := get_viewport().get_visible_rect().size
+	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	panel.size = Vector2(556, 452).max(panel.get_combined_minimum_size())
+	var fit := minf((view.x - 24.0) / panel.size.x, (view.y - 24.0) / panel.size.y)
+	var factor := minf(clampf(view.y / 900.0, 1.0, 2.0), fit)
+	panel.scale = Vector2.ONE * maxf(factor, 0.1)
+	panel.position = ((view - panel.size * panel.scale) * 0.5).round()
+
 
 
 func _build_game_speed() -> void:
@@ -138,6 +200,8 @@ func _build_game_speed() -> void:
 var display_buttons: Array[Button] = []
 var confine_check: CheckBox
 var minimap_check: CheckBox
+var _battle_view: Node
+var _detail_check: CheckBox
 
 
 func _build_display(column: Node, index: int) -> void:
@@ -161,7 +225,7 @@ func _build_display(column: Node, index: int) -> void:
 	column.move_child(row, index)
 	confine_check = CheckBox.new()
 	confine_check.name = "ConfineMouse"
-	confine_check.text = "마우스가 게임 창 밖으로 나가지 않게 (Alt+Tab으로 벗어나기)"
+	confine_check.text = "마우스를 게임 창에 가두기  (Alt+Tab으로 해제)"
 	confine_check.focus_mode = Control.FOCUS_NONE
 	confine_check.toggled.connect(func(on: bool): GameSettings.set_confine_mouse(on))
 	column.add_child(confine_check)
@@ -175,7 +239,18 @@ func _build_display(column: Node, index: int) -> void:
 	column.move_child(minimap_check, index + 2)
 	GameSettings.display_changed.connect(_refresh_display)
 	_refresh_display()
-	var next := _build_audio(column, index + 3)
+	var next := index + 3
+	if not from_title:
+		_battle_view = get_node_or_null("../VillageOverview3D")
+		if _battle_view != null:
+			_detail_check = CheckBox.new()
+			_detail_check.name = "ToggleBattleDetail"
+			_detail_check.focus_mode = Control.FOCUS_NONE
+			_detail_check.toggled.connect(_battle_view.set_battle_detail)
+			column.add_child(_detail_check)
+			column.move_child(_detail_check, next)
+			next += 1
+	next = _build_audio(column, next)
 	if not from_title:
 		_build_save(column, next)
 
@@ -380,6 +455,11 @@ func _refresh_controls() -> void:
 
 
 func _refresh_text(_locale: String = "") -> void:
+	var tab_names := {"Game": "게임", "Display": "화면 및 조작", "Audio": "소리"}
+	for key in _page_buttons:
+		_page_buttons[key].text = tab_names[key] if GameSettings.locale == "ko" else key
+	if _detail_check != null:
+		_detail_check.text = "이번 전투에서 지형과 건물 상세 표시" if GameSettings.locale == "ko" else "Detailed terrain and buildings for this battle"
 	title_label.text = GameSettings.text("options")
 	speed_label.text = GameSettings.text("camera_speed")
 	language_label.text = GameSettings.text("language")
@@ -390,6 +470,7 @@ func _refresh_text(_locale: String = "") -> void:
 	language_select.set_item_text(0, GameSettings.text("korean"))
 	language_select.set_item_text(1, GameSettings.text("english"))
 	_refresh_speed_value(GameSettings.camera_speed_multiplier)
+	_fit_options.call_deferred()
 
 
 func _on_speed_changed(value: float) -> void:

@@ -121,6 +121,22 @@ func _run() -> void:
 	_check(str(ex.draft_members()[0].potions[0]) == "healing_potion", "potion slot cycles to stocked potion")
 	ex.set_retreat_ratio(0.0)
 	_check(ex.depart_block_reason() == "", "can depart by day: " + ex.depart_block_reason())
+	# 출정 버튼은 마우스를 누르고 뗄 때까지 같은 인스턴스여야 한다.
+	root.size = Vector2i(960, 540)
+	var prep_view: CanvasLayer = load("res://scripts/expedition_ui_3d.gd").new()
+	root.add_child(prep_view)
+	prep_view.open()
+	for frame in 5:
+		await process_frame
+	var depart_button: Button = prep_view.find_child("Depart", true, false)
+	for frame in 3:
+		await process_frame
+	_check(is_instance_valid(depart_button) and depart_button == prep_view.find_child("Depart", true, false), "idle draft keeps the button alive across press and release")
+	_check(is_instance_valid(depart_button) and not depart_button.disabled and root.get_visible_rect().encloses(depart_button.get_global_rect()), "departure fits at 960x540 with food and potions")
+	_check(ex.draft_members().size() == 2 and ex.draft_members()[0].food == "meal_cooked_meat", "opening preparation preserves the draft")
+	prep_view.close()
+	prep_view.queue_free()
+	await process_frame
 	var food_before: int = res.get_food_count("meal_cooked_meat")
 	var pot_before: int = res.get_amount("potion:healing_potion")
 	_check(ex.depart() == "", "departed")
@@ -220,9 +236,11 @@ func _run() -> void:
 			for u in ex.battle.party:
 				u.hp = 100
 		_resolve_node()
+	var hp_on_retreat := int(ex.party[0].hp) if not ex.party.is_empty() else -1
 	_check(ex.state == ex.State.RETURNING and ex.auto_returned, "auto retreat when party HP falls under the rule")
 	ex.step(21.0)
 	_check(ex.state == ex.State.IDLE, "auto-retreated party home")
+	_check(hp_on_retreat > 0 and MercCare3D.hp(tank) == hp_on_retreat, "retreat preserves remaining HP including any trap damage")
 
 	# ── 늦은 귀환 ──
 	_day()
@@ -288,6 +306,8 @@ func _run() -> void:
 
 	# ── 자동 원정과 관전 중 명령 ──
 	_day()
+	# 앞선 철수 검사에서 보물방 함정을 밟으면 체력이 1까지 떨어진다. 관전과 자동 진행은 온전한 체력에서 시작한다.
+	MercCare3D.set_hp(tank, tank.max_hp)
 	dm.get_dungeon("ne_ruins").metadata["last_clear_day"] = -1
 	ex.begin_draft("ne_ruins")
 	ex.draft_add("exp_tank")
@@ -314,6 +334,13 @@ func _run() -> void:
 	var target: Button = spectator.find_child("FocusTarget1", true, false)
 	target.pressed.emit()
 	_check(watched_battle.focus_target == 1 and stage._battle == watched_battle, "an on-screen command marks the real combat target")
+	spectator.find_child("ViewRoute", true, false).pressed.emit()
+	var back: Button = spectator.find_child("BackToBattle", true, false)
+	_check(back != null and spectator.find_child("BattleStage", true, false) == null, "route view offers a return to the current fight")
+	if back != null:
+		back.pressed.emit()
+	var restored := spectator.find_child("BattleStage", true, false)
+	_check(restored != null and restored._battle == watched_battle and watched_battle.focus_target == 1, "returning from the route preserves combat and its ordered target")
 	watched_battle.enemies[0].hp = 50000
 	watched_battle.enemies[1].hp = 50000
 	var second_before: int = watched_battle.enemies[1].hp
@@ -334,7 +361,7 @@ func _run() -> void:
 	ex.step(ex.TRAVEL)
 	ex.step(ex.AUTO_DECISION_TIME)
 	_resolve_node()
-	_check(ex.nodes_cleared == 1 and ex.state == ex.State.NODE_DONE, "unwatched battle finishes and carries its loot")
+	_check(ex.nodes_cleared == 1 and ex.state == ex.State.NODE_DONE and not ex.loot.is_empty(), "unwatched battle finishes and carries its loot")
 	ex.step(ex.AUTO_DECISION_TIME)
 	_check(ex.state == ex.State.IN_NODE and ex.visited.size() == 2, "unwatched expedition continues to the next node")
 	_resolve_node()

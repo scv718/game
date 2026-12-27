@@ -20,8 +20,8 @@ func _check(ok: bool, message: String) -> void:
 func _look() -> Array:
 	var out := []
 	for b: Button in ui.slat_list.get_children():
-		var box: StyleBox = b.get_theme_stylebox("normal")
-		var row := [b.name, b.text, b.icon, b.texture_filter, b.mouse_filter, b.custom_minimum_size, b.get_combined_minimum_size(), box.raid, box.content_margin_right, b.get_child_count(),
+		var box := b.get_theme_stylebox("normal") as StyleBoxFlat
+		var row := [b.name, b.text, b.icon, b.texture_filter, b.mouse_filter, b.custom_minimum_size, b.get_combined_minimum_size(), box.bg_color, box.border_color, box.border_width_left, box.content_margin_right, b.get_child_count(),
 			b.pressed.get_connections().map(func(c): return c.callable)]
 		if b.get_child_count() > 0:
 			var tab: Control = b.get_child(0)
@@ -45,6 +45,7 @@ func _foe(look: String) -> Node:
 ## 지금 상태를 다시 쓰기로 그린 모습과, 비우고 처음부터 만든 모습이 같은가.
 func _same_as_fresh() -> bool:
 	ui._refresh_slats(true)
+	var expected: int = ui.slat_list.get_child_count()
 	var reused := _look()
 	for child in ui.slat_list.get_children():
 		ui.slat_list.remove_child(child)
@@ -52,9 +53,9 @@ func _same_as_fresh() -> bool:
 	ui._slat_key = ""
 	ui._refresh_slats(true)
 	var fresh := _look()
-	if reused != fresh:
+	if reused.size() != expected or reused != fresh:
 		print("다시 씀 ", reused, "\n새로   ", fresh)
-	return reused == fresh
+	return reused.size() == expected and reused == fresh
 
 
 func _run() -> void:

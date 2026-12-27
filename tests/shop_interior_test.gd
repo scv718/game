@@ -78,6 +78,8 @@ func _run() -> void:
 	# 대장간: 모루 = 강화, 점원 = 업그레이드
 	var merc := MercenaryData.new("forge_test", "강화 시험", MercenaryData.MercClass.SWORDSMAN)
 	root.get_node("MercenaryRoster").add_mercenary(merc)
+	var other := MercenaryData.new("forge_other", "다른 용병", MercenaryData.MercClass.ARCHER)
+	root.get_node("MercenaryRoster").add_mercenary(other)
 	shop = ShopInteriorUI.open_in(self, "svc_smithy")
 	await create_timer(0.8).timeout
 	var stage: Control = shop._stage
@@ -94,12 +96,23 @@ func _run() -> void:
 	_check(shop._panel_mode == "forge" and stage._chosen == stage.BOARD, "clicking the 3D anvil opens the forge and turns the camera to it")
 	var anvil: Vector2 = stage.project(stage._subject(stage.BOARD))
 	_check(anvil.x > 0 and anvil.x < shop._panel.position.x, "the forge panel does not cover the anvil")
+	var gold: int = res.get_amount("gold")
+	var original_attack := other.attack_damage
+	_check(shop.find_children("Forge_*", "Button", true, false).size() == 2, "only the selected mercenary's two upgrades are listed")
+	var choose_other := shop.find_child("ForgePick_forge_other", true, false) as Button
+	_check(choose_other != null, "the second mercenary can be selected")
+	if choose_other != null:
+		choose_other.pressed.emit()
+		_check(shop.find_child("Forge_forge_other_weapon", true, false) != null and shop.find_child("Forge_forge_test_weapon", true, false) == null, "selection replaces both actions")
+		(shop.find_child("ForgePick_forge_test", true, false) as Button).pressed.emit()
+	_check(res.get_amount("gold") == gold, "browsing equipment does not spend gold")
 	var weapon: Button = shop.find_child("Forge_forge_test_weapon", true, false)
 	_check(weapon != null and not weapon.disabled, "the anvil lists hired mercenaries to enhance")
 	var atk := merc.attack_damage
 	weapon.pressed.emit()
 	await _frames(2)
 	_check(merc.attack_damage == atk + 2 and Smithy3D.stage_of(merc, "weapon") == 1, "weapon enhancement adds +2 attack")
+	_check(other.attack_damage == original_attack and res.get_amount("gold") == gold - 30, "the chosen weapon alone was enhanced and paid for")
 	var again: Button = shop.find_child("Forge_forge_test_weapon", true, false)
 	_check(again != null and again.disabled and again.text.contains("Lv.2"), "the next stage needs a higher smithy level (%s)" % (again.text if again != null else ""))
 	shop.talk_to_keeper()

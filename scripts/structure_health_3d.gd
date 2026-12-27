@@ -3,8 +3,8 @@ class_name StructureHealth3D
 
 ## 성벽·목책·성문 체력 표시(2026-11-22 사용자: "목책이나 성문·성벽 누르면 HP가 보이게").
 ## - 다친(또는 무너진) 구간과 성문 위에 작은 체력 바를 띄운다(낮·밤 모두). 다 나은 것은 띄우지 않는다.
-## - 마우스를 올리면 이름과 체력을 보여 준다. 낮에 클릭하면 수리·업그레이드 창(CommandHUD)을 연다.
-## 화면 좌표는 3D 카메라로 투영한다. 입력은 소비하지 않는다(월드 클릭을 막지 않음).
+## - 성벽을 가리키면 이름과 체력이 보이고 낮에 누르면 수리창이 열린다.
+## 화면 좌표는 3D 카메라로 투영한다. 창과 HUD가 쓰지 않은 클릭만 처리한다.
 
 const BAR_W := 46.0
 const BAR_H := 6.0
@@ -35,11 +35,22 @@ func _ready() -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		_mouse = get_global_transform_with_canvas().affine_inverse() * (event as InputEventMouseMotion).position
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if hovered != null and is_instance_valid(hovered) and not hovered is Gate3D and _can_click():
-			var hud := get_tree().get_first_node_in_group("command_hud_3d")
-			if hud != null and hud.has_method("select_structure"):
-				hud.select_structure(hovered)
+
+
+# 창이나 HUD가 먼저 사용한 클릭으로 뒤쪽 성벽이 선택되지 않도록 한다.
+func _unhandled_input(event: InputEvent) -> void:
+	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+		return
+	if not _can_click():
+		return
+	_mouse = get_global_transform_with_canvas().affine_inverse() * event.position
+	scan(_mouse)
+	if not is_instance_valid(hovered) or hovered is Gate3D:
+		return
+	var hud := get_tree().get_first_node_in_group("command_hud_3d")
+	if hud != null and hud.has_method("select_structure"):
+		hud.select_structure(hovered)
+		get_viewport().set_input_as_handled()
 
 
 func _can_click() -> bool:
@@ -178,6 +189,24 @@ func _bar(center: Vector2, r: float, down: bool) -> void:
 	draw_rect(Rect2(rect.position, Vector2(BAR_W * clampf(r, 0.0, 1.0), BAR_H)), col)
 
 
+## 알림이나 명령 위에 성벽 설명이 덧그려지지 않게 포인터 주위의 빈 곳을 찾는다.
+func _tooltip_rect(at: Vector2, extent: Vector2) -> Rect2:
+	var hud := get_tree().get_first_node_in_group("command_hud_3d")
+	var pc := hud != null and hud.has_method("covered")
+	if pc and (hud._modal_open() or hud.covered(Rect2(at, Vector2.ONE))):
+		return Rect2()
+	var bounds := Rect2(Vector2.ZERO, size).grow(-3)
+	var alerts := Rect2()
+	if pc and is_instance_valid(hud.events) and hud.events.is_visible_in_tree() and hud.events.size.y > 0:
+		alerts = hud.events.get_global_rect()
+	for y in [at.y + 14, at.y - extent.y - 10]:
+		for x in [at.x + 18, at.x - extent.x - 12]:
+			var r := Rect2(Vector2(x, y), extent)
+			if bounds.encloses(r) and not r.intersects(alerts) and not (pc and hud.covered(r)):
+				return r
+	return Rect2()
+
+
 func _tooltip(node: Node3D) -> void:
 	var font := get_theme_default_font()
 	var title := name_of(node)
@@ -186,13 +215,13 @@ func _tooltip(node: Node3D) -> void:
 		var hp: int = (node as Gate3D).current_hp if node is Gate3D else SiegeTarget3D.current_hp(node)
 		var mx: int = (node as Gate3D).max_hp if node is Gate3D else SiegeTarget3D.max_hp(node)
 		line = "체력 %d / %d" % [hp, mx]
-	var hint := "클릭: 수리·업그레이드" if not node is Gate3D and _can_click() else ""
-	var w := maxf(font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x) + 24.0
-	var r := Rect2(_mouse + Vector2(18, 14), Vector2(maxf(w, 130.0), 64.0 if hint != "" else 48.0))
-	if r.end.x > size.x:
-		r.position.x = _mouse.x - r.size.x - 12.0
-	if r.end.y > size.y - 36.0:
-		r.position.y = _mouse.y - r.size.y - 8.0
+	var hint := "클릭으로 수리·업그레이드" if not node is Gate3D and _can_click() else ""
+	var w := maxf(font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x)
+	if not hint.is_empty():
+		w = maxf(w, font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x)
+	var r := _tooltip_rect(_mouse, Vector2(maxf(w + 24, 130.0), 64.0 if hint != "" else 48.0))
+	if not r.has_area():
+		return
 	draw_rect(r, PLATE)
 	draw_rect(r, EDGE, false, 1.0)
 	draw_string(font, r.position + Vector2(10, 20), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ACCENT)

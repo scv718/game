@@ -18,6 +18,7 @@ class_name InnRosterUI
 ## 기존 배치·업그레이드 로직과 노드는 그대로 두고 배치만 다시 짠다.
 const Kit := preload("res://scripts/window_kit.gd")
 const Style := preload("res://scripts/board_style.gd")
+const WorkerBoard := preload("res://scripts/worker_shelf.gd")
 const ROLE_KO := {"elite": "정예", "leader": "부대장", "bench": "대기 용병"}
 
 @onready var _facility_list: VBoxContainer = %FacilityList
@@ -68,6 +69,7 @@ var _hall: Control
 var _card: PanelContainer
 var _card_box: VBoxContainer
 var _level_table: GridContainer
+var _manage_workers: Button
 
 
 func _ready() -> void:
@@ -136,7 +138,11 @@ func _build_layout() -> void:
 	people.name = "주민·시설"
 	_tabs.add_child(people)
 	Kit.label(people, "일터 자리", "Head")
-	Kit.label(people, "시설 일꾼은 민가에 삽니다. 마을 화면의 일꾼 선반에서도 옮길 수 있습니다.", "Small", true)
+	_manage_workers = Button.new()
+	_manage_workers.name = "ManageResidents"
+	_manage_workers.text = "마을에서 고용·재배치"
+	_manage_workers.pressed.connect(_open_worker_board)
+	people.add_child(_manage_workers)
 	var fac_scroll: Control = _move($Panel/FacilityScroll, people)
 	fac_scroll.size_flags_vertical = Control.SIZE_FILL
 	Kit.label(people, "주민", "Head")
@@ -147,7 +153,7 @@ func _build_layout() -> void:
 	grow.name = "여관 확장"
 	_tabs.add_child(grow)
 	Kit.label(grow, "단계별 정원", "Head")
-	Kit.label(grow, "여관을 넓혀도 시설 일꾼과 일반병 상한은 늘지 않습니다.", "Small", true)
+	Kit.label(grow, "벌목장·채석장 일꾼과 일반병의 정원은 민가에서 늘립니다.", "Small", true)
 	_level_table = GridContainer.new()
 	_level_table.columns = 4
 	grow.add_child(_level_table)
@@ -163,6 +169,7 @@ func _build_layout() -> void:
 	_close_button.text = "×"
 	_close_button.tooltip_text = "닫기 (Esc)"
 	_close_button.focus_mode = Control.FOCUS_NONE
+	_tabs.tab_changed.connect(func(idx): _card.visible = idx == 0)
 	get_viewport().size_changed.connect(_fit_panel)
 	_fit_panel()
 
@@ -194,7 +201,9 @@ func _fit_panel() -> void:
 
 
 func _place_card() -> void:
-	_card.size = Vector2.ZERO
+	# 해상도가 작아질 때 이전 글꼴로 계산한 간판 크기를 남기지 않는다.
+	(_sign[0] as Control).reset_size()
+	_card.reset_size()
 	_card.position = Vector2(40 * k, get_viewport_rect().size.y - 40 * k - _card.size.y)
 
 
@@ -204,7 +213,8 @@ func _refresh_summary() -> void:
 	var alive := _alive()
 	var needs: int = alive.filter(func(m): return MercCare3D.is_wounded(m) or MercCare3D.is_fatigued(m)).size()
 	_sign[1].text = "여관 레벨 %d" % InnCapacity.get_level()
-	_sign[2].text = "용병 %d / %d, 주민 %d / %d%s" % [MercenaryRoster.get_count(), InnCapacity.get_mercenary_capacity(), WorkerRoster.get_count(), InnCapacity.get_worker_capacity(),
+	var residents := "일꾼 %d명" % WorkerRoster.get_count() if _management_hud() != null else "주민 %d / %d" % [WorkerRoster.get_count(), InnCapacity.get_worker_capacity()]
+	_sign[2].text = "용병 %d / %d  ·  %s%s" % [MercenaryRoster.get_count(), InnCapacity.get_mercenary_capacity(), residents,
 		"\n돌봐야 할 용병 %d명" % needs if needs > 0 else ""]
 	_sign[0].size = Vector2.ZERO
 	Kit.clear(_level_table)
@@ -222,12 +232,12 @@ func _alive() -> Array:
 
 # ── 방 안의 용병들 ───────────────────────────────────────────
 
-## 고른 용병은 앞에 크게, 나머지는 바 앞 한 줄, 넘치면 양옆 둘째 줄에 선다.
+## 명단에서 누구든 고를 수 있다. 배경 인물은 카드와 겹치지 않는 한 줄만 그린다.
 func _seat_people() -> void:
 	Kit.clear(_hall)
 	Kit.clear(_card_box)
 	var people := _alive()
-	_card.visible = true
+	_card.visible = _tabs.current_tab == 0
 	if people.is_empty():
 		selected_id = ""
 		Kit.label(_card_box, "아직 묵는 용병이 없습니다", "Head")
@@ -239,18 +249,13 @@ func _seat_people() -> void:
 	var view := get_viewport_rect().size
 	var room := ($Panel as Panel).position.x
 	var others := people.filter(func(m): return m.id != selected_id)
-	var first := mini(others.size(), 7)
-	for i in others.size():
-		var spot: Vector2
-		var tall := 0.225
-		if i < first:
-			spot = Vector2(lerpf(0.2, 0.93, (i + 0.5) / first), 0.455 + 0.022 * (i % 2))
-		else:
-			spot = Vector2([0.12, 0.88, 0.27, 0.98][i - first], [0.70, 0.70, 0.66, 0.66][i - first])
-			tall = 0.25
-		_person(others[i], Vector2(spot.x * room, spot.y * view.y), tall * view.y, false)
+	var count := mini(5, others.size())
+	var step := room * 0.84 / maxi(count, 1)
+	var tall := minf(view.y * 0.195, step * 1.29)
+	for i in count:
+		_person(others[i], Vector2(room * 0.1 + step * (i + 0.5), view.y * (0.445 + 0.014 * (i % 2))), tall, false)
 	var hero: MercenaryData = MercenaryRoster.get_mercenary(selected_id)
-	_person(hero, Vector2(0.55 * room, 0.925 * view.y), 0.41 * view.y, true)
+	_person(hero, Vector2(room * 0.61, view.y * 0.925), minf(view.y * 0.405, room * 0.49), true)
 	_fill_card(hero)
 
 
@@ -269,8 +274,7 @@ func _person(m: MercenaryData, feet: Vector2, tall: float, front: bool) -> void:
 		if front:
 			_open_detail(m.id)
 		else:
-			selected_id = m.id
-			_seat_people())
+			_choose_guest(m.id))
 	_hall.add_child(b)
 
 
@@ -283,12 +287,13 @@ func _draw_person(b: Button, figure: Texture2D, title: String, hurt: bool, tall:
 		var side := figure.get_size() * tall / figure.get_height()
 		var lift := 6 * k if b.is_hovered() and not front else 0.0
 		b.draw_texture_rect(figure, Rect2(Vector2(middle - side.x / 2, -lift), side), false, Color(1.12, 1.08, 1.0) if b.is_hovered() else Color.WHITE if front else Color(0.88, 0.82, 0.78))
-	if front:
+	if front or not b.is_hovered():
 		return
 	var points := maxi(12, roundi(16 * k))
 	var text := title + ("  부상" if hurt else "")
 	var w := Style.BODY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, points).x
-	var plate := Rect2(middle - w / 2 - 8 * k, tall + 2 * k, w + 16 * k, 26 * k)
+	var left := clampf(middle - w / 2 - 8 * k, -b.position.x, $Panel.position.x - b.position.x - w - 16 * k)
+	var plate := Rect2(left, tall + 2 * k, w + 16 * k, 26 * k)
 	b.draw_rect(plate, Color(0.1, 0.05, 0.03, 0.82))
 	b.draw_string(Style.BODY, plate.position + Vector2(8, 19) * k, text, HORIZONTAL_ALIGNMENT_LEFT, -1, points, Style.BAD if hurt else Style.BONE)
 
@@ -299,9 +304,8 @@ func _fill_card(m: MercenaryData) -> void:
 	var bar := _hp_bar(m)
 	bar.custom_minimum_size.y = 12 * k
 	_card_box.add_child(bar)
-	var notes := _mercenary_detail_text(m)
 	Kit.label(_card_box, "체력 %d / %d" % [MercCare3D.hp(m), m.max_hp])
-	Kit.label(_card_box, "%s%s" % [_mercenary_status_text(m), ", " + notes if notes != "" else ""], "Bad" if MercCare3D.is_wounded(m) or MercCare3D.is_fatigued(m) else "Good")
+	Kit.label(_card_box, _condition(m), "Bad" if MercCare3D.is_wounded(m) or MercCare3D.is_fatigued(m) else "Good")
 	var more := Button.new()
 	more.name = "OpenBook"
 	more.text = "장부에서 자세히 보기"
@@ -352,6 +356,11 @@ func _pick_target(worker: WorkerData) -> Node:
 		return null
 	if WorkerRoster.get_actor(worker) != null:
 		return null
+	if _management_hud() != null:
+		for site in WorkerBoard.sites(get_tree()):
+			if WorkerBoard.job_of(site) == worker.job and WorkerBoard.block_reason(worker, site).is_empty():
+				return site
+		return null
 	for f in _get_facilities_for_job(worker.job):
 		if _facility_capacity.get(f, 0) > _get_facility_filled(f):
 			return f
@@ -362,45 +371,84 @@ func _get_facility_filled(facility: Node) -> int:
 	return WorkerRoster.get_workers_for_workplace(facility).size()
 
 
+func _management_hud() -> Node:
+	var hud := get_tree().get_first_node_in_group("command_hud_3d")
+	return hud if hud != null and hud.has_method("toggle_workers") else null
+
+
+func _open_worker_board() -> void:
+	var hud := _management_hud()
+	if hud == null or GameTime.get_phase() != GameTime.Phase.DAY or UnitCommand3D.battle_on(get_tree()):
+		return
+	close()
+	hud._set_view(false)
+	if not hud.workers_open:
+		hud.toggle_workers()
+
+
 func _refresh_facilities() -> void:
 	_facility_capacity.clear()
-	for child in _facility_list.get_children():
-		child.queue_free()
-	var facilities: Array[Node] = []
-	facilities.append_array(get_tree().get_nodes_in_group("lumberyards"))
-	facilities.append_array(get_tree().get_nodes_in_group("quarries"))
-	facilities.append_array(get_tree().get_nodes_in_group("farms"))
+	Kit.clear(_facility_list)
+	var local := _management_hud() != null
+	var facilities: Array = []
+	if local:
+		facilities = WorkerBoard.sites(get_tree())
+	else:
+		for group in WORKPLACE_GROUPS.values():
+			facilities.append_array(get_tree().get_nodes_in_group(group))
 	for f in facilities:
 		if not is_instance_valid(f):
 			continue
 		var cap: int = f.get_slot_capacity() if f.has_method("get_slot_capacity") else 0
 		_facility_capacity[f] = cap
-		var row := HBoxContainer.new()
-		var label := Label.new()
-		label.text = "%s %d/%d" % [f.get_worker_label() if f.has_method("get_worker_label") else str(f.name), _get_facility_filled(f), cap]
-		row.add_child(label)
-		_facility_list.add_child(row)
+		var title: String = WorkerBoard.title_of(f) if local else (f.get_worker_label() if f.has_method("get_worker_label") else str(f.name))
+		Kit.label(_facility_list, "%s  %d / %d" % [title, _get_facility_filled(f), cap])
+	_manage_workers.visible = local
+	_manage_workers.disabled = local and (GameTime.get_phase() != GameTime.Phase.DAY or UnitCommand3D.battle_on(get_tree()))
+	_manage_workers.tooltip_text = "전투가 끝난 낮에 배치할 수 있습니다." if _manage_workers.disabled else "마을에서 일꾼을 고용하고 일터를 옮깁니다."
 
 
 func _refresh() -> void:
 	_refresh_facilities()
-	for child in _worker_list.get_children():
-		child.queue_free()
+	Kit.clear(_worker_list)
 	_assign_buttons.clear()
 	_unassign_buttons.clear()
+	var local := _management_hud() != null
+	if WorkerRoster.get_count() == 0:
+		Kit.label(_worker_list, "고용한 일꾼이 없습니다.", "Small")
 	for w in WorkerRoster.get_workers():
 		var row := HBoxContainer.new()
 		var info := Label.new()
-		info.text = "%s (%s) - %s" % [w.display_name, w.get_job_name(), _status_text(w)]
+		if local:
+			var place: Node = w.get_workplace()
+			var at: String = WorkerBoard.title_of(place) if place is Workplace3D else ("돌아오는 중" if WorkerRoster.get_actor(w) != null else "휴식")
+			info.text = "%s  ·  %s" % [WorkerBoard.worker_name(w), at]
+			info.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			info.clip_text = true
+			info.tooltip_text = info.text
+		else:
+			info.text = "%s (%s) - %s" % [w.display_name, w.get_job_name(), _status_text(w)]
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var target := _pick_target(w)
 		var assign := Button.new()
 		assign.text = "배치"
 		assign.pressed.connect(_on_assign_pressed.bind(w))
-		assign.disabled = _pick_target(w) == null
+		assign.disabled = target == null
 		var unassign := Button.new()
 		unassign.text = "해제"
 		unassign.pressed.connect(_on_unassign_pressed.bind(w))
 		unassign.disabled = not w.is_assigned()
+		if local:
+			assign.disabled = assign.disabled or _manage_workers.disabled
+			assign.visible = not w.is_assigned()
+			unassign.visible = w.is_assigned()
+			unassign.text = "휴식"
+			unassign.disabled = _manage_workers.disabled
+			if target != null:
+				assign.text = WorkerBoard.title_of(target) + " 배치"
+			else:
+				assign.text = "배치 대기"
+				assign.tooltip_text = "배치할 수 있는 일터가 없습니다." if not _manage_workers.disabled else _manage_workers.tooltip_text
 		_assign_buttons[w.id] = assign
 		_unassign_buttons[w.id] = unassign
 		row.add_child(info)
@@ -416,41 +464,76 @@ func _refresh() -> void:
 func _refresh_mercenaries() -> void:
 	_refresh_summary()
 	_seat_people()
-	for child in _mercenary_list.get_children():
-		child.queue_free()
+	Kit.clear(_mercenary_list)
 	if MercenaryRoster.get_count() == 0:
 		Kit.label(_mercenary_list, "보유 용병 없음")
 		return
 	for m in MercenaryRoster.get_mercenaries():
 		var card := PanelContainer.new()
+		card.name = "Room_" + m.id
 		_mercenary_list.add_child(card)
 		var row := HBoxContainer.new()
 		card.add_child(row)
-		var face := Kit.picture(row, Style.portrait(Kit.look_of(get_tree(), m.id)), Vector2(50, 50) * k)
-		if not m.alive:
-			face.modulate = Color(1, 1, 1, 0.35)
-		var names := VBoxContainer.new()
-		names.add_theme_constant_override("separation", 0)
-		names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(names)
-		Kit.label(names, m.display_name, "Head")
-		Kit.label(names, "%s %s, 레벨 %d" % [MercCandidates.GRADE_NAMES.get(m.get_meta("grade", ""), "일반"), m.get_class_name_ko(), m.level], "Small")
-		var notes := _mercenary_detail_text(m)
-		Kit.label(names, _mercenary_status_text(m) + (", " + notes if notes != "" else ""), "Bad" if not m.alive or MercCare3D.is_wounded(m) or MercCare3D.is_fatigued(m) else "Small", true)
+		var select := Button.new()
+		select.name = "Select_" + m.id
+		select.flat = true
+		select.focus_mode = Control.FOCUS_NONE
+		select.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		select.icon = Style.portrait(Kit.look_of(get_tree(), m.id))
+		select.expand_icon = true
+		select.add_theme_constant_override("icon_max_width", roundi(44 * k))
+		select.custom_minimum_size = Vector2(0, 51 * k)
+		select.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		select.clip_text = true
+		select.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		select.text = m.display_name + "\n" + m.get_class_name_ko() + "  ·  " + _condition(m)
+		select.tooltip_text = "%s  ·  %s  ·  레벨 %d" % [m.display_name, MercCandidates.GRADE_NAMES.get(m.get_meta("grade", ""), "일반"), m.level]
+		select.disabled = not m.alive
+		row.add_child(select)
 		if not m.alive:
 			continue
-		var side := VBoxContainer.new()
-		side.custom_minimum_size.x = 104 * k
-		side.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(side)
-		side.add_child(_hp_bar(m))
-		Kit.label(side, "%d / %d" % [MercCare3D.hp(m), m.max_hp], "Small")
+		select.pressed.connect(_choose_guest.bind(m.id))
+		if MercCare3D.is_wounded(m) or MercCare3D.is_fatigued(m):
+			select.add_theme_color_override("font_color", Kit.ROOM.BAD)
+		if MercCare3D.is_wounded(m):
+			var side := VBoxContainer.new()
+			side.custom_minimum_size.x = 86 * k
+			side.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			row.add_child(side)
+			side.add_child(_hp_bar(m))
+			Kit.label(side, "%d / %d" % [MercCare3D.hp(m), m.max_hp], "Small")
 		var detail_button := Button.new()
 		detail_button.text = "상세"
 		detail_button.name = "Detail_" + m.id
 		detail_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		detail_button.pressed.connect(_open_detail.bind(m.id))
 		row.add_child(detail_button)
+	_mark_guest()
+
+
+func _choose_guest(id: String) -> void:
+	_tabs.current_tab = 0
+	if id == selected_id:
+		return
+	selected_id = id
+	_seat_people()
+	_mark_guest()
+
+
+func _mark_guest() -> void:
+	for card in _mercenary_list.get_children():
+		if card is PanelContainer:
+			if card.name == "Room_" + selected_id:
+				card.add_theme_stylebox_override("panel", Style.flat(Kit.ROOM.HOVER, 4 * k, Kit.ROOM.ACCENT, 1))
+			else:
+				card.remove_theme_stylebox_override("panel")
+
+
+func _condition(m: MercenaryData) -> String:
+	if not m.alive or MercCare3D.in_bed(m) or MercCare3D.in_bath(m):
+		return _mercenary_status_text(m)
+	var notes := _mercenary_detail_text(m)
+	return notes if not notes.is_empty() else "대기"
 
 
 ## TASK-014-2: 여관에서 용병 defense assignment(N/E/S/W)를 변경하는 최소 UI.
@@ -517,12 +600,20 @@ func _on_assign_pressed(w: WorkerData) -> void:
 	var target := _pick_target(w)
 	if target == null:
 		return
-	WorkerRoster.assign(w, target)
+	if _management_hud() != null and target is Workplace3D:
+		if not _manage_workers.disabled:
+			WorkerBoard.move(w, target)
+	else:
+		WorkerRoster.assign(w, target)
 	_refresh()
 
 
 func _on_unassign_pressed(w: WorkerData) -> void:
-	WorkerRoster.unassign(w)
+	if _management_hud() != null:
+		if not _manage_workers.disabled:
+			WorkerBoard.move(w, null)
+	else:
+		WorkerRoster.unassign(w)
 	_refresh()
 
 
@@ -538,6 +629,11 @@ func _refresh_inn_upgrade() -> void:
 	_inn_level_label.text = "여관 Lv.%d / %d" % [level, max_level]
 	_capacity_label.text = "주민 %d/%d · 용병 %d/%d" \
 		% [worker_cur, worker_cap, merc_cur, merc_cap]
+	var local := _management_hud() != null
+	_inn_level_label.visible = not local
+	_capacity_label.visible = not local
+	_upgrade_button.visible = not local or InnCapacity.can_upgrade()
+	_upgrade_cost_label.visible = _upgrade_button.visible
 	if InnCapacity.can_upgrade():
 		var cost: int = InnCapacity.get_upgrade_cost()
 		_upgrade_button.disabled = not InnCapacity.can_afford_upgrade()
@@ -548,7 +644,8 @@ func _refresh_inn_upgrade() -> void:
 		_upgrade_button.disabled = true
 		_upgrade_button.text = "업그레이드"
 		_upgrade_cost_label.text = "비용: -"
-		_upgrade_reason_label.text = "최대 레벨 (업그레이드 불가)"
+		_upgrade_reason_label.text = "최대 레벨에 도달했습니다." if local else "최대 레벨 (업그레이드 불가)"
+		_upgrade_reason_label.theme_type_variation = "Good" if local else "Bad"
 
 
 func _on_inn_level_changed(_level: int, _worker_capacity: int, _mercenary_capacity: int) -> void:
@@ -577,4 +674,3 @@ func close() -> void:
 
 func _close() -> void:
 	close()
-

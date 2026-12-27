@@ -249,6 +249,8 @@ func _build_trade_rows() -> void:
 		row.add_child(heading)
 		ItemIcons.add_icon(heading, resource_id, 28)
 		var label := Label.new()
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		heading.add_child(label)
 		var actions := HBoxContainer.new()
 		row.add_child(actions)
@@ -257,8 +259,11 @@ func _build_trade_rows() -> void:
 		quantity.max_value = 999
 		quantity.step = 1
 		quantity.value = 1
+		quantity.name = "Quantity"
+		quantity.tooltip_text = "거래 수량"
+		quantity.suffix = "개"
 		quantity.custom_minimum_size.x = 100
-		actions.add_child(quantity)
+		heading.add_child(quantity)
 		var buy := Button.new()
 		buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		buy.pressed.connect(_on_trade.bind(resource_id, "buy"))
@@ -267,7 +272,7 @@ func _build_trade_rows() -> void:
 		sell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sell.pressed.connect(_on_trade.bind(resource_id, "sell"))
 		actions.add_child(sell)
-		var limit := Kit.label(row, "", "Bad")
+		var limit := Kit.label(row, "", "Bad", true)
 		limit.visible = false
 		_trade_rows[resource_id] = {"row": row, "label": label, "limit": limit, "quantity": quantity, "buy": buy, "sell": sell}
 		quantity.value_changed.connect(_on_quantity_changed)
@@ -278,15 +283,17 @@ func _refresh() -> void:
 	var available := is_instance_valid(_resources)
 	var stocks: Array[String] = []
 	for resource_id in RESOURCE_NAMES:
-		if _section != "" and resource_id != "gold" and not (_section == "cooking" and resource_id in FOOD_IDS):
+		if _section != "" and resource_id != "gold":
 			continue
 		stocks.append("%s%s %d" % [ItemIcons.inline_icon(resource_id), RESOURCE_NAMES[resource_id], _resources.get_amount(resource_id) if available else 0])
 	_stock_label.text = " · ".join(stocks)
+	_stock_label.visible = _section != "cooking" and not (_section == "alchemy" and _guild_mode == "제조")
 	var market := get_tree().get_first_node_in_group("village_services") if is_inside_tree() else null
 	var purse: int = market.market_left() if market != null else -1   # -1 = 한도 없음
 	_purse_label.visible = purse >= 0 and (_section != "cooking" and (_section != "alchemy" or _guild_mode == "물약 판매"))
 	if purse >= 0:
-		_purse_label.text = "오늘 더 사 줄 수 있는 돈 %d / %d골드" % [purse, market.market_total()]
+		_purse_label.text = "시장 매입 잔액  %d / %d골드" % [purse, market.market_total()]
+		_purse_label.tooltip_text = "오늘 시장이 물건을 사는 데 쓸 수 있는 금액입니다."
 	for recipe_id in _recipe_rows:
 		var recipe := CookingRecipes.get_recipe(recipe_id)
 		var cooked_stock: int = _resources.get_amount(recipe.output) if available else 0
@@ -328,22 +335,47 @@ func _refresh() -> void:
 	for resource_id in _trade_rows:
 		var row: Dictionary = _trade_rows[resource_id]
 		var quantity := int(row.quantity.value)
-		row.label.text = "%s (보유 %d)" % [RESOURCE_NAMES.get(resource_id, resource_id), _resources.get_amount(resource_id) if available else 0]
+		var stock: int = _resources.get_amount(resource_id) if available else 0
+		var title: String = RESOURCE_NAMES.get(resource_id, resource_id)
+		row.label.text = "%s  ·  보유 %d" % [title, stock] if _section == "" else "보유 %d개" % stock
+		var issues: Array[String] = []
 		for direction in ["buy", "sell"]:
+			var buying: bool = direction == "buy"
 			var price: int = _economy.get_resource_price(resource_id, direction)
-			var valid_total := available and price > 0 and quantity <= int(_resources.MAX_AMOUNT) / price
-			var total := price * quantity if valid_total else 0
-			var debits := {"gold": total} if direction == "buy" else {resource_id: quantity}
-			var credits := {resource_id: quantity} if direction == "buy" else {"gold": total}
-			row[direction].disabled = _action_busy or not valid_total or not _can_exchange(debits, credits)
-			var caption := "구매" if direction == "buy" else "판매"
-			row[direction].text = "%s %d 골드" % [caption, total] if valid_total else caption + " 불가"
-			if direction == "sell" and purse >= 0:
-				var closed := valid_total and total > purse
-				row.sell.disabled = row.sell.disabled or closed
-				row.limit.visible = closed
-				row.limit.text = "오늘은 %d개까지 팔 수 있습니다" % (purse / price) if closed else ""
+			var valid := available and price > 0 and quantity <= int(_resources.MAX_AMOUNT) / price
+			var total := price * quantity if valid else 0
+			var verb := "구매" if buying else "판매"
+			var problem := _trade_reason(resource_id, quantity, buying, price, total, purse)
+			var button: Button = row[direction]
+			button.disabled = _action_busy or not problem.is_empty()
+			button.text = "%s  %d골드" % [verb, total] if valid else verb + " 불가"
+			button.tooltip_text = problem if not problem.is_empty() else "%s %d개 · 개당 %d골드" % [title, quantity, price]
+			if valid and not problem.is_empty() and (_section != "" or not buying and purse >= 0 and total > purse):
+				issues.append("%s  %s" % [verb, problem])
+		row.limit.visible = not issues.is_empty()
+		row.limit.text = "\n".join(issues)
 	_refresh_shelf()
+
+
+func _trade_reason(id: String, count: int, buying: bool, price: int, total: int, purse: int) -> String:
+	if not is_instance_valid(_resources):
+		return "물자 정보를 불러올 수 없습니다"
+	if price <= 0:
+		return "거래 가격이 없습니다"
+	if total <= 0:
+		return "수량을 줄여 주세요"
+	var debit := "gold" if buying else id
+	var credit := id if buying else "gold"
+	var spend := total if buying else count
+	var gain := count if buying else total
+	var missing: int = spend - _resources.get_amount(debit)
+	if missing > 0:
+		return "%d골드 부족" % missing if buying else "재고 %d개 부족" % missing
+	if not buying and purse >= 0 and total > purse:
+		return "오늘은 %d개까지 판매 가능" % (purse / price) if purse >= price else "오늘 시장 매입 마감"
+	if not _can_exchange({debit: spend}, {credit: gain}):
+		return "보관 공간 부족" if buying else "골드 보관 한도 초과"
+	return ""
 
 
 ## 가게에서는 이름이 판 위에 있으니 효과·재료를 줄로 나누고, 전체 보기에서는 한 줄로 적는다.
@@ -470,7 +502,7 @@ func _on_trade(resource_id: String, direction: String) -> void:
 	var request_id := "supply:%d:%d" % [get_instance_id(), _request_number]
 	var quantity := int(_trade_rows[resource_id].quantity.value)
 	var result: Dictionary = _economy.buy_resource(request_id, resource_id, quantity) if direction == "buy" else _economy.sell_resource(request_id, resource_id, quantity)
-	_finish(direction, result, "구매했습니다." if direction == "buy" else "판매했습니다.")
+	_finish(direction, result, "%s %d개 %s" % [RESOURCE_NAMES.get(resource_id, resource_id), quantity, "구매 완료" if direction == "buy" else "판매 완료"])
 
 
 func _finish(kind: String, result: Dictionary, success_message: String) -> void:
@@ -478,6 +510,7 @@ func _finish(kind: String, result: Dictionary, success_message: String) -> void:
 	var reason := String(result.get("code", result.get("reason", "")))
 	var messages := {"capacity_exceeded": "보관 공간이 부족합니다.", "insufficient_stock": "보유 물자가 부족합니다.", "insufficient_ingredient": "재료가 부족합니다.", "insufficient_ingredients": "재료가 부족합니다.", "unpriced_resource": "거래 가격이 없습니다.", "market_closed": "오늘 시장이 더 살 돈이 없습니다.", "busy": "다른 처리가 끝난 뒤 다시 시도해 주세요."}
 	_feedback_label.text = success_message if ok else String(messages.get(reason, "요청을 처리할 수 없습니다."))
+	_feedback_label.theme_type_variation = "Good" if ok else "Bad"
 	action_completed.emit(kind, result.duplicate(true))
 	_action_busy = false
 	_refresh()
@@ -517,7 +550,11 @@ func _on_stock_changed(_resource_id: String, _amount: int) -> void:
 
 
 func _on_quantity_changed(_value: float) -> void:
+	if is_instance_valid(_resources):
+		_feedback_label.text = ""
 	_refresh()
+	if _section != "":
+		_place.call_deferred()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -591,17 +628,19 @@ func _place() -> void:
 		return
 	var wide := minf(440 * k, size.x * 0.46)
 	_counter.size = Vector2(wide, 0)
-	_counter.position = Vector2(size.x - wide - 28 * k, 108 * k)
-	var tall := size.y - 176 * k - 28 * k
+	_counter.position = Vector2(size.x - _counter.size.x - 28 * k, 26 * k)
+	var start := 116 * k
+	var tall := size.y - start - 28 * k
 	_shelf_scroll.custom_minimum_size.y = 0
 	var rest := _menu.get_combined_minimum_size().y
 	_shelf_scroll.custom_minimum_size.y = maxf(60 * k, minf(_shelf.get_combined_minimum_size().y, tall - rest))
 	_menu.size = Vector2(minf(372 * k, size.x * 0.42), 0)
-	_menu.position = Vector2(28, 176) * k
+	_menu.position = Vector2(28 * k, start)
 	# 줄바꿈하는 글은 폭이 정해진 다음 프레임에야 제 높이를 안다. 그대로 두면 판이 화면 아래로 길게 남는다
 	await get_tree().process_frame
 	if _section != "":
 		_counter.size.y = 0
+		_counter.position.x = size.x - _counter.size.x - 28 * k
 
 
 func _size_product(button: Button) -> void:
@@ -708,10 +747,9 @@ func _build_shelf() -> void:
 	# 분류가 둘 이상일 때만 분류 줄을 보인다.
 	_category_bar.visible = categories.size() > 1
 	for category in categories:
-		var count := all.values().filter(func(p): return p[2] == category).size()
 		var tab := Button.new()
 		tab.name = "Category_" + str(category)
-		tab.text = "%s %d" % [category, count]
+		tab.text = str(category)
 		tab.toggle_mode = true
 		tab.focus_mode = Control.FOCUS_NONE
 		tab.set_pressed_no_signal(category == _category)
@@ -756,7 +794,7 @@ func _build_shelf() -> void:
 			_size_product(locked)
 			locked.focus_mode = Control.FOCUS_NONE
 			_shelf.add_child(locked)
-	_shelf_scroll.visible = not products.is_empty()
+	_shelf_scroll.visible = _shelf.get_child_count() > 0
 	_refresh_shelf()
 	_pick_product(str(products.keys()[0]) if not products.is_empty() else "")
 
@@ -785,6 +823,13 @@ func _pick_product(id: String) -> void:
 
 
 func _show_panel() -> void:
+	var shop := ShopInteriorUI.find(get_tree())
+	var in_room := shop != null and shop.visible and _section != ""
+	if in_room:
+		shop.show_tags(false)
+	var leave := in_room and shop.kind in ShopInteriorUI.COUNTER_ONLY
+	_close_button.text = "나가기" if leave else "닫기" if in_room else "×"
+	_close_button.tooltip_text = "마을로 나가기 (Esc)" if leave else "닫기 (Esc)"
 	_refresh()
 	show()
 	_close_button.grab_focus()
@@ -794,5 +839,8 @@ func close() -> void:
 	hide()
 	# 점원만 있는 가게(주방·시장·식료품점)는 이 판이 가게의 전부라 함께 나간다.
 	var shop := ShopInteriorUI.find(get_tree())
-	if shop != null and shop.visible and shop.kind in ShopInteriorUI.COUNTER_ONLY:
-		shop.close()
+	if shop != null and shop.visible:
+		if shop.kind in ShopInteriorUI.COUNTER_ONLY:
+			shop.close()
+		else:
+			shop.show_tags(true)

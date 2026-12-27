@@ -647,9 +647,14 @@ func _enemies_for(kind: String) -> Array:
 			var n := 2 + (1 if layer >= 2 else 0) + (1 if layer >= 4 and _rng.randf() < 0.5 else 0)
 			for i in n:
 				keys.append(pool[_rng.randi_range(0, pool.size() - 1)])
+	# 현재 7층 지도에는 depth가 없다. 빗살 수문 일반전의 첫 자리만 기존 근접병 수치를 쓴다.
+	if kind == DungeonNodeMap.BATTLE and map != null and int(map.get_node_data(current_node).get("depth", 0)) == 12:
+		keys[0] = "sluice_claw"
 	var out: Array = []
 	for k in keys:
-		var t: Dictionary = ENEMY_TYPES[k].duplicate()
+		var t: Dictionary = ENEMY_TYPES["skeleton" if k == "sluice_claw" else k].duplicate()
+		if k == "sluice_claw":
+			t.name = "수로 집게꾼"
 		if k == "warden" and dungeon_id == "ne_crypt":
 			t.merge(CRYPT_WARDEN, true)
 		t.merge({
