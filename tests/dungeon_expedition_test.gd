@@ -190,12 +190,13 @@ func _run() -> void:
 	var carried: Dictionary = ex.loot.duplicate()
 	var gold_before: int = res.get_amount("gold")
 	var nodes: int = ex.nodes_cleared
+	var returning_hp := int(ex.party[0].hp)  # 완치되면 부상 메타를 제거한다.
 	ex.step(21.0)
 	_check(ex.state == ex.State.IDLE, "home after 20s of travel")
 	_check(res.get_amount("gold") == gold_before + int(carried.get("gold", 0)), "carried loot granted on return")
 	_check(dm.get_completion_count("ne_ruins") == 1 and dm.get_dungeon("ne_crypt") != null, "boss clear completes the ruins and opens the crypt")
 	_check(dm.cleared_today("ne_ruins"), "ruins marked cleared today")
-	_check(tank.has_meta(ex.NIGHT_HP) and int(tank.get_meta(ex.NIGHT_HP)) > 0 and int(tank.get_meta(ex.NIGHT_HP)) <= tank.max_hp, "night HP stored from the dungeon")
+	_check(returning_hp > 0 and returning_hp <= tank.max_hp and MercCare3D.hp(tank) == returning_hp and tank.has_meta(ex.NIGHT_HP) == (returning_hp < tank.max_hp), "night HP stored from the dungeon")
 	_check(is_equal_approx(float(tank.get_meta(ex.FATIGUE, 1.0)), 1.0 - 0.05 * (nodes - 3)), "fatigue 5%% per node beyond 3 (%d nodes)" % nodes)
 	_check(is_equal_approx(DungeonExpedition_fatigue(3), 1.0) and is_equal_approx(DungeonExpedition_fatigue(5), 0.9), "fatigue free up to 3 nodes")
 
