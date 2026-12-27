@@ -10,6 +10,8 @@ const Claw := preload("res://scripts/sluice_claw_3d.gd")
 const Room := preload("res://scripts/dungeon_room_3d.gd")
 const FX := preload("res://scripts/dungeon_battle_fx.gd")
 const Labels := preload("res://scripts/dungeon_battle_labels.gd")
+const Ward := preload("res://scripts/dungeon_ward_omen_seal.gd")
+const WardFX := preload("res://scripts/vfx/ward_omen_seal.gd")
 const RuneVfx := preload("res://scripts/rune_vfx_3d.gd")
 const ReactVfx := preload("res://scripts/rune_react_vfx_3d.gd")
 ## 적이 서는 자리(방 단위). 순서는 적 번호. 보스방은 큰 우두머리 양옆을 비운다. 더 있으면 방의 기본 자리를 쓴다.
@@ -116,6 +118,10 @@ func setup(battle: DungeonPanelBattle, dungeon_id := "ne_ruins", place := "", bo
 	battle.guarded.connect(_on_guarded)
 	battle.missed.connect(_on_missed)
 	battle.rune_fired.connect(_on_rune_fired)
+	if battle.party.any(Ward.equipped):
+		var seal := WardFX.new()
+		_arena.add_child(seal)
+		seal.setup(battle, _actors.party)
 	_refresh_actors()
 
 
@@ -527,6 +533,8 @@ func _on_skill_cast(caster: Dictionary, skill: Dictionary, targets: Array) -> vo
 	var color: Color = ElementSkills3D.ELEMENT_COLORS.get(str(skill.get("element", "")), Color("ffd27a"))
 	_clear_omen(source)   # 예고 글자가 비운 자리에 이름을 그대로 잇는다
 	_labels.fade(_say(str(skill.name), color.lightened(0.35), source))
+	if skill.get("id", "") == Ward.ID:
+		return   # 아군 피격이나 돌진 없이 전용 인장 동작만 재생한다.
 	if targets.is_empty():
 		return
 	var direction: Vector3 = (_actors[targets[0].side][targets[0].slot].origin - source.origin).normalized()

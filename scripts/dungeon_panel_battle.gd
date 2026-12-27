@@ -14,6 +14,7 @@ class_name DungeonPanelBattle
 ## - 같은 seed면 같은 결과(테스트용).
 
 const TRAITS := preload("res://scripts/merc_traits_3d.gd")
+const Ward := preload("res://scripts/dungeon_ward_omen_seal.gd")
 enum Result { RUNNING, VICTORY, DEFEAT, RETREAT }
 
 signal acted(attacker: Dictionary, target: Dictionary, healing: bool)
@@ -47,11 +48,13 @@ var focus_target := -1
 ## 기록의 시각은 실제 시간(elapsed / pace)으로 적는다.
 var rune_zones: Array = []
 var pace := 1.0
+var wards := Ward.new()
 
 
 ## party_units: [{merc_id, name, hp, max_hp, dmg, interval, ranged, healer, front, potions:Array, runes:Array, skills:Array(skills_of)}]
 ## enemy_units: [{name, hp, dmg, interval, ranged, must_defeat?, guard?, special?: {name, element, cooldown, first, windup, power, all?, burn?, stun?, slow?, drain?}}]
 func setup(party_units: Array, enemy_units: Array, p_seed: int) -> void:
+	wards.clear()
 	_rng.seed = p_seed
 	rune_zones.clear()
 	party.clear()
@@ -207,6 +210,7 @@ func step(dt: float) -> void:
 			else:
 				result = Result.VICTORY
 				_log("남은 적이 물러났다", "end")
+		wards.refresh(self)
 
 
 	if is_over():
@@ -261,9 +265,11 @@ func _party_act(u: Dictionary) -> void:
 	_hit(u, target)
 
 
-func _ready_skill(u: Dictionary) -> Dictionary:
+func _ready_skill(u: Dictionary, automatic := true) -> Dictionary:
 	for s in u.get("skills", []):
 		if float(s.cd) <= 0.00001:
+			if s.get("id", "") == Ward.ID and (not automatic or not wards.ready(self)):
+				continue
 			return s
 	return {}
 
@@ -272,7 +278,7 @@ func _ready_skill(u: Dictionary) -> Dictionary:
 func use_skill(slot: int) -> bool:
 	if is_over() or slot < 0 or slot >= party.size() or not party[slot].alive:
 		return false
-	var ready := _ready_skill(party[slot])
+	var ready := _ready_skill(party[slot], false)
 	if ready.is_empty() or not _cast(party[slot], ready):
 		return false
 	_check_end()
@@ -283,12 +289,16 @@ func use_skill(slot: int) -> bool:
 func next_skill(slot: int) -> Dictionary:
 	var best := {}
 	for s in party[slot].get("skills", []):
+		if s.get("id", "") == Ward.ID:
+			continue   # 봉문 인장은 마법사의 공격 차례를 쓰는 자동 전용 시험 슬롯
 		if best.is_empty() or float(s.cd) < float(best.cd) - 0.00001:
 			best = s
 	return best
 
 
 func _cast(u: Dictionary, s: Dictionary) -> bool:
+	if s.get("id", "") == Ward.ID:
+		return wards.cast(self, u, s)
 	var first := _enemy_target(bool(u.get("ranged", false)))
 	if first.is_empty():
 		return false
@@ -340,6 +350,7 @@ func _enemy_act(u: Dictionary) -> void:
 ## 예고가 끝난 특수 행동. 노리던 용병이 그사이 쓰러졌으면 다른 용병을 노린다.
 func _release_special(u: Dictionary) -> void:
 	var special: Dictionary = u.special
+	var seal := wards.release(self, u)
 	var targets: Array = u.charge.filter(func(p): return p.alive)
 	u.charge = []
 	u.special_left = float(special.cooldown)
@@ -352,7 +363,7 @@ func _release_special(u: Dictionary) -> void:
 	skill_cast.emit(u, special, targets)
 	for t in targets:
 		var before := int(t.hp)
-		if not _strike(u, t, float(special.power)):
+		if not _strike(u, t, float(special.power), Ward.for_strike(seal, t)):
 			continue
 		if special.has("drain"):
 			_drain(u, roundi((before - int(t.hp)) * float(special.drain)))
@@ -364,6 +375,7 @@ func _release_special(u: Dictionary) -> void:
 			Runes3D.Combat.slow(t, 1.0 - float(special.slow[0]), float(special.slow[1]))
 		if special.has("burn"):
 			Runes3D.Combat.burn(t, u, maxi(1, roundi(float(u.dmg) * float(special.burn[0]))), float(special.burn[1]))
+	wards.close(seal)
 
 
 ## 빼앗은 체력으로 가장 많이 다친 적(자신 포함)을 회복시킨다.
@@ -395,7 +407,7 @@ func _hit(attacker: Dictionary, target: Dictionary) -> void:
 
 
 ## 무기로 한 번 친다. 눈이 가려졌거나 상대가 룬 안개에 흐려져 있으면 빗나가고 false.
-func _strike(attacker: Dictionary, target: Dictionary, power := 1.0) -> bool:
+func _strike(attacker: Dictionary, target: Dictionary, power := 1.0, seal: Dictionary = {}) -> bool:
 	if Runes3D.Combat._misses(attacker, _rng.randf):
 		_log(("%s, 신기루를 때림" if attacker.rune_state.has("lured") else "%s, 모래에 눈이 가려 빗나감") % attacker.name, "rune")
 		missed.emit(target)
@@ -409,7 +421,7 @@ func _strike(attacker: Dictionary, target: Dictionary, power := 1.0) -> bool:
 		missed.emit(target)
 		return false
 	var amount := maxi(1, roundi(float(attacker.dmg) * power * (1.0 - float(attacker.get("rune_state", {}).get("weaken", 0)))))
-	_damage(attacker, target, maxi(1, roundi(amount * float(target.armor))))
+	_damage(attacker, target, maxi(1, roundi(amount * float(target.armor))), "", seal)
 	Runes3D.Combat.trigger(attacker, target, Runes3D.Combat.begin(attacker.get("rune_fx", {}), false), self)
 	return true
 
@@ -424,7 +436,7 @@ func rune_hit(id: String, source: Dictionary, targets: Array) -> void:
 
 
 ## 피해를 주고 쓰러지면 기록한다. 쓰러졌으면 true.
-func _damage(attacker: Dictionary, target: Dictionary, amount: int, cause: String = "") -> bool:
+func _damage(attacker: Dictionary, target: Dictionary, amount: int, cause: String = "", seal: Dictionary = {}) -> bool:
 	if not target.alive:
 		return false
 	# 룬 피해와 화상에는 때린 쪽 특성이 붙지 않는다.
@@ -432,7 +444,14 @@ func _damage(attacker: Dictionary, target: Dictionary, amount: int, cause: Strin
 	if factor != 1.0:
 		amount = 0 if factor == 0.0 else maxi(1, roundi(amount * factor))
 	amount = Runes3D.Combat.absorb(target, amount, attacker, self)
-	target.hp = maxi(0, int(target.hp) - amount)
+	if seal.is_empty():
+		target.hp = maxi(0, int(target.hp) - amount)
+	else:
+		var hp := int(target.hp)
+		var original := mini(hp, amount)
+		amount = Ward.reduced(amount)
+		target.hp = maxi(0, hp - amount)
+		wards.hit(seal, original, hp - int(target.hp))
 	TRAITS.panel_wounded(self, attacker, target, amount)
 	if int(target.hp) > 0:
 		if target.side == "party":
