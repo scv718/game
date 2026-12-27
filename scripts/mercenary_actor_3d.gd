@@ -399,6 +399,7 @@ func _acquire_target() -> void:
 func _resolve_priority_target() -> Node:
 	if _focus_target != null and is_instance_valid(_focus_target) \
 			and _focus_target.get("alive") != false \
+			and not _waiting_for_landing(_focus_target) \
 			and not _focus_unreachable():
 		return _focus_target
 	var best: Node = null
@@ -1058,6 +1059,8 @@ func _attack_step() -> void:
 ## 한 평타의 보너스만 합산해 반올림과 적의 방어·회피를 한 번 거친다.
 ## 룬과 검귀의 후속타는 호출부의 원래 피해를 그대로 받는다.
 func _land_melee_basic(enemy: Node, amount: int) -> void:
+	if _waiting_for_landing(enemy):
+		return
 	var mark := enemy.get_node_or_null(FRACTURE.MARK) as FRACTURE
 	var order := get_node_or_null(IRON_STANDARD.ORDER) as IRON_STANDARD
 	var marked := mark != null and amount > 0 and mark.reserve_basic(self)
@@ -1399,7 +1402,7 @@ var _in_range_target: Node = null
 
 
 func _in_attack_range() -> bool:
-	if _target == null or not is_instance_valid(_target):
+	if _target == null or not is_instance_valid(_target) or _waiting_for_landing(_target):
 		_in_range_target = null
 		return false
 	var reach := _attack_range(_target)
@@ -1582,10 +1585,16 @@ func _target_invalid() -> bool:
 	return not _can_reach(_target)
 
 
+func _waiting_for_landing(e: Node) -> bool:
+	return e is EnemyActor3D and e.is_airborne() and (merc_data == null or not merc_data.is_ranged())
+
+
 ## 2026-11-21 성벽 기어오르기: 벽을 오르는 중이거나 성벽 위에 있는 적은 원거리나 성벽 위 근접만 닿는다.
 func _can_reach(e: Node) -> bool:
 	if merc_data != null and merc_data.is_ranged():
 		return true
+	if e is EnemyActor3D and e.is_airborne():
+		return false
 	var high: bool = e.get("on_wall") == true or (e as Node3D).global_position.y > 2.0
 	if not high:
 		return not on_wall
@@ -2115,6 +2124,11 @@ func _tick_drafted(delta: float) -> void:
 		if not is_instance_valid(_order_target) or _order_target.get("alive") == false:
 			_order_target = null
 			defense_point = global_position
+		elif _waiting_for_landing(_order_target):
+			# Keep the direct order, but neither swing nor path to an aerial point.
+			_target = null
+			velocity = Vector3.ZERO
+			return
 		else:
 			_target = _order_target
 			if _in_attack_range():

@@ -128,7 +128,7 @@ func to_snapshot() -> Dictionary:
 
 
 func _enemy_entry(e: EnemyActor3D) -> Dictionary:
-	var p := e.global_position
+	var p := e.ground_position()
 	var entry := {
 		"id": e.enemy_id, "name": e.display_name, "dir": e.direction,
 		"tier": str(e.get_meta("tier", "common")), "surge": int(e.get_meta("surge", 0)), "climber": e.can_climb,

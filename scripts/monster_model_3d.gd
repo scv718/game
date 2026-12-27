@@ -342,9 +342,6 @@ func _sample_special() -> void:
 		var follow_through := 1.0 - smoothstep(0.0, 0.55, _special_time - contact) if _special_time >= contact else 0.0
 		_body.rotation.x = -0.28 * anticipation + 0.42 * follow_through
 		_rotate_bone(_strike_bone, -0.72 * anticipation + 0.53 * follow_through)
-	if _special == &"Pounce" and _special_length == 0.0:
-		var flight := clampf((_special_time - float(_special_frames[0])) / float(SPECIALS.TRAVEL.Pounce), 0.0, 1.0)
-		_body.position.y = sin(flight * PI) * 2.2 / scale.y
 
 
 func end_special() -> void:

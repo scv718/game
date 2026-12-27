@@ -270,6 +270,11 @@ func take_damage(amount: int) -> void:
 	if not alive or amount <= 0:
 		return
 	set_meta("rune_missed", false)
+	# A delayed, attributed melee hit can arrive after the caster chose a
+	# grounded target. Reject it before the hit can trigger rune effects.
+	if is_airborne() and source is MercenaryActor3D and not source._can_reach(self):
+		set_meta("rune_missed", true)
+		return
 	if Runes3D.Combat.dodge(self):
 		set_meta("rune_missed", true)
 		return
@@ -689,6 +694,20 @@ func _is_calm() -> bool:
 	return true
 
 
+## Flight starts before the body clears the wall-climber height threshold.
+func is_airborne() -> bool:
+	return _specials != null and _specials.active == "Pounce" \
+		and _specials.elapsed > SPECIALS.Flight.LIFT and _specials.elapsed < SPECIALS.Flight.LAND
+
+
+## A saved encounter resumes on foot. Keep horizontal progress and the true floor.
+func ground_position() -> Vector3:
+	var p := global_position
+	if is_airborne():
+		p.y = _specials._origin.y
+	return p
+
+
 func is_eclipse_bound() -> bool:
 	return _eclipse_rate <= 0.0
 
@@ -758,13 +777,13 @@ func _move_towards(dest: Vector3, delta: float) -> bool:
 	return true
 
 
-func _find_route_gate(dest: Vector3) -> Node3D:
+func _find_route_gate(dest: Vector3, closed_only := true) -> Node3D:
 	var axis: Vector3 = ENTRY_AXES.get(direction, Vector3.ZERO)
 	var nearest: Node3D = null
 	var nearest_distance := INF
 	for candidate in get_tree().get_nodes_in_group("gates_3d"):
 		var gate := candidate as Gate3D
-		if gate == null or not gate.is_closed() or gate.get_direction() != direction:
+		if gate == null or (closed_only and not gate.is_closed()) or gate.get_direction() != direction:
 			continue
 		if (global_position - gate.global_position).dot(axis) >= 0.0 or (dest - gate.global_position).dot(axis) <= 0.0:
 			continue
@@ -843,6 +862,11 @@ func _find_nearby_mercenary() -> Node:
 
 ## 2026-11-21 성벽 위 유닛(on_wall)은 원거리 적만 노린다. 근접은 닿지 못한다(사다리병은 나중).
 func _can_hit(m: Node) -> bool:
+	# A grounded gargoyle must resume the gate assault instead of pursuing a
+	# garrison member through the closed door after its approach flight.
+	if _specials != null and sprite_look == "rift_gargoyle":
+		return m.get("on_wall") != true and WorldCoords3D.distance_xz(global_position, m.global_position) <= MonsterRoles3D.HUNT_GIVE_UP \
+			and _has_line_of_fire(m)
 	return attack_range > ATTACK_RANGE or m.get("on_wall") != true
 
 

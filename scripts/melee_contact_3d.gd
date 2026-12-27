@@ -17,7 +17,7 @@ static func ground_enemy(enemy: Variant) -> bool:
 	if not is_instance_valid(enemy) or not enemy is EnemyActor3D or not enemy.is_inside_tree() \
 			or enemy.is_queued_for_deletion() or not enemy.alive or not enemy.is_in_group(&"enemies_3d"):
 		return false
-	return not enemy.on_wall and enemy.global_position.y <= 2.0 and not enemy.is_emerging() \
+	return not enemy.on_wall and not enemy.is_airborne() and enemy.global_position.y <= 2.0 and not enemy.is_emerging() \
 		and (enemy._climber == null or not enemy._climber.is_climbing())
 
 

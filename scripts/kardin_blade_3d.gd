@@ -25,7 +25,7 @@ static func visual_target(actor: MercenaryActor3D, lead: float) -> Node3D:
 		var distance := float(s.def.get("radius", s.def.get("length", s.def.get("reach", 0.0))))
 		if s.id == "c_execute":
 			distance = maxf(distance, actor._attack_range())
-		var near := RangedSkills3D.enemies_in_range(actor.get_tree(), actor.global_position, distance)
+		var near := RangedSkills3D.enemies_in_range(actor.get_tree(), actor.global_position, distance).filter(ElementSkills3D._ground_contact)
 		if near.is_empty():
 			continue
 		var pick: Node3D = near[0]
@@ -50,7 +50,7 @@ static func _has(actor: Node, id: String) -> bool:
 
 ## 때리고 처치면 true(살육 본능 발동).
 static func strike(caster: Node3D, e: Node, dmg: int, action := {}) -> bool:
-	if not is_instance_valid(e) or not e.get("alive") or not e.has_method("take_damage"):
+	if not ElementSkills3D._ground_contact(e) or not e.get("alive") or not e.has_method("take_damage"):
 		return false
 	Runes3D.Combat.direct(action, e, dmg)
 	if is_instance_valid(e) and e.get("alive"):
@@ -102,7 +102,7 @@ static func _afterimage(caster_ref: WeakRef, target_ref: WeakRef, damage: int) -
 ## 흑철참: 가장 가까운 적 쪽으로 검기를 날려 직선 위 적을 모두 관통.
 static func wave(def: Dictionary, origin: Vector3, dmg: int, reach: float, parent: Node, caster: Node3D) -> int:
 	var tree := parent.get_tree()
-	var near := RangedSkills3D.enemies_in_range(tree, origin, float(def.length))
+	var near := RangedSkills3D.enemies_in_range(tree, origin, float(def.length)).filter(ElementSkills3D._ground_contact)
 	if near.is_empty():
 		return 0
 	var first: Node3D = near[0]
@@ -137,7 +137,7 @@ static func wave(def: Dictionary, origin: Vector3, dmg: int, reach: float, paren
 
 static func _wave_hit(caster_ref: WeakRef, enemy_ref: WeakRef, damage: int, action: Dictionary) -> void:
 	var enemy: Node3D = enemy_ref.get_ref()
-	if not enemy or not enemy.is_inside_tree() or not enemy.get("alive"):
+	if not ElementSkills3D._ground_contact(enemy) or not enemy.is_inside_tree() or not enemy.get("alive"):
 		return
 	if ElementSkills3D.PRO.legacy:
 		FX.Contact.burst(enemy.get_parent(), FX.Contact.impact(enemy), "iron", 0.73)
@@ -149,7 +149,7 @@ static func _wave_hit(caster_ref: WeakRef, enemy_ref: WeakRef, damage: int, acti
 
 ## 처형: 사거리 안 체력 비율이 가장 낮은 적. 일반 적이 문턱 아래면 즉사, 보스·정예는 추가 피해.
 static func execute(def: Dictionary, origin: Vector3, dmg: int, reach: float, parent: Node, caster: Node3D) -> int:
-	var near := RangedSkills3D.enemies_in_range(parent.get_tree(), origin, maxf(reach, float(def.reach)))
+	var near := RangedSkills3D.enemies_in_range(parent.get_tree(), origin, maxf(reach, float(def.reach))).filter(ElementSkills3D._ground_contact)
 	var best: Node3D = null
 	var best_ratio := INF
 	for e in near:
@@ -180,7 +180,7 @@ static func execute(def: Dictionary, origin: Vector3, dmg: int, reach: float, pa
 ## 만인의 참수: 주변 적을 차례로 벤다. 처치할 때마다 한 번 더(한 번에 max_strikes까지).
 static func behead(def: Dictionary, origin: Vector3, dmg: int, reach: float, parent: Node, caster: Node3D) -> int:
 	var tree := parent.get_tree()
-	if RangedSkills3D.enemies_in_range(tree, origin, float(def.radius)).is_empty():
+	if not RangedSkills3D.enemies_in_range(tree, origin, float(def.radius)).any(ElementSkills3D._ground_contact):
 		return 0
 	var state := {"action": Runes3D.Combat.action(caster), "left": int(def.strikes), "done": 0}
 	var d := maxi(1, roundi(dmg * float(def.power)))
@@ -194,7 +194,7 @@ static func _behead_step(caster_ref: WeakRef, parent_ref: WeakRef, state: Dictio
 	if not caster or not parent or not parent.is_inside_tree() or state.left <= 0 or state.done >= int(def.max_strikes):
 		return
 	var tree := parent.get_tree()
-	var near := RangedSkills3D.enemies_in_range(tree, caster.global_position, float(def.radius))
+	var near := RangedSkills3D.enemies_in_range(tree, caster.global_position, float(def.radius)).filter(ElementSkills3D._ground_contact)
 	if near.is_empty():
 		return
 	var e: Node3D = near[state.done % near.size()]

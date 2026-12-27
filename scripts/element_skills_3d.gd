@@ -583,7 +583,14 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 			return VOLLEY_CORDON.fire(def, origin, base_damage, reach, parent, caster)
 		# 시전자 없는 고정 지점 시연은 기존 표적과 낙하 순서를 유지한다.
 		return _cast_volley_cordon(def, origin, base_damage, reach, parent, caster)
+	# Prepared skills above match the original definition at release. Only
+	# generic hits below need this flag when the target lifts after selection.
+	if caster is MercenaryActor3D and caster.merc_data != null and not caster.merc_data.is_ranged():
+		def = def.duplicate()
+		def["_melee"] = true
 	var near := RangedSkills3D.enemies_in_range(tree, origin, reach)
+	if def.get("_melee", false):
+		near = near.filter(_ground_contact)
 	if weapon_target != null:
 		if is_instance_valid(caster) and caster.has_method("_can_reach"):
 			near = near.filter(Callable(caster, "_can_reach"))
@@ -648,6 +655,9 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 					hits.append(e)
 				if hits.size() >= int(def.get("count", 6)):
 					break
+	# An area or cone can perform its own query after the initial selection.
+	if def.get("_melee", false):
+		hits = hits.filter(_ground_contact)
 	if hits.size() < int(def.get("min_targets", 1)):
 		return 0
 	if def.get("arrows", false) and def.get("kind") == "line":
@@ -837,10 +847,17 @@ static func _land_echo(def: Dictionary, enemy: Variant, origin: Vector3, reach: 
 	_land(def, [enemy], origin, damage, dir, parent, ink)
 
 
+## 이륙 전에 예약한 근접 타격도 실제 접촉 시점에 검사한다.
+static func _ground_contact(enemy: Variant) -> bool:
+	return is_instance_valid(enemy) and not (enemy is EnemyActor3D and enemy.is_airborne())
+
+
 ## 장면이 먼저 끝나면 타이머에 바인딩된 부모가 무효가 된다. Node로 변환하기 전에 확인한다.
 static func _land(def: Dictionary, hits: Array, center: Vector3, dmg: int, dir: Vector3, parent: Variant, ink := "steel") -> void:
 	if not is_instance_valid(parent) or not parent.is_inside_tree() or parent.is_queued_for_deletion():
 		return
+	if def.get("_melee", false):
+		hits = hits.filter(_ground_contact)
 	if not def.get("rune_action", {}).is_empty() and Runes3D.Combat.owner_of(def.rune_action) == null:
 		return
 	var fireball: bool = def.get("kind") == "proj_aoe" and def.get("element") == "fire" and not PRO.legacy   # 2026-12-25 화염구 전용 폭발(자국도 스스로 그린다)
@@ -908,6 +925,11 @@ static func _burn(e: Node, per_tick: int, seconds: float) -> void:
 
 
 static func _shove(e: Node3D, to: Vector3, seconds: float, respect_solids := false) -> void:
+	# A position tween must never retain an airborne Y after landing.
+	if e is EnemyActor3D and e.is_airborne():
+		e._specials.interrupt()
+		to.y = e.global_position.y
+		respect_solids = true
 	if respect_solids and e is PhysicsBody3D:
 		var collision := KinematicCollision3D.new()
 		if (e as PhysicsBody3D).test_move(e.global_transform, to - e.global_position, collision):

@@ -215,7 +215,7 @@ static func _sweep(actor: Node3D, radius: float, dmg: int, undying: bool) -> int
 		LEG.sweep(actor.get_parent(), actor.global_position, radius, undying)
 	var n := 0
 	for e in EnemyGrid3D.near(actor.get_tree(), actor.global_position, radius):
-		if is_instance_valid(e) and e.get("alive") and e.has_method("take_damage"):
+		if ElementSkills3D._ground_contact(e) and e.get("alive") and e.has_method("take_damage"):
 			FX.Blade.cut(actor.get_parent(), FX.Contact.impact(e), "sun" if undying else "silver", 0.19, 0.75 if undying else 1.0)
 			Runes3D.Combat.direct(action, e, dmg)
 			n += 1
@@ -279,12 +279,13 @@ static func _redirect(target: Node, amount: int) -> int:
 static func smash(def: Dictionary, merc: MercenaryData, origin: Vector3, dmg: int, reach: float, parent: Node, caster: Node3D = null) -> int:
 	if not is_instance_valid(parent) or not parent.is_inside_tree():
 		return 0
-	var near := RangedSkills3D.enemies_in_range(parent.get_tree(), origin, maxf(reach, 3.0))
+	var near := RangedSkills3D.enemies_in_range(parent.get_tree(), origin, maxf(reach, 3.0)).filter(ElementSkills3D._ground_contact)
 	if near.is_empty():
 		return 0
 	var first: Node3D = near[0]
 	var dir := Vector3(first.global_position.x - origin.x, 0.0, first.global_position.z - origin.z).normalized()
 	var plain := def.duplicate()
+	plain["_melee"] = true
 	plain.rune_action = def.get("rune_action", Runes3D.Combat.action(caster))
 	plain.kind = "cone"
 	plain.erase("vfx")

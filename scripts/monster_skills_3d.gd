@@ -2,6 +2,7 @@ extends RefCounted
 ## Special attacks share a game-time clock for their warning, movement and hits.
 
 const Warning := preload("res://scripts/monster_telegraph_3d.gd")
+const Flight := preload("res://scripts/gargoyle_flight_3d.gd")
 const BLOCKERS := CollisionLayers3D.BUILDING | CollisionLayers3D.WALL | CollisionLayers3D.GATE
 const LOOKS := {
 	"giant_troll": ["WarCry"], "rotten_minotaur": ["HornCharge"],
@@ -18,7 +19,7 @@ const PATTERNS := {
 	"Ram": ["뼈팔 공성 강타", [1.6], 2.85, 16.0, "line", Vector2(1.65, 5)],
 	"ShieldRiposte": ["방패 뒤 반격", [1.1], 2.2, 16.0, "arc", Vector2(4.7, 0.68)],
 	"GlaiveSweep": ["전열 휩쓸기", [1.2], 2.4, 14.0, "arc", Vector2(6, 1.32)],
-	"Pounce": ["석상 도약", [1.3], 2.85, 18.0, "oval", Vector2(2.6, 2.6)],
+	"Pounce": ["석상 도약", [Flight.LAND], 2.85, 18.0, "oval", Vector2(2.6, 2.6)],
 	"Toll": ["장례종 타종", [1.6], 3.0, 20.0, "oval", Vector2(15, 15)],
 	"Heave": ["엇갈린 양팔", [1.1, 1.7], 3.8, 10.0, "arc", Vector2(6.5, 0.58)],
 	"GateSmash": ["성문 내려찍기", [1.7], 4.1, 16.0, "line", Vector2(2.3, 6)],
@@ -27,7 +28,7 @@ const PATTERNS := {
 	"Spread": ["한쪽으로 퍼지기", [1.3], 3.3, 13.0, "oval", Vector2(4.8, 6.0)],
 	"Residue": ["무거운 잔흔", [1.6], 3.8, 18.0, "line", Vector2(2.8, 8)],
 }
-const TRAVEL := {"HornCharge": 0.80, "Haul": 0.60, "Pounce": 0.35}
+const TRAVEL := {"HornCharge": 0.80, "Haul": 0.60}
 const NON_DAMAGE := ["WarCry", "Toll", "Residue"]
 const LOW_HP := 0.60
 const SLOW_META := &"monster_residue_slow"
@@ -59,7 +60,6 @@ var _slowed: Array[Node3D] = []
 var _travelled := 0.0
 var _travel_limit := 0.0
 var _travel_stopped := false
-var _travel_blocked := false
 var _charge_brake := INF
 var _hit_units := {}
 var _guard_hits := 0
@@ -183,9 +183,14 @@ func _try_start(id: String) -> bool:
 			return false
 		if not _inside(_guard_source.global_position, here, facing, "arc", size):
 			return false
+	elif id == "Pounce":
+		center = Flight.destination(unit, _nearby(here, Flight.RANGE))
+		if not center.is_finite():
+			return false
+		facing = _direction_to(center, facing)
 	else:
-		var min_range := 6.0 if id == "HornCharge" else (3.0 if id == "Pounce" else 0.0)
-		var max_range := 10.0 if id == "Pounce" else float(maxf(size.x, size.y))
+		var min_range := 6.0 if id == "HornCharge" else 0.0
+		var max_range := maxf(size.x, size.y)
 		if id == "Spread":
 			min_range = 2.8
 			max_range = 14.5
@@ -203,14 +208,6 @@ func _try_start(id: String) -> bool:
 						count += 1
 				if count < 2:
 					return false
-			"Pounce":
-				center = Vector3(target.global_position.x, here.y, target.global_position.z)
-				var hit := KinematicCollision3D.new()
-				if unit.test_move(unit.global_transform, center - here, hit):
-					# A mercenary at the landing point is legal. Walls and facilities are not.
-					var collider := hit.get_collider() as CollisionObject3D
-					if collider == null or not collider.is_in_group("mercenaries_3d"):
-						return false
 			"Spread":
 				center = here + facing * 8.6
 			"Haul", "Residue":
@@ -238,9 +235,8 @@ func _begin(id: String, facing: Vector3, center: Vector3, size: Vector2, structu
 	_strike_index = 0
 	_travelled = 0.0
 	_travel_stopped = false
-	_travel_blocked = false
 	_charge_brake = INF
-	_travel_limit = _flat(center - _origin).length() if id == "Pounce" else size.y
+	_travel_limit = size.y
 	_hit_units.clear()
 	if id == "ShieldRiposte":
 		_guard_hits = 0
@@ -262,6 +258,14 @@ func _advance(delta: float) -> void:
 	elapsed = minf(elapsed + delta, row[2])
 	unit.velocity = Vector3.ZERO
 	unit._fast_room = 0.0
+	if active == "Pounce" and _strike_index == 0:
+		if elapsed < Flight.LAND and elapsed + 0.00001 >= Flight.LAND:
+			elapsed = Flight.LAND
+		if not Flight.advance(unit, _origin, _center, elapsed):
+			interrupt()
+			return
+		if unit.is_airborne():
+			Flight.project_shadow(_warning, unit.ground_position(), unit.global_position.y - _origin.y)
 	while _strike_index < row[1].size() and elapsed + 0.00001 >= float(row[1][_strike_index]):
 		_impact()
 		_strike_index += 1
@@ -275,22 +279,16 @@ func _advance(delta: float) -> void:
 			_move_for_attack(step, travel)
 			if active == "HornCharge" and _travel_stopped and is_inf(_charge_brake):
 				_charge_brake = elapsed
-		if active == "Pounce" and previous < start + travel and elapsed >= start + travel:
-			_clear_warning()
-			if not _travel_blocked and _flat(unit.global_position - _center).length() <= 1.7:
-				_area_hit(1.25)
-				unit.play_special_feedback("skill_earth", "ground_slam", _center)
 	var animation_time := elapsed
 	if active == "HornCharge" and _charge_brake < 2.0:
 		animation_time += (2.0 - _charge_brake) * smoothstep(_charge_brake, _charge_brake + 0.12, elapsed)
 	unit.update_special_motion(active, animation_time)
-	if elapsed >= float(row[2]):
+	if elapsed >= float(row[2]) or (active == "Pounce" and is_equal_approx(elapsed, float(row[2]))):
 		_finish()
 
 
 func _impact() -> void:
-	if active != "Pounce":
-		_clear_warning()
+	_clear_warning()
 	match active:
 		"WarCry":
 			if _pack != null and _pack == unit.pack:
@@ -305,7 +303,10 @@ func _impact() -> void:
 			unit.play_special_feedback("enemy_dread_bell", "", _center)
 		"Residue":
 			_create_residue()
-		"HornCharge", "Haul", "Pounce":
+		"Pounce":
+			_area_hit(1.25)
+			unit.play_special_feedback("skill_earth", "ground_slam", _center)
+		"HornCharge", "Haul":
 			pass
 		"Heave":
 			_area_hit(0.95 if _strike_index == 0 else 1.35)
@@ -332,7 +333,6 @@ func _move_for_attack(delta: float, travel: float) -> void:
 	var moved := _flat(unit.global_position - start).length()
 	_travelled += moved
 	var hit_body: Node3D = hit.get_collider() as Node3D if hit != null else null
-	_travel_blocked = hit != null and (not is_instance_valid(hit_body) or not hit_body.is_in_group("mercenaries_3d"))
 	if active in ["HornCharge", "Haul"]:
 		var targets := _nearby(start, moved + _size.x + 1.0)
 		if _valid(hit_body) and hit_body.is_in_group("mercenaries_3d") and hit_body not in targets:
@@ -448,6 +448,10 @@ func _clear_warning() -> void:
 
 
 func _finish() -> void:
+	if active == "Pounce":
+		unit.global_position.y = _origin.y
+		unit._has_nav_dest = false
+		unit._stuck_timer = 0.0
 	_clear_warning()
 	unit.end_special_motion()
 	active = ""

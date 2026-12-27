@@ -466,3 +466,12 @@ Godot 4.7.1에서 저장 경로를 분리해 실행했다. 검증 PC 로그는 `
 - `tests/monster_roles_3d_test.gd`는 준비에서 부대 병사를 치운다. 예비 병사가 도우러 와서 "가장 가까운 용병"이 바뀌기 때문이다. 확인 문장은 그대로다.
 - 시험: `tests/gate_hold_3d_test.gd`. 전후 비교와 남은 것: `D:/game-art/battle-perf-20261225/HOLD.md`.
 - 공용 HUD에 요청할 것: `pc_command_hud_3d.gd`의 `post_pressed`는 서문을 누르면 아직 옛 집결 지점(문에서 63 뒤)을 비춘다. 성문 진지는 `DefensePosts3D.gate_of`의 위치를 비추는 편이 맞다. 고치지 않았다.
+
+## 2026-12-27 · 균열 가고일 저공비행
+
+- 5웨이브 정예 `rift_gargoyle` 한 종의 기존 `Pounce`를 사용한다. 본체 GLB도 같은 경로에서 Pounce만 교체했다. 42개 관절과 스킨, Ready, Sentinel을 보존했다. 실제 위치는 CharacterBody3D가 바꾼다. Root에 이동을 더하지 않는다.
+- `scripts/gargoyle_flight_3d.gd`는 진로 앞 수비대 또는 성문 바깥 지점을 고정한다. 0.40초부터 올라가 최고 고도 3.8에서 날개를 펴고 1.30초부터 급강하한다. 1.65초에 반경 2.6으로 한 번 타격하고 2.85초에 일반 행동으로 복귀한다. 대기시간 18초는 시전 시작부터 센다. 원본 클립 기준 착지는 30fps의 50번이며 게임 기준은 60Hz의 99번이다.
+- 공중 표적은 `EnemyActor3D.is_airborne()`으로 확인한다. 이륙과 하강 중에는 높이가 2 이하여도 근접 타격을 보류한다. 지정 공격은 착지 뒤 재개한다. 기존 궁수·마법사·망루는 원래 사거리와 사격 경로를 쓴다. 지상 투영 경로와 실제 공중 경로 양쪽의 충돌을 확인하고 열린 문이나 무너진 문을 지날 때도 미리 착지한다. 문에 대한 추가 피해는 없다.
+- `EnemyActor3D.ground_position()`은 잔존 적 저장용 좌표다. 공중에서는 수평 좌표를 유지하고 원래 바닥 높이를 쓴다. 실제 공중 상태를 저장 과정에서 바꾸지 않는다. 불러오면 재사용 대기시간을 유지하고 착지 타격을 반복하지 않는다. 공용 저장 형식과 야간 저장 제한은 유지했다.
+- `tests/rift_gargoyle_flight_3d_test.gd` 44개, `baseline_3d_health_test.gd` 31개, 몬스터 전용기 98개를 포함한 본편 기본·몬스터·성벽·저장 결과는 아래 검증표에서 확인한다. 별도 본편 명령·저장 검증 30개 통과. 5웨이브 180마리 등장 순서로 서문 밖 이륙, 착지, 회복 후 지상 진입까지 관찰했다.
+- [야간 장면과 원본 프레임](D:/game-art/monsters-20261227/rift-gargoyle-flight-v1/index.html) · [추가 기술 회귀와 비교 실행](D:/game-art/monsters-20261227/rift-gargoyle-flight-v1/checks.md) · [제작 원본과 인계](D:/game-art/monsters-20261227/rift-gargoyle-flight-v1/README.md). 영상은 본편 정예 한 마리의 접근 구간을 분리해 촬영했다. 전체 무리는 별도 헤드리스 검사다.
