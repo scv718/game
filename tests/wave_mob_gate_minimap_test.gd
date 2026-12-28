@@ -92,5 +92,30 @@ func _run() -> void:
 			speeds[snappedf(e.move_speed, 0.01)] = true
 		_check(speeds.size() > 1, "enemy speeds vary a little")
 
+	var outlined: Array[StandardMaterial3D] = []
+	for e in west_enemies:
+		var model = e._monster_model
+		if model != null:
+			for mat in model._materials:
+				if mat.stencil_mode == BaseMaterial3D.STENCIL_MODE_OUTLINE:
+					outlined.append(mat)
+	_check(not outlined.is_empty() and outlined.all(func(m): return not m.no_depth_test and m.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED), "wave outlines use opaque depth-tested surfaces")
+	if not outlined.is_empty():
+		var camera := root.get_camera_3d()
+		var spawner := get_first_node_in_group("first_encounter_spawner_3d")
+		var original_size := camera.size
+		camera.size = 84.0
+		spawner._sync_wave_outline()
+		var preview := outlined[0].stencil_outline_thickness
+		camera.size = 210.0
+		spawner._sync_wave_outline()
+		_check(is_equal_approx(outlined[0].stencil_outline_thickness, preview * 2.5), "outline keeps its screen width at preview and gameplay zoom")
+		camera.size = original_size
+		spawner._sync_wave_outline()
+	time.advance(time.get_phase_duration())
+	_check(time.get_phase() == time.Phase.DAY and outlined.all(func(m): return m.stencil_mode == BaseMaterial3D.STENCIL_MODE_DISABLED), "survivors lose outlines at dawn")
+	time.advance(time.get_phase_duration())
+	_check(time.get_phase() == time.Phase.NIGHT and outlined.all(func(m): return m.stencil_mode == BaseMaterial3D.STENCIL_MODE_OUTLINE), "survivors regain outlines at night")
+
 	print("WAVE_MOB_GATE_MINIMAP checks=%d failures=%d" % [checks, failures])
 	quit(1 if failures > 0 else 0)

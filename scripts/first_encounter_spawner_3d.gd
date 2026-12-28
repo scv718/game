@@ -43,6 +43,8 @@ var _night_active := false
 var _enemies: Array[Node] = []
 
 signal encounter_changed(direction: String, count: int)
+signal wave_outline_changed(world_width: float)
+var _outline_width := 0.0
 
 
 func _ready() -> void:
@@ -54,6 +56,7 @@ func _ready() -> void:
 ## TASK-024-2: WaveManager가 이번 NIGHT을 wave night로 결정했을 때만 spawn한다.
 ## WaveManager가 없거나(독립 테스트 등) wave night이 아니면 spawn하지 않는다.
 func _on_phase_changed(phase: int, _day_number: int) -> void:
+	_sync_wave_outline()
 	if phase == GameTime.Phase.NIGHT:
 		if _is_wave_night():
 			if spawn_encounter() > 0:
@@ -163,6 +166,7 @@ func from_snapshot(data: Dictionary) -> int:
 			var e := _restore_enemy(scene, entry)
 			e.position = Vector3(float(entry.pos[0]), float(entry.pos[1]), float(entry.pos[2]))
 			world.add_child(e)
+			_track_wave_model(e)
 			e.current_hp = clampi(int(entry.hp), 1, e.max_hp)   # _ready가 max_hp로 채우므로 넣은 뒤에
 			if e._specials != null and entry.get("specials") is Dictionary:
 				e._specials.restore(entry.specials)
@@ -392,7 +396,30 @@ const PLACE_USEC := 4000   # 한 프레임에 쓰는 시간. 넘어도 적어도
 var _placing: Array[Callable] = []
 
 
+func _track_wave_model(enemy: EnemyActor3D) -> void:
+	var model := enemy._monster_model
+	if model != null:
+		wave_outline_changed.connect(model.set_wave_outline)
+		model.set_wave_outline(_outline_width)
+
+
+## 직교 카메라의 세로 가시 범위로 0.95px를 환산한다. 줌 보간의 미세한 변화에는 재질을 갱신하지 않는다.
+func _sync_wave_outline() -> void:
+	var width := 0.0
+	if GameTime.get_phase() == GameTime.Phase.NIGHT:
+		var viewport := get_viewport()
+		var camera := viewport.get_camera_3d()
+		if camera != null:
+			width = 0.95 * camera.size / maxf(viewport.get_visible_rect().size.y, 1.0)
+	if absf(width - _outline_width) <= width * 0.01:
+		return
+	_outline_width = width
+	wave_outline_changed.emit(width)
+
+
 func _process(_delta: float) -> void:
+	if not _enemies.is_empty():
+		_sync_wave_outline()
 	if _placing.is_empty():
 		return
 	var start := Time.get_ticks_usec()
@@ -412,6 +439,7 @@ func _place_all() -> void:
 
 func _place(enemy: EnemyActor3D, world: Node, route: Array[Vector3], core: Vector3, defense_core: Variant, from_portal: bool) -> void:
 	world.add_child(enemy)
+	_track_wave_model(enemy)
 	enemy.set_route(route, core)
 	if is_instance_valid(defense_core) and defense_core is Node3D and defense_core.has_method("is_defense_target"):
 		enemy.set_core_target(defense_core)

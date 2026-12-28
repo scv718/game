@@ -48,6 +48,7 @@ var _bone_axes: Dictionary[int, Vector3] = {}
 var _ready_bones: Array[Transform3D] = []
 var _materials: Array[StandardMaterial3D] = []
 var _material_colors: Array[Color] = []
+var _outline_materials: Dictionary[StandardMaterial3D, float] = {}
 var _tint := Color.WHITE
 var _visible_tint := Color.WHITE
 var _flashing := false
@@ -212,6 +213,9 @@ func _prepare_materials() -> void:
 		var instance := mesh as MeshInstance3D
 		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		instance.lod_bias = 0.40
+		# 숨겨 둔 화염·오라와 투명 표면은 외곽선에서 제외한다.
+		var visible_part := instance.is_visible_in_tree()
+		var unit_scale := maxf(instance.global_basis.get_scale().length() / sqrt(3.0), 0.001) if visible_part else 0.0
 		for surface in instance.get_surface_override_material_count():
 			var material := instance.get_active_material(surface) as StandardMaterial3D
 			if material == null:
@@ -220,6 +224,18 @@ func _prepare_materials() -> void:
 			instance.set_surface_override_material(surface, local)
 			_materials.append(local)
 			_material_colors.append(local.albedo_color)
+			if visible_part and local.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and not local.no_depth_test:
+				_outline_materials[local] = unit_scale
+
+
+## 웨이브에만 연결한다. 본체와 장비의 개별 재질을 써서 피격 색과 원본 리소스를 보존한다.
+func set_wave_outline(world_width: float) -> void:
+	var enabled := world_width > 0.0
+	for mat in _outline_materials:
+		if enabled:
+			mat.stencil_outline_thickness = clampf(world_width / _outline_materials[mat], 0.001, 0.45)
+			mat.stencil_color = Color("232027")
+		mat.stencil_mode = BaseMaterial3D.STENCIL_MODE_OUTLINE if enabled else BaseMaterial3D.STENCIL_MODE_DISABLED
 
 
 func set_tint(tint: Color) -> void:
