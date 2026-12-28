@@ -44,6 +44,14 @@ func run() -> void:
 	placement._toggle_catalog()
 	await press_escape()
 	check(not placement.is_catalog_open() and not options.visible, "building catalog closes before options")
+	var was_paused := paused
+	var speed := Engine.time_scale
+	var prep := preload("res://scripts/night_prep_ui.gd").open_in(self)
+	await process_frame
+	check(prep.visible and not options.visible, "night preparation opens alone")
+	await press_escape()
+	check(not prep.visible and not options.visible, "night preparation closes before options")
+	check(paused == was_paused and is_equal_approx(Engine.time_scale, speed), "closing night preparation preserves time")
 	await press_escape()
 	check(options.visible, "escape opens options when no window is open")
 	await press_escape()

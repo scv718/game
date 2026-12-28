@@ -94,6 +94,8 @@ func _add_sign(node: Node3D) -> void:
 	b.set_meta("title", info[0])
 	b.set_meta("icon", load("res://ui/icons/%s.%s" % [info[1], "png" if ResourceLoader.exists("res://ui/icons/%s.png" % info[1]) else "svg"]))
 	b.set_meta("site", site)
+	if node.has_meta("service_type"):
+		b.set_meta("service_building", node)
 	b.size = Vector2(36, 36) * k
 	b.pivot_offset = Vector2(18, -8) * k
 	b.draw.connect(_draw_sign.bind(b))

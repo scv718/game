@@ -52,11 +52,19 @@ func _input(event: InputEvent) -> void:
 
 
 var _seen := []
+var _sign_building: Node3D
 
 
 ## 카메라나 마우스가 움직이면 바로, 아니면 여섯 화면마다 다시 그린다(2026-12-25 성능).
 func _process(_delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
+	# 위치가 보정된 간판은 건물의 화면 투영 범위 밖에 있을 수 있다.
+	var control := get_viewport().gui_get_hovered_control()
+	var building: Node3D = control.get_meta("service_building") if control != null and control.has_meta("service_building") else null
+	if building != _sign_building:
+		_sign_building = building
+		z_index = 1 if is_instance_valid(building) else 0
+		queue_redraw()
 	var now := [cam.global_transform, cam.size, _mouse, size] if cam != null else []
 	if now != _seen or Engine.get_process_frames() % 6 == 3:
 		_seen = now
@@ -100,6 +108,8 @@ func _draw() -> void:
 			if d < best_depth:
 				best_depth = d
 				_hovered = svc
+	if is_instance_valid(_sign_building) and SERVICE_INFO.has(_sign_building.get_meta("service_type")):
+		_hovered = _sign_building
 	if _hovered != null:
 		if _hovered.has_meta("service_type"):
 			var st: String = _hovered.get_meta("service_type")
@@ -136,13 +146,35 @@ func _draw_tooltip(font: Font, mouse: Vector2, t: String) -> void:
 func _draw_box(font: Font, mouse: Vector2, lines: Array, hint: String) -> void:
 	var w := maxf(font.get_string_size(lines[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x,
 		font.get_string_size(lines[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x) + 20.0
-	var r := Rect2(mouse + Vector2(18, 14), Vector2(maxf(w, 140.0), 64))
-	if r.end.x > size.x:
-		r.position.x = mouse.x - r.size.x - 12.0
-	if r.end.y > size.y - 36.0:
-		r.position.y = mouse.y - r.size.y - 8.0
+	w = maxf(w, font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 20.0)
+	var r := _tooltip_rect(mouse, Vector2(maxf(w, 140.0), 64))
 	draw_rect(r, Color(0.07, 0.075, 0.08, 0.92))
 	draw_rect(r, PLATE_EDGE, false, 1.0)
 	draw_string(font, r.position + Vector2(10, 20), lines[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ACCENT)
 	draw_string(font, r.position + Vector2(10, 39), lines[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, TEXT)
 	draw_string(font, r.position + Vector2(10, 56), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, MUTED)
+
+
+func _tooltip_rect(mouse: Vector2, extent: Vector2) -> Rect2:
+	var bounds := Rect2(Vector2.ZERO, Vector2(size.x, size.y - 36.0))
+	var hud := get_tree().get_first_node_in_group("command_hud_3d")
+	var map: Control = hud.map if hud != null else get_node_or_null("../MiniMap3D")
+	var blocked := Rect2()
+	if map != null and map.is_visible_in_tree():
+		var local := get_global_transform_with_canvas().affine_inverse() * map.get_global_transform_with_canvas()
+		blocked = (local * Rect2(Vector2.ZERO, map.size)).grow(6.0)
+	var gap := 46.0 if is_instance_valid(_sign_building) else 18.0
+	var right := mouse.x + gap
+	var left := mouse.x - extent.x - gap
+	var below := mouse.y + 14.0
+	var above := mouse.y - extent.y - 8.0
+	for y in [below, above]:
+		for x in [right, left]:
+			var box := Rect2(Vector2(x, y), extent)
+			if bounds.encloses(box) and not blocked.intersects(box):
+				return box
+	# 화면 모서리와 미니맵 사이에 공간이 부족하면 미니맵 옆에 붙인다.
+	var pos := Vector2(right, below).clamp(Vector2.ZERO, bounds.end - extent)
+	if blocked.intersects(Rect2(pos, extent)):
+		pos.x = maxf(0.0, blocked.position.x - extent.x)
+	return Rect2(pos, extent)

@@ -133,6 +133,8 @@ func _rescale() -> void:
 	_build_navigation()
 	_build_board()
 	_refresh()
+	if squad_window.visible:
+		move_child(squad_window, -1)
 
 
 func _say(text: String, parent: Node, points: float, color := Style.BONE, head := false) -> Label:

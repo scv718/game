@@ -190,8 +190,14 @@ func _warm_models() -> void:
 		ResourceLoader.load_threaded_request(_warming[0])
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_warm_models()
+	if _is_open and _view == View.PREP and not _dirty and _live.has("availability"):
+		# 잔류 적이 있으면 낮으로 바뀐 뒤에도 교전이 계속된다. 실제 편성 조건이 바뀔 때만 다시 그린다.
+		_live.next_check -= delta
+		if _live.next_check <= 0.0:
+			_live.next_check = 0.15
+			_dirty = _live.availability != _availability(_exp())
 	if _dirty:
 		_dirty = false
 		if _is_open:
@@ -512,6 +518,16 @@ func _fill(c: Control) -> void:
 
 # ── ① 원정 준비 ──────────────────────────────────────────────
 
+func _availability(e: Node) -> Dictionary:
+	var reasons := {}
+	var roster := get_node_or_null("/root/MercenaryRoster")
+	if roster != null:
+		for m in roster.get_alive():
+			if not e.draft_has(m.id):
+				reasons[m.id] = e.merc_block_reason(m.id)
+	return reasons
+
+
 func _build_prep() -> void:
 	var e := _exp()
 	var sites: Array = e.available_dungeons()
@@ -552,14 +568,12 @@ func _build_prep() -> void:
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 6)
 	scroll.add_child(list)
-	var roster := get_node_or_null("/root/MercenaryRoster")
-	var mercs: Array = roster.get_alive() if roster != null else []
-	var shown := 0
-	for m in mercs:
-		if e.draft_has(m.id):
-			continue
-		shown += 1
-		_idle_card(m, list, e.merc_block_reason(m.id))
+	var available := _availability(e)
+	_live["availability"] = available
+	_live["next_check"] = 0.15
+	var shown := available.size()
+	for id in available:
+		_idle_card(_merc(id), list, available[id])
 	if shown == 0:
 		_label("편성할 수 있는 용병이 없습니다.", list, 12, MUTED)
 	var warning := _label("쓰러진 용병은 영구 사망합니다.\n늦게 귀환하면 룬 외 전리품의 절반을 잃습니다.", left, 13, Color("f0b7a2"))
