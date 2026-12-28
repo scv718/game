@@ -88,7 +88,7 @@ func _ready() -> void:
 		_on_placement_mode_changed(placement._active)
 		_on_building_type_changed(placement._building_type)
 	_on_language_changed(GameSettings.locale)
-	if has_node("MiniMap3D"):
+	if has_node("TacticalCommandUI3D"):
 		var command_hud := Control.new()
 		command_hud.set_script(preload("res://scripts/pc_command_hud_3d.gd"))
 		add_child.call_deferred(command_hud)

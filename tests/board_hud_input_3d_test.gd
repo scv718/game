@@ -141,7 +141,7 @@ func _run() -> void:
 	await _click(ui.flip_post)
 	await _frames(60)
 	_check(ui.elite_panel.visible and ui.squad_row.visible and not ui.shelf.visible, "post view shows portraits and banners")
-	_check(ui.preview.visible and ui.preview.marks.size() == ui._squads().squads.size(), "post view previews every squad at its post")
+	_check(ui.tags.marks.is_visible_in_tree() and ui.preview.visible and ui.preview.marks.size() == ui._squads().squads.size(), "post view previews every squad at its post")
 	var front: Button = ui.tags.flags["front"]
 	_check(front.is_visible_in_tree() and ui.tags.flags["square"].is_visible_in_tree(), "all posts from the front to the square are on screen")
 	await _drag(ui.cards[0].button, front)
@@ -168,7 +168,8 @@ func _run() -> void:
 	_check(ui.elite_panel.visible and ui.command_tray.visible and not ui.tray.visible and not ui.shelf.visible, "night switches to the battle view")
 	root.size = Vector2i(960, 540)
 	await _frames(8)
-	_check(not ui.map.visible or (not ui.squad_row.get_global_rect().intersects(ui.map.get_global_rect()) and not ui.flip.get_global_rect().intersects(ui.map.get_global_rect())), "minimap clears banners and controls at 960x540")
+	_check(not ui.tags.marks.visible and ui.squad_row.is_visible_in_tree(), "night hides field numbers but keeps squad cards at 960x540")
+	_check(ui.find_child("MiniMap3D", true, false) == null, "no minimap after resize")
 	await _key(KEY_B)
 	_check(not ui.build_open and not ui.build_button.visible and not placement.is_catalog_open(), "B builds nothing during battle")
 	_check(ui.flip_town.disabled and not ui.preview.visible, "the town view and the preview are closed during battle")
@@ -178,7 +179,6 @@ func _run() -> void:
 
 ## 건설판: B와 단추로 여닫기, 목록이 빠짐없는지, 못 짓는 이유, 다른 창·글자 입력 중의 B, 민가 한 채 짓기.
 func _inn_staffing(workers: Node) -> void:
-	# 이 해상도에서는 두 번째 주민의 배치 버튼 바로 아래에 마을 미니맵이 있다.
 	var previous := root.size
 	root.size = Vector2i(960, 540)
 	var resident := WorkerData.new("test_lumber", "Lumberjack A", WorkerData.Job.LUMBERJACK)
@@ -191,7 +191,7 @@ func _inn_staffing(workers: Node) -> void:
 	var assign: Button = inn._assign_buttons[resident.id]
 	_check(inn._manage_workers.is_visible_in_tree() and assign.text.contains("벌목장"), "residents have a named site and a link to hiring")
 	await _click(assign)
-	_check(resident.is_assigned() and resident.get_workplace().has_meta("work_site"), "the inn gets the click over the minimap")
+	_check(resident.is_assigned() and resident.get_workplace().has_meta("work_site"), "the inn receives the placement click")
 	if resident.is_assigned():
 		await _click(inn._unassign_buttons[resident.id])
 		_check(not resident.is_assigned(), "the inn can return that resident to rest")
@@ -218,7 +218,7 @@ func _build_board(main: Node, placement: Node) -> void:
 		ui._refresh()
 		await _frames(2)
 		var board: Rect2 = ui.tray.get_global_rect()
-		_check(Rect2(Vector2.ZERO, size).encloses(board) and [ui.top, ui.resource_panel, ui.dock, ui.flip, ui.build_button, ui.map].all(func(p): return not p.visible or not p.get_global_rect().intersects(board)), "build board clears active controls at %s" % size)
+		_check(Rect2(Vector2.ZERO, size).encloses(board) and [ui.top, ui.resource_panel, ui.dock, ui.flip, ui.build_button].all(func(p): return not p.visible or not p.get_global_rect().intersects(board)), "build board clears active controls at %s" % size)
 		_check(not ui.shelf.visible and not ui.checklist.visible and not ui.tags.visible, "building replaces jobs and tags at %s" % size)
 		for tile in ui.tray.find_children("Build_*", "Button", true, false):
 			_check(board.encloses(tile.get_global_rect()) and tile.size.y >= 34 and tile.is_visible_in_tree(), "%s is inside the board at %s" % [tile.name, size])

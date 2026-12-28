@@ -3,7 +3,7 @@ extends SceneTree
 ## 2026-11-16 사용자 요청 3건:
 ##  1) 적이 일자로 한 줄로 오지 않고 넓은 무리로 온다(레인·깊이 분산).
 ##  2) 서문을 2~3칸짜리 큰 성문으로(폭 2.5배, 문짝은 바깥으로 열림).
-##  3) 옵션에 미니맵 켜기/끄기.
+##  3) 밤 전장은 부대 카드만 남기고 미니맵과 병력 위 번호를 표시하지 않는다.
 
 var checks := 0
 var failures := 0
@@ -26,7 +26,7 @@ func _frames(n: int) -> void:
 
 
 func _run() -> void:
-	var saved_minimap: bool = root.get_node("GameSettings").show_minimap
+	root.size = Vector2i(1920, 1080)
 	# 레인 경로 계산(정적)
 	var wps: Array = [Vector3(100, 0, 0), Vector3(200, 0, 0), Vector3(200, 0, 100)]
 	var spawner_script: GDScript = load("res://scripts/first_encounter_spawner_3d.gd")
@@ -63,26 +63,13 @@ func _run() -> void:
 	if shape != null:
 		_check(is_equal_approx(shape.size.x, west.passage_size.x), "closed passage collision spans the wide gate")
 
-	# 미니맵 옵션
 	var hud := get_first_node_in_group("command_hud_3d")
 	time.advance(time.get_phase_duration() + 0.1)
-	await _frames(5)
-	root.get_node("GameSettings").set_show_minimap(true)
-	await _frames(2)
-	_check(hud.map.visible, "minimap shows at night when the option is on")
-	root.get_node("GameSettings").set_show_minimap(false)
-	await _frames(2)
-	_check(not hud.map.visible, "minimap hides when the option is off")
-	var cfg := ConfigFile.new()
-	_check(cfg.load("user://game_settings.cfg") == OK and cfg.get_value("display", "show_minimap", true) == false, "minimap option is saved")
-	var opts := main.find_child("OptionsMenu", true, false)
-	var check := opts.find_child("ShowMinimap", true, false) if opts != null else null
-	_check(check is CheckBox and not (check as CheckBox).button_pressed, "options menu has a minimap checkbox reflecting the setting")
-	if check is CheckBox:
-		(check as CheckBox).button_pressed = true
-		await _frames(2)
-		_check(root.get_node("GameSettings").show_minimap and hud.map.visible, "ticking the checkbox turns the minimap back on")
-	root.get_node("GameSettings").set_show_minimap(saved_minimap)
+	await _frames(7)
+	_check(time.get_phase() == time.Phase.NIGHT and main.find_child("MiniMap3D", true, false) == null, "night has no HUD minimap")
+	_check(not hud.tags.marks.visible, "no field numbers during night")
+	_check(hud.squad_row.is_visible_in_tree(), "squad cards remain visible")
+	_check(main.find_child("ShowMinimap", true, false) == null, "no obsolete display toggle")
 
 	# 무리 행군: 서쪽 적이 옆으로 넓게 퍼져 출현한다
 	await _frames(5)

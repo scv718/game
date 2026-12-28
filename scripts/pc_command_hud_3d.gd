@@ -80,11 +80,6 @@ func _ready() -> void:
 	context_panel.add_child(scroll)
 	context.reparent(scroll)
 	context.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	map.mouse_filter = Control.MOUSE_FILTER_STOP
-	map.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	map.tooltip_text = "클릭한 위치로 시점 이동 (지역 지도 M)"
-	map.gui_input.connect(_map_event)
-	map.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	core_alert.z_index = 15
 	get_node("ThreatForecast").hide()
 	preview = Preview.new()
@@ -1248,7 +1243,7 @@ func _building() -> bool:
 
 ## 판이 가리는 자리인지.
 func covered(rect: Rect2) -> bool:
-	for panel in [top, resource_panel, checklist, plaque, elite_panel, squad_row, context_panel, shelf, tray, build_button, command_tray, unit_panel, dock, flip, map, gate_summary, gate_panel, open_menu]:
+	for panel in [top, resource_panel, checklist, plaque, elite_panel, squad_row, context_panel, shelf, tray, build_button, command_tray, unit_panel, dock, flip, gate_summary, gate_panel, open_menu]:
 		if is_instance_valid(panel) and panel.visible and panel.get_global_rect().intersects(rect):
 			return true
 	return false
@@ -1432,20 +1427,9 @@ func _layout() -> void:
 	if workers_open:
 		shelf.refresh()
 		shelf.fit(Vector2(view.x - side, ceiling), right_bottom)
-	# 작은 화면에서는 부대 휘장 밑에 실제로 남은 높이만 사용한다.
-	var map_h := minf(144.0, right_bottom - ceiling - gap)
-	map.visible = GameSettings.show_minimap and not placing and open_menu == null and map_h >= 88
-	map.size = Vector2(196, 144) * clampf(map_h / 144.0, 0.60, 1.0)
-	map.position = Vector2(view.x - side - map.size.x, right_bottom - map.size.y)
-	if workers_open and map.get_rect().intersects(shelf.get_rect()):
-		map.hide()
 	scroll.custom_minimum_size.y = minf(context.get_combined_minimum_size().y, maxf(90, right_bottom - ceiling - 40 * k))
 	context_panel.size = Vector2(minf(maxf(RIGHT_W, 336 * k), 420), 0)
 	_position_window(context_panel, Vector2(view.x - side - context_panel.size.x, ceiling), ceiling if not context_panel.has_meta("pc_position") else 0.0, right_bottom)
-	if map.visible and context_panel.visible and context_panel.get_rect().intersects(map.get_rect()):
-		map.position = Vector2(context_panel.position.x - map.size.x - gap, map.position.y)
-		if map.position.x < checklist.position.x + checklist.size.x + gap or map.get_rect().intersects(context_panel.get_rect()):
-			map.hide()
 	# 가운데 아래
 	unit_panel.visible = unit_panel.visible and battle
 	unit_panel.size = Vector2(396 * k, 0)
@@ -1464,12 +1448,8 @@ func _layout() -> void:
 	tray_title.text = "모두에게 명령"
 	tray_title.size = Vector2.ZERO
 	tray_title.position = Vector2(base.position.x + (base.size.x - tray_title.size.x) / 2, base.position.y - tray_title.size.y - 2 * k)
-	if map.visible and (map.get_rect().intersects(base.get_rect()) or (gate_panel.visible and map.get_rect().intersects(gate_panel.get_rect()))):
-		map.hide()
 	var event_left := tray.position.x + tray.size.x + gap if tray.visible else checklist.position.x + checklist.size.x + gap
 	var event_right := dock.position.x - gap
-	if battle and map.visible:
-		event_right = minf(event_right, map.position.x - gap)
 	events.size = Vector2(minf(510 * k, maxf(110.0, event_right - event_left)), 0)
 	var bottom := tray_title.position.y if tray_title.visible else (base.position.y if base.visible else floor_y)
 	events.position = Vector2((event_right + event_left - events.size.x) * 0.5, bottom - events.get_combined_minimum_size().y - gap)
@@ -1514,13 +1494,6 @@ func _center_on(point: Vector3) -> void:
 	if camera != null and not camera.is_focus_active():
 		_glide = Vector3.INF
 		camera.pan_camera(point - camera.position)
-
-func _map_event(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not _modal_open():
-		var origin: Vector2 = map._world_to_map(Vector3.ZERO)
-		var delta: Vector2 = (event.position - origin) / map._scale()
-		_center_on(Vector3(delta.x, 0, delta.y))
-		map.accept_event()
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():

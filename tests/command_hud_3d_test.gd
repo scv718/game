@@ -35,7 +35,7 @@ func _run() -> void:
 		quit(1)
 		return
 	_check(ui.cards.size() == 5, "five elite quick slots")
-	_check(ui.map == main.get_node("HUD/CommandHUD/MiniMap3D"), "existing minimap reused")
+	_check(main.find_child("MiniMap3D", true, false) == null, "no minimap in the game HUD")
 	_check(not main.get_node("HUD/StatusPanel").visible, "old overlapping status panel hidden")
 	_check(not main.get_node("HUD/TacticalCommandUI3D/TacticalPanel").visible, "old tactical visuals replaced while controller retained")
 	var resources := root.get_node("VillageResources")
@@ -93,7 +93,7 @@ func _run() -> void:
 	_check(ui.elite_panel.visible, "mercenary button opens the portrait column by day")
 	ui.toggle_elites()
 	ui._layout()
-	_check(not ui.elite_panel.visible and ui.map.visible == root.get_node("GameSettings").show_minimap and not ui.gate_summary.visible, "day keeps the configured minimap without combat controls")
+	_check(not ui.elite_panel.visible and not ui.gate_summary.visible, "town hides combat controls")
 	_check(ui.top.position.y == 0 and ui.dock.get_rect().end.y > root.size.y - 40 and ui.dock.get_rect().end.x > root.size.x - 40, "clock hangs from the top and commands sit in the bottom right corner")
 	_check(ui.resource_labels.gold.text == str(resources.get_amount("gold")), "PC resource strip reads the live balance")
 	_check(ui.report.is_visible_in_tree() and ui.report.text.begins_with("오늘 밤"), "day checklist ends with the raid forecast")
@@ -152,13 +152,8 @@ func _run() -> void:
 	ui.gate_summary.pressed.emit()
 	_check(ui.gate_panel.visible, "night defense status opens the gate controls")
 	ui.gate_summary.pressed.emit()
-	var settings := root.get_node("GameSettings")
-	var previous_minimap: bool = settings.show_minimap
-	settings.show_minimap = true
 	ui._layout()
-	_check(ui.elite_panel.visible and ui.map.visible, "night shows mercenary portraits and an enabled minimap")
-	settings.show_minimap = previous_minimap
-	ui._layout()
+	_check(ui.elite_panel.visible and not ui.tags.marks.visible, "night portraits without field numbers")
 	_check(ui.management_buttons[0].disabled, "day facility commands disabled at night")
 	var actor: Node = roster.get_actor(ui.selected_id)
 	_check(is_instance_valid(actor), "selected roster mercenary has actual night actor")
@@ -213,7 +208,7 @@ func _run() -> void:
 				e.take_damage(99999)
 		await _frames(5)
 		ui._refresh()
-	_check(not ui.elite_panel.visible and ui.map.visible == previous_minimap, "day restores the configured minimap after combat")
+	_check(not ui.elite_panel.visible and main.find_child("MiniMap3D", true, false) == null, "day does not restore a minimap")
 	ui._open_management("inn_roster_ui")
 	await _frames(4)
 	var inn := get_first_node_in_group("inn_roster_ui")
@@ -306,7 +301,7 @@ func _run() -> void:
 
 func _check_layout(resolution: Vector2i) -> void:
 	var bounds := Rect2(Vector2.ZERO, Vector2(resolution))
-	var shown := [ui.top, ui.resource_panel, ui.dock, ui.checklist, ui.elite_panel, ui.context_panel, ui.unit_panel, ui.gate_summary, ui.map, ui.plaque, ui.squad_row, ui.tray, ui.build_button, ui.command_tray, ui.shelf, ui.flip].filter(func(panel): return panel.visible)
+	var shown := [ui.top, ui.resource_panel, ui.dock, ui.checklist, ui.elite_panel, ui.context_panel, ui.unit_panel, ui.gate_summary, ui.plaque, ui.squad_row, ui.tray, ui.build_button, ui.command_tray, ui.shelf, ui.flip].filter(func(panel): return panel.visible)
 	for panel in shown:
 		_check(bounds.encloses(panel.get_global_rect()), "panel inside %s: %s" % [resolution, panel.name])
 	for a in shown.size():

@@ -162,7 +162,7 @@ func _show_page(id: String) -> void:
 		var key := str(row.name)
 		if key in ["GameSpeedRow", "SaveRow", "SaveStatus"]:
 			row.visible = id == "Game"
-		elif key in ["DisplayRow", "ConfineMouse", "ShowMinimap", "LanguageRow", "SpeedRow"]:
+		elif key in ["DisplayRow", "ConfineMouse", "LanguageRow", "SpeedRow"]:
 			row.visible = id == "Display"
 		elif key == "MuteAll" or key.begins_with("Volume_"):
 			row.visible = id == "Audio"
@@ -214,7 +214,6 @@ func _build_game_speed() -> void:
 ## 화면 모드(창 / 전체화면)와 마우스 가두기. F11 · Alt+Enter로도 전환된다.
 var display_buttons: Array[Button] = []
 var confine_check: CheckBox
-var minimap_check: CheckBox
 var _battle_view: Node
 var _detail_check: CheckBox
 
@@ -245,16 +244,9 @@ func _build_display(column: Node, index: int) -> void:
 	confine_check.toggled.connect(func(on: bool): GameSettings.set_confine_mouse(on))
 	column.add_child(confine_check)
 	column.move_child(confine_check, index + 1)
-	minimap_check = CheckBox.new()
-	minimap_check.name = "ShowMinimap"
-	minimap_check.text = GameSettings.text("show_minimap")
-	minimap_check.focus_mode = Control.FOCUS_NONE
-	minimap_check.toggled.connect(func(on: bool): GameSettings.set_show_minimap(on))
-	column.add_child(minimap_check)
-	column.move_child(minimap_check, index + 2)
 	GameSettings.display_changed.connect(_refresh_display)
 	_refresh_display()
-	var next := index + 3
+	var next := index + 2
 	if not from_title:
 		_battle_view = get_node_or_null("../VillageOverview3D")
 		if _battle_view != null:
@@ -443,9 +435,6 @@ func _refresh_display() -> void:
 		display_buttons[i].set_pressed_no_signal(GameSettings.fullscreen == (i == 1))
 	if confine_check != null:
 		confine_check.set_pressed_no_signal(GameSettings.confine_mouse)
-	if minimap_check != null:
-		minimap_check.set_pressed_no_signal(GameSettings.show_minimap)
-		minimap_check.text = GameSettings.text("show_minimap")
 
 
 func _set_game_speed(value: float) -> void:

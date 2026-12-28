@@ -63,7 +63,6 @@ var retreat_flag_button: Button
 var gate_list: VBoxContainer
 var _gate_key := ""
 var dock: PanelContainer
-var map: Control
 var marker: Control
 var core_alert: PanelContainer
 var restart_button: Button
@@ -107,7 +106,7 @@ func _ready() -> void:
 	for path in ["TavernRecruitmentUI", "InnRosterUI", "DeathLedgerView"]:
 		var window := hud.get_node(path) as Control
 		window.z_index = 50
-		# 클릭은 z_index와 무관하게 노드 순서를 따른다. 실내 버튼 아래 미니맵이 먼저 받지 않도록 한다.
+		# 클릭은 z_index와 무관하게 노드 순서를 따른다. 실내 버튼 아래 HUD가 먼저 받지 않도록 한다.
 		hud.move_child.call_deferred(window, -1)
 	_ensure_town_builder()
 	_ensure_squad_roster()
@@ -142,10 +141,6 @@ func _ready() -> void:
 	var look_button := _button("전장 보기", alert_row, func(): core_alert.hide(); _alert_dismissed = true)
 	look_button.custom_minimum_size = Vector2(120, 34)
 	core_alert.hide()
-	map = hud.get_node("MiniMap3D")
-	map.reparent(self)
-	map.draw.connect(_draw_map_selection)
-	map.custom_minimum_size = Vector2.ZERO
 	marker = Control.new()
 	marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	marker.draw.connect(_draw_marker)
@@ -158,7 +153,7 @@ func _ready() -> void:
 	DeathLedger.record_added.connect(_death_event)
 	DeathLedger.record_status_changed.connect(_ghost_event)
 	get_viewport().size_changed.connect(_layout)
-	GameSettings.display_changed.connect(_layout)   # 옵션의 미니맵 표시 켜기/끄기
+	GameSettings.display_changed.connect(_layout)
 	_refresh()
 
 
@@ -1060,7 +1055,7 @@ func _cycle_gate() -> void:
 # ── 배치 ──────────────────────────────────────────────────
 
 func _layout() -> void:
-	if top == null or resource_panel == null or dock == null or map == null:
+	if top == null or resource_panel == null or dock == null:
 		return
 	var size := get_viewport_rect().size
 	var night := UnitCommand3D.battle_on(get_tree())
@@ -1082,7 +1077,7 @@ func _layout() -> void:
 	var floor_y := dock.position.y - 8.0
 	var clock_bottom := top.position.y + top.size.y
 	var status_top := resource_panel.position.y + resource_panel.size.y + 8.0
-	# 오른쪽 방어 요약과 성문 목록·미니맵, 왼쪽 이벤트 로그.
+	# 오른쪽 방어 요약과 성문 목록, 왼쪽 이벤트 로그.
 	gate_summary.visible = night and not gate_summary.text.is_empty()
 	gate_summary.size = Vector2.ZERO
 	var gs := gate_summary.get_combined_minimum_size() + Vector2(16, 0)
@@ -1092,12 +1087,6 @@ func _layout() -> void:
 	gate_panel.visible = gate_summary.visible and gates_open and gate_list.get_child_count() > 0
 	gate_panel.size = Vector2(250, 0)
 	gate_panel.position = Vector2(size.x - 250 - margin, right_top)
-	if gate_panel.visible:
-		right_top += gate_panel.get_combined_minimum_size().y + 6.0
-	map.visible = night and GameSettings.show_minimap
-	map.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	map.size = Vector2(184, 140)
-	map.position = Vector2(size.x - 184 - margin, right_top)
 	events.position = Vector2(margin, clock_bottom + 8.0)
 	var events_width := minf(360.0, maxf(0.0, size.x * 0.5 - 2.0 * margin))
 	events.size = Vector2(events_width, 0)
@@ -1125,10 +1114,7 @@ func _layout() -> void:
 	context_panel.size = Vector2(right_w, 0)
 	var context_h := context_panel.get_combined_minimum_size().y
 	context_panel.position = Vector2(size.x - right_w - margin, maxf(status_top, floor_y - unit_h - context_h))
-	# 펼친 성문 목록·미니맵이 오른쪽 아래 창과 겹치면 미니맵부터 접는다.
 	var lowest := context_panel.position.y if context_panel.visible else floor_y - unit_h
-	if map.visible and context_panel.visible and map.position.y + map.size.y + 6.0 > lowest:
-		map.visible = false
 	if gate_panel.visible and gate_panel.position.y + gate_panel.get_combined_minimum_size().y + 6.0 > lowest:
 		gate_panel.visible = false
 	squad_window.fit()
@@ -2258,19 +2244,6 @@ func _draw_marker() -> void:
 		return
 	var point := camera.unproject_position(actor.global_position)
 	marker.draw_arc(point, 19, 0, TAU, 32, PALETTE.ACCENT, 2.0)
-
-
-func _draw_map_selection() -> void:
-	if selected_id.is_empty() or not is_instance_valid(roster):
-		return
-	var actor: Node = roster.get_actor(selected_id)
-	if not is_instance_valid(actor):
-		return
-	var origin: Vector2 = map._world_to_map(actor.global_position)
-	var destination: Vector2 = map._world_to_map(actor.defense_point)
-	map.draw_arc(origin, 5, 0, TAU, 16, PALETTE.ACCENT, 1.0)
-	map.draw_line(origin, destination, Color(PALETTE.ACCENT, 0.65))
-	map.draw_rect(Rect2(destination - Vector2(2, 2), Vector2(4, 4)), PALETTE.ACCENT, false)
 
 
 func _modal_open() -> bool:

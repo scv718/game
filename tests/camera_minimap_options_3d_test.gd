@@ -12,8 +12,6 @@ func _run() -> void:
 	var settings: Node = root.get_node("GameSettings")
 	var original_locale: String = settings.locale
 	var original_speed: float = settings.camera_speed_multiplier
-	var original_minimap: bool = settings.show_minimap
-	settings.set_show_minimap(true)
 	var time := root.get_node("GameTime")
 	time.set_auto_advance(false)
 	var main: Node = load("res://scenes/main_3d.tscn").instantiate()
@@ -31,9 +29,7 @@ func _run() -> void:
 		"top edge pans north")
 	_check(camera.edge_scroll_direction_for_position(Vector2(1279, 719), Vector2(1280, 720)).is_equal_approx(Vector2(1, 1).normalized()),
 		"corner edge pan is normalized diagonally")
-	var minimap := main.get_node_or_null("HUD/CommandHUD/MiniMap3D") as Control
-	# PC HUD는 낮에도 미니맵을 눌러 시점을 이동한다.
-	_check(minimap != null and minimap.is_visible_in_tree(), "enabled PC minimap is available for navigation by day")
+	_check(main.find_child("MiniMap3D", true, false) == null, "day has no minimap")
 	var map: Node = main.get_node("WorldMapOverlay/Control")
 	map.open()
 	await process_frame
@@ -59,7 +55,7 @@ func _run() -> void:
 			for frame in 5:
 				await process_frame
 			_check(root.get_visible_rect().encloses(panel.get_global_rect()) and panel.get_global_rect().encloses(options.resume_button.get_global_rect()), "options panel and resume fit on %s at %s" % [page, size])
-			_check(options.minimap_check.visible == (page == "Display") and options.save_button.is_visible_in_tree() == (page == "Game"), "only active page settings are shown")
+			_check(options.confine_check.visible == (page == "Display") and options.save_button.is_visible_in_tree() == (page == "Game"), "only active page settings are shown")
 	root.size = Vector2i(1280, 720)
 	var detail := options.find_child("ToggleBattleDetail", true, false) as CheckBox
 	options.find_child("Options_Display", true, false).pressed.emit()
@@ -79,45 +75,22 @@ func _run() -> void:
 	options.close()
 	_check(not paused, "closing options resumes gameplay")
 	var minimap_option := options.find_child("ShowMinimap", true, false) as CheckBox
-	_check(minimap_option != null, "options exposes the minimap checkbox")
-	if minimap != null and minimap_option != null:
-		time.advance(time.get_phase_duration() + 0.1)
-		await create_timer(0.3).timeout
-		_check(time.get_phase() == time.Phase.NIGHT and minimap.is_visible_in_tree(), "the enabled minimap appears when night begins")
-		var rect := minimap.get_global_rect()
-		_check(rect.has_area() and root.get_visible_rect().encloses(rect) and rect.get_center().x > root.get_visible_rect().get_center().x,
-			"the night minimap fits in the right side of the HUD")
-		_check(minimap.mouse_filter == Control.MOUSE_FILTER_STOP, "minimap navigation cannot click through to the world")
-		options.open()
-		options.find_child("Options_Display", true, false).pressed.emit()
-		_check(detail != null and detail.is_visible_in_tree(), "battle detail is under Display during combat")
-		if detail != null:
-			detail.button_pressed = true
-			_check(main.get_node("VillageOverview3D").is_battle_detailed(), "setting switches on detailed combat terrain")
-			detail.button_pressed = false
-			_check(not main.get_node("VillageOverview3D").is_battle_detailed(), "turning it off restores the terrain")
-		_check(minimap_option.button_pressed, "the options checkbox reflects the enabled minimap")
-		minimap_option.button_pressed = false
-		var saved_settings := ConfigFile.new()
-		_check(saved_settings.load(settings.SETTINGS_PATH) == OK and saved_settings.get_value("display", "show_minimap", true) == false,
-			"turning the minimap off is saved to display settings")
-		options.close()
-		await create_timer(0.3).timeout
-		_check(not minimap.is_visible_in_tree(), "turning off the option hides the minimap during the same night")
-		options.open()
-		options.find_child("Options_Display", true, false).pressed.emit()
-		_check(not minimap_option.button_pressed, "reopening options keeps the minimap unchecked")
-		minimap_option.button_pressed = true
-		options.close()
-		await create_timer(0.3).timeout
-		_check(minimap.is_visible_in_tree(), "re-enabling the option restores the minimap during the same night")
-		time.advance(time.get_phase_duration() + 0.1)
-		await create_timer(0.3).timeout
-		_check(time.get_phase() == time.Phase.DAY and minimap.is_visible_in_tree(), "dawn keeps the enabled PC minimap")
-		settings.set_show_minimap(false)
-		await create_timer(0.3).timeout
-		_check(not minimap.is_visible_in_tree(), "turning off the option also hides it during the day")
-	settings.set_show_minimap(original_minimap)
+	_check(minimap_option == null, "options cannot restore the removed minimap")
+	time.advance(time.get_phase_duration() + 0.1)
+	await create_timer(0.3).timeout
+	_check(time.get_phase() == time.Phase.NIGHT and main.find_child("MiniMap3D", true, false) == null, "no minimap at night")
+	options.open()
+	options.find_child("Options_Display", true, false).pressed.emit()
+	_check(detail != null and detail.is_visible_in_tree(), "battle detail is under Display during combat")
+	if detail != null:
+		detail.button_pressed = true
+		_check(main.get_node("VillageOverview3D").is_battle_detailed(), "setting switches on detailed combat terrain")
+		detail.button_pressed = false
+		_check(not main.get_node("VillageOverview3D").is_battle_detailed(), "turning it off restores the terrain")
+	options.close()
+	time.advance(time.get_phase_duration() + 0.1)
+	await create_timer(0.3).timeout
+	_check(time.get_phase() == time.Phase.DAY and main.find_child("MiniMap3D", true, false) == null, "no minimap at dawn")
 	settings.set_camera_speed(original_speed)
 	settings.set_language(original_locale)
 	print("CAMERA_MINIMAP_OPTIONS_3D_RESULT=", "PASS" if failures == 0 else "FAIL")

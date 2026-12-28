@@ -42,6 +42,7 @@ func _ready() -> void:
 			_add_flag(post)
 	marks = Control.new()
 	marks.name = "SquadMarks"
+	marks.hide()
 	marks.z_index = -1  # 성벽에 마우스를 올렸을 때 체력 숫자를 가리지 않는다.
 	marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	marks.draw.connect(_draw_marks)
@@ -312,8 +313,8 @@ func _process(_delta: float) -> void:
 		if post_view:
 			b.position = (camera.unproject_position(DefensePosts3D.point_of(get_tree(), post)) + Vector2(58, -58) * k).round()
 			b.visible = room.encloses(Rect2(b.position, b.size)) and not ui.covered(Rect2(b.position, b.size))
-	marks.visible = post_view
-	if post_view:
+	marks.visible = post_view and GameTime.get_phase() == GameTime.Phase.DAY
+	if marks.visible:
 		var rows := []
 		for row in ui.squad_marks():
 			rows.append([row[0], row[1], camera.unproject_position(row[2]).round()])

@@ -157,12 +157,6 @@ func _draw_box(font: Font, mouse: Vector2, lines: Array, hint: String) -> void:
 
 func _tooltip_rect(mouse: Vector2, extent: Vector2) -> Rect2:
 	var bounds := Rect2(Vector2.ZERO, Vector2(size.x, size.y - 36.0))
-	var hud := get_tree().get_first_node_in_group("command_hud_3d")
-	var map: Control = hud.map if hud != null else get_node_or_null("../MiniMap3D")
-	var blocked := Rect2()
-	if map != null and map.is_visible_in_tree():
-		var local := get_global_transform_with_canvas().affine_inverse() * map.get_global_transform_with_canvas()
-		blocked = (local * Rect2(Vector2.ZERO, map.size)).grow(6.0)
 	var gap := 46.0 if is_instance_valid(_sign_building) else 18.0
 	var right := mouse.x + gap
 	var left := mouse.x - extent.x - gap
@@ -171,10 +165,6 @@ func _tooltip_rect(mouse: Vector2, extent: Vector2) -> Rect2:
 	for y in [below, above]:
 		for x in [right, left]:
 			var box := Rect2(Vector2(x, y), extent)
-			if bounds.encloses(box) and not blocked.intersects(box):
+			if bounds.encloses(box):
 				return box
-	# 화면 모서리와 미니맵 사이에 공간이 부족하면 미니맵 옆에 붙인다.
-	var pos := Vector2(right, below).clamp(Vector2.ZERO, bounds.end - extent)
-	if blocked.intersects(Rect2(pos, extent)):
-		pos.x = maxf(0.0, blocked.position.x - extent.x)
-	return Rect2(pos, extent)
+	return Rect2(Vector2(right, below).clamp(Vector2.ZERO, bounds.end - extent), extent)

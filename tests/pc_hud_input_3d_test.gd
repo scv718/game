@@ -65,7 +65,6 @@ func inspect_damage(tower: Node3D, phase: String) -> void:
 func run() -> void:
 	root.content_scale_size = Vector2i.ZERO
 	root.size = Vector2i(1280, 720)
-	root.get_node("GameSettings").show_minimap = true
 	var clock = root.get_node("GameTime")
 	clock.set_auto_advance(false)
 	main = load("res://scenes/main_3d.tscn").instantiate()
@@ -75,10 +74,7 @@ func run() -> void:
 	cam.edge_scroll_enabled = false
 	await frames(30)
 	ui = get_first_node_in_group("command_hud_3d")
-	var origin = cam.position
-	var pos = ui.map.get_global_rect().get_center() + Vector2(9, 8)
-	await click(pos)
-	check((origin - cam.position).length() > 2, "minimap click pans world")
+	check(main.find_child("MiniMap3D", true, false) == null, "HUD leaves the former minimap area free")
 	var start = Vector2(576, 410)
 	var delta = Vector2(51, 23)
 	var p = cam.position
