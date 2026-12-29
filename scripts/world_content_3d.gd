@@ -49,17 +49,26 @@ func _ready() -> void:
 	# 통합(2026-10-27): 마을 중심부 지면은 low-poly 잔디 타일로 덮는다(픽셀 렌더 노이즈 완화).
 	var ground_tiles := GroundTiles3D.new()
 	ground_tiles.name = "GroundTiles3D"
+	var compact := not grass_only and SaveGame3D.use_district_layout()
+	ground_tiles._gardens.use_district_plan = compact
 	add_child(ground_tiles)
 	if grass_only:
 		return
 	# 고개 관문·방벽. nav bake보다 먼저 collider가 있어야 한다.
 	var town_wall := TownWall3D.new()
+	var districts = preload("res://scripts/district_art/layout.gd").new()
+	districts.name = "TownDistricts"
+	add_child(districts)
+	if compact:
+		districts.add_to_group("town_districts_3d")
+		town_wall.rings = districts.wall_rings()
 	town_wall.name = "TownWall3D"
 	add_child(town_wall)
 	# 성내 채움(민가·판잣집·천막·소품). 핵심 건물 위치를 읽으므로 성벽 다음에 만든다.
 	var town_fill := TownFill3D.new()
 	town_fill.name = "TownFill3D"
 	add_child(town_fill)
+	districts.install(town_fill, ground_tiles)
 	_spawn_starter_trees()
 	_spawn_forest_clusters()
 	_spawn_stone_deposit()

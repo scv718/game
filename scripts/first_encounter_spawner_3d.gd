@@ -763,7 +763,7 @@ func gate_lane_caps() -> Array:
 	var caps: Array = [
 		[Vector3(FRONTIER.NORTH_GATE_X, 0.0, FRONTIER.WALL_Z), FRONTIER.GATE_HALF],
 	]
-	var ring: Dictionary = FortressLayout3D.RINGS[0]
+	var ring: Dictionary = FortressLayout3D.rings_for(self)[0]
 	for g in ring["gates"]:
 		caps.append([Vector3(g.x, 0.0, g.y), TownWall3D.gate_half_open(ring, g)])
 	return caps

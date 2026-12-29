@@ -95,6 +95,16 @@ static func has_pending_load() -> bool:
 	return FileAccess.file_exists(PENDING_PATH)
 
 
+## Choose the perimeter before colliders, navigation and indexed wall slots
+## are built. Older saves retain their complete, editable original town.
+static func use_district_layout() -> bool:
+	if not has_pending_load():
+		return true
+	var slot := FileAccess.get_file_as_string(PENDING_PATH).strip_edges()
+	var data := read_slot(slot)
+	return data.is_empty() or data.get("world", {}).get("districts", false)
+
+
 static func take_pending_load() -> String:
 	if not has_pending_load():
 		return ""
@@ -164,6 +174,9 @@ func load_slot_now(slot: String) -> bool:
 	var data := read_slot(slot)
 	if data.is_empty():
 		last_error = "저장 파일이 없거나 읽을 수 없습니다"
+		return false
+	if bool(data.get("world", {}).get("districts", false)) != get_tree().has_group("town_districts_3d"):
+		last_error = "다른 마을 배치의 저장입니다. 불러오기 메뉴에서 다시 여세요."
 		return false
 	apply(data)
 	loaded.emit(slot)
@@ -389,6 +402,7 @@ func _capture_world() -> Dictionary:
 		built_nodes.append(root)
 	var ground := _ground()
 	return {
+		"districts": get_tree().has_group("town_districts_3d"),
 		"baseline_count": _baseline.size(),
 		"baseline": baseline,
 		"built": built,

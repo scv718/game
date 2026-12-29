@@ -530,6 +530,7 @@ var _tuft_count := 0
 var _flower_count := 0
 var _apron_cache: Array[Rect2] = []
 var _material: ShaderMaterial
+var district_roads: Array = []
 var _gardens := preload("res://scripts/capital_gardens_3d.gd").new()
 var _tree_shade := preload("res://scripts/woodland_shade_3d.gd").new()
 
@@ -652,7 +653,8 @@ func _upload_doorsteps() -> void:
 		var mid := center.lerp(nearest, 0.5)
 		var half := ((nearest - center).abs() * 0.5).max(Vector2(1.66, 1.66))
 		paths.append(Vector4(mid.x, mid.y, half.x, half.y))
-	_gardens.set_streets(_apron_cache, paths)
+	# District paving replaces the original doorstep shortcuts inside town.
+	_gardens.set_streets(_apron_cache, paths if district_roads.is_empty() else PackedVector4Array())
 	_material.set_shader_parameter("doorstep_count", paths.size())
 	paths.resize(MAX_DOORSTEPS)
 	_material.set_shader_parameter("doorsteps", paths)
@@ -987,7 +989,8 @@ func _upload_roads(mat: ShaderMaterial) -> void:
 	var segs := PackedVector4Array()
 	var widths := PackedFloat32Array()
 	var paved := PackedFloat32Array()
-	for r in FortressLayout3D.ROADS + player_roads:
+	var permanent := FortressLayout3D.ROADS if district_roads.is_empty() else district_roads
+	for r in permanent + player_roads:
 		segs.append(Vector4(r[0].x, r[0].y, r[1].x, r[1].y))
 		widths.append(r[2])
 		paved.append(1.0 if r[3] else 0.0)

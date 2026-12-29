@@ -2,6 +2,7 @@ extends Node3D
 
 ## Decoration only. It can yield to a player road, a field, a moved service or
 ## a newly built wall without ever changing navigation or a plot's saved state.
+const GardenPlan := preload("res://scripts/district_art/garden_plan.gd")
 const LIME := preload("res://assets/production/capital/linden.res")
 const BEECH := preload("res://assets/production/capital/copper_beech.res")
 const YEW := preload("res://assets/production/capital/belfry_yew.res")
@@ -26,6 +27,9 @@ const OATS := preload("res://assets/production/capital/wild_oats.res")
 const DAISIES := preload("res://assets/production/capital/field_daisies.res")
 const CROSS := PI / 2.0
 
+signal refreshed
+
+var use_district_plan := false
 var _courts: Array[Rect2] = []
 var _refresh_after := 0
 var _plots: Array[Rect2] = []
@@ -91,6 +95,22 @@ func _plant(mesh: Mesh, x: float, z: float, yaw := 0.0, size := 1.0) -> void:
 		for court in _courts:
 			if court.intersects(rect):
 				return
+	# Resolve the source plan before batching. Positions, bounds and later
+	# construction / road checks must all refer to the same destination.
+	if use_district_plan and absf(x) < 134.0 and absf(z) < 131.0 and GardenPlan.POINTS.has(mesh.resource_name):
+		var placed := false
+		for point: Vector4 in GardenPlan.POINTS[mesh.resource_name]:
+			if Vector2(x, z).distance_squared_to(Vector2(point.x, point.y)) >= 0.0001:
+				continue
+			rect.position += Vector2(point.z - x, point.w - z)
+			x = point.z
+			z = point.w
+			xf.origin = Vector3(x, 0, z)
+			bounds = xf * mesh.get_aabb()
+			placed = true
+			break
+		if not placed:
+			return
 	# Limit the visible instance set of a batch to one district.
 	var cell := Vector2i(floori((x+40.)/80.), floori((z+40.)/80.))
 	var key := "%s/%s" % [mesh.resource_name, cell]
@@ -110,6 +130,15 @@ func _plant(mesh: Mesh, x: float, z: float, yaw := 0.0, size := 1.0) -> void:
 	batch.plots.append(rect)
 
 
+func on_player_road(plot: Rect2) -> bool:
+	for road in get_parent().player_roads:
+		var area := plot.grow(float(road[2]))
+		var cut := AABB(Vector3(area.position.x, -.5, area.position.y), Vector3(area.size.x, 1., area.size.y))
+		if cut.intersects_segment(Vector3(road[0].x, 0., road[0].y), Vector3(road[1].x, 0., road[1].y)) != null:
+			return true
+	return false
+
+
 func _clear(plot: Rect2, query: PhysicsShapeQueryParameters3D, box: BoxShape3D, space: PhysicsDirectSpaceState3D) -> bool:
 	for lot in _plots:
 		if plot.intersects(lot):
@@ -123,11 +152,8 @@ func _clear(plot: Rect2, query: PhysicsShapeQueryParameters3D, box: BoxShape3D, 
 			var span := AABB(Vector3(lot.position.x,-.5,lot.position.y), Vector3(lot.size.x,1.,lot.size.y))
 			if span.intersects_segment(Vector3(trail.x,0.,trail.y), Vector3(trail.z,0.,trail.w)) != null:
 				return false
-	for road in get_parent().player_roads:
-		var area := plot.grow(float(road[2]))
-		var cut := AABB(Vector3(area.position.x, -.5, area.position.y), Vector3(area.size.x, 1., area.size.y))
-		if cut.intersects_segment(Vector3(road[0].x, 0., road[0].y), Vector3(road[1].x, 0., road[1].y)) != null:
-			return false
+	if on_player_road(plot):
+		return false
 	var mid := plot.get_center()
 	box.size = Vector3(plot.size.x, 3.5, plot.size.y)
 	query.transform = Transform3D(Basis.IDENTITY, Vector3(mid.x, 1.7, mid.y))
@@ -161,6 +187,7 @@ func _physics_process(_delta: float) -> void:
 		mm.visible_instance_count = active.size()
 		for i in active.size():
 			mm.set_instance_transform(i, batch.positions[active[i]])
+	refreshed.emit()
 
 
 func _tree(x: float, z: float, red := false, size := 1.) -> void:

@@ -202,7 +202,7 @@ func _capture_terrain() -> void:
 
 func _town_view() -> Rect2:
 	var pts: Array = []
-	for ring in FortressLayout3D.RINGS:
+	for ring in FortressLayout3D.rings_for(self):
 		if ring["name"] == "town_wall":
 			for e in FortressLayout3D.ring_edges(ring):
 				pts.append(e[0])

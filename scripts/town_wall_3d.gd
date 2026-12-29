@@ -40,6 +40,7 @@ const STYLES := {
 }
 const FIRE_LIGHT := Color(1.0, 0.62, 0.32)
 
+var rings: Array = FortressLayout3D.RINGS
 var _body: StaticBody3D
 var _night_lights: Array = []
 var _segment_count := 0
@@ -53,7 +54,8 @@ func _ready() -> void:
 	_body.collision_layer = CollisionLayers3D.BUILDING
 	_body.collision_mask = 0
 	add_child(_body)
-	for ring in FortressLayout3D.RINGS:
+	add_to_group("town_perimeter_3d")
+	for ring in rings:
 		_build_ring(ring)
 	var game_time := get_node_or_null("/root/GameTime")
 	if game_time != null:

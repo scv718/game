@@ -23,6 +23,7 @@ var _materials: Dictionary = {}
 
 
 func _ready() -> void:
+	_perimeter = PackedVector2Array(FortressLayout3D.rings_for(self)[0].points)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 

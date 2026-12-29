@@ -74,8 +74,8 @@ static func _bottom_margin(tex: Texture2D) -> float:
 
 func _build_guards() -> void:
 	var look := SquadRoster3D.soldier_look(false)
-	var ring: Dictionary = FortressLayout3D.RINGS[0]
-	for g in FortressLayout3D.TOWN_GATES:
+	var ring: Dictionary = FortressLayout3D.rings_for(self)[0]
+	for g in ring.gates:
 		var gate := Vector3(g.x, 0.0, g.y)
 		# 성벽은 축에 나란하므로 바깥 방향을 가까운 축으로 맞춘다.
 		var outward := Vector3(signf(g.x), 0.0, 0.0) if absf(g.x) > absf(g.y) else Vector3(0.0, 0.0, signf(g.y))
@@ -132,6 +132,8 @@ func _build_signs() -> void:
 		shop.add_child(node)
 		node.global_rotation = Vector3.ZERO
 		node.global_position = spot.pos
+		if kind == "svc_trading" and get_tree().has_group("town_districts_3d"):
+			node.global_position.z -= 3.25
 		signs.append(node)
 
 

@@ -64,12 +64,27 @@ const TOWN_WALL := [
 const TOWN_GATES := [Vector2(-135.9, 0.0), Vector2(142.1, 0.0), Vector2(0.0, 135.9), Vector2(0.0, -129.8)]
 ## 2026-11-16 사용자: "성문이 한 칸짜리라 작다, 적어도 서쪽은 2~3칸짜리 큰 성문으로". 성문별 폭 배율.
 ## 통로·문루(탑·아치·문짝)·충돌이 모두 이 배율로 커진다. 서문 = 적이 몰려오는 정문.
+const DISTRICT_SPACING := 0.8
 const GATE_WIDTH_MULT := {Vector2(-135.9, 0.0): 2.5}
+
+
+## The source plots and legacy saves use the original perimeter. Gameplay uses
+## the wall actually built for this scene, including its full-width entrances.
+static func rings_for(context: Node) -> Array:
+	if is_instance_valid(context) and context.is_inside_tree():
+		var wall := context.get_tree().get_first_node_in_group("town_perimeter_3d")
+		if wall:
+			return wall.rings
+	return RINGS
+
+
+static func inside_defenses(context: Node, p: Vector2) -> bool:
+	return Geometry2D.is_point_in_polygon(p, PackedVector2Array(rings_for(context)[0].points))
 
 
 static func gate_width_mult(g: Vector2) -> float:
 	for k in GATE_WIDTH_MULT:
-		if (k as Vector2).distance_to(g) < 0.5:
+		if (k as Vector2).distance_to(g) < 0.5 or (k * DISTRICT_SPACING).distance_to(g) < 0.5:
 			return float(GATE_WIDTH_MULT[k])
 	return 1.0
 
@@ -163,9 +178,9 @@ static func seg_distance(p: Vector2, a: Vector2, b: Vector2) -> float:
 
 
 ## 가장 가까운 성벽·담장 중심선까지 거리(모든 고리).
-static func wall_distance(p: Vector2) -> float:
+static func wall_distance(p: Vector2, context: Node = null) -> float:
 	var best := INF
-	for ring in RINGS:
+	for ring in rings_for(context):
 		for e in ring_edges(ring):
 			best = minf(best, seg_distance(p, e[0], e[1]))
 	return best

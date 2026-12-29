@@ -63,8 +63,11 @@ func _process(_delta: float) -> void:
 	var building: Node3D = control.get_meta("service_building") if control != null and control.has_meta("service_building") else null
 	if building != _sign_building:
 		_sign_building = building
-		z_index = 1 if is_instance_valid(building) else 0
 		queue_redraw()
+	# In the closer district layout a neighbouring sign can cover the text
+	# when the cursor is on a building itself. Keep modal controls above it.
+	var over_world := control == null and get_tree().has_group("town_districts_3d")
+	z_index = 1 if is_instance_valid(building) or over_world else 0
 	var now := [cam.global_transform, cam.size, _mouse, size] if cam != null else []
 	if now != _seen or Engine.get_process_frames() % 6 == 3:
 		_seen = now

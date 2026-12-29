@@ -74,7 +74,7 @@ func height(xz: Vector2) -> float:
 
 
 func outside(p: Vector3) -> bool:
-	return -local(p).z >= stand_off and not FortressLayout3D.inside_town(Vector2(p.x, p.z))
+	return -local(p).z >= stand_off and not FortressLayout3D.inside_defenses(door, Vector2(p.x, p.z))
 
 
 func on_map(p: Vector3) -> bool:
@@ -103,9 +103,9 @@ func base(p: Vector3) -> String:
 	if water(p):
 		return "water"
 	var xz := Vector2(p.x, p.z)
-	if FortressLayout3D.inside_town(xz):
+	if FortressLayout3D.inside_defenses(door, xz):
 		return "inside"
-	if FortressLayout3D.wall_distance(xz) < stand_off:
+	if FortressLayout3D.wall_distance(xz, door) < stand_off:
 		return "threshold"
 	if FortressLayout3D.in_mountain(xz, RAD + MARGIN):
 		return "ridge"
@@ -158,7 +158,7 @@ func route(p: Vector3, start: Vector3) -> bool:
 
 func judge(p: Vector3, connected := true) -> String:
 	if not outside(p):
-		return "inside" if FortressLayout3D.inside_town(Vector2(p.x, p.z)) else "threshold"
+		return "inside" if FortressLayout3D.inside_defenses(door, Vector2(p.x, p.z)) else "threshold"
 	var a := base(p)
 	if a != OKAY:
 		return a

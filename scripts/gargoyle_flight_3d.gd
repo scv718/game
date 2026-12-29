@@ -40,7 +40,7 @@ static func destination(unit: CharacterBody3D, defenders: Array[Node3D]) -> Vect
 		return Vector3.INF
 	# An open or destroyed door has no collider. Crossing it is still a ground move.
 	if unit.get_tree().has_group("world3d"):
-		if FortressLayout3D.inside_town(Vector2(here.x, here.z)) or FortressLayout3D.inside_town(Vector2(goal.x, goal.z)):
+		if FortressLayout3D.inside_defenses(unit, Vector2(here.x, here.z)) or FortressLayout3D.inside_defenses(unit, Vector2(goal.x, goal.z)):
 			return Vector3.INF
 	if unit.test_move(unit.global_transform, goal - here):
 		return Vector3.INF
