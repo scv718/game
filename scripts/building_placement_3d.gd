@@ -234,6 +234,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _active:
 			_set_active(false)
 	elif event is InputEventMouseButton and event.pressed and _active:
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			return
 		# Build mode가 활성인 동안 left/right click은 건설 mode가 소유한다.
 		# Right Click = build mode cancel(ESC와 동일한 contextual mode 취소).
 		# handled 처리로 배치 click이 WorldSelection 등으로 전파돼 이중 동작되지 않게 한다.

@@ -1267,17 +1267,14 @@ func _show_view(now: bool) -> void:
 	var camera := _camera_control()
 	if camera == null or camera.is_focus_active() or camera.is_build_view():
 		return
-	var view := get_viewport_rect().size * WorldCoords3D.PX_TO_UNIT
-	if elites_visible():
-		# 낮에는 네 진지가 모두, 밤에는 싸움터(전방 목책~서문)만 크게.
-		var battle := UnitCommand3D.battle_on(get_tree())
-		camera._zoom_target = view.y / (210.0 if battle else 288.0)
+	var deployment := elites_visible()
+	var battle := UnitCommand3D.battle_on(get_tree())
+	camera.show_world_view(battle, deployment, now)
+	if deployment:
 		_glide = Vector3(-160 if battle else -133, 0, 2)
 	else:
-		camera._zoom_target = view.y / 195.0
 		_glide = Vector3(-13, 0, 15)   # 왼쪽 판에 가리지 않게 마을을 오른쪽으로
 	if now:
-		camera.get_camera().size = view.y / camera._zoom_target
 		camera.pan_camera(_glide - camera.position)
 		_glide = Vector3.INF
 	_glide_last = camera.position
@@ -1289,7 +1286,7 @@ func _process(delta: float) -> void:
 	if _glide == Vector3.INF or camera == null:
 		return
 	# 사람이 카메라를 잡으면 멈춘다.
-	if panning or camera.is_focus_active() or camera.position.distance_to(_glide_last) > 0.5:
+	if panning or camera.is_focus_active() or camera.is_build_view() or camera.position.distance_to(_glide_last) > 0.5:
 		_glide = Vector3.INF
 		return
 	var step: Vector3 = (_glide - camera.position) * clampf(delta / maxf(Engine.time_scale, 0.0001) * 5.0, 0.0, 1.0)

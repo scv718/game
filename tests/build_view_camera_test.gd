@@ -40,7 +40,8 @@ func _run() -> void:
 	cam._physics_process(1.0 / 60.0)
 	Input.action_release("move_right")
 	_check(cam.position.z < start.z and is_equal_approx(cam.position.x, start.x), "move right pans toward screen right")
-	cam._zoom_target = 2.4        # 사용자가 휠로 바꾼 줌
+	cam._adjust_zoom_target(cam.wheel_zoom_step)
+	var previous: float = cam.get_zoom_target()
 	_check(is_equal_approx(cam.get_pitch_target(), cam.day_pitch_degrees), "day pitch before build mode")
 	placement.emit_signal("mode_changed", true)
 	_check(cam.is_build_view(), "build view on")
@@ -51,6 +52,37 @@ func _run() -> void:
 	placement.emit_signal("mode_changed", false)
 	_check(not cam.is_build_view(), "build view off")
 	_check(is_equal_approx(cam.get_pitch_target(), cam.day_pitch_degrees), "day pitch restored")
-	_check(is_equal_approx(cam.get_zoom_target(), 2.4), "previous zoom restored")
+	_check(is_equal_approx(cam.get_zoom_target(), previous), "previous zoom restored")
+	cam.edge_scroll_enabled = false
+	root.content_scale_size = Vector2i.ZERO
+	cam.show_world_view(false, false, true)
+	for wh in [Vector2i(1920, 1080), Vector2i(1280, 720), Vector2i(960, 540)]:
+		root.size = wh
+		await process_frame
+		cam._process(1.0)
+		_check(is_equal_approx(cam.get_camera().size, 195.0), "day size survives resize %s" % wh)
+		var mouse := InputEventMouseMotion.new()
+		mouse.position = Vector2(wh) * Vector2(0.65, 0.4)
+		root.push_input(mouse, true)
+		var point: Vector3 = cam.ground_point_from_screen(mouse.position)
+		placement.emit_signal("mode_changed", true)
+		for i in 12:
+			cam._process(1.0 / 30)
+		_check(point.distance_to(cam.ground_point_from_screen(mouse.position)) < 0.01, "build cursor stable %s" % wh)
+		cam._process(1.0)
+		_check(is_equal_approx(cam.get_camera().size, 210.0), "build size %s" % wh)
+		placement.emit_signal("mode_changed", false)
+		cam._process(1.0)
+		_check(point.distance_to(cam.ground_point_from_screen(mouse.position)) < 0.01, "cancel cursor stable %s" % wh)
+		for direction in [1, -1]:
+			for i in 32:
+				cam._adjust_zoom_target(direction * cam.wheel_zoom_step)
+			cam._process(1.0)
+			var limit := 84.0 if direction == 1 else 270.0
+			_check(is_equal_approx(cam.get_camera().size, limit), "wheel limit %s at %s" % [limit, wh])
+		cam._on_phase_changed(1, 2)
+		cam._process(1.0)
+		_check(is_equal_approx(cam.get_camera().size, 210.0), "night size %s" % wh)
+		cam._on_phase_changed(0, 3)
 	print("BUILD_VIEW_CAMERA failures=%d" % failures)
 	quit(1 if failures > 0 else 0)

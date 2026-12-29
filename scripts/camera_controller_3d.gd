@@ -5,7 +5,7 @@ class_name CameraController3D
 ## 기존 camera_controller(Node2D + Camera2D)의 관리 조작을 고정 사선 Top-down
 ## Orthographic Camera3D로 이전한다. 기존 2D 컨트롤러는 reference로 유지한다(LOCK 12).
 ##
-## - 낮과 밤은 같은 사선 시점을 사용한다. 건물 배치 모드에서 탑다운 각도로 전환한다.
+## - 낮과 밤, 건설 배치 모두 같은 고정 사선 시점을 사용한다.
 ## - WASD = XZ camera pan. 속도는 logical px/s로 export하고 WorldCoords3D.PX_TO_UNIT으로
 ##   변환해 적용한다(기존 2D pan 감각 비율 보존, 파편적 하드코딩 금지 규칙 준수).
 ## - Mouse Wheel = orthographic size 기반 zoom. zoom 값은 기존 2D 배율 의미를 유지한다
@@ -43,28 +43,36 @@ var _previous_west_limit := -INF
 @export var night_pitch_degrees: float = -85.0
 @export var pitch_transition_speed: float = 2.5
 
-## 기존 2D 정책과 동일한 zoom 배율 값(클수록 확대). NIGHT는 마을 overview 지휘 시점.
-## VIS-001-5: Increased day_zoom for RimWorld-style village readability.
-## 통합(2026-10-27): 픽셀 렌더(PixelView3D, 2배 확대) 기준 저해상도 px/unit = 8 * zoom / 2.
-## 낮 2.0 = 건물 아트 기준 밀도(8 px/u), 밤 1.5 = 더 넓게 보되 6 px/u로 형태가 남는 범위.
-@export var day_zoom: float = 2.0
-@export var night_zoom: float = 1.5
+## 마을과 전장은 화면 높이에 관계없이 같은 월드 범위를 보여 준다.
+const DAY_SIZE := 195.0
+const NIGHT_SIZE := 210.0
+const FAR_SIZE := 270.0
+const NEAR_SIZE := 84.0
+const WHEEL_REFERENCE_HEIGHT := 1080.0
+
+## 기존 입력·검사에서 쓰는 배율은 현재 뷰포트에 맞춰 환산한다.
+var day_zoom: float:
+	get: return _zoom_for_size(DAY_SIZE)
+var night_zoom: float:
+	get: return _zoom_for_size(NIGHT_SIZE)
 @export var zoom_transition_speed: float = 3.0
 
 ## DAY 일반 camera pan 속도(logical px/s). PX_TO_UNIT으로 unit 변환해 적용한다.
 ## 2026-11-05 사용자: 옆 이동이 너무 느림 → 기본 속도 배율.
 const PAN_SPEED_SCALE := 1.8
+const PAN_REFERENCE_ZOOM := 2.0  # 기존 이동 속도 기준
 @export var day_pan_speed: float = 480.0
 
 ## NIGHT tactical pan 속도(logical px/s).
 @export var night_pan_speed: float = 480.0
 
-## Mouse wheel zoom 스텝(zoom target 가/감).
-@export var wheel_zoom_step: float = 0.1
-
-## Mouse wheel zoom 허용 범위. 1.0 미만은 픽셀 렌더에서 건물이 4 px/u 아래로 뭉개진다.
-@export var min_zoom: float = 0.15
-@export var max_zoom: float = 3.0
+## 원정 전용 카메라의 배율·휠은 기존 규칙을 유지한다.
+var min_zoom: float:
+	get: return 0.15 if _focus_active else _zoom_for_size(FAR_SIZE)
+var max_zoom: float:
+	get: return 3.0 if _focus_active else _zoom_for_size(NEAR_SIZE)
+var wheel_zoom_step: float:
+	get: return 0.1 if _focus_active else 0.1 * get_viewport().get_visible_rect().size.y / WHEEL_REFERENCE_HEIGHT
 
 ## RTS-style edge scrolling. Values are viewport pixels and share the same
 ## speed policy as keyboard panning.
@@ -72,7 +80,17 @@ const PAN_SPEED_SCALE := 1.8
 @export_range(4.0, 64.0, 1.0) var edge_scroll_margin := 20.0
 
 var _night_mode := false
-var _zoom_target := 1.0
+var _target_size := DAY_SIZE
+var _focus_zoom := 1.0
+var _zoom_target: float:
+	get: return _focus_zoom if _focus_active else _zoom_for_size(_target_size)
+	set(value):
+		if _focus_active:
+			_focus_zoom = clampf(value, min_zoom, max_zoom)
+		else:
+			_target_size = clampf(_ortho_size_for_zoom(value), NEAR_SIZE, FAR_SIZE)
+var _anchor_build_zoom := false
+var _cursor := Vector2.INF
 var _pitch_target := -38.0
 var _camera: Camera3D = null
 ## 별도 공간(던전 arena 등)을 보여주는 동안의 pan 범위. 비어 있으면 world bounds를 쓴다.
@@ -88,6 +106,7 @@ func _ready() -> void:
 	_camera.make_current()
 	GameTime.phase_changed.connect(_on_phase_changed)
 	_apply_phase(GameTime.get_phase())
+	_camera.size = _target_size
 	_pitch_target = day_pitch_degrees
 	pitch_degrees = _pitch_target
 	_apply_fixed_orientation()
@@ -97,7 +116,7 @@ func _ready() -> void:
 ## 2026-11-24 사용자: "건물 모드 들어가면 전장이랑 뷰 똑같이 만들어, 성벽 앞쪽에 설치를 못 해".
 ## 건물 배치 중에는 전장 카메라 설정을 쓰고, 나오면 평소 설정으로 돌아간다.
 var _build_view := false
-var _pre_build_zoom := 0.0
+var _pre_build_size := DAY_SIZE
 
 
 func _connect_build_mode() -> void:
@@ -112,15 +131,14 @@ func set_build_view(active: bool) -> void:
 	_build_view = active
 	if _focus_active:
 		return
+	_anchor_build_zoom = true
 	if active:
-		_pre_build_zoom = _zoom_target
-		_zoom_target = night_zoom
+		_pre_build_size = _target_size
+		_target_size = NIGHT_SIZE
 		_pitch_target = night_pitch_degrees
 	else:
 		_pitch_target = day_pitch_degrees
-		_apply_phase(GameTime.get_phase())
-		if not _night_mode and _pre_build_zoom > 0.0:
-			_zoom_target = _pre_build_zoom
+		_target_size = NIGHT_SIZE if _night_mode else _pre_build_size
 
 
 func is_build_view() -> bool:
@@ -151,7 +169,26 @@ func _ortho_size_for_zoom(zoom_value: float) -> float:
 	return base_height_units / maxf(zoom_value, 0.0001)
 
 
-## zoom target(phase 또는 mouse wheel로 결정)에 부드럽게 수렴한다.
+func _zoom_for_size(size: float) -> float:
+	return get_viewport().get_visible_rect().size.y * WorldCoords3D.PX_TO_UNIT / size
+
+
+func show_world_view(battle: bool, deployment: bool, immediate: bool) -> void:
+	if _focus_active or _build_view:
+		return
+	_anchor_build_zoom = false
+	_target_size = NIGHT_SIZE if battle else (FAR_SIZE if deployment else DAY_SIZE)
+	if immediate:
+		_camera.size = _target_size
+		_apply_fixed_orientation()
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouse:
+		_cursor = event.position
+
+
+## 건설 줌이 움직이는 동안 커서가 가리키던 지면을 같은 화면 위치에 둔다.
 func _process(delta: float) -> void:
 	delta /= maxf(Engine.time_scale, 0.0001)
 	if _camera == null:
@@ -161,10 +198,19 @@ func _process(delta: float) -> void:
 		if absf(pitch_degrees - _pitch_target) <= 0.05:
 			pitch_degrees = _pitch_target
 		view_pitch_changed.emit()
-	var target_size := _ortho_size_for_zoom(_zoom_target)
-	_camera.size = lerpf(_camera.size, target_size,
-		clampf(zoom_transition_speed * delta, 0.0, 1.0))
+	var target_size := _ortho_size_for_zoom(_focus_zoom) if _focus_active else _target_size
+	var cursor := _cursor
+	var anchor := Vector3.INF
+	if _anchor_build_zoom and not _focus_active and not _is_pointer_over_ui() and get_viewport().get_visible_rect().has_point(cursor):
+		anchor = ground_point_from_screen(cursor)
+	var next_size := lerpf(_camera.size, target_size, clampf(zoom_transition_speed * delta, 0.0, 1.0))
+	if absf(next_size - target_size) < 0.01:
+		next_size = target_size
+		_anchor_build_zoom = false
+	_camera.size = next_size
 	_apply_fixed_orientation()
+	if anchor.is_finite():
+		position += anchor - ground_point_from_screen(cursor)
 
 	if _focus_active:
 		_previous_west_limit = -INF
@@ -218,9 +264,9 @@ func _physics_process(delta: float) -> void:
 		pan_dir = pan_dir.normalized()
 	if pan_dir == Vector2.ZERO:
 		return
-	# 2026-11-05: 줌에 비례해 빠르게(멀리 볼수록 넓게 이동). 기준 줌(day_zoom)에서 예전보다 1.8배.
+	# 2026-11-05: 줌에 비례해 빠르게(멀리 볼수록 넓게 이동). 기준 줌(PAN_REFERENCE_ZOOM)에서 예전보다 1.8배.
 	# Shift를 누르면 2배.
-	var zoom_factor := day_zoom / maxf(_current_zoom(), 0.0001)
+	var zoom_factor := PAN_REFERENCE_ZOOM / maxf(_current_zoom(), 0.0001)
 	var boost := 2.0 if Input.is_key_pressed(KEY_SHIFT) else 1.0
 	var world_dir := Vector3(pan_dir.x, 0.0, pan_dir.y).rotated(Vector3.UP, deg_to_rad(yaw_degrees))
 	pan_camera(world_dir * pan_speed * PAN_SPEED_SCALE * zoom_factor * boost * WorldCoords3D.PX_TO_UNIT * delta)
@@ -230,8 +276,7 @@ func _physics_process(delta: float) -> void:
 func _current_zoom() -> float:
 	if _camera == null:
 		return _zoom_target
-	var base_height_units := get_viewport().get_visible_rect().size.y * WorldCoords3D.PX_TO_UNIT
-	return base_height_units / maxf(_camera.size, 0.0001)
+	return _zoom_for_size(_camera.size)
 
 
 func _edge_scroll_direction() -> Vector2:
@@ -298,7 +343,8 @@ func _is_pointer_over_ui() -> bool:
 
 
 func _adjust_zoom_target(amount: float) -> void:
-	_zoom_target = clampf(_zoom_target + amount, min_zoom, max_zoom)
+	_anchor_build_zoom = _build_view
+	_zoom_target += amount
 
 
 func _on_phase_changed(phase: int, _day_number: int) -> void:
@@ -307,14 +353,13 @@ func _on_phase_changed(phase: int, _day_number: int) -> void:
 		_night_mode = (phase == GameTime.Phase.NIGHT)
 		return
 	_apply_phase(phase)
-	if _build_view:
-		_zoom_target = night_zoom
 
 
 ## DAY/NIGHT zoom policy 매핑. Tactical Migration(CMB-001-2)이 재사용하는 지점.
 func _apply_phase(phase: int) -> void:
 	_night_mode = (phase == GameTime.Phase.NIGHT)
-	_zoom_target = night_zoom if _night_mode else day_zoom
+	_anchor_build_zoom = false
+	_target_size = NIGHT_SIZE if _night_mode or _build_view else DAY_SIZE
 
 
 ## 아래는 테스트/후속 태스크(Interaction3D, Tactical Migration)용 접근자.
@@ -347,6 +392,7 @@ func get_world_bounds_aabb() -> AABB:
 func focus_area(center: Vector3, half_extent: Vector2) -> void:
 	if not _focus_active:
 		_pre_focus_position = position
+	_anchor_build_zoom = false
 	_focus_active = true
 	_focus_bounds = AABB(Vector3(center.x - half_extent.x, GROUND_Y, center.z - half_extent.y),
 		Vector3(half_extent.x * 2.0, 0.0, half_extent.y * 2.0))
@@ -358,7 +404,7 @@ func focus_area(center: Vector3, half_extent: Vector2) -> void:
 	var projected_half_height := half_extent.dot(Vector2(absf(up.x), absf(up.z)))
 	var fit_height := maxf(projected_half_height, projected_half_width / screen_size.aspect())
 	var fit_zoom := screen_size.y * WorldCoords3D.PX_TO_UNIT / maxf(fit_height * 2.0 * FOCUS_MARGIN, 0.0001)
-	_zoom_target = clampf(fit_zoom, min_zoom, max_zoom)
+	_zoom_target = fit_zoom
 
 
 func clear_focus_area() -> void:

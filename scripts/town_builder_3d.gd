@@ -166,6 +166,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_lifted.rotate_y(PI / 2.0)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed:
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			return
 		_mouse = event.position
 		if event.button_index == MOUSE_BUTTON_RIGHT:
 			cancel()
