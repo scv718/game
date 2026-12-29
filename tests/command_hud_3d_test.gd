@@ -194,10 +194,22 @@ func _run() -> void:
 		if capture:
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png(OUTPUT + "/night_%dx%d.png" % [resolution.x, resolution.y])
+	var paused_before_report := paused
 	time.advance(time.get_phase_duration() + 0.1)
 	await _frames(5)
 	ui._refresh()
 	_check(time.get_phase() == time.Phase.DAY, "return to actual day")
+	var report := ui.get_node("DayReport")
+	_check(report.visible and paused, "morning report holds simulation")
+	for pressed in [true, false]:
+		var escape := InputEventKey.new()
+		escape.keycode = KEY_ESCAPE
+		escape.pressed = pressed
+		root.push_input(escape, true)
+		await process_frame
+	await _frames(3)
+	print("REPORT ESC ", paused_before_report, " -> ", paused, " visible ", report.visible, " options ", options.visible)
+	_check(not report.visible and paused == paused_before_report and not options.visible, "one Escape closes just the report and restores prior pause")
 	_check(not ui.management_buttons[0].disabled, "day management restored")
 	# 2026-12-11: 아침에 적이 남아 있으면 지휘 패널은 그대로, 다 물리치면 숨는다.
 	var spawner := get_first_node_in_group("first_encounter_spawner_3d")

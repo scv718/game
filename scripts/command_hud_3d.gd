@@ -84,6 +84,7 @@ func _ready() -> void:
 	add_to_group("command_hud_3d")
 	hud = get_parent()
 	roster = get_tree().get_first_node_in_group("mercenary_roster_3d")
+	add_child(preload("res://scripts/day_cycle_flow.gd").new())
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var window_theme := DESIGN.create()
@@ -2129,7 +2130,9 @@ func _begin_retreat_pick() -> void:
 ## 지점 집결: 고른 정예를 다음 좌클릭 지점으로 보낸다(2026-11-05 사용자 요청).
 func _begin_move_order(ids: Array) -> void:
 	if roster.begin_move_order(ids):
-		_event("집결할 곳을 클릭하세요 · 우클릭 취소", false)
+		roster._order_feedback("집결할 곳을 클릭하세요 · 우클릭 취소")
+	else:
+		roster._order_feedback("집결할 정예가 전장에 없습니다", true)
 
 
 func _toggle_gate() -> void:
@@ -2145,7 +2148,9 @@ func _global_command(command: int) -> void:
 	if command == TacticalCommandUI.Command.FOCUS_TARGET:
 		roster.attack_order_ids.clear()
 		if not roster.focus_mode:
-			_event("공격할 적이나 지점을 클릭하세요 · 우클릭 취소", false)
+			roster._order_feedback("공격할 적이나 지점을 클릭하세요 · 우클릭 취소")
+		else:
+			roster._order_feedback("집중 공격을 해제했습니다")
 	if command == TacticalCommandUI.Command.REGROUP:
 		_begin_move_order(roster.get_alive().map(func(m): return m.id))
 		return

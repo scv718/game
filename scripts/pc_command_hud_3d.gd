@@ -13,6 +13,8 @@ const Construction := preload("res://scripts/construction_menu.gd")
 const Preview := preload("res://scripts/post_preview_3d.gd")
 const NightPrep := preload("res://scripts/night_prep_3d.gd")
 const NightPrepUI := preload("res://scripts/night_prep_ui.gd")
+const DayGuide := preload("res://scripts/day_guide_ui.gd")
+const DayReport := preload("res://scripts/day_report_ui.gd")
 const SHEET := Color("5a371f")   # 글이 많은 창의 바탕(나뭇결 없음)
 const SIDE := 18.0
 ## 왼쪽 위 시간판·자원·할 일만 더 작게(2026-12-23 사용자: "너무 크다, 조금만 줄여")
@@ -67,12 +69,22 @@ var _glide := Vector3.INF
 var _glide_last := Vector3.INF
 var _ready_done := false
 var _fought := false
+var _guide: DayGuide
+var _day_view: DayReport
+var _order_text := ""
+var _order_failed := false
+var _order_waiting := false
+var _order_expires := 0.0
 
 
 func _ready() -> void:
 	k = _scale_for(get_viewport_rect().size)
 	Style.set_night(GameTime.get_phase() == GameTime.Phase.NIGHT)
+	_guide = DayGuide.new(self)
 	super()
+	_day_view = DayReport.new()
+	add_child(_day_view)
+	_day_view.build_start(dial, dial.face(), k * LEFT)
 	theme.default_font = Style.BODY
 	_build_board()
 	scroll = ScrollContainer.new()
@@ -130,6 +142,8 @@ func _rescale() -> void:
 	_refresh()
 	if squad_window.visible:
 		move_child(squad_window, -1)
+	if _day_view.visible:
+		move_child(_day_view, -1)
 
 
 func _say(text: String, parent: Node, points: float, color := Style.BONE, head := false) -> Label:
@@ -206,6 +220,9 @@ func _build_clock() -> void:
 	graves.custom_minimum_size = Vector2(110, 35) * s
 	graves.size = graves.custom_minimum_size
 	graves.position = face.end - graves.size - Vector2(6 * s, (face.size.y - graves.size.y) * 0.5)
+	graves.set_meta("rest", graves.position)
+	if _ready_done:
+		_day_view.build_start(dial, face, s)
 
 
 func _draw_speed(b: Button, i: int) -> void:
@@ -360,6 +377,49 @@ func _build_elites() -> void:
 		b.tooltip_text = entry[4]
 	retreat_flag_button = _order("퇴각 지점", elite_commands, "flag", _begin_retreat_pick)
 	retreat_flag_button.tooltip_text = "다음에 클릭한 곳을 퇴각 지점(푸른 깃발)으로 정합니다. 우클릭 취소 (T)"
+
+
+## 명령을 기다리는 동안만 조작법을 남긴다. 응답은 같은 자리에서 조작법을 대신한다.
+func show_order_feedback(text: String, failed: bool) -> void:
+	if not command_tray.is_visible_in_tree():
+		_event(text, failed)
+	else:
+		_order_text = text
+		_order_failed = failed
+		_order_waiting = _awaiting_point()
+		_order_expires = _clock + (ALERT_SECONDS if failed else TOAST_SECONDS)
+	_layout()
+
+
+func _awaiting_point() -> bool:
+	return is_instance_valid(roster) and (roster.is_move_order_active() or roster.retreat_pick_active or
+		(roster.is_focus_mode_active() and not is_instance_valid(roster.focus_target)))
+
+
+## 이미 명령을 받은 병력은 건드리지 않고 다음 클릭을 기다리는 모드만 정리한다.
+func _cancel_point(keep_attack := false) -> void:
+	roster.cancel_move_order()
+	roster.cancel_retreat_pick()
+	if not keep_attack and roster.is_focus_mode_active() and not is_instance_valid(roster.focus_target):
+		roster.toggle_focus_mode()
+	_order_text = ""
+
+
+func _global_command(command: int) -> void:
+	# 공격을 두 번 누르면 기존의 집중 공격 해제가 동작해야 한다.
+	if _awaiting_point():
+		_cancel_point(command == TacticalCommandUI.Command.FOCUS_TARGET)
+	super(command)
+
+
+func _begin_retreat_pick() -> void:
+	if not command_tray.is_visible_in_tree():
+		super()
+		return
+	if unit_command != null:
+		unit_command.cancel_target_order()
+	roster.begin_retreat_pick()
+	show_order_feedback("퇴각 지점을 클릭하세요 · 우클릭 취소", false)
 
 
 func _order(title: String, parent: Node, glyph: String, callback: Callable) -> Button:
@@ -985,7 +1045,7 @@ func _prep_slats() -> Array:
 	var done: String = prep.summary()
 	if done == "" and prep.foes() == 0:
 		return []
-	var row := ["prep", _icon("moon"), "밤 준비: " + (done if done != "" else "아직 안 함"), "열기", func(): NightPrepUI.open_in(get_tree()), false]
+	var row := ["prep", _icon("moon"), "밤 준비: " + (done if done != "" else "아직 안 함"), "열기", _day_view.open_prep, false]
 	if done == "" and prep.has_last():
 		row.append(func(): _repeat_prep(prep))
 	return [row]
@@ -999,7 +1059,7 @@ func _repeat_prep(prep: Node) -> void:
 
 func _modal_open() -> bool:
 	var expedition := get_tree().get_first_node_in_group("expedition_ui")
-	return (expedition != null and expedition.is_open()) or super() or NightPrepUI.is_open_in(get_tree())
+	return (is_instance_valid(_day_view) and _day_view.visible) or (expedition != null and expedition.is_open()) or super() or NightPrepUI.is_open_in(get_tree())
 
 
 ## [이름, 그림, 글, 단추 글, 할 일, 습격 판인지, (있으면) 어제처럼]
@@ -1015,6 +1075,9 @@ func _day_slats() -> Array:
 	var coming := 0
 	for row in raid_forecast():
 		coming += int(row[1])
+	if GameTime.get_day_number() == 1 and GameTime.get_phase() == GameTime.Phase.DAY:
+		out.append_array(_guide.first_day(coming, _prep_slats()))
+		return out
 	var bench: int = sr.bench_list().size() if sr != null else 0
 	if elites_visible():
 		var headless: int = sr.squads.filter(func(q): return q.elite_id == "").size() if sr != null else 0
@@ -1065,6 +1128,8 @@ func _night_slats() -> Array:
 
 func _refresh_slats(battle: bool) -> void:
 	var rows := _night_slats() if battle else _day_slats()
+	if not battle and GameTime.get_day_number() == 1 and GameTime.get_phase() == GameTime.Phase.DAY:
+		_guide.present(rows)
 	var expedition := get_tree().get_first_node_in_group("expedition_ui")
 	if expedition != null:
 		var notice: String = expedition.hud_notice()
@@ -1073,8 +1138,11 @@ func _refresh_slats(battle: bool) -> void:
 	var title := "남은 적  %d" % get_tree().get_nodes_in_group("enemies_3d").size() if battle else ("해 지기 전에" if elites_visible() else "오늘 할 일")
 	fold.text = title + ("   +" if folded else "   −")
 	_task_scroll.visible = not folded
-	var key := str([battle, Style.night, rows.map(func(r): return [r[0], r[2], r[3], r[5], r.size()])])
+	var key := str([battle, Style.night, rows.map(func(r): return [r[0], r[2], r[3], r[5], r.size(), r[6] if r.size() == 8 else ""])])
 	if key == _slat_key:
+		return
+	# 생산으로 부족분이 바뀌어도 누르는 중인 버튼을 마우스를 놓기 전에 없애지 않는다.
+	if not battle and slat_list.get_children().any(func(button): return button.button_pressed):
 		return
 	_slat_key = key
 	report = null
@@ -1100,7 +1168,7 @@ func _refresh_slats(battle: bool) -> void:
 			if battle:
 				b.set_meta("fight", [r[0], Style.night])
 		slat_list.move_child(b, i)
-		if r.size() > 6:
+		if r.size() == 7:
 			_again_chip(b, r[6])
 		if r[0] == "report":
 			report = b
@@ -1109,6 +1177,8 @@ func _refresh_slats(battle: bool) -> void:
 			repairs = b
 		elif r[0] == "prep":
 			b.tooltip_text = r[2]
+		if r.size() == 8:
+			_guide.dress(b, r)
 		if battle and not (r[4] as Callable).is_valid():
 			b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -1334,6 +1404,9 @@ func _refresh() -> void:
 	var ghosts := DeathLedger.get_pending_records().size()
 	graves.visible = ghosts > 0
 	graves.text = "망령 %d" % ghosts
+	_day_view.refresh(night, battle)
+	if graves.visible:
+		graves.position = Vector2(graves.get_meta("rest").x, dial.face().position.y - graves.size.y - 4 * k) if _day_view.start.visible else graves.get_meta("rest")
 	var foes := get_tree().get_nodes_in_group("enemies_3d")
 	dial.set_state(night, GameTime.get_phase_progress(), ghosts, foes.size(), foes.any(func(e): return e.get_meta("tier", "") == "boss"))
 	for id in gain_labels:
@@ -1445,7 +1518,14 @@ func _layout() -> void:
 	build_button.position = Vector2(dock.position.x - gap - build_button.size.x, floor_y - build_button.size.y)
 	var base: Control = unit_panel if unit_panel.visible else (command_tray if battle else build_button)
 	tray_title.visible = battle and not unit_panel.visible
-	tray_title.text = "모두에게 명령"
+	if not _order_text.is_empty():
+		var expired := not _awaiting_point() if _order_waiting else _clock >= _order_expires
+		if not tray_title.visible or expired:
+			_order_text = ""
+	tray_title.text = "모두에게 명령" if _order_text.is_empty() else _order_text
+	var ink := Style.BONE if _order_text.is_empty() else (Style.BAD if _order_failed else Style.TORCH)
+	if tray_title.get_theme_color("font_color") != ink:
+		tray_title.add_theme_color_override("font_color", ink)
 	tray_title.size = Vector2.ZERO
 	tray_title.position = Vector2(base.position.x + (base.size.x - tray_title.size.x) / 2, base.position.y - tray_title.size.y - 2 * k)
 	var event_left := tray.position.x + tray.size.x + gap if tray.visible else checklist.position.x + checklist.size.x + gap
@@ -1536,8 +1616,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	# 위쪽 창의 Esc가 아래에 열린 건물까지 닫거나, 편성 도중 Space로 시간이 바뀌지 않게 한다.
+	if NightPrepUI.is_open_in(get_tree()) or (squad_window.visible and not (event is InputEventKey and event.keycode == KEY_U)):
+		return
 	var expedition := get_tree().get_first_node_in_group("expedition_ui")
 	if expedition != null and expedition.is_open():
+		return
+	if event.is_action_pressed("ui_cancel") and _awaiting_point() and not _window_open():
+		var options := get_tree().get_first_node_in_group("options_menu")
+		if options != null and (options.visible or options._other_window() != null):
+			return
+		_cancel_point()
+		get_viewport().set_input_as_handled()
+		_layout()
 		return
 	if build_open and event.is_action_pressed("ui_cancel") and not _building() and not _window_open():
 		toggle_build()

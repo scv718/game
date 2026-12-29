@@ -103,11 +103,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				# 2026-11-15: 적이 아닌 땅을 누르면 그 지점으로 공격 이동(가며 만나는 적과 싸움).
 				var point := _ground_point_from_screen((event as InputEventMouse).position)
 				if point != Vector3.INF:
+					var sent := 0
 					if attack_order_ids.is_empty():
-						attack_move(get_alive().map(func(m): return m.id), point, true)
+						sent = attack_move(get_alive().map(func(m): return m.id), point, true)
 					else:
-						attack_move(attack_order_ids, point)
+						sent = attack_move(attack_order_ids, point)
 					toggle_focus_mode()
+					_report_order("공격 이동", sent)
+				else:
+					_order_feedback("공격할 적이나 지면을 선택하세요", true)
 				get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			toggle_focus_mode()
@@ -252,6 +256,7 @@ func _on_tactical_command(command: int, arg: Variant) -> void:
 					(actor as MercenaryActor3D).regroup()
 		TacticalCommandUI.Command.RETREAT:
 			retreat_actors(get_alive().map(func(m): return get_actor(m.id)))
+			_report_retreat.call_deferred()
 		TacticalCommandUI.Command.FOCUS_TARGET:
 			toggle_focus_mode()
 		TacticalCommandUI.Command.GATE_OPEN:
@@ -319,12 +324,16 @@ func set_focus_target(enemy: Node) -> void:
 		enemy.died.connect(_on_focus_target_died)
 	if not enemy.tree_exiting.is_connected(_on_focus_target_tree_exiting):
 		enemy.tree_exiting.connect(_on_focus_target_tree_exiting)
+	var receivers := 0
 	for m in get_alive():
 		var actor: Node = get_actor(m.id)
-		if actor is MercenaryActor3D:
+		if actor is MercenaryActor3D and actor.alive:
 			(actor as MercenaryActor3D).set_focus_target(enemy)
+			receivers += 1
 	for actor in _squad_soldiers():
 		actor.set_focus_target(enemy)
+		receivers += 1
+	_report_order("집중 공격", receivers)
 	focus_target_changed.emit()
 
 
@@ -632,6 +641,19 @@ static func _move_slots(point: Vector3, count: int) -> Array[Vector3]:
 	return spots
 
 
+func _order_feedback(text: String, failed := false) -> void:
+	var flow := get_tree().get_first_node_in_group("day_cycle_flow")
+	if flow:
+		flow.feedback.emit(text, failed)
+
+
+func _report_order(order: String, count: int) -> void:
+	if count > 0:
+		_order_feedback("%s 명령 수신 · %d명" % [order, count])
+	else:
+		_order_feedback("%s 명령을 받을 지상 병력이 없습니다" % order, true)
+
+
 func _move_order_input(event: InputEvent) -> void:
 	if not UnitCommand3D.battle_on(get_tree()):
 		cancel_move_order()
@@ -642,7 +664,9 @@ func _move_order_input(event: InputEvent) -> void:
 			if point != Vector3.INF:
 				var ids := move_order_ids.duplicate()
 				cancel_move_order()
-				order_move(ids, point)
+				_report_order("집결", order_move(ids, point))
+			else:
+				_order_feedback("집결할 지면을 선택하세요", true)
 			get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			cancel_move_order()
@@ -665,6 +689,10 @@ var _retreat_slot_frame := -1
 
 ## actors를 퇴각 지점(없으면 거점 광장)으로 보낸다. 한곳에 겹치지 않게 해바라기 나선으로 벌려 세운다.
 ## 같은 프레임 안의 여러 호출(정예 + 부대)은 자리 번호를 이어서 쓴다.
+func _report_retreat() -> void:
+	_report_order("퇴각", _retreat_slot)
+
+
 func retreat_actors(actors: Array) -> int:
 	var frame := Engine.get_process_frames()
 	if frame != _retreat_slot_frame:

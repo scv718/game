@@ -619,8 +619,7 @@ func _on_enemy_died(enemy: Node) -> void:
 func get_enemy_count() -> int:
 	var n := 0
 	for e in _enemies:
-		var enemy := e as EnemyActor3D
-		if enemy != null and is_instance_valid(enemy) and enemy.alive:
+		if is_instance_valid(e) and e is EnemyActor3D and e.alive:
 			n += 1
 	return n
 
