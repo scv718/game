@@ -13,6 +13,7 @@ class_name TownWall3D
 const WALLS := "res://assets/production/lowpoly_walls/"
 const MANOR := "res://assets/production/capital/"
 const GATE_SCENE := preload("res://scenes/gate_3d.tscn")
+const NORTH_WARD := preload("res://scripts/ward_gate.gd")
 const TOWN_GATE_SCRIPT := preload("res://scripts/town_gate_3d.gd")
 ## 양식별 GLB와 기준 치수(배율 1). corner = 꼭짓점 탑/문기둥, corner_light = 꼭짓점 불빛 여부.
 const STYLES := {
@@ -127,6 +128,8 @@ func _build_ring(ring: Dictionary) -> void:
 				# 구간마다 자기 충돌체를 가진 물체로 둔다(건설 모드에서 구간 단위로 옮기기·새로 짓기).
 				var piece := make_segment(String(ring["style"]), s, seg, broken)
 				piece.transform = Transform3D(basis, center)
+				if ring["name"] == "town_wall" and ring["style"] == "fortress" and not broken:
+					NORTH_WARD.fit(piece, ring["gates"][0])
 				add_child(piece)
 				if broken:
 					_broken_xforms.append(Transform3D(basis, center))

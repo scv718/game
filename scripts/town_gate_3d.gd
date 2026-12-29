@@ -7,6 +7,7 @@ extends Gate3D
 ##  - 문짝 두 장: 경첩을 돌려 닫힘(통로를 가로지름) / 열림(안쪽 양옆에 붙음)을 보여 준다(0.4초 회전)
 ## 충돌(통로 상자·탑 상자)과 상태 머신은 Gate3D·TownWall3D 그대로다.
 
+const NORTH_WARD := preload("res://scripts/ward_gate.gd")
 const HOUSE := {
 	100: preload("res://assets/production/gate_v2/gatehouse_100.glb"),
 	70: preload("res://assets/production/gate_v2/gatehouse_70.glb"),
@@ -91,6 +92,19 @@ func _rebuild_visual() -> void:
 	if not is_inside_tree():
 		return
 	var st := damage_state()
+	if doors_outward and NORTH_WARD.is_main_gate(self, passage_size.x):
+		if st == _house_state:
+			return
+		_house_state = st
+		_door_state = st if st > 0 else -1
+		if not is_instance_valid(_house):
+			_house = NORTH_WARD.house(self, model_scale())
+		if st == 0 and is_instance_valid(_swing):
+			_swing.kill()
+		var hinge := Vector2(passage_size.x * 0.5, HINGE_INSET * model_scale())
+		if NORTH_WARD.update(self, _house, _pivots, st, hinge):
+			_update_doors(false)
+		return
 	if st != _house_state:
 		_house_state = st
 		if is_instance_valid(_house):
