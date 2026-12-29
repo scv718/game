@@ -79,7 +79,10 @@ static func free_slots(tree: SceneTree, near: Vector3, count: int, ignore: Node 
 			continue
 		if WorldCoords3D.distance_xz(n.global_position, near) > NEAR_RADIUS:
 			continue
+		var orb := n.get_node_or_null("GravityOrb")
 		for p in slots_of(n):
+			if orb != null and orb.elite_id != "" and WorldCoords3D.distance_xz(orb.station, p) < SLOT_SPACING * 0.5:
+				continue
 			if taken.any(func(t): return WorldCoords3D.distance_xz(t, p) < SLOT_SPACING * 0.5):
 				continue
 			cands.append({"pos": p, "segment": n, "d": WorldCoords3D.distance_xz(p, near)})

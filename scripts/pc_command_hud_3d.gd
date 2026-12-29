@@ -818,13 +818,13 @@ func build_reason(asset: String) -> String:
 	var locked := EngineerWorks3D.build_block(get_tree(), asset)
 	if locked != "":
 		return locked
-	if asset == "ballista" and not get_tree().get_nodes_in_group("town_wall_segments_3d").any(func(s): return Ballista3D.can_mount(s)):
-		return "바리스타를 올릴 돌 성벽이 없습니다"
+	if asset in ["ballista", "gravity_orb"] and not get_tree().get_nodes_in_group("town_wall_segments_3d").any(func(s): return Ballista3D.can_mount(s)):
+		return "거치할 수 있는 빈 돌 성벽이 없습니다"
 	var cost := _cost_of(asset)
 	var short: Array[String] = []
 	for id in cost:
 		if VillageResources.get_amount(id) < int(cost[id]):
-			short.append("%s %d" % [RESOURCE_NAMES.get(id, id), int(cost[id]) - VillageResources.get_amount(id)])
+			short.append("%s %d" % ["비전 가루" if id == "arcane_dust" else RESOURCE_NAMES.get(id, id), int(cost[id]) - VillageResources.get_amount(id)])
 	return "" if short.is_empty() else ", ".join(short) + " 부족"
 
 
@@ -1010,7 +1010,7 @@ func _day_slats() -> Array:
 	var sr := _squads()
 	var weakest := _weakest()
 	if danger_target != null:
-		var title := "감시탑" if danger_target is WatchTower3D else _gate_name(danger_target.get_direction())
+		var title: String = danger_target.title() if danger_target is WatchTower3D else _gate_name(danger_target.get_direction())
 		out.append(["repairs", _icon("dock_build"), "%s 내구도 %d%%" % [title, roundi(100 * weakest)], "보기", _inspect_damage, false])
 	var coming := 0
 	for row in raid_forecast():
@@ -1058,7 +1058,7 @@ func _night_slats() -> Array:
 		out.append(["surge", _icon("threat"), details[1], "", Callable(), true])
 	var weakest := _weakest()
 	if danger_target != null:
-		var title := "감시탑" if danger_target is WatchTower3D else _gate_name(danger_target.get_direction())
+		var title: String = danger_target.title() if danger_target is WatchTower3D else _gate_name(danger_target.get_direction())
 		out.append(["repairs", _icon("dock_build"), "%s 내구도 %d%%" % [title, roundi(100 * weakest)], "보기", _inspect_damage, false])
 	return out
 

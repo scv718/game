@@ -21,7 +21,7 @@ const STONE_WALL_LEVEL := 3
 const LEVEL_COSTS := {2: {"wood": 40, "stone": 10}, 3: {"wood": 60, "stone": 60}}
 const EFFECTS := {2: "강화 목책: 목책을 체력 300으로 보강", 3: "석공 기술: 돌 성벽 짓기 · 목책을 돌 성벽으로 (채석장 광부 필요)"}
 ## 건설 항목별 필요한 길드 레벨(적지 않은 항목은 조건 없음).
-const BUILD_LEVEL := {"stone_wall": STONE_WALL_LEVEL}
+const BUILD_LEVEL := {"stone_wall": STONE_WALL_LEVEL, "gravity_orb": STONE_WALL_LEVEL}
 
 
 static func find(tree: SceneTree) -> Node3D:
@@ -65,7 +65,7 @@ static func build_block(tree: SceneTree, item: String) -> String:
 	var need := int(BUILD_LEVEL[item])
 	if guild_level(tree) < need:
 		return "%s Lv.%d 필요" % [NAME, need]
-	if item == "stone_wall" and not stone_production(tree):
+	if item in ["stone_wall", "gravity_orb"] and not stone_production(tree):
 		return "채석장에 광부가 있어야 합니다"
 	return ""
 

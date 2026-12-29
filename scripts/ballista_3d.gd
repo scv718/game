@@ -44,13 +44,15 @@ static func mount(segment: Node3D) -> Ballista3D:
 	var old := segment.get_node_or_null(NODE_NAME) as Ballista3D
 	if old != null:
 		return old
+	if segment.has_node("GravityOrb"):
+		return null
 	var b := Ballista3D.new()
 	segment.add_child(b)
 	return b
 
 
 static func can_mount(segment: Node) -> bool:
-	return WallRampart3D.can_climb(segment) and segment.get_node_or_null(NODE_NAME) == null
+	return WallRampart3D.can_climb(segment) and segment.get_node_or_null(NODE_NAME) == null and not segment.has_node("GravityOrb")
 
 
 static func all(tree: SceneTree) -> Array:
