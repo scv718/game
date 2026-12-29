@@ -408,7 +408,7 @@ func _refresh_unit_panel() -> void:
 	fire.tooltip_text = "자리를 지키는 궁수·마법사가 사거리 안의 적을 스스로 쏠지 · 누르면 바뀝니다"
 	var flag := _flat("퇴각 지점 T", row, _begin_retreat_pick)
 	flag.tooltip_text = "다음에 클릭한 곳을 퇴각 지점으로 정합니다 · 우클릭 취소"
-	var hint := _label("우클릭 땅 이동 · 드래그 한 줄 · 적 공격 · Ctrl+숫자 부대 저장", unit_panel_box)
+	var hint := _label("우클릭 이동·공격 · 끌기 회전 · Shift+끌기 한 줄 · F6 복귀", unit_panel_box)
 	hint.add_theme_font_size_override("font_size", 11)
 	hint.add_theme_color_override("font_color", PALETTE.MUTED)
 	_layout()

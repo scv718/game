@@ -5,7 +5,7 @@ class_name CameraController3D
 ## 기존 camera_controller(Node2D + Camera2D)의 관리 조작을 고정 사선 Top-down
 ## Orthographic Camera3D로 이전한다. 기존 2D 컨트롤러는 reference로 유지한다(LOCK 12).
 ##
-## - 낮과 밤, 건설 배치 모두 같은 고정 사선 시점을 사용한다.
+## - 낮과 밤, 건설 배치 모두 같은 수동 시점을 유지한다.
 ## - WASD = XZ camera pan. 속도는 logical px/s로 export하고 WorldCoords3D.PX_TO_UNIT으로
 ##   변환해 적용한다(기존 2D pan 감각 비율 보존, 파편적 하드코딩 금지 규칙 준수).
 ## - Mouse Wheel = orthographic size 기반 zoom. zoom 값은 기존 2D 배율 의미를 유지한다
@@ -13,9 +13,7 @@ class_name CameraController3D
 ##   범위가 기존 2D zoom 1.0과 동일하다.
 ## - 최소/최대 zoom clamp + World boundary clamp. bounds는 WorldCoords3D 단일 소스를 사용.
 ## - Screen mouse position -> 3D ground/world ray 변환을 제공한다(Interaction3D 001-4 소비).
-## - Mouse 입력은 _unhandled_input에서만 처리하므로 Control UI가 소비한 클릭/wheel이
-##   world 조작으로 누수되지 않고, 모달 overlay(world_map_overlay 그룹)가 열려 있으면
-##   pan/wheel 입력을 게이트한다(기존 2D 컨트롤러 게이트 규약 동일).
+## - 월드 우클릭은 먼저 클릭과 드래그를 구분한다. 휠은 GUI 처리 이후에 받는다.
 ## - DAY/NIGHT zoom policy(phase_changed 구독)를 유지해 Tactical Migration(CMB-001-2)에서
 ##   재사용 가능하다.
 
@@ -31,11 +29,7 @@ const CAMERA_DISTANCE := 1400.0   # 2026-11-15: 서쪽 거대 포탈 판(출현 
 const FOCUS_MARGIN := 1.2
 var _previous_west_limit := -INF
 
-## 고정 Top-down 사선 각도(deg). 북(-Z)이 화면 위쪽으로 읽히는 기본값이며
-## HUMAN_CHECK 결과에 따라 export 튜닝으로만 조정한다. 런타임 회전 입력 없음.
-## Reference direction: a 58-degree quarter-top-down elevation keeps the
-## settlement overview while making facades, entrances and tower height legible.
-## pitch_degrees는 현재 적용 각도이며 건물 배치 모드의 목표 각도로 부드럽게 바뀐다.
+## F6은 지면 초점과 줌을 유지하고 씬의 기본 각도로 복귀한다.
 @export var pitch_degrees: float = -38.0
 @export var yaw_degrees: float = 0.0
 ## 기본 사선 각도와 건물 배치 각도. 서쪽 균열 정렬에서 두 export 이름을 참조한다.
@@ -99,11 +93,31 @@ var _focus_active := false
 var _pre_focus_position := Vector3.ZERO
 
 
+## 오른쪽 버튼의 월드 입력은 놓을 때까지 보류한다. 짧은 클릭만 기존
+## _unhandled_input 순서로 전달해 건설·목표 취소와 명령의 우선순위를 유지한다.
+const DRAG_PIXELS := 8.0
+const YAW_PER_PIXEL := 0.25
+const PITCH_PER_PIXEL := 0.18
+const LOW_PITCH := -28.0
+const HIGH_PITCH := -70.0
+var _initial_yaw: float
+var _world_angles: Vector2
+var _right_press: InputEventMouseButton
+var _last_drag: Vector2
+var _rotating := false
+var _formation := false
+var _sending_click := false
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group("camera_controller_3d")
 	_camera = $Camera3D
 	_camera.make_current()
+	_initial_yaw = yaw_degrees
+	get_window().focus_exited.connect(_cancel_drag)
+	get_window().mouse_exited.connect(_cancel_drag)
+	get_viewport().size_changed.connect(_cancel_drag)
 	GameTime.phase_changed.connect(_on_phase_changed)
 	_apply_phase(GameTime.get_phase())
 	_camera.size = _target_size
@@ -128,6 +142,7 @@ func _connect_build_mode() -> void:
 func set_build_view(active: bool) -> void:
 	if _build_view == active:
 		return
+	_cancel_drag()
 	_build_view = active
 	if _focus_active:
 		return
@@ -135,9 +150,7 @@ func set_build_view(active: bool) -> void:
 	if active:
 		_pre_build_size = _target_size
 		_target_size = NIGHT_SIZE
-		_pitch_target = night_pitch_degrees
 	else:
-		_pitch_target = day_pitch_degrees
 		_target_size = NIGHT_SIZE if _night_mode else _pre_build_size
 
 
@@ -145,8 +158,8 @@ func is_build_view() -> bool:
 	return _build_view
 
 
-## 고정 사선 Pitch/Yaw를 적용한다. pivot(이 노드)이 항상 화면 중심에 오도록
-## Camera3D를 시선 반대 방향으로 CAMERA_DISTANCE만큼 띄운다. 이후 회전 입력 없음.
+## 현재 Pitch/Yaw를 적용한다. pivot(이 노드)이 항상 화면 중심에 오도록
+## Camera3D를 시선 반대 방향으로 CAMERA_DISTANCE만큼 띄운다. 지면 초점을 회전축으로 유지한다.
 func _apply_fixed_orientation() -> void:
 	var basis := Basis(Vector3.UP, deg_to_rad(yaw_degrees)) \
 		* Basis(Vector3.RIGHT, deg_to_rad(pitch_degrees))
@@ -183,9 +196,109 @@ func show_world_view(battle: bool, deployment: bool, immediate: bool) -> void:
 		_apply_fixed_orientation()
 
 
+func _cancel_drag() -> void:
+	_right_press = null
+	_rotating = false
+	_formation = false
+
+
+func _world_input_blocked() -> bool:
+	if _focus_active or not _camera.current or get_tree().paused or _is_map_overlay_open():
+		return true
+	var board := get_tree().get_first_node_in_group("operations_board_3d") as Control
+	if board != null and board.is_visible_in_tree():
+		return true
+	var options := get_tree().get_first_node_in_group("options_menu")
+	if options != null and options.has_method("_other_window"):
+		var window = options._other_window()
+		var hud := get_tree().get_first_node_in_group("command_hud_3d")
+		if window != null and (hud == null or window != hud.context_panel):
+			return true
+	return false
+
+
+func _set_angles(yaw: float, pitch: float) -> void:
+	yaw_degrees = wrapf(yaw, -180.0, 180.0)
+	pitch_degrees = pitch
+	_pitch_target = pitch
+	_apply_fixed_orientation()
+	if not _focus_active:
+		_clamp_position(position, _world_pan_rect())
+		_previous_west_limit = -INF
+	view_pitch_changed.emit()
+
+
+func _drag_to(point: Vector2) -> void:
+	var pixels := get_viewport().get_screen_transform().basis_xform(point - _last_drag)
+	if not _rotating and pixels.length() < DRAG_PIXELS:
+		return
+	_anchor_build_zoom = false
+	_rotating = true
+	_last_drag = point
+	if not _formation:
+		_set_angles(yaw_degrees - pixels.x * YAW_PER_PIXEL,
+			clampf(pitch_degrees - pixels.y * PITCH_PER_PIXEL, HIGH_PITCH, LOW_PITCH))
+
+
 func _input(event: InputEvent) -> void:
-	if event is InputEventMouse:
-		_cursor = event.position
+	if _sending_click or not event is InputEventMouse:
+		return
+	_cursor = event.position
+	if event is InputEventMouseMotion and _right_press != null:
+		if not (event.button_mask & MOUSE_BUTTON_MASK_RIGHT) or _world_input_blocked() or not get_viewport().get_visible_rect().has_point(_cursor):
+			_cancel_drag()
+			return
+		_drag_to(_cursor)
+		if _rotating:
+			get_viewport().set_input_as_handled()
+		return
+	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_RIGHT:
+		return
+	var viewport := get_viewport()
+	if event.pressed:
+		_cancel_drag()
+		if _world_input_blocked():
+			return
+		# 입력을 부모에 넘기는 HUD도 뒤쪽 부대에 명령을 보내면 안 된다.
+		if _is_pointer_over_ui() or not viewport.get_visible_rect().has_point(_cursor):
+			viewport.set_input_as_handled()
+			return
+		_right_press = event.duplicate()
+		_last_drag = _cursor
+		_formation = event.shift_pressed and _formation_units() != null
+		viewport.set_input_as_handled()
+	elif _right_press != null:
+		if not event.canceled and not _world_input_blocked() and viewport.get_visible_rect().has_point(_cursor):
+			_drag_to(_cursor)
+			if not _is_pointer_over_ui():
+				_finish_right(event)
+		_cancel_drag()
+		viewport.set_input_as_handled()
+
+
+func _formation_units() -> UnitCommand3D:
+	var units := get_tree().get_first_node_in_group("unit_command_3d") as UnitCommand3D
+	if units == null or not units.RIGHT_CLICK_ORDERS or not units.active():
+		return null
+	if units.target_order != UnitCommand3D.TargetOrder.NONE or units.alive_selected().size() < 2:
+		return null
+	return units
+
+
+func _finish_right(up: InputEventMouseButton) -> void:
+	var start := _right_press.position
+	if not _rotating:
+		# 같은 뷰포트에서 원래 한 쌍만 재생한다. 취소 시 모드 변경으로 상태가 초기화될 수 있다.
+		_sending_click = true
+		get_viewport().push_input(_right_press, true)
+		get_viewport().push_input(up, true)
+		_sending_click = false
+	elif _formation:
+		var units := _formation_units()
+		var a := ground_point_from_screen(start)
+		var b := ground_point_from_screen(up.position)
+		if units != null and a.is_finite() and b.is_finite() and not a.is_equal_approx(b):
+			units.order_line(a, b)
 
 
 ## 건설 줌이 움직이는 동안 커서가 가리키던 지면을 같은 화면 위치에 둔다.
@@ -254,7 +367,7 @@ func _world_pan_rect() -> Rect2:
 ## WASD와 화면 가장자리로 화면 기준 이동을 한다.
 func _physics_process(delta: float) -> void:
 	delta /= maxf(Engine.time_scale, 0.0001)
-	if _is_map_overlay_open():
+	if _right_press != null or _is_map_overlay_open():
 		return
 	var pan_speed := night_pan_speed if _night_mode else day_pan_speed
 	pan_speed *= GameSettings.camera_speed_multiplier
@@ -319,6 +432,11 @@ func _clamp_position(desired: Vector3, bounds: Rect2) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F6 and not _world_input_blocked():
+		_cancel_drag()
+		_set_angles(_initial_yaw, day_pitch_degrees)
+		get_viewport().set_input_as_handled()
+		return
 	if _is_map_overlay_open():
 		return
 	if event is InputEventMouseButton and event.pressed:
@@ -348,6 +466,7 @@ func _adjust_zoom_target(amount: float) -> void:
 
 
 func _on_phase_changed(phase: int, _day_number: int) -> void:
+	_cancel_drag()
 	if _focus_active:
 		# focus 영역에 맞춘 zoom은 유지하고, 해제 시 현재 phase로 복원한다.
 		_night_mode = (phase == GameTime.Phase.NIGHT)
@@ -391,7 +510,10 @@ func get_world_bounds_aabb() -> AABB:
 ## 해제 시 원래 위치와 현재 phase의 zoom으로 돌아간다. 중첩 호출은 영역만 갱신한다.
 func focus_area(center: Vector3, half_extent: Vector2) -> void:
 	if not _focus_active:
+		_cancel_drag()
 		_pre_focus_position = position
+		_world_angles = Vector2(yaw_degrees, pitch_degrees)
+		_set_angles(_initial_yaw, day_pitch_degrees)
 	_anchor_build_zoom = false
 	_focus_active = true
 	_focus_bounds = AABB(Vector3(center.x - half_extent.x, GROUND_Y, center.z - half_extent.y),
@@ -414,7 +536,7 @@ func clear_focus_area() -> void:
 	_focus_bounds = AABB()
 	position = _pre_focus_position
 	_apply_phase(GameTime.get_phase())
-	_pitch_target = night_pitch_degrees if _build_view else day_pitch_degrees
+	_set_angles(_world_angles.x, _world_angles.y)
 
 
 func is_focus_active() -> bool:

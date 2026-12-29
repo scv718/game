@@ -1,6 +1,6 @@
 extends SceneTree
 
-## 건물 배치에서도 정서향을 유지하고 종료 시 이전 줌을 복원한다.
+## 건물 배치에서도 시점을 유지하고 종료 시 이전 줌을 복원한다.
 
 var failures := 0
 
@@ -13,6 +13,59 @@ func _check(ok: bool, label: String) -> void:
 	print(("PASS: " if ok else "FAIL: ") + label)
 	if not ok:
 		failures += 1
+
+
+func _right(at: Vector2, pressed: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = at
+	event.button_index = MOUSE_BUTTON_RIGHT
+	event.pressed = pressed
+	event.button_mask = MOUSE_BUTTON_MASK_RIGHT if pressed else 0
+	root.push_input(event, true)
+
+
+func _pull(at: Vector2) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = at
+	event.button_mask = MOUSE_BUTTON_MASK_RIGHT
+	root.push_input(event, true)
+
+
+func _orbit(cam: Node3D, placement: Node) -> void:
+	var at := root.get_visible_rect().get_center()
+	var pivot := cam.position
+	_right(at, true)
+	_pull(at + Vector2(7, 0))
+	_check(cam.yaw_degrees == 90, "small motion stays a click")
+	_pull(at + Vector2(8, 0))
+	_check(cam.yaw_degrees == 88, "orbit begins at eight pixels")
+	var end := at + Vector2(80, -160)
+	_pull(end)
+	_right(end, false)
+	_check(cam.yaw_degrees == 70 and cam.pitch_degrees == -28, "released orbit stays, low pitch clamped")
+	_check(cam.position.is_equal_approx(pivot) and cam.ground_point_from_screen(end).is_finite(), "ground pivot and ray")
+	var point: Vector3 = cam.ground_point_from_screen(end)
+	for active in [true, false]:
+		placement.emit_signal("mode_changed", active)
+		cam._process(1.0)
+		_check(cam.yaw_degrees == 70 and cam.pitch_degrees == -28 and point.distance_to(cam.ground_point_from_screen(end)) < 0.01, "build preserves angle and cursor")
+	_right(at, true)
+	_pull(at + Vector2(0, 240))
+	root.focus_exited.emit()
+	_pull(at)
+	_right(at, false)
+	_check(cam.pitch_degrees == -70, "focus loss drops drag at high pitch")
+	cam._on_phase_changed(1, 2)
+	cam._process(1.0)
+	_check(cam.yaw_degrees == 70 and cam.pitch_degrees == -70, "night preserves orbit")
+	for pressed in [true, false]:
+		var key := InputEventKey.new()
+		key.keycode = KEY_F6
+		key.pressed = pressed
+		root.push_input(key, true)
+	_check(cam.yaw_degrees == 90 and cam.pitch_degrees == -45 and cam.get_camera().size == 210, "F6 resets angles only")
+	cam._on_phase_changed(0, 3)
+	cam._process(1.0)
 
 
 func _run() -> void:
@@ -61,6 +114,7 @@ func _run() -> void:
 		await process_frame
 		cam._process(1.0)
 		_check(is_equal_approx(cam.get_camera().size, 195.0), "day size survives resize %s" % wh)
+		_orbit(cam, placement)
 		var mouse := InputEventMouseMotion.new()
 		mouse.position = Vector2(wh) * Vector2(0.65, 0.4)
 		root.push_input(mouse, true)
