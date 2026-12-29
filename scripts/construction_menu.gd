@@ -42,7 +42,8 @@ func refresh() -> void:
 			continue
 		groups[int(entry.category == "Defense")].append(asset)
 		states.append([asset, _hud.build_reason(asset)])
-	var key := str(states)
+	var compact := get_viewport_rect().size.y < 600
+	var key := str([states, compact])
 	if _key == key:
 		return
 	_key = key
@@ -74,11 +75,11 @@ func refresh() -> void:
 			close.tooltip_text = "건설 닫기 (B / Esc)"
 			_hud._dress(close, StyleBoxEmpty.new(), 14, false, Color("d4bc99"))
 		var grid := GridContainer.new()
-		grid.columns = 2
+		grid.columns = 3 if compact and i == 1 else 2
 		grid.add_theme_constant_override("h_separation", roundi(5 * _k))
 		grid.add_theme_constant_override("v_separation", roundi(2 * _k))
 		_column.add_child(grid)
-		_row_count += ceili(groups[i].size() / 2.0)
+		_row_count += ceili(float(groups[i].size()) / grid.columns)
 		for asset in groups[i]:
 			_entry(asset, grid)
 	_hint = _hud._say("", _column, 14, Style.BONE)
@@ -94,7 +95,7 @@ func _entry(asset: String, grid: GridContainer) -> void:
 	var title: String = "건물 이동" if move else _hud._title_of(asset)
 	var cost: Dictionary = {} if move else _hud._cost_of(asset)
 	var reason: String = "" if move else _hud.build_reason(asset)
-	var picture: Texture2D = _hud._icon("dock_move") if move else load("res://ui/build/%s.png" % asset)
+	var picture: Texture2D = _hud._icon("dock_move") if move else (Icons.texture_for("arcane_dust") if asset == "gravity_orb" else load("res://ui/build/%s.png" % asset))
 	var action: Callable = _hud.begin_move if move else _hud._pick_build.bind(asset)
 	var b: Button = _hud._button("", grid, action)
 	b.name = "Dock_move" if move else "Build_" + asset
@@ -149,7 +150,7 @@ func _draw_entry(b: Button, picture: Texture2D, title: String, cost: Dictionary,
 	var art_w := roundf(minf(72 * _k, (h - margin * 2) * 1.62))
 	var art_h := roundf(art_w / 1.62)
 	var frame := Rect2(margin, floorf((h - art_h) / 2), art_w, art_h)
-	if move:
+	if move or asset == "gravity_orb":
 		var icon := minf(art_h, 32 * _k)
 		b.draw_texture_rect(picture, Rect2(frame.get_center() - Vector2.ONE * icon / 2, Vector2.ONE * icon), false)
 	else:

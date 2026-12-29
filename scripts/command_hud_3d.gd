@@ -1859,10 +1859,37 @@ func _tower_skills(elite: MercenaryData, active: bool) -> String:
 	return "\n".join(automatic + rows)
 
 
+func _gravity_window(orb, who: String) -> void:
+	_window_header(orb.title(), who + " · " + orb.status_text(), null)
+	_repair_section()
+	_muted(_label("밤에 북문 밖 36m · 반경 6m의 비행 억제 · 중복 효과 없음", context), 13).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if GameTime.get_phase() != GameTime.Phase.DAY:
+		_label("배치는 낮에만 바꿀 수 있습니다", context)
+		return
+	if orb.elite_id != "":
+		_button("전담 해제", context, func():
+			orb.unstation_elite()
+			_refresh_context())
+	if not orb.is_active():
+		return
+	_section("마법사 전담 · 부대장은 부대에서 빠집니다")
+	var options: Array = orb.eligible_elites()
+	if options.is_empty():
+		_label("배치할 수 있는 마법사가 없습니다", context)
+	for m in options:
+		if m.id != orb.elite_id:
+			_button("배치 · " + m.display_name, context, func():
+				orb.station_elite(m.id)
+				_refresh_context())
+
+
 func _tower_window(tower: WatchTower3D) -> void:
 	# 감시탑 하나에 한 명: 일반병 1명 또는 원거리 정예 1명(2026-11-05 사용자 결정).
 	var elite := tower.get_elite()
 	var who := elite.display_name if elite != null else ("일반병" if tower.soldiers > 0 else "비어 있음")
+	if tower.is_in_group("gravity_orbs_3d"):
+		_gravity_window(tower, who)
+		return
 	var mage_tower := tower is MageTower3D
 	_window_header(tower.title(), "탑 위: %s" % who if tower.is_active() else "무너짐 · 수리 전 사격 중지 · %s" % who, null)
 	# 2026-11-25: 감시탑도 부서진다. 손상됐으면 다른 건물처럼 낮에 수리.
@@ -2099,6 +2126,8 @@ func _context_signature() -> String:
 		var tower := selected_building as WatchTower3D
 		var stationed := tower.get_elite()
 		gate_state += "/%s/" % tower.is_active()
+		if tower.is_in_group("gravity_orbs_3d"):
+			gate_state += tower.status_text()
 		if stationed != null:
 			gate_state += str(stationed.level)
 		else:

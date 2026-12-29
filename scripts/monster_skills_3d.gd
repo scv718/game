@@ -2,6 +2,7 @@ extends RefCounted
 ## Special attacks share a game-time clock for their warning, movement and hits.
 
 const Warning := preload("res://scripts/monster_telegraph_3d.gd")
+const Descent := preload("res://scripts/gravity/descent.gd")
 const Flight := preload("res://scripts/gargoyle_flight_3d.gd")
 const BLOCKERS := CollisionLayers3D.BUILDING | CollisionLayers3D.WALL | CollisionLayers3D.GATE
 const LOOKS := {
@@ -43,6 +44,9 @@ var phase_two := false
 var _time := 0.0
 var _next_scan := 1.5
 var _cooldown := {}
+var descent: Descent
+var _cancelled_dive := false
+var _grounded_until := 0.0
 var _rotation := 0
 var _strike_index := 0
 var _origin := Vector3.ZERO
@@ -133,7 +137,16 @@ func filter_hit(amount: int, source: Node3D) -> int:
 func tick(delta: float, allow_start: bool) -> bool:
 	_time += delta
 	_tick_residue()
+	if look == "rift_gargoyle" and descent == null and active == "" and Descent.covered(unit):
+		_grounded_until = _time + 0.75
 	if active != "":
+		# Sample the ascent too when one long update would span the entire flight.
+		if active == "Pounce" and delta > 0.05 and unit.get_tree().has_group("gravity_orbs_3d"):
+			while delta > 0.05 and active == "Pounce" and elapsed < Flight.LAND:
+				_advance(0.05)
+				delta -= 0.05
+			if active == "":
+				return true
 		_advance(delta)
 		return true
 	if boss and allow_start and not phase_two and float(unit.current_hp) <= float(unit.max_hp) * LOW_HP:
@@ -184,6 +197,8 @@ func _try_start(id: String) -> bool:
 		if not _inside(_guard_source.global_position, here, facing, "arc", size):
 			return false
 	elif id == "Pounce":
+		if _time < _grounded_until or Descent.covered(unit):
+			return false
 		center = Flight.destination(unit, _nearby(here, Flight.RANGE))
 		if not center.is_finite():
 			return false
@@ -233,6 +248,7 @@ func _begin(id: String, facing: Vector3, center: Vector3, size: Vector2, structu
 	_size = size
 	_structure = structure
 	_strike_index = 0
+	_cancelled_dive = false
 	_travelled = 0.0
 	_travel_stopped = false
 	_charge_brake = INF
@@ -253,16 +269,42 @@ func _begin(id: String, facing: Vector3, center: Vector3, size: Vector2, structu
 
 
 func _advance(delta: float) -> void:
+	if descent != null:
+		unit.velocity = Vector3.ZERO
+		if not descent.advance(unit, delta):
+			# Lost the footprint. Resume travel from the last safe pose, never the slam.
+			descent = null
+		elif descent.age >= Descent.DURATION:
+			_origin = descent.goal
+			_cooldown.Pounce = maxf(_cooldown.Pounce, _time + 4.0)
+			_grounded_until = _time + 0.75
+			_finish()
+		return
 	var row: Array = PATTERNS[active]
 	var previous := elapsed
 	elapsed = minf(elapsed + delta, row[2])
 	unit.velocity = Vector3.ZERO
 	unit._fast_room = 0.0
 	if active == "Pounce" and _strike_index == 0:
+		if not _cancelled_dive and previous <= Flight.LIFT and Descent.covered(unit):
+			interrupt()
+			return
+		var before := unit.global_position
 		if elapsed < Flight.LAND and elapsed + 0.00001 >= Flight.LAND:
 			elapsed = Flight.LAND
 		if not Flight.advance(unit, _origin, _center, elapsed):
 			interrupt()
+			return
+		if elapsed > Flight.LIFT and not _cancelled_dive and unit.get_tree().has_group("gravity_orbs_3d"):
+			var drop := Descent.new()
+			if drop.capture(unit, before, elapsed):
+				descent = drop
+				_cancelled_dive = true
+				_clear_warning()
+				unit.show_special_intent("하강", Color("92ffeb"), Descent.DURATION)
+				return
+		if _cancelled_dive and elapsed >= Flight.LAND:
+			_finish()
 			return
 		if unit.is_airborne():
 			Flight.project_shadow(_warning, unit.ground_position(), unit.global_position.y - _origin.y)
@@ -448,6 +490,7 @@ func _clear_warning() -> void:
 
 
 func _finish() -> void:
+	descent = null
 	if active == "Pounce":
 		unit.global_position.y = _origin.y
 		unit._has_nav_dest = false
@@ -460,6 +503,8 @@ func _finish() -> void:
 
 
 func interrupt() -> void:
+	if descent != null and unit.alive:
+		return
 	if active != "":
 		var rally_retry := active == "WarCry" and _pack != null
 		var remaining := float(PATTERNS[active][2]) - elapsed if boss and _strike_index > 0 else 0.0

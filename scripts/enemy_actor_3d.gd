@@ -699,7 +699,7 @@ func _is_calm() -> bool:
 ## Flight starts before the body clears the wall-climber height threshold.
 func is_airborne() -> bool:
 	return _specials != null and _specials.active == "Pounce" \
-		and _specials.elapsed > SPECIALS.Flight.LIFT and _specials.elapsed < SPECIALS.Flight.LAND
+		and (_specials.descent != null or (_specials.elapsed > SPECIALS.Flight.LIFT and _specials.elapsed < SPECIALS.Flight.LAND))
 
 
 ## A saved encounter resumes on foot. Keep horizontal progress and the true floor.

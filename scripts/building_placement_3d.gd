@@ -131,7 +131,7 @@ const RADIUS_RING_Y_UNITS := 0.08
 
 ## 건설 목록의 항목별 한 줄 설명(옛 목록과 HUD 건설판이 같이 쓴다).
 const CATALOG_HINTS := {"quarry": "광맥 위에 짓기 · 광부 2명", "wall": "연속 배치", "house": "원하는 곳에 짓기 · 일반병 +2 · R 회전",
-	"road_dirt": "두 번 클릭해 깔기", "road_stone": "두 번 클릭해 깔기", "town_wall": "R로 회전 · 체력 200", "stone_wall": "건축 길드 Lv.3 · 채석장 광부 · 체력 400", "watchtower": "일반병 1 또는 궁수·마법사 1 올리기", "torch": "밤에 둘레 10칸을 밝힘 · 어둠 속 적은 궁수 사거리 60%", "ballista": "돌 성벽 위에만 · 밤에 자동으로 꿰뚫는 큰 화살", "mage_tower": "마법사 1명 올리기 · 밤에 마력 구슬 범위 공격",
+	"road_dirt": "두 번 클릭해 깔기", "road_stone": "두 번 클릭해 깔기", "town_wall": "R로 회전 · 체력 200", "stone_wall": "건축 길드 Lv.3 · 채석장 광부 · 체력 400", "watchtower": "일반병 1 또는 궁수·마법사 1 올리기", "torch": "밤에 둘레 10칸을 밝힘 · 어둠 속 적은 궁수 사거리 60%", "gravity_orb": "돌 성벽에 거치 · 마법사 전담 · 밤에 북문 밖 36m, 반경 6m 비행 억제", "ballista": "돌 성벽 위에만 · 밤에 자동으로 꿰뚫는 큰 화살", "mage_tower": "마법사 1명 올리기 · 밤에 마력 구슬 범위 공격",
 	"move": "성 포함 모든 건물"}
 
 signal mode_changed(active: bool)
@@ -864,7 +864,7 @@ func _discover_additional_catalog_assets() -> void:
 	_catalog_groups = {
 		"Village": ["house", "road_dirt", "road_stone", "move"],
 		"Production": ["lumberyard", "farm"],   # 2026-11-13: 광산은 짓지 않는다(채석장을 눌러 운영)
-		"Defense": ["town_wall", "stone_wall", "watchtower", "torch", "ballista", "mage_tower", "wall", "gate"],
+		"Defense": ["town_wall", "stone_wall", "watchtower", "torch", "ballista", "gravity_orb", "mage_tower", "wall", "gate"],
 	}
 
 
