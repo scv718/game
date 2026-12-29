@@ -458,7 +458,7 @@ func _capture_state(root: Node3D) -> Dictionary:
 
 
 static func _is_siege_node(node: Node) -> bool:
-	if node.is_in_group("gravity_orbs_3d"):
+	if node.is_in_group("gravity_orbs_3d") or node.is_in_group("rupture_orbs_3d"):
 		return true
 	for group in SIEGE_GROUPS:
 		if node.is_in_group(group):
@@ -749,7 +749,7 @@ func _apply_state(root: Node3D, state: Dictionary) -> void:
 	if bool(state.get("ballista", false)) and root.is_in_group("town_wall_segments_3d"):
 		Ballista3D.mount(root)
 	elif state.has("gravity_orb") and root.is_in_group("town_wall_segments_3d"):
-		var orb := TownBuilder3D.Orb.new()
+		var orb := TownBuilder3D.Rupture.new() if state.gravity_orb.get("type") == "rupture" else TownBuilder3D.Orb.new()
 		root.add_child(orb)
 		orb.from_snapshot(state.gravity_orb)
 	var hp: Dictionary = state.get("hp", {})

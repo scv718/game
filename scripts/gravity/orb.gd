@@ -51,7 +51,7 @@ func _ready() -> void:
 		if slot.distance_squared_to(gate.global_position) < station.distance_squared_to(gate.global_position):
 			station = slot
 	add_to_group("watch_towers_3d")
-	add_to_group("gravity_orbs_3d")
+	add_to_group(orb_group())
 	_add_interact_area()
 	$Interact.prompt = title()
 	_instrument = Instrument.new()
@@ -61,12 +61,19 @@ func _ready() -> void:
 	_figures = Node3D.new()
 	add_child(_figures)
 	_figures.top_level = true
+	if not is_in_group("gravity_orbs_3d"):
+		_changed()
+		return
 	_field = Field.new()
 	add_child(_field)
 	_field.top_level = true
 	_field.build(gate, center, RADIUS, 0.2, true)
 	_field.hide()
 	_changed()
+
+
+func orb_group() -> String:
+	return "gravity_orbs_3d"
 
 
 func title() -> String:
@@ -81,7 +88,8 @@ func set_visual_integrity(ratio: float) -> void:
 	_instrument.scale.y = 1.0 if ratio > 0 else 0.35
 	if ratio <= 0:
 		charge = 0.0
-		_field.hide()
+		if _field:
+			_field.hide()
 
 
 func soldier_block_reason() -> String:
@@ -186,6 +194,8 @@ func _physics_process(delta: float) -> void:
 	charge = minf(WARMUP, charge + delta) if ready_mage and arrived() and night else 0.0
 	_instrument.visible = not SiegeTarget3D.is_destroyed(get_parent())
 	_instrument.pose(_clock, charge / WARMUP, night)
+	if not _field:
+		return
 	# 중첩되더라도 한 지점에 한 줄만 그린다.
 	_field.visible = charge > 0
 	if _field.visible:

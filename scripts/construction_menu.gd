@@ -95,7 +95,7 @@ func _entry(asset: String, grid: GridContainer) -> void:
 	var title: String = "건물 이동" if move else _hud._title_of(asset)
 	var cost: Dictionary = {} if move else _hud._cost_of(asset)
 	var reason: String = "" if move else _hud.build_reason(asset)
-	var picture: Texture2D = _hud._icon("dock_move") if move else (Icons.texture_for("arcane_dust") if asset == "gravity_orb" else load("res://ui/build/%s.png" % asset))
+	var picture: Texture2D = _hud._icon("dock_move") if move else (Icons.texture_for("arcane_dust") if asset in ["gravity_orb", "rupture_orb"] else load("res://ui/build/%s.png" % asset))
 	var action: Callable = _hud.begin_move if move else _hud._pick_build.bind(asset)
 	var b: Button = _hud._button("", grid, action)
 	b.name = "Dock_move" if move else "Build_" + asset
@@ -150,7 +150,7 @@ func _draw_entry(b: Button, picture: Texture2D, title: String, cost: Dictionary,
 	var art_w := roundf(minf(72 * _k, (h - margin * 2) * 1.62))
 	var art_h := roundf(art_w / 1.62)
 	var frame := Rect2(margin, floorf((h - art_h) / 2), art_w, art_h)
-	if move or asset == "gravity_orb":
+	if move or asset in ["gravity_orb", "rupture_orb"]:
 		var icon := minf(art_h, 32 * _k)
 		b.draw_texture_rect(picture, Rect2(frame.get_center() - Vector2.ONE * icon / 2, Vector2.ONE * icon), false)
 	else:

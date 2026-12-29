@@ -20,11 +20,13 @@ func compose() -> void:
 	var shader = Shader.new()
 	shader.code = """shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled;
+uniform bool rupture=false;
 uniform float t=0.0;
 uniform float power=1.0;
 uniform float dark=0.0;
 void fragment() {
 	vec3 albedo=COLOR.rgb;
+	if(rupture && UV.x>0.4){albedo=vec3(albedo.g,albedo.r*0.39,albedo.b*0.59);}
 	float k=UV.x;
 	if (k<0.4) {
 		ALBEDO=albedo*mix(1.04,0.58,dark);

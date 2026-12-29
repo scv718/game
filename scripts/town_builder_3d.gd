@@ -11,11 +11,12 @@ class_name TownBuilder3D
 ## 마을 배치 스크립트(TownFill3D/TownWall3D/GroundTiles3D)의 공개 함수만 쓴다.
 
 ## 2026-11-17: town_wall = 목책(목재), stone_wall = 돌 성벽(건축 길드 Lv.3 + 채석장 광부, 석재 40).
+const Rupture := preload("res://scripts/gravity/rupture.gd")
 const Orb := preload("res://scripts/gravity/orb.gd")
-const MODES := ["house", "town_wall", "stone_wall", "watchtower", "torch", "ballista", "gravity_orb", "mage_tower", "road_dirt", "road_stone", "move"]
-const LABELS := {"house": "민가", "town_wall": "목책", "stone_wall": "돌 성벽", "watchtower": "감시탑", "torch": "횃불대", "gravity_orb": "중력 수정구", "ballista": "바리스타", "mage_tower": "마력탑", "road_dirt": "흙길", "road_stone": "돌길", "move": "건물 옮기기"}
+const MODES := ["house", "town_wall", "stone_wall", "watchtower", "torch", "ballista", "gravity_orb", "rupture_orb", "mage_tower", "road_dirt", "road_stone", "move"]
+const LABELS := {"house": "민가", "town_wall": "목책", "stone_wall": "돌 성벽", "watchtower": "감시탑", "torch": "횃불대", "gravity_orb": "중력 수정구", "rupture_orb": "파열 수정구", "ballista": "바리스타", "mage_tower": "마력탑", "road_dirt": "흙길", "road_stone": "돌길", "move": "건물 옮기기"}
 ## 비용(프로토타입). 돌길은 4u마다 석재 1.
-const COSTS := {"house": {"wood": 20}, "town_wall": {"wood": 10}, "stone_wall": {"stone": 40, "wood": 10}, "watchtower": {"wood": 30, "stone": 10}, "torch": {"wood": 5}, "gravity_orb": {"wood": 15, "stone": 25, "arcane_dust": 2}, "ballista": {"wood": 30, "stone": 20}, "mage_tower": {"wood": 20, "stone": 40}, "road_dirt": {}, "road_stone": {"stone": 1}}
+const COSTS := {"house": {"wood": 20}, "town_wall": {"wood": 10}, "stone_wall": {"stone": 40, "wood": 10}, "watchtower": {"wood": 30, "stone": 10}, "torch": {"wood": 5}, "rupture_orb": {"wood": 20, "stone": 30, "arcane_dust": 2}, "gravity_orb": {"wood": 15, "stone": 25, "arcane_dust": 2}, "ballista": {"wood": 30, "stone": 20}, "mage_tower": {"wood": 20, "stone": 40}, "road_dirt": {}, "road_stone": {"stone": 1}}
 const STONE_ROAD_STEP := 4.0
 const MAX_ROAD_LENGTH := 80.0
 const HOUSE_VARIANTS := ["house", "stonehouse", "shack", "house", "longhouse"]
@@ -183,7 +184,7 @@ func ground_point(screen: Vector2) -> Vector3:
 	var cam := get_tree().get_first_node_in_group("camera_controller_3d")
 	if cam == null or not cam.has_method("ground_point_from_screen"):
 		return Vector3.INF
-	if mode == "gravity_orb":
+	if mode in ["gravity_orb", "rupture_orb"]:
 		# Pick the deck the cursor is on, not the terrain behind the wall.
 		var camera: Camera3D = cam.get_camera()
 		var origin := camera.project_ray_origin(screen)
@@ -220,8 +221,8 @@ func update_preview(point: Vector3) -> void:
 			_valid = _affordable(COSTS["torch"]) and _area_free(xf, size - Vector3(0.2, 0, 0.2), []) 				and WorldCoords3D.world_bounds_aabb().has_point(Vector3(point.x, WorldCoords3D.GROUND_Y, point.z))
 			_show_ghost(xf, size)
 			_show_light_ring(xf.origin)
-		"ballista", "gravity_orb":
-			var size := Vector3(4, 7, 4) if mode == "gravity_orb" else Vector3(2.8, 1.8, 2.8)
+		"ballista", "gravity_orb", "rupture_orb":
+			var size := Vector3(4, 7, 4) if mode != "ballista" else Vector3(2.8, 1.8, 2.8)
 			var seg := ballista_segment_at(point)
 			if seg != null:
 				var foot := seg.global_transform * Ballista3D.mount_offset(seg)
@@ -328,7 +329,7 @@ func _sync_model(xf: Transform3D, size: Vector3) -> void:
 			key = "torch"
 			path = TorchPost3D.MODEL.resource_path
 			scale = Vector3.ONE * TorchPost3D.MODEL_SCALE
-		"gravity_orb":
+		"gravity_orb", "rupture_orb":
 			key = mode
 		"ballista":
 			key = "ballista"
@@ -345,9 +346,10 @@ func _sync_model(xf: Transform3D, size: Vector3) -> void:
 		if _ghost_model != null and is_instance_valid(_ghost_model):
 			_ghost_model.queue_free()
 		_ghost_model = null
-		if key == "gravity_orb":
+		if key in ["gravity_orb", "rupture_orb"]:
 			_ghost_model = Orb.Instrument.new()
 			_ghost_model.compose()
+			_ghost_model.material.set_shader_parameter("rupture", key == "rupture_orb")
 		elif key == "palisade":
 			_ghost_model = TownWall3D.palisade_visual(WALL_LENGTH, FortressLayout3D.BUILDING_SCALE)
 			scale = _ghost_model.scale
@@ -399,7 +401,7 @@ func click_at(point: Vector3) -> bool:
 			return _build_tower(point)
 		"torch":
 			return _build_torch(point)
-		"gravity_orb", "ballista":
+		"gravity_orb", "rupture_orb", "ballista":
 			return _build_mount(point)
 		"road_dirt", "road_stone":
 			if not _road_start.is_finite():
@@ -480,6 +482,10 @@ func _build_mount(point: Vector3) -> bool:
 	if mode == "gravity_orb":
 		seg.add_child(Orb.new())
 		feedback.emit("중력 수정구 설치 · 클릭해 마법사 배치 · 북문 밖 36m, 반경 6m")
+		return true
+	if mode == "rupture_orb":
+		seg.add_child(Rupture.new())
+		feedback.emit("파열 수정구 설치 · 클릭해 전담 마법사와 표적을 정하고 충전하세요")
 		return true
 	Ballista3D.mount(seg)
 	feedback.emit("바리스타를 세웠습니다 · 밤에 사거리 %d칸 안의 적을 꿰뚫어 쏩니다" % int(Ballista3D.RANGE))

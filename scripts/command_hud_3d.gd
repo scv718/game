@@ -1859,10 +1859,44 @@ func _tower_skills(elite: MercenaryData, active: bool) -> String:
 	return "\n".join(automatic + rows)
 
 
+func _rupture_controls(orb) -> void:
+	var day := GameTime.get_phase() == GameTime.Phase.DAY
+	var role := "지휘관" if orb.role == MonsterRoles3D.Role.COMMANDER else "지원병"
+	var lane := DefensePosts3D.name_of(orb.post)
+	_label("%s · %s · 잔여 %d회" % [lane, role, orb.rounds], context, true)
+	_muted(_label("문 밖 8~40m · 좌우 10m · 1초 표식 후 한 명 타격", context), 12).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if not day or not orb.is_active():
+		return
+	var row := _row(context)
+	for option in orb.ROLES:
+		var text := "지휘관" if option == MonsterRoles3D.Role.COMMANDER else "지원병"
+		var btn := _button(text, row, func():
+			orb.choose(option, orb.post)
+			_refresh_context())
+		btn.disabled = option == orb.role
+	var lanes: Array = orb.candidates()
+	if lanes.size() > 1:
+		var gates := _row(context)
+		for id in lanes:
+			var gate := _button(DefensePosts3D.name_of(id), gates, func():
+				orb.choose(orb.role, id)
+				_refresh_context())
+			gate.disabled = id == orb.post
+	if orb.rounds == 0:
+		var enough: bool = VillageResources.get_amount("arcane_dust") >= orb.DUST
+		var refill := _button("오늘 밤 2회 충전 · 비전 가루 2" if enough else "충전 불가 · 비전 가루 2 필요", context, func():
+			orb.recharge()
+			_refresh_context())
+		refill.disabled = not enough
+
+
 func _gravity_window(orb, who: String) -> void:
 	_window_header(orb.title(), who + " · " + orb.status_text(), null)
 	_repair_section()
-	_muted(_label("밤에 북문 밖 36m · 반경 6m의 비행 억제 · 중복 효과 없음", context), 13).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if orb.is_in_group("rupture_orbs_3d"):
+		_rupture_controls(orb)
+	else:
+		_muted(_label("밤에 북문 밖 36m · 반경 6m의 비행 억제 · 중복 효과 없음", context), 13).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if GameTime.get_phase() != GameTime.Phase.DAY:
 		_label("배치는 낮에만 바꿀 수 있습니다", context)
 		return
@@ -1887,7 +1921,7 @@ func _tower_window(tower: WatchTower3D) -> void:
 	# 감시탑 하나에 한 명: 일반병 1명 또는 원거리 정예 1명(2026-11-05 사용자 결정).
 	var elite := tower.get_elite()
 	var who := elite.display_name if elite != null else ("일반병" if tower.soldiers > 0 else "비어 있음")
-	if tower.is_in_group("gravity_orbs_3d"):
+	if tower.is_in_group("gravity_orbs_3d") or tower.is_in_group("rupture_orbs_3d"):
 		_gravity_window(tower, who)
 		return
 	var mage_tower := tower is MageTower3D
@@ -2126,8 +2160,10 @@ func _context_signature() -> String:
 		var tower := selected_building as WatchTower3D
 		var stationed := tower.get_elite()
 		gate_state += "/%s/" % tower.is_active()
-		if tower.is_in_group("gravity_orbs_3d"):
+		if tower.is_in_group("gravity_orbs_3d") or tower.is_in_group("rupture_orbs_3d"):
 			gate_state += tower.status_text()
+			if tower.is_in_group("rupture_orbs_3d"):
+				gate_state += str([tower.role, tower.post, tower.rounds, VillageResources.get_amount("arcane_dust")])
 		if stationed != null:
 			gate_state += str(stationed.level)
 		else:

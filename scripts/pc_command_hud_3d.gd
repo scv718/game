@@ -878,7 +878,7 @@ func build_reason(asset: String) -> String:
 	var locked := EngineerWorks3D.build_block(get_tree(), asset)
 	if locked != "":
 		return locked
-	if asset in ["ballista", "gravity_orb"] and not get_tree().get_nodes_in_group("town_wall_segments_3d").any(func(s): return Ballista3D.can_mount(s)):
+	if asset in ["ballista", "gravity_orb", "rupture_orb"] and not get_tree().get_nodes_in_group("town_wall_segments_3d").any(func(s): return Ballista3D.can_mount(s)):
 		return "거치할 수 있는 빈 돌 성벽이 없습니다"
 	var cost := _cost_of(asset)
 	var short: Array[String] = []
