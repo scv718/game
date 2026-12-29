@@ -52,22 +52,13 @@ func _input(event: InputEvent) -> void:
 
 
 var _seen := []
-var _sign_building: Node3D
 
 
 ## 카메라나 마우스가 움직이면 바로, 아니면 여섯 화면마다 다시 그린다(2026-12-25 성능).
 func _process(_delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
-	# 위치가 보정된 간판은 건물의 화면 투영 범위 밖에 있을 수 있다.
-	var control := get_viewport().gui_get_hovered_control()
-	var building: Node3D = control.get_meta("service_building") if control != null and control.has_meta("service_building") else null
-	if building != _sign_building:
-		_sign_building = building
-		queue_redraw()
-	# In the closer district layout a neighbouring sign can cover the text
-	# when the cursor is on a building itself. Keep modal controls above it.
-	var over_world := control == null and get_tree().has_group("town_districts_3d")
-	z_index = 1 if is_instance_valid(building) or over_world else 0
+	var over_world := get_viewport().gui_get_hovered_control() == null and get_tree().has_group("town_districts_3d")
+	z_index = 1 if over_world else 0
 	var now := [cam.global_transform, cam.size, _mouse, size] if cam != null else []
 	if now != _seen or Engine.get_process_frames() % 6 == 3:
 		_seen = now
@@ -111,8 +102,6 @@ func _draw() -> void:
 			if d < best_depth:
 				best_depth = d
 				_hovered = svc
-	if is_instance_valid(_sign_building) and SERVICE_INFO.has(_sign_building.get_meta("service_type")):
-		_hovered = _sign_building
 	if _hovered != null:
 		if _hovered.has_meta("service_type"):
 			var st: String = _hovered.get_meta("service_type")
@@ -160,7 +149,7 @@ func _draw_box(font: Font, mouse: Vector2, lines: Array, hint: String) -> void:
 
 func _tooltip_rect(mouse: Vector2, extent: Vector2) -> Rect2:
 	var bounds := Rect2(Vector2.ZERO, Vector2(size.x, size.y - 36.0))
-	var gap := 46.0 if is_instance_valid(_sign_building) else 18.0
+	var gap := 18.0
 	var right := mouse.x + gap
 	var left := mouse.x - extent.x - gap
 	var below := mouse.y + 14.0

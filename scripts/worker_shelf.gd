@@ -1,6 +1,6 @@
 extends PanelContainer
 
-## 상단 일꾼 수에서 여는 배치표. 일터끼리, 또는 마을의 실제 일터로 끌어 옮긴다.
+## 상단 일꾼 수에서 여는 배치표. 일꾼을 다른 일터 행이나 휴식 칸으로 끌어 옮긴다.
 const Style := preload("res://scripts/board_style.gd")
 const SITES := preload("res://scripts/medieval_quarry_site_3d.gd")
 const Icons := preload("res://scripts/item_icons.gd")
@@ -40,7 +40,7 @@ func _init(hud: Control, unit: float) -> void:
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", roundi(4 * k))
 	_scroll.add_child(_list)
-	_label(box, "일꾼을 다른 일터로 끌면 자리를 옮깁니다.", 14, Color("cdb997"))
+	_label(box, "일꾼 이름을 다른 일터나 휴식 칸으로 끌어 놓으세요.", 14, Color("cdb997"))
 
 
 func _label(parent: Control, text: String, points: float, color := Style.BONE) -> Label:

@@ -1,6 +1,6 @@
 extends SceneTree
 
-## 시간판 HUD(2026-12-22) 실제 입력 검사: 간판 누르기, 일꾼·초상·휘장 끌어 놓기, 깃발 누르기, 건설판, 화면 전환.
+## 시간판 HUD(2026-12-22) 실제 입력 검사: 건물 직접 누르기, 일꾼·초상·휘장 끌어 놓기, 깃발 누르기, 건설판, 화면 전환.
 
 var ui: Control
 var failures := 0
@@ -112,11 +112,15 @@ func _run() -> void:
 	await _key(KEY_ESCAPE)
 	_check(not ui.shelf.visible and not main.get_node("OptionsMenu").visible, "escape closes only the worker list")
 	await _inn_staffing(workers)
-	var tavern: Button = ui.tags.find_child("Sign_tavern", true, false)
-	_check(tavern != null and tavern.is_visible_in_tree(), "tavern sign hangs in the town view")
-	await _click(tavern)
+	_check(ui.tags.find_children("Sign_*", "", true, false).is_empty(), "no floating building or workplace controls")
+	var tavern: Node3D = get_nodes_in_group("core_buildings_3d").filter(func(n): return n.get_core_type() == "tavern").front()
+	var at := root.get_camera_3d().unproject_position(tavern.global_position + Vector3.UP * 3.0)
+	await _move(at, Vector2.ZERO, false)
+	_check(root.gui_get_hovered_control() == null, "tavern body is clear of controls")
+	await _button(at, true)
+	await _button(at, false)
 	var room := get_first_node_in_group("tavern_interior_ui")
-	_check(room != null and room.visible, "tavern sign opens the tavern")
+	_check(room != null and room.visible, "tavern building opens the tavern")
 	if room != null:
 		room.close()
 	await _frames(4)
