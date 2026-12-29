@@ -204,7 +204,7 @@ func dress(b: Button, row: Array) -> void:
 	var active := state == "next"
 	var complete := state == "done"
 	var blocked := state == "blocked"
-	var s: float = hud.k * hud.LEFT
+	var s: float = hud.k * hud.left_scale
 	var tag: PanelContainer = b.get_child(0)
 	var note: Label = tag.get_child(0)
 	b.set_meta("guide_state", state)

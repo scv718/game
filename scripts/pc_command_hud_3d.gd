@@ -17,8 +17,8 @@ const DayGuide := preload("res://scripts/day_guide_ui.gd")
 const DayReport := preload("res://scripts/day_report_ui.gd")
 const SHEET := Color("5a371f")   # 글이 많은 창의 바탕(나뭇결 없음)
 const SIDE := 18.0
-## 왼쪽 위 시간판·자원·할 일만 더 작게(2026-12-23 사용자: "너무 크다, 조금만 줄여")
-const LEFT := 0.85
+## 왼쪽 상단만 종전의 85%로 줄인다. 작은 화면에서는 글자와 누를 자리를 확보한다.
+const LEFT_RATIO := 0.85 * 0.85
 ## TownBuilder3D.LABELS에 없는 건물 이름
 const NAMES := {"lumberyard": "벌목장", "farm": "농장", "wall": "성벽", "gate": "성문"}
 const GLYPHS := {
@@ -29,6 +29,13 @@ const GLYPHS := {
 }
 
 var k := 1.0   # 화면 높이 900을 1로 본 배율
+var left_scale: float:
+	get: return maxf(LEFT_RATIO, 0.69 / k)
+var _left_folded := false
+var _left_summary: PanelContainer
+var _left_toggle: Button
+var _short_date: Label
+var _short_time: Label
 var plaque: PanelContainer
 var worker_button: Button
 var workers_open := false
@@ -84,7 +91,7 @@ func _ready() -> void:
 	super()
 	_day_view = DayReport.new()
 	add_child(_day_view)
-	_day_view.build_start(dial, dial.face(), k * LEFT)
+	_day_view.build_start(dial, dial.face(), k * left_scale)
 	theme.default_font = Style.BODY
 	_build_board()
 	scroll = ScrollContainer.new()
@@ -122,7 +129,7 @@ func _rescale() -> void:
 		return
 	k = next
 	_close_menu()
-	for node in menus + [top, resource_panel, plaque, elite_panel, squad_row, command_tray, tray, build_button, dock, flip, checklist, tags, shelf]:
+	for node in menus + [top, _left_summary, _left_toggle, resource_panel, plaque, elite_panel, squad_row, command_tray, tray, build_button, dock, flip, checklist, tags, shelf]:
 		node.get_parent().remove_child(node)
 		node.queue_free()
 	menus.clear()
@@ -182,7 +189,7 @@ func _icon(path: String) -> Texture2D:
 # ── 왼쪽 위: 시간판과 자원 ───────────────────────────────────
 
 func _build_clock() -> void:
-	var s := k * LEFT
+	var s := k * left_scale
 	top = _panel(self)
 	top.name = "ClockPanel"
 	top.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
@@ -193,42 +200,104 @@ func _build_clock() -> void:
 	dial.mouse_filter = Control.MOUSE_FILTER_PASS
 	top.add_child(dial)
 	var face: Rect2 = dial.face()
-	date_label = _say("", dial, 27 * LEFT, Style.BONE, true)
+	date_label = _say("", dial, 27 * left_scale, Style.BONE, true)
 	date_label.position = face.position + Vector2(10 * s, -5 * s)
-	time_label = _say("", dial, 16 * LEFT, Style.TORCH)
+	time_label = _say("", dial, 16 * left_scale, Style.TORCH)
+	time_label.add_theme_font_size_override("font_size", maxi(12, fs(16 * left_scale)))
 	time_label.position = Vector2(face.position.x + 11 * s, face.end.y - 28 * s)
 	time_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	var speeds := _row(dial)
 	speeds.add_theme_constant_override("separation", 0)
-	speeds.position = Vector2(face.position.x + 142 * s, face.get_center().y - 18 * s)
+	var speed_edge := maxf(26, roundf(36 * s))
+	speeds.position = Vector2(face.position.x + maxf(101, 142 * s), face.get_center().y - speed_edge * 0.5)
 	var entries := [[GameTime.TIME_SCALE_PAUSE, "멈춤 (Space)"], [GameTime.TIME_SCALE_1X, "보통 속도"], [GameTime.TIME_SCALE_2X, "2배속"]]
 	for i in 3:
 		var b := _button("", speeds, GameTime.set_time_scale.bind(entries[i][0]))
 		b.name = "Speed%d" % i
 		b.toggle_mode = true
 		b.tooltip_text = entries[i][1]
-		b.custom_minimum_size = Vector2(36, 36) * s
-		_dress(b, StyleBoxEmpty.new(), 12 * LEFT)
+		b.custom_minimum_size = Vector2.ONE * speed_edge
+		_dress(b, StyleBoxEmpty.new(), 12 * left_scale)
 		b.draw.connect(_draw_speed.bind(b, i))
 		speed_buttons.append(b)
 	graves = _button("", dial, _send_action.bind("death_ledger"))
 	graves.name = "Graves"
 	graves.tooltip_text = "죽은 이는 모두 기록되고 한 번 망령으로 돌아온다. 사망 기록부 (L)"
-	_dress(graves, StyleBoxEmpty.new(), 15 * LEFT, false, Style.GHOST, Color.WHITE)
+	_dress(graves, StyleBoxEmpty.new(), 15 * left_scale, false, Style.GHOST, Color.WHITE)
 	graves.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	graves.clip_text = true
 	graves.custom_minimum_size = Vector2(110, 35) * s
 	graves.size = graves.custom_minimum_size
 	graves.position = face.end - graves.size - Vector2(6 * s, (face.size.y - graves.size.y) * 0.5)
 	graves.set_meta("rest", graves.position)
+	_build_left_toggle(s)
 	if _ready_done:
 		_day_view.build_start(dial, face, s)
+
+
+## 원래 V는 할 일 목록만 접는다. 왼쪽 전체를 접어도 목록과 성문 창 상태는 보존한다.
+func _build_left_toggle(s: float) -> void:
+	var edge := maxf(28.0, roundf(38 * s))
+	_left_summary = _panel(self)
+	_left_summary.name = "LeftSummary"
+	_left_summary.hide()
+	var panel := Style.wood(2 * s, 3 * s)
+	panel.content_margin_left = edge + 10 * s
+	panel.content_margin_right = 14 * s
+	_left_summary.add_theme_stylebox_override("panel", panel)
+	_left_summary.custom_minimum_size.y = edge
+	var row := _row(_left_summary)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", roundi(15 * s))
+	_short_date = _say("", row, 19 * left_scale, Style.BONE, true)
+	_short_date.name = "ShortDate"
+	_short_time = _say("", row, 16 * left_scale, Style.TORCH)
+	_short_time.name = "ShortTime"
+	_short_time.add_theme_font_size_override("font_size", maxi(12, fs(16 * left_scale)))
+
+	# 접어도 같은 자리에서 바로 다시 누를 수 있도록 시계와 요약판 바깥에 한 개만 둔다.
+	_left_toggle = _button("", self, _toggle_left)
+	_left_toggle.name = "LeftToggle"
+	_left_toggle.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_left_toggle.custom_minimum_size = Vector2.ONE * edge
+	_left_toggle.size = _left_toggle.custom_minimum_size
+	_dress(_left_toggle, Style.wood(2 * s, 3 * s), 12)
+	_left_toggle.draw.connect(_draw_left_toggle)
+	_sync_left_toggle()
+
+
+func _sync_left_toggle() -> void:
+	var action := "왼쪽 정보 펼치기" if _left_folded else "왼쪽 정보 접기"
+	_left_toggle.tooltip_text = action
+	_left_toggle.accessibility_name = action
+	_left_toggle.queue_redraw()
+
+
+func _draw_left_toggle() -> void:
+	var b := _left_toggle
+	var down := 1.0 if _left_folded else -1.0
+	var center := (b.size * 0.5).round()
+	var step := roundf(b.size.x * 0.19)
+	var width := maxf(2.0, roundf(b.size.x * 0.085))
+	var arrow := PackedVector2Array([center + Vector2(-step, -down * step * 0.5), center + Vector2(0, down * step * 0.5), center + Vector2(step, -down * step * 0.5)])
+	if b.button_pressed:
+		b.draw_rect(Rect2(Vector2.ZERO, b.size), Color(0, 0, 0, 0.28))
+	if b.is_hovered():
+		b.draw_rect(Rect2(Vector2.ONE, b.size - Vector2.ONE * 2), Style.TORCH, false, 2)
+	b.draw_polyline(arrow, Color.WHITE if b.is_hovered() else Style.TORCH, width, true)
+
+
+func _toggle_left() -> void:
+	_left_folded = not _left_folded
+	_sync_left_toggle()
+	_layout()
+	tags.refresh()
 
 
 func _draw_speed(b: Button, i: int) -> void:
 	var color := Style.TORCH if b.button_pressed else Color(Style.BONE, 1.0 if b.is_hovered() else 0.55)
 	var c := b.size / 2
-	var s := 6.5 * k * LEFT
+	var s := 6.5 * k * left_scale
 	if i == 0:
 		for x in [-s * 0.75, s * 0.15]:
 			b.draw_rect(Rect2(c.x + x, c.y - s, s * 0.6, s * 2), color)
@@ -239,7 +308,7 @@ func _draw_speed(b: Button, i: int) -> void:
 
 
 func _build_resources() -> void:
-	var s := k * LEFT
+	var s := k * left_scale
 	resource_panel = _panel(self)
 	resource_panel.name = "ResourcePanel"
 	resource_panel.add_theme_stylebox_override("panel", Style.wood(5 * s, 3 * s))
@@ -266,8 +335,8 @@ func _build_resources() -> void:
 		stack.alignment = BoxContainer.ALIGNMENT_CENTER
 		stack.add_theme_constant_override("separation", roundi(-5 * s))
 		stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		resource_labels[entry[0]] = _say("0", stack, 17 * LEFT)
-		gain_labels[entry[0]] = _say("", stack, 12 * LEFT, Style.GOOD)
+		resource_labels[entry[0]] = _say("0", stack, 17 * left_scale)
+		gain_labels[entry[0]] = _say("", stack, 12 * left_scale, Style.GOOD)
 	# 오른쪽 위: 사람 수와 식량
 	plaque = _panel(self)
 	plaque.name = "Plaque"
@@ -746,7 +815,7 @@ func _build_board() -> void:
 		var sheet: StyleBox = Style.wood(box[1] * k, 3 * k)
 		sheet.plain = SHEET
 		box[0].add_theme_stylebox_override("panel", sheet)
-	_dress(gate_summary, Style.wood(7 * k * LEFT, 3 * k), 13 * LEFT, false)
+	_dress(gate_summary, Style.wood(7 * k * left_scale, 3 * k), 13 * left_scale, false)
 	events.z_index = 4   # 진지 깃발보다 앞
 	for label in events.get_children():
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -759,23 +828,23 @@ func _build_board() -> void:
 	checklist.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	checklist.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var column := _column(checklist)
-	column.add_theme_constant_override("separation", roundi(10 * k * LEFT))
+	column.add_theme_constant_override("separation", roundi(10 * k * left_scale))
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fold = _slat(column, null, "", "", _toggle_report)
 	fold.name = "ToggleReport"
-	fold.custom_minimum_size.y = 38 * k * LEFT
+	fold.custom_minimum_size.y = 38 * k * left_scale
 	for side in [SIDE_TOP, SIDE_BOTTOM]:
-		fold.get_theme_stylebox("normal").set_content_margin(side, 5 * k * LEFT)
+		fold.get_theme_stylebox("normal").set_content_margin(side, 5 * k * left_scale)
 	fold.tooltip_text = "목록 접기와 펼치기 (V)"
 	fold.add_theme_font_override("font", Style.head())
-	fold.add_theme_font_size_override("font_size", fs(17 * LEFT))
+	fold.add_theme_font_size_override("font_size", fs(17 * left_scale))
 	_task_scroll = ScrollContainer.new()
 	_task_scroll.name = "ReportScroll"
 	_task_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	column.add_child(_task_scroll)
 	slat_list = _column(_task_scroll)
 	slat_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	slat_list.add_theme_constant_override("separation", roundi(10 * k * LEFT))
+	slat_list.add_theme_constant_override("separation", roundi(10 * k * left_scale))
 	slat_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
@@ -904,7 +973,7 @@ func _title_of(asset: String) -> String:
 # ── 왼쪽: 매단 널빤지(할 일, 남은 적) ────────────────────────
 
 func _slat(parent: Node, icon: Texture2D, text: String, chip: String, callback: Callable, raid := false) -> Button:
-	var s := k * LEFT
+	var s := k * left_scale
 	var b := _button(text, parent, callback)
 	var box := Style.flat(Color("512127") if raid else Color(0.16, 0.105, 0.073, 0.94), 9 * s)
 	box.border_width_left = maxi(2, roundi(3 * k))
@@ -924,17 +993,17 @@ func _slat(parent: Node, icon: Texture2D, text: String, chip: String, callback: 
 		tab.add_theme_stylebox_override("panel", brass)
 		b.add_child(tab)
 		var label := _label("", tab)
-		label.add_theme_font_size_override("font_size", fs(15 * LEFT))
+		label.add_theme_font_size_override("font_size", fs(15 * left_scale))
 		label.add_theme_color_override("font_color", Style.TORCH)
 		label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
-	_dress(b, box, 16 * LEFT, false)
+	_dress(b, box, 16 * left_scale, false)
 	_fill_slat(b, icon, text, chip)
 	return b
 
 
 ## 널빤지의 글자, 그림, 놋쇠 칩 글자만 바꾼다(칩은 _slat이 만들어 둔 것을 쓴다).
 func _fill_slat(b: Button, icon: Texture2D, text: String, chip: String) -> void:
-	var s := k * LEFT
+	var s := k * left_scale
 	b.text = text
 	b.icon = icon
 	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if icon == null or icon.get_width() < 150 or icon is AtlasTexture else CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -956,14 +1025,14 @@ func _fill_slat(b: Button, icon: Texture2D, text: String, chip: String) -> void:
 
 ## 널빤지의 놋쇠 칩 왼쪽에 붙는 작은 단추.
 func _again_chip(slat: Button, callback: Callable) -> void:
-	var s := k * LEFT
+	var s := k * left_scale
 	var again := _button("어제처럼", slat, callback)
 	again.name = "AgainButton"
 	again.tooltip_text = "어제와 같은 밤 준비를 한 번에 넣습니다"
 	var box := Style.flat(Color(0, 0, 0, 0.28), 4 * s, Style.tone("b"), maxi(1, roundi(1.5 * s)))
 	box.content_margin_left = 8 * s
 	box.content_margin_right = 8 * s
-	_dress(again, box, 13 * LEFT, false)
+	_dress(again, box, 13 * left_scale, false)
 	var need := again.get_combined_minimum_size()
 	var chip: Control = slat.get_child(0)
 	again.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
@@ -1310,7 +1379,7 @@ func _building() -> bool:
 
 ## 판이 가리는 자리인지.
 func covered(rect: Rect2) -> bool:
-	for panel in [top, resource_panel, checklist, plaque, elite_panel, squad_row, context_panel, shelf, tray, build_button, command_tray, unit_panel, dock, flip, gate_summary, gate_panel, open_menu]:
+	for panel in [top, _left_summary, _left_toggle, resource_panel, checklist, plaque, elite_panel, squad_row, context_panel, shelf, tray, build_button, command_tray, unit_panel, dock, flip, gate_summary, gate_panel, open_menu]:
 		if is_instance_valid(panel) and panel.visible and panel.get_global_rect().intersects(rect):
 			return true
 	return false
@@ -1398,6 +1467,8 @@ func _refresh() -> void:
 	var left := maxf(0.0, GameTime.get_phase_duration() - GameTime.get_phase_elapsed())
 	date_label.text = "%d일차" % GameTime.get_day_number()
 	time_label.text = "%s 때까지 %d:%02d" % ["해 뜰" if night else "해 질", int(left) / 60, int(left) % 60]
+	_short_date.text = date_label.text
+	_short_time.text = time_label.text
 	var ghosts := DeathLedger.get_pending_records().size()
 	graves.visible = ghosts > 0
 	graves.text = "망령 %d" % ghosts
@@ -1440,20 +1511,26 @@ func _layout() -> void:
 	var side := SIDE * k
 	var floor_y := view.y - 16 * k
 	var gap := 10 * k
-	# 왼쪽 위
+	# 실제 판을 숨겨 접힌 자리에 마우스 입력 영역이 남지 않게 한다.
+	top.visible = not _left_folded
+	resource_panel.visible = not _left_folded
+	_left_summary.visible = _left_folded
+	_left_toggle.position = Vector2(side + 6 * k, 5 * k).round()
+	_left_summary.position = _left_toggle.position
+	_left_summary.size = Vector2.ZERO
 	top.size = Vector2.ZERO
 	top.position = Vector2(side, 0)
 	resource_panel.size = Vector2.ZERO
 	resource_panel.position = Vector2(side + 6 * k, dial.custom_minimum_size.y + 4 * k)
 	var placing := _building()
 	tray.visible = build_open and not placing and not battle
-	checklist.visible = not tray.visible and not placing
+	checklist.visible = not _left_folded and not tray.visible and not placing
 	checklist.position = Vector2(side + 6 * k, resource_panel.position.y + resource_panel.size.y + 10 * k)
 	if tray.visible:
-		tray.position = checklist.position
+		tray.position = Vector2(checklist.position.x, _left_summary.get_rect().end.y + gap) if _left_folded else checklist.position
 		tray.fit(floor_y - tray.position.y)
-	gate_summary.visible = battle and not gate_summary.text.is_empty()
-	gate_summary.size = Vector2(330 * k * LEFT, 0)
+	gate_summary.visible = not _left_folded and battle and not gate_summary.text.is_empty()
+	gate_summary.size = Vector2(330 * k * left_scale, 0)
 	# 길목 질문·원정·수리·습격이 동시에 떠도 제목과 성문 상태는 항상 화면 안에 둔다.
 	var room := floor_y - checklist.position.y - fold.get_combined_minimum_size().y - gap
 	if gate_summary.visible:
