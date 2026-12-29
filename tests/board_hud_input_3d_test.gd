@@ -215,7 +215,21 @@ func _build_board(main: Node, placement: Node) -> void:
 	await _key(KEY_B)
 	_check(ui.tray.is_visible_in_tree() and not placement.is_catalog_open(), "B opens the build board, not the old list")
 	var catalog: Array = placement.get_building_catalog().map(func(e): return e.asset_name)
-	_check(catalog.all(func(id): return ui.tray.find_child("Dock_move" if id == "move" else "Build_" + id, true, false) != null and (id == "move" or ResourceLoader.exists("res://ui/build/%s.png" % id))), "every catalog entry has a tile and a picture")
+	for id in catalog:
+		var tile := ui.tray.find_child("Dock_move" if id == "move" else "Build_" + id, true, false) as Button
+		var picture: Texture2D
+		if tile:
+			for connection in tile.draw.get_connections():
+				var draw: Callable = connection.callable
+				if draw.get_method() == &"_draw_entry":
+					picture = draw.get_bound_arguments()[1] as Texture2D
+		# 수정구 두 종류는 건설 전용 PNG 대신 비전 가루 아이콘을 그린다.
+		var valid := picture != null and picture.get_width() > 0 and picture.get_height() > 0
+		if id in ["gravity_orb", "rupture_orb"]:
+			valid = valid and picture == preload("res://scripts/item_icons.gd").texture_for("arcane_dust")
+		elif id != "move":
+			valid = valid and picture.resource_path == "res://ui/build/%s.png" % id
+		_check(valid, "catalog tile draws its picture: %s" % id)
 	for size in [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(1152, 648), Vector2i(1024, 768), Vector2i(960, 540), Vector2i(2560, 1080), Vector2i(1600, 900)]:
 		root.size = size
 		await _frames(4)
