@@ -81,7 +81,7 @@ func _apply_phase(phase: int) -> void:
 func _build_defense_buttons() -> void:
 	for zone in ZONE_ORDER:
 		var btn := Button.new()
-		btn.text = MercenaryData.DEFENSE_NAMES.get(zone, "?")
+		btn.text = DefensePosts3D.zone_gate_name(zone)
 		btn.pressed.connect(_emit_command.bind(TacticalCommandUI.Command.DEFENSE_ZONE, zone))
 		_defense_buttons[zone] = btn
 		(%DefenseZoneRow as HBoxContainer).add_child(btn)
@@ -119,7 +119,7 @@ func _refresh_gates(_gate: Node = null, _open: bool = false) -> void:
 			state_name = "BREACHED" if breached else "OPEN"
 		var row := HBoxContainer.new()
 		var label := Label.new()
-		label.text = "%s" % dir.to_upper()
+		label.text = DefensePosts3D.gate_name(dir)
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var state := Label.new()
 		state.text = state_name

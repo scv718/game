@@ -1023,7 +1023,7 @@ func _day_slats() -> Array:
 		if bench > 0:
 			out.append(["bench", _icon("dock_mercenary"), "맡은 자리가 없는 용병 %d" % bench, "편성", toggle_squad_window, false])
 		out.append_array(_prep_slats())
-		out.append(["report", _icon("threat"), "오늘 밤 서쪽에서 적 %d" % coming if coming > 0 else "오늘 밤 습격 없음", "길 보기", func(): _center_on(DefensePosts3D.point_of(get_tree(), "front")), false])
+		out.append(["report", _icon("threat"), "오늘 밤 북쪽에서 적 %d" % coming if coming > 0 else "오늘 밤 습격 없음", "길 보기", func(): _center_on(DefensePosts3D.point_of(get_tree(), "front")), false])
 		return out
 	var places: Array = Shelf.sites(get_tree())
 	if not places.any(func(s): return s is Farm3D):

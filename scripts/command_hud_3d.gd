@@ -1267,7 +1267,7 @@ func _tonight_preview() -> Array[String]:
 			strong += 1
 	out.append("오늘 밤 습격 예상")
 	for dir in counts:
-		out.append("%s %d" % [{"west": "서쪽", "north": "북쪽", "east": "동쪽", "south": "남쪽"}.get(dir, dir), counts[dir]])
+		out.append("%s %d" % [DefensePosts3D.approach_name(dir), counts[dir]])
 	if strong > 0:
 		out.append("강적 %d" % strong)
 	return out
@@ -1992,12 +1992,13 @@ func _zone_compass(current: int) -> void:
 	grid.add_theme_constant_override("v_separation", 4)
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	context.add_child(grid)
-	var cells := {1: MercenaryData.DefenseZone.NORTH, 3: MercenaryData.DefenseZone.WEST, 5: MercenaryData.DefenseZone.EAST, 7: MercenaryData.DefenseZone.SOUTH}
-	var names := {MercenaryData.DefenseZone.NORTH: "북", MercenaryData.DefenseZone.EAST: "동", MercenaryData.DefenseZone.SOUTH: "남", MercenaryData.DefenseZone.WEST: "서"}
+	# 버튼 위치도 화면 위쪽부터 시계 방향으로 북·동·남·서에 맞춘다.
+	var cells := {1: MercenaryData.DefenseZone.WEST, 5: MercenaryData.DefenseZone.NORTH,
+		7: MercenaryData.DefenseZone.EAST, 3: MercenaryData.DefenseZone.SOUTH}
 	for i in 9:
 		if cells.has(i):
 			var zone: int = cells[i]
-			var b := _button(names[zone], grid, _defend.bind(zone))
+			var b := _button(DefensePosts3D.zone_gate_name(zone).left(1), grid, _defend.bind(zone))
 			b.custom_minimum_size = Vector2(38, 30)
 			if zone == current:
 				b.add_theme_stylebox_override("normal", _frame(PALETTE.PRESSED, PALETTE.ACCENT))
@@ -2176,7 +2177,8 @@ func _gate_breached(gate: Node) -> void:
 
 
 func _gate_name(direction: String) -> String:
-	return {"north": "북문", "east": "동문", "south": "남문", "west": "서문"}.get(direction, direction)
+	var title := DefensePosts3D.gate_name(direction)
+	return title if not title.is_empty() else direction
 
 
 func _defense_core() -> Node:

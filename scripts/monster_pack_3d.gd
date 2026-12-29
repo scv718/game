@@ -141,4 +141,4 @@ func _hud_event(text: String, urgent: bool) -> void:
 
 
 func _dir_ko() -> String:
-	return {"west": "서쪽", "north": "북쪽", "east": "동쪽", "south": "남쪽"}.get(direction, direction)
+	return DefensePosts3D.approach_name(direction)

@@ -247,6 +247,10 @@ func _run() -> void:
 	_check(not overlay._map_container.visible and not overlay._region_panel.visible and overlay._frame.get_rect().encloses(map.get_rect()), "the continent covers the pages and stays inside the book")
 	_check(Data.GATES.keys().filter(map.gate_shown) == ["gate_w"], "only our own gate is shown at first")
 	_check(map._count.text == "이을 수 있는 길목 2곳", "the count leaves out the locked country")
+	_click(map, map.to_screen(Vector2(712, 1168)))
+	_check(map.selected == "gate_w" and Data.GATES.gate_w[0] == "서쪽 게이트", "the western gate keeps its map position and name")
+	_check(map._info.find_children("*", "Label", true, false).any(
+		func(l): return l.text.contains("우리 마을 북문으로")), "the western gate explains the north approach")
 	_click(map, map.to_screen(Data.SITES.red_gate[1]))
 	_check(map.selected == "red_gate" and map._info.get_children().any(func(n): return n is Label and n.text.contains("휴전")) and not map._info.has_node("LinkButton"), "clicking a locked place says why and offers no button")
 	_check(Data.roads().all(func(r): return map.road_state(r) != "open" or not (r.a in NEIGHBOR or r.b in NEIGHBOR)), "no road into the locked country looks open")

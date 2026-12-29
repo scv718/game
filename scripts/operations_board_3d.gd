@@ -20,8 +20,6 @@ const RED_INK := Color(0.66, 0.12, 0.08)
 const GOLD := Color(0.93, 0.76, 0.36)
 const ALLY := Color(0.20, 0.38, 0.72)
 const ENEMY := Color(0.72, 0.13, 0.10)
-const ZONE_NAMES := {MercenaryData.DefenseZone.NORTH: "북문", MercenaryData.DefenseZone.EAST: "동문",
-	MercenaryData.DefenseZone.SOUTH: "남문", MercenaryData.DefenseZone.WEST: "서문"}
 const DIR_ZONE := {"north": MercenaryData.DefenseZone.NORTH, "east": MercenaryData.DefenseZone.EAST,
 	"south": MercenaryData.DefenseZone.SOUTH, "west": MercenaryData.DefenseZone.WEST}
 
@@ -459,7 +457,7 @@ func _build_lanes() -> void:
 	var threats := threat_counts()
 	var towers := WatchTower3D.towers(get_tree())
 	var heading := Label.new()
-	heading.text = "서쪽 전선  ·  적은 왼쪽 포탈에서 들어와 1선부터 차례로 뚫는다"
+	heading.text = "북문 방어  ·  북쪽에서 몰려오는 적을 1선부터 막습니다"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heading.add_theme_color_override("font_color", Color("#c9bd98"))
 	_lanes.add_child(heading)
@@ -738,7 +736,7 @@ func assign(data: Dictionary, target: Dictionary) -> bool:
 func _target_name(target: Dictionary) -> String:
 	match str(target.get("type")):
 		"zone":
-			return ZONE_NAMES.get(int(target.zone), "") + " 진지"
+			return DefensePosts3D.zone_gate_name(int(target.zone)) + " 진지"
 		"post":
 			return _post_text(str(target.post))
 		"tower":

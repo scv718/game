@@ -60,8 +60,17 @@ func _run() -> void:
 	for i in 3:
 		await process_frame
 	var buttons: Array = hud.gate_list.find_children("*", "Button", true, false)
+	# 내부 방향은 저장과 이동에 쓰고, 성문 이름만 전투 화면의 위·오른쪽·아래·왼쪽을 따른다.
+	var titles := {"west": "북문", "north": "동문", "east": "남문", "south": "서문"}
+	for direction in titles:
+		var button := hud.gate_list.find_child("Gate_" + direction, true, false) as Button
+		var title: String = titles[direction]
+		_check(button != null and button.get_parent().find_children("*", "Label", true, false).any(
+			func(l): return l.text == title), "gate control %s displays %s" % [direction, title])
+		_check(DefensePosts3D.name_of(direction + "_gate") == title and StructureHealth3D.name_of(gates[direction]) == title,
+			"deployment and health agree on %s" % title)
 	var west_button = buttons.filter(func(b): return b.name == "Gate_west")  # 2026-12-03 UI v0.2: 이름은 옆 줄, 버튼은 열기/닫기
-	_check(not west_button.is_empty() and west_button[0].text.ends_with("열기"), "night gate list offers 서문 열기 (%s)" % str(buttons.map(func(b): return b.text)))
+	_check(not west_button.is_empty() and west_button[0].text.ends_with("열기"), "night gate list offers 북문 열기 (%s)" % str(buttons.map(func(b): return b.text)))
 	west_button[0].pressed.emit()
 	_check(west.is_open() and west.is_nav_link_enabled(), "pressing it opens the gate and turns the passage link on at once")
 

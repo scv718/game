@@ -3,8 +3,8 @@ class_name DefensePosts3D
 
 ## 방어 진지(2026-11-19, 사용자: "전장을 서쪽 한 곳으로 고정"). 적은 서쪽 포탈에서만 온다(북쪽 포탈 제거).
 ## 성문 네 곳 대신 서쪽 전선을 따라 겹겹이 진지를 둔다. 진지 = 방어 방향(zone, 전투 AI용) + 지키는 지점.
-## - 서쪽 전선(주): 전방 목책 → 군사 구역 → 서문 → 광장(최후 방어선)
-## - 예비: 북문·동문·남문(나중의 북쪽 침략·기습 대비)
+## - 주 전선: 전방 목책 → 군사 구역 → 북문 → 광장(최후 방어선)
+## - 예비: 동문·남문·서문. 표시만 전투 화면 기준이며 월드 방향과 저장 키는 그대로 쓴다.
 ## 부대는 squad["post"], 정예는 MercenaryData meta "post"(저장에 실림). 진지가 없으면 예전처럼 방향의 집결 지점.
 
 const WEST := MercenaryData.DefenseZone.WEST
@@ -13,12 +13,12 @@ const POSTS := {
 	"front": ["전방 목책", MercenaryData.DefenseZone.WEST, Vector2(-259.6, 2.0), true],
 	"camp": ["군사 구역", MercenaryData.DefenseZone.WEST, Vector2(-171.6, 2.0), true],
 	## 2026-11-29 사용자: 성벽 위는 진지가 아니다. 성벽 수비대(WallGarrison3D) 궁수가 밤마다 저절로 선다.
-	## 예전 저장의 "west_wall"은 POSTS에 없으니 서문(ZONE_DEFAULT)으로 돌아간다.
-	"west_gate": ["서문", MercenaryData.DefenseZone.WEST, null, true],
+	## 예전 저장의 "west_wall"은 POSTS에 없으니 북문(ZONE_DEFAULT)으로 돌아간다.
+	"west_gate": ["북문", MercenaryData.DefenseZone.WEST, null, true],
 	"square": ["광장", MercenaryData.DefenseZone.WEST, Vector2(-17.9, 4.0), true],
-	"north_gate": ["북문", MercenaryData.DefenseZone.NORTH, null, false],
-	"east_gate": ["동문", MercenaryData.DefenseZone.EAST, null, false],
-	"south_gate": ["남문", MercenaryData.DefenseZone.SOUTH, null, false],
+	"north_gate": ["동문", MercenaryData.DefenseZone.NORTH, null, false],
+	"east_gate": ["남문", MercenaryData.DefenseZone.EAST, null, false],
+	"south_gate": ["서문", MercenaryData.DefenseZone.SOUTH, null, false],
 }
 ## 진지가 없는 예전 배치(방향만)를 이름으로 보일 때 쓰는 기본 진지.
 const ZONE_DEFAULT := {MercenaryData.DefenseZone.WEST: "west_gate", MercenaryData.DefenseZone.NORTH: "north_gate",
@@ -27,6 +27,19 @@ const ZONE_DEFAULT := {MercenaryData.DefenseZone.WEST: "west_gate", MercenaryDat
 
 static func name_of(post: String) -> String:
 	return str(POSTS.get(post, [""])[0])
+
+
+static func gate_name(direction: String) -> String:
+	return name_of(direction + "_gate")
+
+
+static func zone_gate_name(zone: int) -> String:
+	return name_of(ZONE_DEFAULT.get(zone, ""))
+
+
+static func approach_name(direction: String) -> String:
+	var gate := gate_name(direction)
+	return gate.left(1) + "쪽" if not gate.is_empty() else direction
 
 
 static func zone_of(post: String) -> int:
@@ -81,7 +94,7 @@ static func spot(tree: SceneTree, rally_point: Vector3, zone: int, offset: Vecto
 const HOLD_DEPTH: Array[float] = [6.5, 11.0, 13.5]
 const HOLD_LANE := 3.4
 const HOLD_GAP := 3.2
-const HOLD_FILES := 6   # 더 넓히면 서문 안쪽 건물에 걸린다
+const HOLD_FILES := 6   # 더 넓히면 북문 안쪽 건물에 걸린다
 
 
 ## 진지가 지키는 마을 성문. 성문 진지가 아니거나 성문이 없는 장면은 null(예전 자리 그대로).

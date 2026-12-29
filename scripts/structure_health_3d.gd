@@ -85,7 +85,8 @@ static func is_down(node: Node) -> bool:
 
 static func name_of(node: Node) -> String:
 	if node is Gate3D:
-		return {"north": "북문", "east": "동문", "south": "남문", "west": "서문"}.get((node as Gate3D).get_direction(), "성문")
+		var title := DefensePosts3D.gate_name((node as Gate3D).get_direction())
+		return title if not title.is_empty() else "성문"
 	if node.is_in_group(TorchPost3D.GROUP):
 		return "횃불대"
 	if SiegeTarget3D.can_upgrade_wall(node):

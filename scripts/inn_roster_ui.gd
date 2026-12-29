@@ -57,11 +57,6 @@ const WORKPLACE_LABELS := {
 }
 
 
-## 2026-11-05 UI 정리: 방어 위치 한국어, 용병 목록은 스크롤(창 밖으로 넘치지 않게).
-const ZONE_KO := {MercenaryData.DefenseZone.NONE: "없음", MercenaryData.DefenseZone.NORTH: "북",
-	MercenaryData.DefenseZone.EAST: "동", MercenaryData.DefenseZone.SOUTH: "남", MercenaryData.DefenseZone.WEST: "서"}
-
-
 var k := 1.0
 var selected_id := ""
 var _tabs: TabContainer
@@ -636,7 +631,7 @@ func _build_defense_zone_row(m: MercenaryData) -> Control:
 	row.add_child(hint)
 	for zone in DEFENSE_ZONES:
 		var btn := Button.new()
-		btn.text = ZONE_KO.get(zone, "?")
+		btn.text = "없음" if zone == MercenaryData.DefenseZone.NONE else DefensePosts3D.zone_gate_name(zone).left(1)
 		btn.disabled = (m.defense_zone == zone)
 		btn.pressed.connect(_on_defense_zone_pressed.bind(m, zone))
 		row.add_child(btn)
