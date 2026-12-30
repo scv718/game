@@ -38,5 +38,9 @@ void fragment() {
 	}
 	float ember=step(.9988,hash(cell+vec2(71,9)))*(1.0-smoothstep(-.30,-.10,d));
 	col+=vec3(.21,.12,.29)*ember+vec3(.68,.12,.92)*haze*pulse+vec3(1.,.59,1.)*line+vec3(.68,.24,.86)*ray*pulse;
+	if (d > 0.0) {
+		float edge_gain = mix(.53, .82, 1.0-smoothstep(.01,.10,d));
+		col *= edge_gain;
+	}
 	ALBEDO=col;
 }
