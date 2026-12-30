@@ -19,6 +19,8 @@ var _was_paused := false
 var speed_buttons: Array[Button] = []
 const GAME_SPEEDS := [0.0, 1.0, 2.0]
 var _page_buttons: Dictionary = {}
+var _quit_button: Button
+var _quit_prompt: CenterContainer
 
 
 func _ready() -> void:
@@ -34,6 +36,10 @@ func _ready() -> void:
 		_build_display(resume_button.get_parent(), speed_slider.get_parent().get_index() + 1)
 	else:
 		_build_game_speed()
+		_quit_button = Button.new()
+		_quit_button.name = "QuitGame"
+		_quit_button.pressed.connect(_ask_quit)
+		resume_button.get_parent().add_child(_quit_button)
 	_build_pages()
 	get_viewport().size_changed.connect(_fit_options)
 	GameTime.time_scale_changed.connect(func(_scale: float): _refresh_game_speed())
@@ -84,7 +90,58 @@ func open() -> void:
 	resume_button.grab_focus()
 
 
+func _ask_quit() -> void:
+	if _quit_prompt != null:
+		return
+	var ko := GameSettings.locale == "ko"
+	var design := preload("res://scripts/command_theme.gd")
+	_quit_prompt = CenterContainer.new()
+	_quit_prompt.name = "QuitPrompt"
+	_quit_prompt.theme = panel.theme
+	$Backdrop.add_child(_quit_prompt)
+	_quit_prompt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", design.panel_box(20))
+	_quit_prompt.add_child(card)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 16)
+	card.add_child(content)
+	var title := Label.new()
+	title.text = "게임을 종료할까요?" if ko else "Quit the game?"
+	title.add_theme_font_size_override("font_size", 20)
+	content.add_child(title)
+	var warning := Label.new()
+	warning.text = "마지막 저장 이후의 진행 내용은 사라질 수 있습니다." if ko else "Progress since your last save may be lost."
+	content.add_child(warning)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 12)
+	content.add_child(actions)
+	var cancel := Button.new()
+	cancel.name = "CancelQuit"
+	cancel.text = "취소" if ko else "Cancel"
+	cancel.pressed.connect(close)
+	actions.add_child(cancel)
+	var confirm := Button.new()
+	confirm.name = "ConfirmQuit"
+	confirm.text = "종료" if ko else "Quit"
+	confirm.add_theme_color_override("font_color", design.BAD)
+	confirm.pressed.connect(get_tree().quit)
+	actions.add_child(confirm)
+	for button in [cancel, confirm]:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size = Vector2(150, 40)
+	panel.hide()
+	cancel.grab_focus()
+
+
 func close() -> void:
+	if _quit_prompt != null:
+		_quit_prompt.hide()
+		_quit_prompt.queue_free()
+		_quit_prompt = null
+		panel.show()
+		_quit_button.grab_focus()
+		return
 	visible = false
 	if _audio() != null and mute_check != null:
 		_audio().save_volumes()
@@ -160,7 +217,7 @@ func _show_page(id: String) -> void:
 	var column := resume_button.get_parent()
 	for row in column.get_children():
 		var key := str(row.name)
-		if key in ["GameSpeedRow", "SaveRow", "SaveStatus"]:
+		if key in ["GameSpeedRow", "SaveRow", "SaveStatus", "QuitGame"]:
 			row.visible = id == "Game"
 		elif key in ["DisplayRow", "ConfineMouse", "LanguageRow", "SpeedRow"]:
 			row.visible = id == "Display"
@@ -471,6 +528,8 @@ func _refresh_text(_locale: String = "") -> void:
 	resume_button.text = GameSettings.text("resume")
 	if from_title:
 		resume_button.text = "뒤로" if GameSettings.locale == "ko" else "Back"
+	else:
+		_quit_button.text = "게임 종료" if GameSettings.locale == "ko" else "Quit Game"
 	language_select.set_item_text(0, GameSettings.text("korean"))
 	language_select.set_item_text(1, GameSettings.text("english"))
 	_refresh_speed_value(GameSettings.camera_speed_multiplier)
