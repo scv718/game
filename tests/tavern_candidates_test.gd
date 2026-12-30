@@ -26,6 +26,11 @@ func _run() -> void:
 	current_scene = main
 	for i in 40:
 		await process_frame
+	var healer := MercenaryData.MercClass.HEALER
+	_check(not MercCandidates.CLASS_WEIGHTS.has(healer) and MercCandidates.looks_for_class(healer).is_empty(), "healers are unavailable for new hires and starters")
+	for look in ["grove_herbalist", "field_alchemist"]:
+		_check(MercCandidates.class_of_look(look) == healer, "%s retains the legacy healer class" % look)
+		_check(not MercCandidates.CLASS_WEIGHTS.keys().any(func(c): return look in MercCandidates.looks_for_class(c)), "%s is absent from every hiring pool including swordsmen" % look)
 	var today := MercCandidates.today(self)
 	_check(today.size() == 3, "tavern Lv.1 offers three candidates")
 	_check(today.all(func(c): return c.look in MercSprite3D.LOOKS and c.grade in MercCandidates.GRADES and int(c.cost) > 0), "candidates have looks, grades and gold cost")

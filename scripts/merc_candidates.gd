@@ -13,32 +13,31 @@ const GRADE_COLORS := {"common": "c9c2b0", "rare": "6fa8dc", "unique": "b07ad8",
 const GRADE_STATS := {"common": [100, 10, 20], "rare": [130, 13, 40], "unique": [165, 16, 70], "epic": [210, 20, 110], "legendary": [270, 26, 160]}
 ## 주점 레벨별 등급 가중치(common, rare, unique, epic, legendary)
 const WEIGHTS := {1: [60, 30, 9, 1, 0], 2: [40, 35, 18, 6, 1], 3: [25, 33, 25, 13, 4]}
-## 직업(2026-11-05): 검사 50% · 궁수 25% · 마법사 25%. 외형은 직업에 맞는 것만 쓴다.
-## 원거리(궁수·마법사)는 체력이 낮고(×0.75) 멀리서 쏜다. 감시탑에 올릴 수 있다.
-## 2026-11-21 사용자: "에린·이브는 힐러, 유나·하람은 마법사, 루카는 도적, 로웬은 창병, 제나는 전사(도끼)".
-## 직업 확률(합 100). 외형이 다 나간 직업은 건너뛰고 남은 직업에서 고른다.
+## 신규 영입 직업의 상대 가중치. 주점과 새 게임 기본 용병이 같은 추첨을 쓴다.
 const CLASS_WEIGHTS := {
 	MercenaryData.MercClass.SWORDSMAN: 34, MercenaryData.MercClass.WARRIOR: 8, MercenaryData.MercClass.LANCER: 8,
 	MercenaryData.MercClass.ROGUE: 8, MercenaryData.MercClass.ARCHER: 16, MercenaryData.MercClass.MAGE: 16,
-	MercenaryData.MercClass.HEALER: 10,
 }
-## 검사 외 직업의 외형. 여기 없는 외형은 모두 검사다.
+## 기존 저장에서만 쓰는 외형. 검사 후보에도 포함하지 않는다.
+const LEGACY_HEALER_LOOKS := ["grove_herbalist", "field_alchemist"]
+## 검사 외 신규 영입 직업의 외형.
 const CLASS_LOOKS := {
 	MercenaryData.MercClass.ARCHER: ["crossbow_ranger", "navy_musketeer", "feather_orbin"],   # 2026-12-03 짐승귀 궁수(비앙) 뺌(사용자: 수인 싫음). 예전 저장용 시트·이름은 남김
 	MercenaryData.MercClass.MAGE: ["greatstaff_mage", "dusk_cartographer", "mothbound_scholar", "rune_artificer", "temple_healer", "battle_medic",
 		"w2_spark_girl", "s2_tempest_witch", "f1_tsundere", "m1_lighter", "moon_selene", "eclipse_noxia"],
-	MercenaryData.MercClass.HEALER: ["grove_herbalist", "field_alchemist"],
 	MercenaryData.MercClass.ROGUE: ["dagger_shadow_scout", "shadow_neb"],
 	MercenaryData.MercClass.LANCER: ["polearm_lancer"],
 	MercenaryData.MercClass.WARRIOR: ["shortwand_elven_mage", "immortal_knight", "kardin_blade", "banner_harna"],
 }
 
 
-## 이 직업의 외형들(검사 = 다른 직업에 들지 않은 나머지).
+## 신규 영입 가능한 외형만 반환한다.
 static func looks_for_class(c: int) -> Array:
 	if CLASS_LOOKS.has(c):
 		return (CLASS_LOOKS[c] as Array).duplicate()
-	var taken := []
+	if c != MercenaryData.MercClass.SWORDSMAN:
+		return []
+	var taken := LEGACY_HEALER_LOOKS.duplicate()
 	for k in CLASS_LOOKS:
 		taken.append_array(CLASS_LOOKS[k])
 	return MercSprite3D.LOOKS.filter(func(l): return not taken.has(l))
@@ -46,6 +45,8 @@ static func looks_for_class(c: int) -> Array:
 
 ## 외형의 직업.
 static func class_of_look(look: String) -> int:
+	if look in LEGACY_HEALER_LOOKS:
+		return MercenaryData.MercClass.HEALER
 	for k in CLASS_LOOKS:
 		if look in CLASS_LOOKS[k]:
 			return k
