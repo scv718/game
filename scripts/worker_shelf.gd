@@ -114,6 +114,8 @@ static func block_reason(worker: WorkerData, site: Workplace3D) -> String:
 	if (site is Farm3D) != (worker.job == WorkerData.Job.FARMER):
 		return "농장 일은 농부만 할 수 있습니다" if site is Farm3D else "농부는 농장에서만 일합니다"
 	if WorkerRoster.get_workers_for_workplace(site).size() >= site.get_slot_capacity():
+		if site.get_meta("work_site", "") == "wild_herb":
+			return "약초 채집은 한 명만 맡습니다"
 		return "%s에 빈자리가 없습니다. 확장하면 늘어납니다" % title_of(site)
 	if site is Farm3D and WorkerRoster.get_actor(worker) != null:
 		return "일터에서 돌아오는 중입니다"
@@ -224,6 +226,16 @@ func fit(at: Vector2, bottom: float) -> void:
 	position = Vector2(at.x - size.x, at.y)
 
 
+func _open_site(site: Workplace3D) -> void:
+	if not is_instance_valid(site):
+		return
+	if site.get_meta("work_site", "") == "wild_herb":
+		var camera := get_tree().get_first_node_in_group("camera_controller_3d") as Node3D
+		if camera and not camera.is_focus_active():
+			camera.pan_camera(site.global_position - camera.global_position)
+	ui.select_structure(site)
+
+
 func _team(site: Workplace3D, crew: Array, reason: String, waiting: bool) -> void:
 	var team := PanelContainer.new()
 	team.name = "Rest" if site == null else "Site_%d" % site.get_instance_id()
@@ -233,10 +245,10 @@ func _team(site: Workplace3D, crew: Array, reason: String, waiting: bool) -> voi
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	team.add_child(row)
 	if site:
-		var title := _action(row, "%s  %d/%d" % [title_of(site), crew.size(), site.get_slot_capacity()], ui.select_structure.bind(site))
+		var title := _action(row, "%s  %d/%d" % [title_of(site), crew.size(), site.get_slot_capacity()], _open_site.bind(site))
 		title.name = "Workplace"
 		title.custom_minimum_size.x = 106 * k
-		title.tooltip_text = "일터에서 작업과 배치 확인"
+		title.tooltip_text = "약초 위치 보기 · 광부나 벌목꾼을 끌어 배치" if site.get_meta("work_site", "") == "wild_herb" else "일터에서 작업과 배치 확인"
 	else:
 		_label(row, "휴식  %d명" % crew.size(), 15).custom_minimum_size.x = 106 * k
 	var names := HFlowContainer.new()
@@ -246,7 +258,10 @@ func _team(site: Workplace3D, crew: Array, reason: String, waiting: bool) -> voi
 	for worker in crew:
 		_person(names, worker)
 	if crew.is_empty():
-		_label(names, "여기로 끌어 휴식" if not site else "배치 전", 14, Color("cfbba2"))
+		if site and site.get_meta("work_site", "") == "wild_herb":
+			_action(names, "위치 보기", _open_site.bind(site)).name = "ShowHerbs"
+		else:
+			_label(names, "여기로 끌어 휴식" if not site else "배치 전", 14, Color("cfbba2"))
 	if site and crew.size() < site.get_slot_capacity():
 		var text := "보내기" if waiting else ("농부 고용" if site is Farm3D else "고용  %d" % int(SITES.HIRE_COST.gold))
 		var hire := _action(row, text, ui.fill_site.bind(site), true)

@@ -278,26 +278,33 @@ func _build() -> void:
 	_reward_label.text = "-"
 	reward.add_child(_reward_label)
 	_reward_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var food := _section("식량 (1개 소모)", left)
+	var food := _section("식량 · 조리 음식은 인원당 1개", left)
 	_food_row = HFlowContainer.new()
 	_food_row.add_theme_constant_override("h_separation", 4)
 	food.add_child(_food_row)
-	var potion := _section("치유 물약 · 최대 %d개" % MAX_POTIONS, left)
-	for potion_id in PotionData.get_all_ids():
+	var potion := _section("전투 물약 · 최대 %d개" % MAX_POTIONS, left)
+	var scroll_bottles := ScrollContainer.new()
+	scroll_bottles.custom_minimum_size.y = 124
+	scroll_bottles.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	potion.add_child(scroll_bottles)
+	var bottles := VBoxContainer.new()
+	bottles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll_bottles.add_child(bottles)
+	for potion_id in PotionData.combat_ids():
 		var potion_row := HBoxContainer.new()
 		potion_row.add_theme_constant_override("separation", 4)
-		potion.add_child(potion_row)
+		bottles.add_child(potion_row)
 		ItemIcons.add_icon(potion_row, potion_id, 24)
 		var definition := PotionData.get_definition(potion_id)
 		var label := _label("", potion_row, 13)
-		label.tooltip_text = "%s · 체력 +%d" % [definition.display_name, definition.effect_amount]
+		label.tooltip_text = definition.description
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var minus := _button("−", potion_row)
 		minus.pressed.connect(_change_potions.bind(-1, potion_id))
 		var plus := _button("+", potion_row)
 		plus.pressed.connect(_change_potions.bind(1, potion_id))
 		_potion_rows[potion_id] = {"label": label, "minus": minus, "plus": plus}
-	_label("체력 30% 이하에서 자동 사용", potion, 12, DIM)
+	_label("용병별 전투당 한 병 · 미사용분 귀환", potion, 12, DIM)
 
 	# 오른쪽: 파티 편성
 	var right := VBoxContainer.new()
@@ -637,7 +644,9 @@ func _rebuild_food(prep: DungeonPreparation) -> void:
 	var current := prep.get_food_slot() if prep != null else ""
 	var res := _resources()
 	var shown := 0
-	for food_id in FOOD_NAMES.keys():
+	var meal_catalog := preload("res://scripts/meal_catalog.gd")
+	var ids: Array = res.food_ids() if res != null else FOOD_NAMES.keys()
+	for food_id in ids:
 		if food_id == "cooked_stew":
 			continue
 		var amount := 0
@@ -645,9 +654,12 @@ func _rebuild_food(prep: DungeonPreparation) -> void:
 			amount = int(res.get_food_count(food_id))
 		if amount <= 0 and food_id != current:
 			continue
-		var button := _button("%s ×%d" % [FOOD_NAMES[food_id], amount], _food_row)
+		var label: String = meal_catalog.meal_name(food_id) if meal_catalog.is_meal(food_id) else str(FOOD_NAMES.get(food_id, food_id))
+		var button := _button("%s ×%d" % [label, amount], _food_row)
 		var efficiency: int = res.get_food_efficiency(food_id) if res != null else 0
 		button.tooltip_text = "원정대 공격력 +%.1f%%" % (DungeonManager.food_attack_bonus(efficiency) * 100.0)
+		if meal_catalog.is_meal(food_id):
+			button.tooltip_text = meal_catalog.describe(food_id)
 		button.icon = ItemIcons.texture_for(food_id)
 		button.add_theme_constant_override("icon_max_width", 20)
 		button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -656,8 +668,6 @@ func _rebuild_food(prep: DungeonPreparation) -> void:
 		button.add_theme_stylebox_override("pressed", _frame(CARD_ON, DESIGN.GOLD, 6))
 		button.pressed.connect(select_food.bind(food_id))
 		shown += 1
-		if shown >= 3:
-			break
 	if shown == 0:
 		var text := "보유 식량 없음" if current == "" else "%s (재고 없음)" % FOOD_NAMES.get(current, current)
 		_label(text, _food_row, 13, DIM)

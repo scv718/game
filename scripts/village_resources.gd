@@ -1,5 +1,7 @@
 extends Node
 
+const Meals := preload("res://scripts/meal_catalog.gd")
+
 ## TASK-018-1: Food Data / Village Resource Integration.
 ## Keep the existing resource (wood/stone) structure and add a Food resource layer.
 ## raw edible ingredients can be consumed directly but with low efficiency,
@@ -36,6 +38,7 @@ var _amounts: Dictionary = {"wood": 0, "stone": 0}
 var _capacities: Dictionary = {}
 var _completed_transactions: Dictionary = {}
 var _transaction_busy := false
+var _known_meals: Array[String] = []
 
 const MAX_AMOUNT := 9223372036854775807
 
@@ -87,11 +90,12 @@ func has(resource_id: String, amount: int) -> bool:
 
 
 func spend(resource_id: String, amount: int) -> bool:
-	if _transaction_busy or not has(resource_id, amount):
+	if _transaction_busy or not has(resource_id, amount) or Meals.is_meal(resource_id) and amount > get_food_count(resource_id):
 		return false
 	if amount == 0:
 		return true
 	var current: int = get_amount(resource_id)
+	_consume_alternative(_amounts, resource_id, amount)
 	_amounts[resource_id] = current - amount
 	changed.emit(resource_id, _amounts[resource_id])
 	return true
@@ -111,9 +115,12 @@ func apply_transaction(debits: Dictionary, credits: Dictionary, request_id: Stri
 	for resource_id in debits:
 		var amount: int = debits[resource_id]
 		var current := get_amount(resource_id)
-		if amount > current:
+		var available := get_food_count(resource_id) if Meals.is_meal(resource_id) else current
+		if amount > available:
 			return _transaction_result(false, "insufficient_stock", request_id)
 		next_amounts[resource_id] = current - amount
+		if not context.get("potion_sale", false):
+			_consume_alternative(next_amounts, resource_id, amount)
 	for resource_id in credits:
 		var amount: int = credits[resource_id]
 		var current: int = int(next_amounts.get(resource_id, 0))
@@ -123,6 +130,12 @@ func apply_transaction(debits: Dictionary, credits: Dictionary, request_id: Stri
 		if amount > 0 and capacity >= 0 and current + amount > capacity:
 			return _transaction_result(false, "capacity_exceeded", request_id)
 		next_amounts[resource_id] = current + amount
+	if context.get("kind") == "market_buy" and context.get("resource_id") in PotionData.MARKET_HERBS:
+		var left := PotionCraftService.market_remaining(self)
+		if int(context.amount) > left:
+			return _transaction_result(false, "herb_limit", request_id)
+		next_amounts["_herb_day"] = get_node("/root/GameTime").get_day_number() if is_inside_tree() else 1
+		next_amounts["_herb_bought"] = 4 - left + int(context.amount)
 	var before := _amounts
 	_transaction_busy = true
 	_amounts = next_amounts
@@ -158,7 +171,30 @@ func _transaction_result(ok: bool, code: String, request_id: String) -> Dictiona
 
 ## True if food_id is a defined Food item in FOOD_DEFS.
 func is_food(food_id: String) -> bool:
-	return FOOD_DEFS.has(food_id)
+	return FOOD_DEFS.has(food_id) or Meals.is_meal(food_id)
+
+
+func food_ids() -> Array:
+	return FOOD_DEFS.keys() + Meals.combo_ids()
+
+
+func remember_meal(id: String) -> bool:
+	if Meals.pair(id).is_empty():
+		return false
+	if id not in _known_meals:
+		_known_meals.append(id)
+	return true
+
+
+func known_meals() -> Array[String]:
+	return _known_meals.duplicate()
+
+
+func restore_meal_history(ids: Array) -> void:
+	_known_meals.clear()
+	for id in ids:
+		if id is String:
+			remember_meal(id)
 
 
 ## Food stock query. Unknown food_id returns 0.
@@ -168,7 +204,11 @@ func get_food(food_id: String) -> int:
 
 ## Returns current count of a given food item.
 func get_food_count(food_id: String) -> int:
-	return get_food(food_id)
+	var count := get_food(food_id)
+	if count == 0 or not Meals.is_meal(food_id) or not is_inside_tree():
+		return count
+	var prep := get_tree().get_first_node_in_group("night_prep")
+	return maxi(0, count - int(prep.reserved_food_count(food_id))) if prep != null else count
 
 
 ## Adds to the food stock. Only defined foods are allowed; non-positive amounts are ignored.
@@ -191,7 +231,7 @@ func remove_food(food_id: String, amount: int) -> bool:
 func get_food_category(food_id: String) -> int:
 	if not is_food(food_id):
 		return -1
-	return int(FOOD_DEFS[food_id].get("category", FoodCategory.RAW_EDIBLE))
+	return int(FOOD_DEFS[food_id].category) if FOOD_DEFS.has(food_id) else FoodCategory.COOKED_MEAL
 
 
 ## True if the food is a raw edible ingredient.
@@ -206,9 +246,7 @@ func is_cooked(food_id: String) -> bool:
 
 ## Consumption efficiency metadata. raw is low, cooked higher. Undefined food returns 0.
 func get_food_efficiency(food_id: String) -> int:
-	if not is_food(food_id):
-		return 0
-	return int(FOOD_DEFS[food_id].get("efficiency", 0))
+	return int(FOOD_DEFS[food_id].efficiency) if FOOD_DEFS.has(food_id) else Meals.nutrition(food_id)
 
 
 ## Returns the ids of all foods defined as raw edible (query of immediately edible items).
@@ -303,3 +341,11 @@ func is_resource_overflowing(resource_id: String) -> bool:
 		return false
 	
 	return current > capacity
+
+
+## 구 저장은 전부 판매 가능하다. 대체식 재고는 실제 사용 시 먼저 소진한다.
+func _consume_alternative(ledger: Dictionary, key: String, count: int) -> void:
+	if key in ["potion:strength_draught", "potion:iron_skin_tonic"]:
+		var field := "unsellable:" + key.trim_prefix("potion:")
+		if ledger.has(field):
+			ledger[field] = maxi(0, int(ledger[field]) - count)

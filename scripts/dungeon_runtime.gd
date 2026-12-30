@@ -86,9 +86,11 @@ var _last_run_id := ""
 ## 전투 사망 후 결과 판정이 이번 프레임 끝에 예약되어 있는지(중복 예약 방지).
 var _outcome_check_queued := false
 var _arena_nav_map := RID()
-var _provisions := MercenaryPotionService.new()
+var _packed_regular := {}
 var _packed_potions: Array = []
 var _food_attack_multiplier := 1.0
+var _meal_effects := {}
+const Meals := preload("res://scripts/meal_catalog.gd")
 var _auto_retreat := false
 var _retreating := false
 
@@ -206,12 +208,15 @@ func begin_run(dungeon_id: String) -> bool:
 		return false
 	var prep := DungeonPreparationManager.get_preparation(dungeon_id)
 	if prep == null:
+		DungeonManager.open_run_food(dungeon_id, false)
 		return false
 	var member_ids := prep.get_member_ids()
 	if member_ids.is_empty():
+		DungeonManager.open_run_food(dungeon_id, false)
 		return false
 	var scene: PackedScene = load(ARENA_SCENE)
 	if scene == null:
+		DungeonManager.open_run_food(dungeon_id, false)
 		return false
 	_run_id = DungeonManager.get_current_run_id(dungeon_id)
 	_returned_alive_ids = []
@@ -224,18 +229,23 @@ func begin_run(dungeon_id: String) -> bool:
 			var brazier_glow := _arena.get_node(light_name) as OmniLight3D
 			brazier_glow.light_color = Color(0.57, 0.43, 1.0)
 	_arena_nav_map = _arena.get_node("NavigationManager3D").get_navigation_map()
-	_provisions.resources = VillageResources
-	_packed_potions = prep.get_potion_slots()
-	_food_attack_multiplier = 1.0 + DungeonManager.food_attack_bonus(VillageResources.get_food_efficiency(prep.get_food_slot()))
+	if not _pack_bottles(prep.get_potion_slots()):
+		DungeonManager.open_run_food(dungeon_id, false)
+		_cleanup_arena()
+		_run_id = ""
+		return false
+	_food_attack_multiplier = 1.0
+	_meal_effects.clear()
 	_auto_retreat = bool(prep.get_metadata().get("auto_retreat", false))
 	_retreating = false
 	if spawn_party(member_ids) > 0:
-		_apply_battle_start_potions()
 		spawn_enemies_for_dungeon(dungeon_id)
 	if _party_actors.is_empty():
+		_return_bottles()
 		# 파티가 전혀 spawn되지 않으면(전원 dead 등) 실패로 간주하고 rollback.
 		_cleanup_arena()
 		_run_id = ""
+		DungeonManager.open_run_food(dungeon_id, false)
 		return false
 	# TASK-027-4: 파티를 encounter rally로 진군시켜 기존 auto combat으로 교전시킨다.
 	_activate_encounter_advance()
@@ -246,7 +256,17 @@ func begin_run(dungeon_id: String) -> bool:
 	# evaluate_outcome()으로 결정되는 순간(RESOLVED)이 정확히 1회 오도록 한다.
 	_set_phase(RunPhase.DEPLOYMENT)
 	if get_alive_enemy_count() > 0:
+		var food := DungeonManager.open_run_food(dungeon_id, true)
+		_meal_effects = Meals.effects(food)
+		if _meal_effects.is_empty():
+			_food_attack_multiplier += DungeonManager.food_attack_bonus(VillageResources.get_food_efficiency(food))
+		for actor in _party_actors.values():
+			actor.expedition_attack_multiplier = _food_attack_multiplier
+			actor.meal_effects = _meal_effects.duplicate()
+		_apply_battle_start_potions()
 		_set_phase(RunPhase.COMBAT)
+	else:
+		DungeonManager.open_run_food(dungeon_id, false)
 	encounter_started.emit(dungeon_id)
 	# 적이 하나도 spawn되지 않은 run도 판정 경로를 거치게 한다(미해소 방치 방지).
 	_queue_outcome_check()
@@ -274,7 +294,7 @@ func end_run() -> int:
 	_party_actors.clear()
 	removed += _enemy_actors.size()
 	_enemy_actors.clear()
-	_packed_potions.clear()
+	_return_bottles()
 	_arena_nav_map = RID()
 	_retreating = false
 	_active = false
@@ -451,8 +471,8 @@ func spawn_party(member_ids: Array) -> int:
 		if mercenary.is_ranged():
 			actor.position.z += 3.0
 		actor.defense_point = _arena_point(actor.position)
-		actor.expedition_attack_multiplier = _food_attack_multiplier
 		actor.expedition_potion_use = _use_packed_potion
+		actor.expedition_bottles = _packed_potions
 		_arena.add_child(actor)
 		_use_arena_navigation(actor)
 		# 전투로 사망한 Actor는 추적에서 즉시 제거해 freed reference가 cleanup에
@@ -509,6 +529,21 @@ func _use_arena_navigation(actor: Node) -> void:
 
 
 ## 2026-11-17 버프 물약: 챙겨 간 버프 물약을 전투 시작 때 파티원에게 한 병씩 먹인다(같은 종류는 아직 안 마신 사람부터).
+func _pack_bottles(bottles: Array) -> bool:
+	if not _packed_potions.is_empty():
+		return false
+	var need := {}
+	for pid in bottles:
+		var key := PotionCraftService.STOCK_PREFIX + str(pid)
+		need[key] = int(need.get(key, 0)) + 1
+	var regular := PotionCraftService.packed_regular(VillageResources, need)
+	if not need.is_empty() and not VillageResources.apply_transaction(need, {}).ok:
+		return false
+	_packed_regular = regular
+	_packed_potions.assign(bottles)
+	return true
+
+
 func _apply_battle_start_potions() -> void:
 	var drank := {}
 	var keep: Array = []
@@ -520,31 +555,39 @@ func _apply_battle_start_potions() -> void:
 		var target: MercenaryActor3D = null
 		for member_id in _party_actors:
 			var actor: MercenaryActor3D = _party_actors[member_id]
-			if is_instance_valid(actor) and not drank.has("%s/%s" % [member_id, potion_id]):
+			if is_instance_valid(actor) and actor.alive and not drank.has(member_id):
 				target = actor
-				drank["%s/%s" % [member_id, potion_id]] = true
+				drank[member_id] = true
 				break
 		if target == null:
 			keep.append(potion_id)
 			continue
-		var effect := _provisions.consume_battle_start(str(potion_id))
-		if effect.is_empty():
-			keep.append(potion_id)
-			continue
-		target.apply_potion_buff(int(effect.effect_type), int(effect.amount))
-	_packed_potions = keep
+		target.apply_potion_buff(data.effect_type, data.effect_amount)
+		target._potion_consumed = true
+	_packed_potions.assign(keep)
+
+
+func _return_bottles() -> void:
+	if _packed_potions.is_empty():
+		return
+	var credit := {}
+	PotionCraftService.add_returns(credit, _packed_potions, _packed_regular)
+	if VillageResources.apply_transaction({}, credit).ok:
+		_packed_potions.clear()
+		_packed_regular.clear()
 
 
 func _use_packed_potion(current_hp: int, max_hp: int) -> Dictionary:
+	if current_hp <= 0 or current_hp * 10 > max_hp * 3:
+		return {}
 	for i in _packed_potions.size():
-		var result := _provisions.auto_consume_slot(str(_packed_potions[i]), current_hp, max_hp)
-		if result.get("ok", false):
+		var data := PotionData.get_definition(str(_packed_potions[i]))
+		if data != null and data.effect_type == PotionData.EffectType.HEAL:
 			_packed_potions.remove_at(i)
-			return result
+			return {"ok": true, "new_hp": mini(max_hp, current_hp + data.effect_amount)}
 	return {}
 
 
-## data-driven encounter 정의를 encounter_id 순서대로 enemy desc 목록으로 합친다.
 func _collect_enemies(encounter_ids: Array) -> Array:
 	var out: Array = []
 	for encounter_id in encounter_ids:

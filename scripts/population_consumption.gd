@@ -42,6 +42,7 @@ var _worker_roster: Node = null
 var _mercenary_roster: Node = null
 
 var _last_tick: Dictionary = {}
+var last_consumed_day := 0
 
 signal consumption_tick(result: Dictionary)
 
@@ -67,10 +68,11 @@ func configure_sources(resident_fn: Callable, worker_fn: Callable, mercenary_fn:
 
 
 ## DAY 진입 시 인구 소비 tick 1회 실행. NIGHT 진입은 무시한다.
-func _on_phase_changed(phase: int, _day_number: int) -> void:
+func _on_phase_changed(phase: int, day_number: int) -> void:
 	if _game_time == null:
 		return
-	if int(phase) == int(_game_time.Phase.DAY):
+	if int(phase) == int(_game_time.Phase.DAY) and day_number != last_consumed_day:
+		last_consumed_day = day_number
 		consume_tick()
 
 
@@ -158,7 +160,7 @@ func _consume_to_meet_demand(remaining: int) -> Dictionary:
 			var eff := int(_resources.get_food_efficiency(food_id))
 			if eff <= 0:
 				continue
-			var stock := int(_resources.get_food(food_id))
+			var stock := int(_resources.get_food_count(food_id))
 			if stock <= 0:
 				continue
 			var needed: int = (remaining + eff - 1) / eff
@@ -178,11 +180,19 @@ func _food_ids_by_category(category: int) -> Array[String]:
 	var out: Array[String] = []
 	if _resources == null:
 		return out
-	var defs: Dictionary = _resources.FOOD_DEFS
-	for food_id in defs.keys():
-		if int(defs[food_id].get("category", -1)) == category:
+	for food_id in _resources.food_ids():
+		if int(_resources.get_food_category(food_id)) == category:
 			out.append(str(food_id))
 	return out
+
+
+func available_nutrition() -> int:
+	if _resources == null:
+		return 0
+	var total := 0
+	for id in _resources.food_ids():
+		total += int(_resources.get_food_count(id)) * int(_resources.get_food_efficiency(id))
+	return total
 
 
 func _cooked_category() -> int:

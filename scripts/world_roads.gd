@@ -11,6 +11,8 @@ signal changed
 const Data := preload("res://scripts/world_roads_data.gd")
 const Self := preload("res://scripts/world_roads.gd")
 const Events := preload("res://scripts/road_events.gd")
+const Herbs := preload("res://scripts/regional_herbs_data.gd")
+const SHADELEAF_STOCK := PotionCraftService.STOCK_PREFIX + "shadeleaf_draught"
 const GROUP := "world_roads"
 
 var _linked := {Data.HOME: true}
@@ -24,6 +26,7 @@ var parties: Array = []
 var _serial := 0      # 일행 id
 var _trips := 0       # 해가 져서 정말 떠난 일행 수
 var _caravans := 0
+var _herb_ready_day := {}
 var _seen: Array = []   # 본 이벤트. 그 땅의 것을 다 보면 다시 나온다
 ## 이웃 나라 길이 열렸는지. 휴전 규칙이 생기면 여기만 true로 바꾼다. 이미 이은 길은 잠겨 있어도 그대로 쓴다.
 var neighbor_open := false:
@@ -75,15 +78,17 @@ func _day_now() -> bool:
 
 ## to까지 길을 잇는 계획 {route, clock, new, cost, risk, foes, nights, lands}. 갈 수 없으면 {}.
 ## 이어진 길에서 가장 가까운 길로 가고, 지나는 새 길목을 모두 잇는다. 잠긴 이웃 나라는 지나지 않는다.
-func plan(to: String) -> Dictionary:
-	if not Data.SITES.has(to) or is_linked(to) or is_locked(to):
+func plan(to: String, harvest := false, shade_segment := "") -> Dictionary:
+	if not Data.SITES.has(to) or is_locked(to) or (is_linked(to) and not harvest):
+		return {}
+	if harvest and (to == Data.HOME or not Herbs.SITES.has(to)):
 		return {}
 	# 이은 길은 거의 무게가 없다: 새 길이 가장 짧은 쪽을 고르고, 같으면 덜 걷는 쪽.
 	var legs: Array = Data.legs(Data.HOME, to, func(road, next):
 		return INF if is_locked(next) else road.length * (0.001 if is_linked(road.a) and is_linked(road.b) else 1.0))
 	if legs.is_empty():
 		return {}
-	var out := {"route": [Data.HOME], "clock": [0.0], "new": [], "cost": {}, "risk": 0.0, "lands": {}}
+	var out := {"route": [Data.HOME], "clock": [0.0], "new": [], "cost": {}, "risk": 0.0, "lands": {}, "risk_segments": {}}
 	var t := 0.0
 	for leg in legs:
 		var fresh := not (is_linked(leg.a) and is_linked(leg.b))
@@ -93,13 +98,26 @@ func plan(to: String) -> Dictionary:
 		var risk := Data.road_risk(leg.road, fresh)
 		var land := Data.land(leg.road)
 		out.risk += risk
+		out.risk_segments[leg.b] = risk
 		out.lands[land] = out.lands.get(land, 0.0) + risk
 		if not is_linked(leg.b):
 			out.new.append(leg.b)
 			var cost := Data.cost(leg.b)
 			for resource in cost:
 				out.cost[resource] = out.cost.get(resource, 0) + cost[resource]
-	out.risk = 0.0 if _first_trip() else _tidy(minf(out.risk, Data.RISK_MAX))
+	if _first_trip():
+		out.risk_segments.clear()
+		out.risk = 0.0
+	var base_risk := minf(out.risk, Data.RISK_MAX)
+	var reduced_risk := minf(out.risk - float(out.risk_segments.get(shade_segment, 0.0)) * 0.25, Data.RISK_MAX)
+	if _tidy(reduced_risk) < _tidy(base_risk):
+		out.cost[SHADELEAF_STOCK] = 1
+		out.shade_segment = shade_segment
+		out.risk = reduced_risk
+	out.risk = _tidy(minf(out.risk, Data.RISK_MAX))
+	if harvest:
+		out.cost["gold"] = int(out.cost.get("gold", 0)) + Herbs.SITES[to].fee
+		out.harvest = Herbs.SITES[to].stock.duplicate()
 	out.nights = ceili(t + minf(t / 2.0, 1.0))
 	out.foes = Data.BANDIT_COUNTS.filter(func(row): return Data.home_distance(to) < row[0])[0][1]
 	return out
@@ -125,13 +143,39 @@ func party(id: int) -> Dictionary:
 	return {}
 
 
+## 현재 수확량과 예약·재생 상태를 함께 읽는다.
+func harvest_status(site: String) -> Dictionary:
+	if not Herbs.SITES.has(site):
+		return {}
+	var entry: Dictionary = Herbs.SITES[site]
+	var ready := int(_herb_ready_day.get(site, _today()))
+	var active := harvest_party_on(site)
+	return {"stock": entry.stock.duplicate(), "ready": ready, "days": maxi(0, ready - _today()),
+		"party": active.get("id", 0), "fee": entry.fee, "regrow": entry.regrow}
+
+
+func harvest_party_on(site: String) -> Dictionary:
+	for p in parties:
+		if p.to == site and p.has("harvest"):
+			return p
+	return {}
+
+
 ## 못 보내는 이유("" = 보낼 수 있음).
-func party_block(to: String, escorts: Array = []) -> String:
-	if is_linked(to):
+func party_block(to: String, escorts: Array = [], harvest := false, shade_segment := "") -> String:
+	if is_linked(to) and not harvest:
 		return "이미 이어져 있습니다"
 	if is_locked(to):
 		return "이웃 나라와 휴전해야 지날 수 있습니다"
-	var way := plan(to)
+	if harvest:
+		var status := harvest_status(to)
+		if status.is_empty() or to == Data.HOME:
+			return "채집 일행을 보낼 수 없는 곳입니다"
+		if status.party != 0:
+			return "이미 채집 일행이 예약했습니다"
+		if status.days > 0:
+			return "%d일차 아침에 다시 자랍니다" % status.ready
+	var way := plan(to, harvest, shade_segment)
 	if way.is_empty():
 		return "갈 수 있는 길이 없습니다"
 	if way.new.any(func(id): return not party_on(id).is_empty()):
@@ -152,35 +196,42 @@ func _short_of(cost: Dictionary) -> String:
 	for resource in cost:
 		var missing: int = cost[resource] - _res().get_amount(resource)
 		if missing > 0:
-			short.append("%s %d" % [Events.NAMES[resource], missing])
+			short.append("%s %d" % [Events.NAMES.get(resource, "그늘잎 물약" if resource == SHADELEAF_STOCK else resource), missing])
 	return "" if short.is_empty() else "%s 부족" % ", ".join(short)
 
 
-func send_party(to: String, escorts: Array = []) -> bool:
-	if party_block(to, escorts) != "":
+func send_party(to: String, escorts: Array = [], harvest := false, shade_segment := "") -> bool:
+	if party_block(to, escorts, harvest, shade_segment) != "":
 		return false
-	var p := plan(to)
-	if not _res().apply_transaction(p.cost, {}).ok:
-		return false
-	_serial += 1
+	var p := plan(to, harvest, shade_segment)
 	p.erase("lands")
-	p.merge({"id": _serial, "to": to, "sent": _today(), "late": 0, "escorts": escorts.duplicate(), "trip": 0,
+	p.erase("risk_segments")
+	p.merge({"id": _serial + 1, "to": to, "sent": _today(), "late": 0, "escorts": escorts.duplicate(), "trip": 0,
 		"hit": 0, "ask_on": 0, "ask": "", "tired": 0, "bag": {}, "news": ""})
-	parties.append(p)
+	var registered: Dictionary = _res().apply_transaction(p.cost, {}, "", func() -> bool:
+		_serial = int(p.id)
+		parties.append(p)
+		return true)
+	if not registered.ok:
+		return false
 	changed.emit()
 	return true
 
 
-## 떠난 날 해가 지기 전에만. 실은 것을 모두 돌려받는다.
+## 떠난 날 해가 지기 전에만 되돌릴 수 있다.
 func can_cancel(p: Dictionary) -> bool:
 	return not p.is_empty() and p.trip == 0 and _day_now()
 
 
 func cancel_party(id: int) -> bool:
 	var p := party(id)
-	if not can_cancel(p) or not _res().apply_transaction({}, p.cost).ok:
+	if not can_cancel(p):
 		return false
-	parties.erase(p)
+	var cancelled: Dictionary = _res().apply_transaction({}, p.cost, "", func() -> bool:
+		parties.erase(p)
+		return true)
+	if not cancelled.ok:
+		return false
 	changed.emit()
 	return true
 
@@ -394,6 +445,8 @@ func choose(id: int, index: int) -> bool:
 
 ## 닿은 길목을 잇고, 돌아올 날이면 돌아온다.
 func _walk(p: Dictionary) -> void:
+	if not parties.has(p):
+		return
 	var opened: Array = p.new.filter(func(id): return _today() >= arrive_day(p, id))
 	for id in opened:
 		_linked[id] = true
@@ -403,15 +456,29 @@ func _walk(p: Dictionary) -> void:
 		if line != "":
 			_tell("%s 일행: %s" % [_name_of(p.to), line], false)
 		return
-	if not _res().apply_transaction({}, p.bag).ok:
-		return   # 창고가 가득 차 넣지 못하면 다음 날 아침에 다시 온다
+	var delivery: Dictionary = p.bag.duplicate()
+	var herbs: Dictionary = p.get("harvest", {})
+	for resource in herbs:
+		delivery[resource] = int(delivery.get(resource, 0)) + int(herbs[resource])
+	var arrived: Dictionary = _res().apply_transaction({}, delivery, "", _register_return.bind(p))
+	if not arrived.ok:
+		p.waiting_for_storage = true
+		return
 	var tired: int = p.tired + (1 if _today() - p.sent >= Data.TIRED_NIGHTS else 0)
 	if tired > 0:
 		for m in escorts_of(p):
 			m.set_meta(MercCare3D.FATIGUE, MercCare3D.fatigue(m) - Data.TIRED * tired)
-	parties.erase(p)
-	var parts := ["%s 일행이 돌아왔습니다" % _name_of(p.to), line, "" if p.bag.is_empty() else "가져온 것: " + Events.goods(p.bag)]
+	var parts := ["%s 일행이 돌아왔습니다" % _name_of(p.to), line,
+		"" if p.bag.is_empty() else "가져온 것: " + Events.goods(p.bag),
+		"" if herbs.is_empty() else "채집 입고: " + Herbs.describe(herbs)]
 	_tell(". ".join(parts.filter(func(s): return s != "")), false)
+
+
+func _register_return(p: Dictionary) -> bool:
+	if p.has("harvest"):
+		_herb_ready_day[p.to] = _today() + int(Herbs.SITES[p.to].regrow)
+	parties.erase(p)
+	return true
 
 
 ## day에 일행이 있는 자리 {road, a, b, part: a에서 b로 간 비율}. 떠난 날은 길에 막 들어선 자리다.
@@ -526,7 +593,7 @@ static func _tidy(value: float) -> float:
 
 func to_snapshot() -> Dictionary:
 	return {"linked": _linked.keys(), "caravan": caravan.duplicate(), "neighbor_open": neighbor_open, "parties": parties.duplicate(true),
-		"serial": _serial, "trips": _trips, "caravans": _caravans, "seen": _seen.duplicate()}
+		"serial": _serial, "trips": _trips, "caravans": _caravans, "seen": _seen.duplicate(), "herb_ready_day": _herb_ready_day.duplicate()}
 
 
 ## 예전 저장({})은 이은 길도 나간 상단과 일행도 없고 이웃 나라가 잠긴 것으로 읽는다. 지금 지도에 없는 길목은 버린다.
@@ -536,7 +603,11 @@ func from_snapshot(data: Dictionary) -> void:
 		if Data.SITES.has(id):
 			_linked[id] = true
 	caravan = (data.get("caravan", {}) as Dictionary).duplicate()
-	parties = data.get("parties", []).filter(func(p): return p.route.all(func(id): return Data.SITES.has(id))).map(func(p): return p.duplicate(true))
+	parties = data.get("parties", []).filter(func(p): return p.route.all(func(id): return Data.SITES.has(id)) and (not p.has("harvest") or Herbs.SITES.has(p.to))).map(func(p): return p.duplicate(true))
+	_herb_ready_day = {}
+	for id in data.get("herb_ready_day", {}):
+		if Herbs.SITES.has(id) and id != Data.HOME:
+			_herb_ready_day[id] = int(data.herb_ready_day[id])
 	_serial = data.get("serial", 0)
 	_trips = data.get("trips", 0)
 	_caravans = data.get("caravans", 0)

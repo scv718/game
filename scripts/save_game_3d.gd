@@ -205,6 +205,8 @@ func capture() -> Dictionary:
 		"day": time.get_day_number(),
 		"elapsed": time.get_phase_elapsed(),
 		"resources": res._amounts.duplicate(true),
+		"meal_history": res.known_meals(),
+		"food_consumed_day": _node("PopulationConsumption").last_consumed_day,
 		"capacities": res._capacities.duplicate(true),
 		"inn_level": _node("InnCapacity").get_level(),
 		"threat": _node("ThreatSystem").to_snapshot(),
@@ -229,6 +231,9 @@ func capture() -> Dictionary:
 	for n in get_tree().get_nodes_in_group("work_sites_3d"):
 		site_levels[str(n.get_meta("work_site", ""))] = int(n.get_meta("site_level", 1))
 	data["site_levels"] = site_levels
+	var meadow := preload("res://scripts/medieval_quarry_site_3d.gd").find_site(get_tree(), "wild_herb")
+	if meadow != null:
+		data["herb_meadow"] = meadow.snapshot()
 	world.erase("built_nodes")
 	data["squads"] = _capture_squads()
 	var spawner := _spawner()
@@ -495,6 +500,8 @@ func apply(data: Dictionary) -> void:
 
 	var res := _node("VillageResources")
 	res._amounts = (data.get("resources", {}) as Dictionary).duplicate(true)
+	res.restore_meal_history(data.get("meal_history", []))
+	_node("PopulationConsumption").last_consumed_day = int(data.get("food_consumed_day", time.get_day_number()))
 	res._capacities = (data.get("capacities", {}) as Dictionary).duplicate(true)
 	for id in res._amounts:
 		res.changed.emit(id, int(res._amounts[id]))
@@ -525,6 +532,9 @@ func apply(data: Dictionary) -> void:
 		if site_node != null:
 			preload("res://scripts/medieval_quarry_site_3d.gd").set_level(site_node, int(levels[kind]))
 	_apply_workers(data.get("workers", []), built_nodes)
+	var meadow := preload("res://scripts/medieval_quarry_site_3d.gd").find_site(get_tree(), "wild_herb")
+	if meadow != null:
+		meadow.restore(data.get("herb_meadow", {}))
 	_apply_squads(data.get("squads", {}))
 	NightPrep.service(get_tree()).from_snapshot(data.get("night_prep", {}))
 	_apply_enemies(data.get("enemies", {}))

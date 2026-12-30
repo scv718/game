@@ -266,7 +266,18 @@ func take_rune_damage(amount: int) -> void:
 	_receive_hp(amount)
 
 
+func take_direct_brew_hit(amount: int, attacker: MercenaryActor3D, skill: bool) -> void:
+	var previous := _damage_source
+	_damage_source = attacker
+	_resolve_damage(amount, true, skill)
+	_damage_source = previous
+
+
 func take_damage(amount: int) -> void:
+	_resolve_damage(amount, false, false)
+
+
+func _resolve_damage(amount: int, direct: bool, skill: bool) -> void:
 	var source := _damage_source
 	_damage_source = null
 	if not alive or amount <= 0:
@@ -282,8 +293,13 @@ func take_damage(amount: int) -> void:
 		return
 	if _specials != null:
 		amount = _specials.filter_hit(amount, source)
+	var before := current_hp
+	if direct and amount > 0:
+		amount = Runes3D.Combat.Brews.outgoing(source, self, amount, skill)
 	_damage_source = source   # 껍질이 깨질 때 때린 쪽을 안다
 	_receive_hp(amount)
+	if direct and current_hp < before and is_instance_valid(source):
+		Runes3D.Combat.Brews.landed(source, self, not skill)
 	_damage_source = null
 
 

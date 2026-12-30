@@ -111,6 +111,8 @@ static func level_of(q: Node) -> int:
 
 
 static func set_level(q: Workplace3D, level: int) -> void:
+	if q.get_meta("work_site", "") == "wild_herb":
+		return
 	level = clampi(level, 1, LEVEL_WORKERS.size())
 	q.set_meta(META_LEVEL, level)
 	q.max_workers = LEVEL_WORKERS[level - 1]
@@ -136,6 +138,7 @@ static func _is_day(q: Node) -> bool:
 
 ## 시설 종류별 표시 이름·일꾼(2026-11-15: 벌목장도 같은 방식으로 운영)
 const SITE_INFO := {
+	"wild_herb": {"title": "약초 채집", "worker": "채집꾼", "job": WorkerData.Job.LUMBERJACK, "prefix": "site_gatherer"},
 	"quarry": {"title": "채석장", "worker": "광부", "job": WorkerData.Job.MINER, "prefix": "site_miner"},
 	"lumber": {"title": "벌목장", "worker": "벌목꾼", "job": WorkerData.Job.LUMBERJACK, "prefix": "site_lumberjack"},
 }
@@ -205,6 +208,8 @@ static func dismiss(q: Workplace3D, worker: WorkerData) -> bool:
 
 
 static func next_cost(q: Node) -> Dictionary:
+	if q.get_meta("work_site", "") == "wild_herb":
+		return {}
 	var level := level_of(q)
 	return UPGRADE_COSTS[level - 1] if level < LEVEL_WORKERS.size() else {}
 

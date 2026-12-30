@@ -14,6 +14,11 @@ class_name VillageServices3D
 const STARTING_STOCK := {"wood": 30}
 
 const DEFAULT_TRADE_PRICES := {
+	"herb_frost_mugwort": {"buy": 4},
+	"herb_ash_aloe": {"buy": 4},
+	"herb_water_mugwort": {"buy": 4},
+	"herb_honeywort": {"buy": 4},
+
 	"wood": {"buy": 4, "sell": 2},
 	"stone": {"buy": 5, "sell": 2},
 	"crop": {"buy": 3, "sell": 1},

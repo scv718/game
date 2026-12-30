@@ -21,7 +21,17 @@ class_name MercenaryPotionService
 ##   소비해 stock에 반영한다. stock 부족 시 effect는 적용하지 않고 소비하지 않는다.
 ## - service는 stateless다(multi-consume 방지 상태는 caller가 consumed로 보관).
 
+const BASIC := "healing_potion"
 var resources: Node = null
+
+
+## 장착은 개인 슬롯에 지정만 한다. 판매와 원정 사용 뒤에는 부족분도 표시한다.
+static func village_balance(tree: SceneTree, id := BASIC) -> int:
+	var left: int = tree.root.get_node("VillageResources").get_amount(PotionCraftService.STOCK_PREFIX + id)
+	for m in tree.root.get_node("MercenaryRoster").get_alive():
+		if m.potion_slot_id == id:
+			left -= m.potion_slot_count
+	return left
 
 
 func _init(p_resources: Node = null) -> void:

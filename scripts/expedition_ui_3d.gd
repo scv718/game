@@ -764,7 +764,13 @@ func _party_card(x: Dictionary, parent: Node) -> void:
 	v.add_child(slots)
 	var id := str(x.id)
 	var food := str(x.food)
-	var fb := _slot(slots, food, "음식", FOOD_NAMES.get(food, food) if food != "" else "음식 · 원정이 끝날 때까지 공격력이 오릅니다.")
+	var meals := preload("res://scripts/meal_catalog.gd")
+	var info := "음식 · 첫 전투에 적용"
+	if meals.is_meal(food):
+		info = meals.meal_name(food) + " · " + meals.describe(food)
+	elif not food.is_empty():
+		info = str(FOOD_NAMES.get(food, food))
+	var fb := _slot(slots, food, "음식", info)
 	if food.is_empty() and not e.available_foods().any(func(item): return e.food_stock(item) > e.draft_use(item)):
 		fb.disabled = true
 		fb.tooltip_text = "더 배정할 음식이 없습니다."

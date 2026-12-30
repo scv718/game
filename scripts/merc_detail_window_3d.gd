@@ -188,7 +188,7 @@ func _process(_delta: float) -> void:
 func _detail_signature(merc: MercenaryData) -> String:
 	var condition: Array = []
 	if merc != null:
-		condition = [MercCare3D.is_wounded(merc), MercCare3D.fatigue(merc), MercCare3D.busy_reason(merc), DefensePosts3D.post_of_merc(merc), _equipment(merc), MercSwords3D.busy_block(merc)]
+		condition = [merc.potion_slot_id, merc.potion_slot_count, _free_potions(), MercCare3D.is_wounded(merc), MercCare3D.fatigue(merc), MercCare3D.busy_reason(merc), DefensePosts3D.post_of_merc(merc), _equipment(merc), MercSwords3D.busy_block(merc)]
 		if not RANKS.kit_of(merc).is_empty():
 			condition.append_array([RANKS.ranks(merc), RANKS.reset_block(get_tree(), merc)])
 	return str([_mercs().map(func(m): return [m.id, m.level, _hp(m), _role(m.id), m.display_name, TRAITS.raw_of(m)]),
@@ -399,9 +399,55 @@ func _rebuild_detail() -> void:
 	Kit.stat(stats, "피로", "%d%%" % roundi(MercCare3D.fatigue(merc) * 100.0))
 	var post := "미지정" if merc.defense_zone == MercenaryData.DefenseZone.NONE else DefensePosts3D.name_of(DefensePosts3D.post_of_merc(merc))
 	Kit.stat(stats, "자리", post).add_theme_font_size_override("font_size", maxi(12, roundi(17 * k)))
+	_build_potion_slot(merc)
 	_build_skills(merc)
 	_build_runes(merc)
 	_build_gear(merc)
+
+
+const HEALING := MercenaryPotionService.BASIC
+
+
+func _free_potions() -> int:
+	return MercenaryPotionService.village_balance(get_tree())
+
+
+func _build_potion_slot(merc: MercenaryData) -> void:
+	var equipped := merc.has_potion_slot()
+	var id := merc.potion_slot_id if equipped else HEALING
+	var free := MercenaryPotionService.village_balance(get_tree(), id)
+	var stock := VillageResources.get_amount(PotionCraftService.STOCK_PREFIX + id)
+	var name_text := PotionData.get_definition(id).display_name
+	_section("마을 방어", "%s · 창고 %d병 · %s" % [name_text, stock, "미배정 %d병" % free if free >= 0 else "%d병 부족" % -free])
+	var day := GameTime.get_phase() == GameTime.Phase.DAY
+	if equipped:
+		var remove := _button("%s %d병 장착 중 · 해제" % [name_text, merc.potion_slot_count], _skills, func():
+			if GameTime.get_phase() == GameTime.Phase.DAY:
+				merc.unequip_potion()
+				_refresh())
+		remove.name = "EquipHealingPotion"
+		remove.disabled = not day
+		Kit.label(_skills, PotionData.get_definition(id).description, "Small", true)
+		return
+	for pid in PotionData.combat_ids():
+		var left := MercenaryPotionService.village_balance(get_tree(), pid)
+		if pid != HEALING and VillageResources.get_amount("potion:" + pid) < 1:
+			continue
+		var data := PotionData.get_definition(pid)
+		var can := PotionData.can_equip(pid, merc.merc_class == MercenaryData.MercClass.MAGE)
+		var button := _button(data.display_name + (" 1병 장착" if can else " · 마법사 전용"), _skills, _assign_bottle.bind(merc, pid))
+		button.name = "EquipHealingPotion" if pid == HEALING else "Equip_" + pid
+		button.disabled = not day or left <= 0 or not can
+		button.tooltip_text = "%s · 남은 수량 %d" % [data.description, maxi(0, left)]
+	Kit.label(_skills, "낮에 장착 · 밤에 조건 충족 시 한 번 사용", "Small", true)
+
+
+func _assign_bottle(merc: MercenaryData, id: String) -> void:
+	if not merc.alive or GameTime.get_phase() != GameTime.Phase.DAY or merc.has_potion_slot():
+		return
+	if MercenaryPotionService.village_balance(get_tree(), id) > 0:
+		merc.equip_potion(id, 1)
+	_refresh()
 
 
 func _stage_box() -> StyleBox:

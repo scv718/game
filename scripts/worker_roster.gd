@@ -136,7 +136,8 @@ func move_to_site(worker: WorkerData, site: Workplace3D) -> bool:
 	if not is_instance_valid(actor):
 		return false
 	worker._set_assignment(site)
-	worker.job = WorkerData.Job.MINER if site is Quarry3D else WorkerData.Job.LUMBERJACK
+	if site.get_meta("work_site", "") != "wild_herb":
+		worker.job = WorkerData.Job.MINER if site is Quarry3D else WorkerData.Job.LUMBERJACK
 	_actors[worker.id] = actor
 	if previous != null and is_instance_valid(old_actor):
 		previous.despawn_worker_actor(worker, old_actor, old_actor.queue_free)

@@ -388,7 +388,7 @@ func _move_for_attack(delta: float, travel: float) -> void:
 			_hit_merc(target, 1.55 if active == "HornCharge" else 1.2)
 			if active == "HornCharge":
 				if _valid(target) and target is CharacterBody3D:
-					target.move_and_collide(_facing * 0.65)
+					target.move_and_collide(_facing * Runes3D.Combat.Brews.displace(target, 0.65))
 				_travel_stopped = true
 				break
 	_travel_stopped = _travel_stopped or hit != null
@@ -400,11 +400,11 @@ func _area_hit(multiplier: float) -> void:
 	var shape: String = PATTERNS[active][4]
 	for target in _nearby(_center, _radius(shape, size)):
 		if _inside(target.global_position, _center, facing, shape, size):
-			_hit_merc(target, multiplier)
+			_hit_merc(target, multiplier, true)
 
 
-func _hit_merc(target: Node3D, multiplier: float) -> void:
-	Runes3D.Combat.direct(Runes3D.Combat.action(unit, true), target, maxi(1, roundi(unit.attack_damage * multiplier)), unit)
+func _hit_merc(target: Node3D, multiplier: float, area := false) -> void:
+	Runes3D.Combat.direct(Runes3D.Combat.action(unit, true), target, maxi(1, roundi(unit.attack_damage * multiplier)), unit, Callable(), null, null, {"area": area})
 
 
 func _show_warning() -> void:

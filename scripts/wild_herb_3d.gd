@@ -30,6 +30,7 @@ enum State { GROWN, PICKED }
 @export var variation_scale_min: float = 0.85
 @export var variation_scale_max: float = 1.15
 
+var daily_regrowth := false
 var state: State = State.GROWN
 var _regrow_timer: SceneTreeTimer = null
 var _variation_applied := false
@@ -54,10 +55,15 @@ func _ready() -> void:
 
 func _on_depleted() -> void:
 	_set_state(State.PICKED)
-	if _regrow_timer != null or not is_inside_tree():
+	if daily_regrowth or _regrow_timer != null or not is_inside_tree():
 		return
 	_regrow_timer = get_tree().create_timer(regrow_time)
 	_regrow_timer.timeout.connect(_regrow)
+
+
+func restore_amount(amount: int) -> void:
+	current_amount = clampi(amount, 0, max_amount)
+	_set_state(State.PICKED if current_amount == 0 else State.GROWN)
 
 
 func _regrow() -> void:

@@ -381,8 +381,8 @@ func _food_days() -> int:
 	if need <= 0:
 		return -1
 	var filling := 0
-	for id in VillageResources.FOOD_DEFS:
-		filling += int(VillageResources.get_food(id)) * int(VillageResources.get_food_efficiency(id))
+	for id in VillageResources.food_ids():
+		filling += int(VillageResources.get_food_count(id)) * int(VillageResources.get_food_efficiency(id))
 	return filling / need
 
 

@@ -47,13 +47,34 @@ func _process(_delta: float) -> bool:
 	if _frame == 3:
 		_service_checks()
 		_spawn_actor()
+	elif _frame == 12:
+		_check(_actor_merc.has_potion_slot() and _vr.get_amount(KEY) == _stock_before_actor and _actor.current_hp == int(_actor_merc.max_hp * 0.1), "day does not consume a village potion")
+		_next_phase()
 	elif _frame == 20:
 		_check_actor_first_use()
 	elif _frame == 40:
 		_check_actor_no_repeat()
+		_next_phase()
+	elif _frame == 50:
+		_check(_actor_merc.has_potion_slot() and _vr.get_amount(KEY) == _stock_before_actor, "day after battle keeps the re-equipped slot")
+		_next_phase()
+	elif _frame == 66:
+		_check(_vr.get_amount(KEY) == _stock_before_actor - 1 and not _actor_merc.has_potion_slot() and _actor.current_hp == int(_actor_merc.max_hp * 0.1) + 30, "next night allows one new potion")
+		_actor.current_hp = 10
+		_actor_merc.equip_potion(POTION, 1)
+		_vr.add(KEY, 1)
+		_actor.expedition_potion_use = func(hp, _maximum): return {"ok": true, "new_hp": hp + 2}
+		_actor._potion_consumed = false
+	elif _frame == 80:
+		_check(_actor.current_hp == 12 and _actor_merc.has_potion_slot() and _vr.get_amount(KEY) == _stock_before_actor, "expedition uses its own callback and latch")
 		_finish("")
 		return true
 	return false
+
+
+func _next_phase() -> void:
+	var time := root.get_node("GameTime")
+	time.advance(time.get_phase_duration() - time.get_phase_elapsed() + 0.01)
 
 
 func _merc(id: String, count: int) -> MercenaryData:
@@ -118,6 +139,7 @@ func _check_actor_first_use() -> void:
 		"actor use deducted shared stock once and emptied the slot")
 	_vr.add(KEY, 1)
 	_actor.current_hp = low
+	_actor_merc.equip_potion(POTION, 1)
 
 
 func _check_actor_no_repeat() -> void:

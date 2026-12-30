@@ -142,13 +142,17 @@ func validate(dungeon_id: String) -> Dictionary:
 			break
 	if prep != null:
 		var food_id := prep.get_food_slot()
-		if not food_id.is_empty() and VillageResources.get_food_count(food_id) < 1:
+		if not food_id.is_empty() and VillageResources.get_food_count(food_id) < DungeonManager.food_cost(prep):
 			issues.append({"code": codes.FOOD_UNAVAILABLE, "message": "Selected food is out of stock"})
 		var needed := {}
 		for potion_id in prep.get_potion_slots():
 			needed[potion_id] = int(needed.get(potion_id, 0)) + 1
 		for potion_id in needed:
-			if not PotionData.is_known(potion_id) or not VillageResources.has(PotionCraftService.STOCK_PREFIX + str(potion_id), needed[potion_id]):
+			if potion_id == "focus_draught" and not prep.get_member_ids().any(func(id):
+				var member = _roster().get_mercenary(id)
+				return member != null and member.merc_class == MercenaryData.MercClass.MAGE):
+				issues.append({"code": codes.POTIONS_UNAVAILABLE, "message": "집중 물약은 마법사가 필요합니다"})
+			if potion_id not in PotionData.combat_ids() or not VillageResources.has(PotionCraftService.STOCK_PREFIX + str(potion_id), needed[potion_id]):
 				issues.append({"code": codes.POTIONS_UNAVAILABLE, "message": "Selected potions are out of stock"})
 				break
 	report["valid"] = issues.is_empty()

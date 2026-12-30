@@ -2,7 +2,7 @@ extends Node
 
 ## 2026-11-15: 밤이 되면 채석장·벌목장 일꾼(광부·벌목꾼)이 일을 멈추고 마을 민가로 걸어가 들어간다.
 ## 아침이 되면 집에서 나와 다시 일터로 간다. 민가가 없으면 마을 광장으로 모인다.
-const WORKER_GROUPS := ["miners_3d", "lumberjacks_3d"]
+const WORKER_GROUPS := ["miners_3d", "lumberjacks_3d", "herb_gatherers_3d"]
 
 
 func _ready() -> void:

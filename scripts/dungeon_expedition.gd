@@ -1,5 +1,8 @@
 extends Node
 
+const Meals := preload("res://scripts/meal_catalog.gd")
+var _food_opened := false
+
 ## 던전 원정 (autoload DungeonExpedition, 2026-11-23 재개발).
 ## 사용자 결정:
 ## - "노드 지도로 하고 낮의 일부로하자": 원정은 낮(180초) 안에서 가는 길 → 노드들 → 귀환.
@@ -26,6 +29,7 @@ const LATE_DELAY := 30.0
 const MAX_PARTY := 4
 const MAX_FRONT := 2
 const POTION_SLOTS := 2
+var _packed_regular := {}
 const FATIGUE_FREE := 3
 const FATIGUE_STEP := 0.05
 const FATIGUE_MIN := 0.6
@@ -50,17 +54,17 @@ const ENEMY_TYPES := {
 	"skeleton": {"name": "석상 파수병", "hp": 46, "dmg": 6, "interval": 1.3, "ranged": false},
 	"shield": {"name": "태양 방패지기", "hp": 78, "dmg": 6, "interval": 1.6, "ranged": false, "guard": 2.5},
 	"archer": {"name": "빛의 눈", "hp": 34, "dmg": 7, "interval": 1.7, "ranged": true,
-		"special": {"name": "타는 눈빛", "element": "fire", "cooldown": 5.0, "first": 1.5, "windup": 0.5, "power": 0.8, "burn": [0.25, 3.0]}},
+		"special": {"spell": true, "name": "타는 눈빛", "element": "fire", "cooldown": 5.0, "first": 1.5, "windup": 0.5, "power": 0.8, "burn": [0.25, 3.0]}},
 	"wraith": {"name": "가면 사제", "hp": 40, "dmg": 8, "interval": 1.4, "ranged": false,
-		"special": {"name": "생명 빨기", "element": "void", "cooldown": 4.0, "first": 1.5, "windup": 0.5, "power": 1.1, "drain": 1.0}},
+		"special": {"spell": true, "name": "생명 빨기", "element": "void", "cooldown": 4.0, "first": 1.5, "windup": 0.5, "power": 1.1, "drain": 1.0}},
 	"knight": {"name": "짐승머리 처형자", "hp": 170, "dmg": 12, "interval": 1.5, "ranged": false,
 		"special": {"name": "처형 내려찍기", "element": "earth", "cooldown": 6.0, "first": 2.0, "windup": 0.9, "power": 1.6, "stun": 1.2}},
 	"warden": {"name": "날개 태양의 거상", "hp": 360, "dmg": 15, "interval": 1.6, "ranged": false,
-		"special": {"name": "태양 심판", "element": "fire", "cooldown": 7.0, "first": 2.5, "windup": 1.1, "power": 0.6, "all": true}},
+		"special": {"spell": true, "name": "태양 심판", "element": "fire", "cooldown": 7.0, "first": 2.5, "windup": 1.1, "power": 0.6, "all": true}},
 }
 ## 묘실의 우두머리는 거상 대신 대신관이 나온다(능력치는 같고 특수 행동이 다르다).
 const CRYPT_WARDEN := {"name": "종을 인 대신관",
-	"special": {"name": "속박의 종", "element": "ice", "cooldown": 6.0, "first": 2.5, "windup": 1.0, "power": 0.4, "all": true, "slow": [0.6, 2.5]}}
+	"special": {"spell": true, "name": "속박의 종", "element": "ice", "cooldown": 6.0, "first": 2.5, "windup": 1.0, "power": 0.4, "all": true, "slow": [0.6, 2.5]}}
 
 signal changed
 signal node_started(node_id: int)
@@ -336,13 +340,13 @@ func potion_stock(potion_id: String) -> int:
 
 ## 창고에 있는 음식 id(효율 높은 순).
 func available_foods() -> Array:
-	var ids: Array = VillageResources.FOOD_DEFS.keys().filter(func(f): return food_stock(f) > 0)
+	var ids: Array = VillageResources.food_ids().filter(func(f): return food_stock(f) > 0)
 	ids.sort_custom(func(a, b): return VillageResources.get_food_efficiency(a) > VillageResources.get_food_efficiency(b))
 	return ids
 
 
 func available_potions() -> Array:
-	return PotionData.get_all_ids().filter(func(p): return potion_stock(p) > 0)
+	return PotionData.combat_ids().filter(func(p): return potion_stock(p) > 0)
 
 
 ## 음식 칸을 다음 음식으로 돌린다(없음 → 가진 음식들 → 없음).
@@ -369,7 +373,8 @@ func draft_cycle_potion(merc_id: String, slot: int) -> void:
 	while pots.size() <= slot:
 		pots.append("")
 	var current: String = str(pots[slot])
-	var options: Array = [""] + available_potions()
+	var member: MercenaryData = _roster().get_mercenary(merc_id)
+	var options: Array = [""] + available_potions().filter(func(id): return member != null and PotionData.can_equip(id, member.merc_class == MercenaryData.MercClass.MAGE))
 	var i := options.find(current)
 	for k in options.size():
 		var next: String = options[(i + 1 + k) % options.size()]
@@ -401,6 +406,12 @@ func depart_block_reason() -> String:
 		var reason := merc_block_reason(str(x.id))
 		if reason != "":
 			return reason
+		if x.potions.size() > POTION_SLOTS:
+			return "물약 휴대 한도 초과"
+		var member: MercenaryData = _roster().get_mercenary(str(x.id))
+		for pid in x.potions:
+			if pid != "" and not PotionData.can_equip(pid, member.merc_class == MercenaryData.MercClass.MAGE):
+				return "착용할 수 없는 물약입니다"
 	for item in _draft_needs():
 		var have := potion_stock(item) if PotionData.is_known(item) else food_stock(item)
 		if have < int(_draft_needs()[item]):
@@ -427,12 +438,15 @@ func depart() -> String:
 	var reason := depart_block_reason()
 	if reason != "":
 		return reason
+	_packed_regular = PotionCraftService.packed_regular(VillageResources, _draft_needs())
+	var debits := {}
 	for item in _draft_needs():
 		var n := int(_draft_needs()[item])
-		if PotionData.is_known(item):
-			VillageResources.spend(PotionCraftService.STOCK_PREFIX + item, n)
-		else:
-			VillageResources.remove_food(item, n)
+		var id := PotionCraftService.STOCK_PREFIX + str(item) if PotionData.is_known(item) else str(item)
+		debits[id] = n
+	if not VillageResources.apply_transaction(debits, {}).ok:
+		return "보급품이 모자랍니다"
+	_food_opened = false
 	dungeon_id = str(draft.dungeon_id)
 	retreat_ratio = float(draft.get("retreat_ratio", retreat_ratio))
 	party.clear()
@@ -598,14 +612,22 @@ func _start_battle(enemy_units: Array) -> void:
 		var m: MercenaryData = roster.get_mercenary(str(p.id))
 		if m == null:
 			continue
-		var food_bonus := DungeonManager.food_attack_bonus(VillageResources.get_food_efficiency(str(p.food))) if str(p.food) != "" else 0.0
+		var food_id := str(p.food) if not _food_opened else ""
+		var effects := Meals.effects(food_id)
+		if effects.is_empty() and not food_id.is_empty():
+			effects["attack"] = DungeonManager.food_attack_bonus(VillageResources.get_food_efficiency(food_id))
 		units.append({
 			"merc_id": m.id, "name": m.display_name, "hp": int(p.hp), "max_hp": int(p.max_hp),
-			"dmg": roundi(m.attack_damage * (1.0 + food_bonus)), "interval": m.attack_interval * MercCandidates.TRAITS.wait(MercCandidates.TRAITS.set_of(m)), "traits": MercCandidates.TRAITS.set_of(m),
+			"dmg": m.attack_damage, "interval": m.attack_interval * MercCandidates.TRAITS.wait(MercCandidates.TRAITS.set_of(m)), "traits": MercCandidates.TRAITS.set_of(m),
 			"ranged": m.is_ranged(), "healer": m.merc_class == MercenaryData.MercClass.HEALER,
+			"physical_ranged": m.merc_class == MercenaryData.MercClass.ARCHER,
+			"spellcaster": m.merc_class == MercenaryData.MercClass.MAGE,
+			"meal_effects": effects, "fatigue": float(m.get_meta("night_fatigue", 1.0)),
 			"front": bool(p.front), "potions": (p.potions as Array).duplicate(), "runes": Runes3D.active(get_tree(), m),
 			"skills": DungeonPanelBattle.skills_of(m),
 		})
+	if not units.is_empty() and not enemy_units.is_empty():
+		_food_opened = true
 	var battle_seed := _rng.randi()
 	battle = DungeonPanelBattle.new()
 	battle.setup(units, enemy_units, battle_seed)
@@ -659,7 +681,7 @@ func _enemies_for(kind: String) -> Array:
 			t.merge(CRYPT_WARDEN, true)
 		t.merge({
 			"hp": roundi(float(t.hp) * scale), "dmg": roundi(float(t.dmg) * sqrt(scale)),
-			"kind": k, "must_defeat": k == "warden",
+			"kind": k, "elite": kind == DungeonNodeMap.ELITE and k == "knight", "must_defeat": k == "warden",
 		}, true)
 		out.append(t)
 	return out
@@ -889,7 +911,17 @@ func _arrive(late: bool) -> void:
 	if state == State.IDLE:
 		return
 	var haul: Dictionary = MercCandidates.TRAITS.pocket(get_tree(), _alive_party().map(func(p): return _roster().get_mercenary(str(p.id))), loot, _time().get_day_number())
-	if not VillageResources.apply_transaction({}, haul).ok:
+	var credits := haul.duplicate()
+	if not _food_opened:
+		for member in party:
+			var food := str(member.food)
+			if not food.is_empty():
+				credits[food] = int(credits.get(food, 0)) + 1
+	var bottles := []
+	for p in party:
+		bottles.append_array(p.potions)
+	PotionCraftService.add_returns(credits, bottles, _packed_regular)
+	if not VillageResources.apply_transaction({}, credits).ok:
 		return
 	loot = haul
 	if boss_cleared:
@@ -999,16 +1031,20 @@ func to_snapshot() -> Dictionary:
 	if state == State.IDLE:
 		return {}
 	return {
+		"packed_regular": _packed_regular.duplicate(),
 		"state": int(state), "dungeon_id": dungeon_id, "party": party.duplicate(true),
 		"map": map.to_snapshot() if map != null else {}, "current_node": current_node,
 		"visited": visited.duplicate(), "nodes_cleared": nodes_cleared, "loot": loot.duplicate(),
 		"timer": timer, "boss_cleared": boss_cleared, "retreat_ratio": retreat_ratio, "auto_explore": auto_explore,
+		"food_opened": _food_opened,
 	}
 
 
 func from_snapshot(data: Dictionary) -> void:
+	_packed_regular = (data.get("packed_regular", {}) as Dictionary).duplicate()
 	if data.is_empty():
 		state = State.IDLE
+		_food_opened = false
 		return
 	dungeon_id = str(data.get("dungeon_id", ""))
 	party = (data.get("party", []) as Array).duplicate(true)
@@ -1016,6 +1052,7 @@ func from_snapshot(data: Dictionary) -> void:
 	current_node = int(data.get("current_node", -1))
 	visited = (data.get("visited", []) as Array).duplicate()
 	nodes_cleared = int(data.get("nodes_cleared", 0))
+	_food_opened = bool(data.get("food_opened", nodes_cleared > 0 or int(data.get("state", State.IDLE)) == State.IN_NODE))
 	loot = (data.get("loot", {}) as Dictionary).duplicate()
 	timer = float(data.get("timer", 0.0))
 	boss_cleared = bool(data.get("boss_cleared", false))
@@ -1032,6 +1069,7 @@ func from_snapshot(data: Dictionary) -> void:
 ## 테스트용 초기화.
 func reset() -> void:
 	state = State.IDLE
+	_food_opened = false
 	party.clear()
 	map = null
 	current_node = -1

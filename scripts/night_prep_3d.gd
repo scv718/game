@@ -11,6 +11,8 @@ signal changed
 
 const Self := preload("res://scripts/night_prep_3d.gd")
 const Field := preload("res://scripts/night_field_3d.gd")
+const Meals := preload("res://scripts/meal_catalog.gd")
+const Rations := preload("res://scripts/night_rations.gd")
 const GROUP := "night_prep"
 
 # ── 조정할 숫자 ──────────────────────────────────────────────
@@ -39,6 +41,9 @@ var _paid := {}                                # "ammo"/"charge"/"pick" → 낸 
 var _last := {}                                # 지난번 준비 {ammo, charge, pick, food}
 var _loaded := {}                              # 오늘 밤 탄이나 충전이 든 것의 instance id. 해 질 때 정해져 밤 동안 그대로다
 var _field: Node3D                             # 성문 앞 함정과 기름
+var _rations := Rations.new()
+var _ration_requested := false
+var _review_separate_rations := false
 
 
 ## 장면에 하나. 없으면 만든다(WorldRoads와 같은 방식).
@@ -166,6 +171,80 @@ func current_food() -> String:
 	return _food
 
 
+func separate_rations() -> bool:
+	return _review_separate_rations
+
+
+func set_separate_rations(value: bool) -> void:
+	if _is_day():
+		_review_separate_rations = value
+		changed.emit()
+
+
+func rations_requested() -> bool:
+	return _ration_requested
+
+
+func rations_active() -> bool:
+	return _ration_requested and (_pick == "" or (_review_separate_rations and _pick != "meal"))
+
+
+func request_rations(value: bool) -> bool:
+	if not _is_day() or (value and foes() == 0):
+		return false
+	if value and _pick != "" and (not _review_separate_rations or _pick == "meal"):
+		if not cancel("pick"):
+			return false
+	_ration_requested = value
+	changed.emit()
+	return true
+
+
+func ration_groups() -> Dictionary:
+	var groups := Rations.forecast_groups(get_tree())
+	var ordered := {}
+	for group in _rations.priority:
+		if groups.has(group):
+			ordered[group] = groups[group]
+	ordered.merge(groups)
+	return ordered
+
+
+func ration_plan(group: String) -> String:
+	return str(_rations.plans.get(group, ""))
+
+
+func set_ration_plan(group: String, food: String) -> void:
+	if _is_day() and ration_groups().has(group):
+		_rations.set_plan(group, food)
+		changed.emit()
+
+
+func set_all_ration_plans(food: String) -> void:
+	if not _is_day():
+		return
+	for group in ration_groups():
+		_rations.set_plan(group, food)
+	changed.emit()
+
+
+func prioritize_ration(group: String) -> void:
+	if _is_day() and group in _rations.priority:
+		_rations.priority.erase(group)
+		_rations.priority.push_front(group)
+		changed.emit()
+
+
+func ration_preview() -> Dictionary:
+	return _rations.allocation(ration_groups(), _res())
+
+
+func reserved_food_count(food: String) -> int:
+	if not _is_day() or _day != _time().get_day_number() or not rations_active() or not _rations.plans.values().has(food):
+		return 0
+	return int(ration_preview().cost.get(food, 0))
+
+
 func is_set(kind: String) -> bool:
 	return _paid.has(kind)
 
@@ -264,8 +343,15 @@ func _repeat(plan: Dictionary) -> String:
 		var food := str(plan.get("food", ""))
 		if pick == "meal" and not missing(pick_cost(pick, food)).is_empty():
 			food = best_food()   # 어제 요리가 떨어졌으면 있는 것 가운데 가장 센 것
-		if not _choose(pick, food):
+		if pick == "meal" and _pick == "" and _is_day():
+			set_all_ration_plans(food)
+			request_rations(true)
+		elif pick != "meal" and not _choose(pick, food):
 			missed.append(PICKS[pick])
+	if plan.has("rations") and _rations.plans.is_empty():
+		_rations.restore(plan.rations)
+		_ration_requested = bool(plan.get("ration_requested", false))
+		changed.emit()
 	return "" if missed.is_empty() else "자원이 모자라 못 넣은 것: " + ", ".join(missed)
 
 
@@ -278,6 +364,8 @@ func summary() -> String:
 		parts.append("충전")
 	if _pick != "":
 		parts.append(PICKS[_pick])
+	if rations_active():
+		parts.append("부대 식사")
 	return ", ".join(parts)
 
 
@@ -293,9 +381,13 @@ func is_charged(tower: Node) -> bool:
 
 ## 마을에서 싸우는 아군에게만 식사 효과를 준다. 던전 Actor는 부모가 world3d가 아니다. 망령은 다른 클래스이고 merc_data만 물려받는다.
 func feed(actor: Node) -> void:
-	var fed: bool = _pick == "meal" and not _is_day() and actor.get_parent() != null and actor.get_parent().is_in_group("world3d")
-	actor.meal_attack_multiplier = 1.0 + meal_attack(_food) if fed else 1.0
-	actor.meal_damage_taken_multiplier = MEAL_DAMAGE_TAKEN if fed else 1.0
+	var in_night_battle: bool = not _is_day() and actor.get_parent() != null and actor.get_parent().is_in_group("world3d")
+	var old_meal := in_night_battle and _pick == "meal" and not _food.is_empty()
+	actor.meal_attack_multiplier = 1.0 + meal_attack(_food) if old_meal else 1.0
+	actor.meal_damage_taken_multiplier = MEAL_DAMAGE_TAKEN if old_meal else 1.0
+	actor.meal_effects = {}
+	if in_night_battle and actor.merc_data != null:
+		actor.meal_effects = Meals.effects(str(_rations.fed.get(actor.merc_data.id, "")))
 
 
 func _feed_all() -> void:
@@ -316,7 +408,30 @@ func _on_phase_changed(phase: int, _number: int) -> void:
 	for b in ballistas().slice(0, _ammo) + towers().slice(0, _charge):
 		_loaded[b.get_instance_id()] = true
 	_feed_all()
+	_settle_rations.call_deferred(_number)
 	_field.begin()
+
+
+func _settle_rations(day: int) -> void:
+	if _is_day() or foes() <= 0 or not rations_active() or _rations.settled_day == day:
+		return
+	if not _rations.settle(day, Rations.deployed_groups(get_tree()), _res()):
+		return
+	_feed_all()
+	var hud := get_tree().get_first_node_in_group("command_hud_3d")
+	if hud != null and not _rations.receipt.is_empty():
+		var short: Array[String] = []
+		var served := 0
+		for row in _rations.receipt:
+			if int(row.short) > 0:
+				short.append("%s %d그릇 부족" % [row.name, row.short])
+			elif int(row.paid) > 0:
+				served += int(row.people)
+		var notice := "부대 식사 · %d명 배급" % served
+		if not short.is_empty():
+			notice += " · " + ", ".join(short)
+		hud._event(notice, not short.is_empty())
+	changed.emit()
 
 
 ## 날이 바뀌면 지난 준비를 기록으로 옮기고 비운다. 아침 자동 저장이 이보다 먼저 돌아도 불러올 때 다시 불려 같은 결과가 된다.
@@ -324,6 +439,9 @@ func _roll() -> void:
 	if _day != _time().get_day_number():
 		if summary() != "":
 			_last = {"ammo": _ammo > 0, "charge": _charge > 0, "pick": _pick, "food": _food}
+			if _ration_requested and not _rations.plans.is_empty():
+				_last["rations"] = _rations.snapshot()
+				_last["ration_requested"] = rations_active()
 		_day = _time().get_day_number()
 		_ammo = 0
 		_charge = 0
@@ -331,6 +449,8 @@ func _roll() -> void:
 		_food = ""
 		_traps = 0
 		_paid = {}
+		_ration_requested = false
+		_rations.reset()
 	_loaded.clear()
 	_feed_all()
 	_show()
@@ -345,7 +465,8 @@ func _show() -> void:
 
 func to_snapshot() -> Dictionary:
 	return {"day": _day, "ammo": _ammo, "charge": _charge, "pick": _pick, "food": _food, "traps": _traps,
-		"paid": _paid.duplicate(true), "last": _last.duplicate(), "auto": auto}
+		"paid": _paid.duplicate(true), "last": _last.duplicate(), "auto": auto,
+		"rations": _rations.snapshot(), "ration_requested": _ration_requested}
 
 
 ## 예전 저장({})은 아무것도 안 넣은 것으로 읽는다. 낸 자원은 저장된 자원에서 이미 빠져 있으니 여기서 더하거나 빼지 않는다.
@@ -358,5 +479,7 @@ func from_snapshot(data: Dictionary) -> void:
 	_traps = maxi(0, int(data.get("traps", 0)))
 	_paid = (data.get("paid", {}) as Dictionary).duplicate(true)
 	_last = (data.get("last", {}) as Dictionary).duplicate()
+	_rations.restore(data.get("rations", {}))
+	_ration_requested = bool(data.get("ration_requested", false))
 	auto = bool(data.get("auto", false))
 	_roll()

@@ -1,10 +1,14 @@
 extends Control
 class_name VillageSupplyUI
 
+const HerbalPreview := preload("res://scripts/herbal_model_preview.gd")
+var _herbal_preview: HerbalPreview
+
 signal action_completed(kind: String, result: Dictionary)
 
 const EconomyScript := preload("res://scripts/village_economy.gd")
 const CookingScript := preload("res://scripts/cooking_production.gd")
+const MealWorkbench := preload("res://scripts/meal_workbench.gd")
 const PotionScript := preload("res://scripts/potion_craft_service.gd")
 const ItemIcons := preload("res://scripts/item_icons.gd")
 const Kit := preload("res://scripts/window_kit.gd")
@@ -43,6 +47,8 @@ var _category := ""
 var _resources: Node = null
 var _economy: RefCounted
 var _cooking: Node
+var _meal_workbench: VBoxContainer
+var _meal_footer: VBoxContainer
 var _potions: RefCounted
 var _stock_label: RichTextLabel
 var _purse_label: Label   # 오늘 시장이 더 살 수 있는 돈
@@ -51,6 +57,7 @@ var _trade_list: VBoxContainer
 var _trade_hint: Label
 var _close_button: Button
 var _recipe_rows: Dictionary = {}
+var _alternative := {}
 var _potion_rows: Dictionary = {}
 var _guild_row = null
 var _shop_rows: Array = []
@@ -163,11 +170,20 @@ func _build_ui() -> void:
 	content.add_child(_stock_label)
 	_purse_label = Kit.label(content, "", "Accent")
 	_purse_label.name = "MarketPurse"
+	_herbal_preview = HerbalPreview.new()
+	content.add_child(_herbal_preview)
 	var tabs := TabContainer.new()
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_child(tabs)
 	_tabs = tabs
 	var production := _tab_list(tabs, "제작")
+	_meal_workbench = MealWorkbench.new()
+	production.add_child(_meal_workbench)
+	_meal_footer = VBoxContainer.new()
+	content.add_child(_meal_footer)
+	_meal_workbench.setup(_cooking, _meal_footer)
+	_meal_workbench.hide()
+	_meal_footer.hide()
 	for recipe_id in CookingRecipes.get_all_recipe_ids():
 		var recipe := CookingRecipes.get_recipe(recipe_id)
 		var row := _action_row(production, recipe.output, _recipe_name(recipe_id, recipe.display_name), "요리", _on_cook.bind(recipe_id))
@@ -178,6 +194,14 @@ func _build_ui() -> void:
 	for potion_id in PotionData.get_all_ids():
 		var potion := PotionData.get_definition(potion_id)
 		_potion_rows[potion_id] = _action_row(production, potion_id, potion.display_name, "제조", _on_potion.bind(potion_id))
+		if not PotionData.alternate(potion_id).is_empty():
+			var switch := CheckButton.new()
+			switch.text = "대체식"
+			for key in ["font_pressed_color", "font_hover_pressed_color"]:
+				switch.add_theme_color_override(key, Color("321d0f"))
+			switch.name = "Alternative_" + potion_id
+			switch.toggled.connect(_toggle_formula.bind(potion_id))
+			_potion_rows[potion_id].box.add_child(switch)
 	# 2026-11-17 연금술 길드 상점: 레벨이 오르면 거래 목록이 늘어난다(재료 사기 · 물약 팔기).
 	for i in AlchemyGuild3D.SHOP.size():
 		var entry: Dictionary = AlchemyGuild3D.SHOP[i]
@@ -282,6 +306,8 @@ func _build_trade_rows() -> void:
 
 func _refresh() -> void:
 	var available := is_instance_valid(_resources)
+	if _section == "cooking":
+		_meal_workbench.refresh()
 	var stocks: Array[String] = []
 	for resource_id in RESOURCE_NAMES:
 		if _section != "" and resource_id != "gold":
@@ -311,6 +337,8 @@ func _refresh() -> void:
 		_guild_row.button.tooltip_text = AlchemyGuild3D.upgrade_block(guild) if guild != null else "연금술 길드가 없습니다"
 	for potion_id in _potion_rows:
 		var potion := PotionData.get_definition(potion_id)
+		if _alternative.get(potion_id, false):
+			potion.ingredients = PotionData.alternate(potion_id)
 		var stock: int = _potions.get_stock(potion_id)
 		var locked := AlchemyGuild3D.potion_block(tree, potion_id) if tree != null else ""
 		if locked != "":
@@ -337,8 +365,10 @@ func _refresh() -> void:
 		var row: Dictionary = _trade_rows[resource_id]
 		var quantity := int(row.quantity.value)
 		var stock: int = _resources.get_amount(resource_id) if available else 0
-		var title: String = RESOURCE_NAMES.get(resource_id, resource_id)
+		var title: String = RESOURCE_NAMES.get(resource_id, PotionData.HERBS.get(resource_id, resource_id))
 		row.label.text = "%s  ·  보유 %d" % [title, stock] if _section == "" else "보유 %d개" % stock
+		if resource_id in PotionData.MARKET_HERBS and available:
+			row.label.text += " · 오늘 4종 합계 %d/4개 남음" % PotionCraftService.market_remaining(_resources)
 		var issues: Array[String] = []
 		for direction in ["buy", "sell"]:
 			var buying: bool = direction == "buy"
@@ -361,6 +391,8 @@ func _refresh() -> void:
 func _trade_reason(id: String, count: int, buying: bool, price: int, total: int, purse: int) -> String:
 	if not is_instance_valid(_resources):
 		return "물자 정보를 불러올 수 없습니다"
+	if buying and id in PotionData.MARKET_HERBS and count > PotionCraftService.market_remaining(_resources):
+		return "오늘 약초 %d개 남음" % PotionCraftService.market_remaining(_resources)
 	if price <= 0:
 		return "거래 가격이 없습니다"
 	if total <= 0:
@@ -420,7 +452,7 @@ func _state_of(id: String) -> Array:
 		var locked := AlchemyGuild3D.potion_block(get_tree(), id) if is_inside_tree() else ""
 		if locked != "":
 			return [locked, false]
-		inputs = PotionData.get_definition(id).ingredients
+		inputs = PotionData.alternate(id) if _alternative.get(id, false) else PotionData.get_definition(id).ingredients
 		ready = not _potion_rows[id].button.disabled
 	else:
 		var button: Button = _shop_rows[int(id)].button
@@ -429,7 +461,7 @@ func _state_of(id: String) -> Array:
 	for key in inputs:
 		var gap: int = int(inputs[key]) - owned.call(key)
 		if gap > 0:
-			return ["%s %d 부족" % [RESOURCE_NAMES.get(key, key), gap], false]
+			return ["%s %d 부족" % [RESOURCE_NAMES.get(key, PotionData.HERBS.get(key, key)), gap], false]
 	return ["만들 수 있음" if ready else "보관 공간 부족", ready]
 
 
@@ -439,7 +471,7 @@ func _requirements(inputs: Dictionary, joiner := " · ") -> String:
 		var owned: int = _resources.get_amount(resource_id) if is_instance_valid(_resources) else 0
 		var gap: int = maxi(0, int(inputs[resource_id]) - owned)
 		var shortage := " [color=#ff9d8c](%d 부족)[/color]" % gap if gap > 0 else ""
-		result.append("%s%s %d/%d%s" % [ItemIcons.inline_icon(resource_id), RESOURCE_NAMES.get(resource_id, resource_id), owned, inputs[resource_id], shortage])
+		result.append("%s%s %d/%d%s" % [ItemIcons.inline_icon(resource_id), RESOURCE_NAMES.get(resource_id, PotionData.HERBS.get(resource_id, resource_id)), owned, inputs[resource_id], shortage])
 	return joiner.join(result)
 
 
@@ -487,12 +519,17 @@ func _on_guild_upgrade() -> void:
 	_refresh()
 
 
+func _toggle_formula(enabled: bool, id: String) -> void:
+	_alternative[id] = enabled
+	_refresh()
+
+
 func _on_potion(potion_id: String) -> void:
 	if _action_busy:
 		return
 	_action_busy = true
-	var result: Dictionary = _potions.craft(potion_id)
-	_finish("potion", result, "포션을 만들었습니다.")
+	var result: Dictionary = _potions.craft(potion_id, _alternative.get(potion_id, false))
+	_finish("potion", result, "용병 상세에서 치유 포션을 장착하세요." if potion_id == "healing_potion" else "포션을 만들었습니다.")
 
 
 func _on_trade(resource_id: String, direction: String) -> void:
@@ -503,7 +540,7 @@ func _on_trade(resource_id: String, direction: String) -> void:
 	var request_id := "supply:%d:%d" % [get_instance_id(), _request_number]
 	var quantity := int(_trade_rows[resource_id].quantity.value)
 	var result: Dictionary = _economy.buy_resource(request_id, resource_id, quantity) if direction == "buy" else _economy.sell_resource(request_id, resource_id, quantity)
-	_finish(direction, result, "%s %d개 %s" % [RESOURCE_NAMES.get(resource_id, resource_id), quantity, "구매 완료" if direction == "buy" else "판매 완료"])
+	_finish(direction, result, "%s %d개 %s" % [RESOURCE_NAMES.get(resource_id, PotionData.HERBS.get(resource_id, resource_id)), quantity, "구매 완료" if direction == "buy" else "판매 완료"])
 
 
 func _finish(kind: String, result: Dictionary, success_message: String) -> void:
@@ -590,7 +627,10 @@ func _set_section(section: String) -> void:
 	_title.text = SECTION_TITLES[_section]
 	_item_label.text = _title.text
 	_guild_mode = "제조"
-	_menu.visible = _section != ""
+	_menu.visible = _section != "" and _section != "cooking"
+	_meal_workbench.visible = _section == "cooking"
+	_meal_footer.visible = _section == "cooking"
+	_feedback_label.visible = _section != "cooking"
 	_tabs.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	for row in _recipe_rows.values() + _potion_rows.values() + _shop_rows + [_guild_row]:
 		row.box.vertical = _section != ""
@@ -602,7 +642,7 @@ func _set_section(section: String) -> void:
 	_tabs.current_tab = 1 if trading else 0
 	# 가게 창은 고른 상품 한 줄만 보이므로 스크롤 없이 내용만큼 늘린다(쓸데없는 스크롤바 방지).
 	for scroll in _tabs.get_children():
-		(scroll as ScrollContainer).vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if _section == "" else ScrollContainer.SCROLL_MODE_DISABLED
+		(scroll as ScrollContainer).vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if _section in ["", "cooking"] else ScrollContainer.SCROLL_MODE_DISABLED
 	_category = ""
 	_build_shelf()
 	if is_instance_valid(_resources):
@@ -623,6 +663,10 @@ func _fit_counter() -> void:
 ## 가게에서는 두 판을 방 양쪽에 매달고, 전체 보기는 가운데 판 하나.
 func _place() -> void:
 	_counter.size = Vector2.ZERO
+	if _section == "cooking":
+		_counter.size = (size - Vector2(40, 40)).min(Vector2(530, 740) * k)
+		_counter.position = Vector2(size.x - _counter.size.x - 24 * k, (size.y - _counter.size.y) / 2)
+		return
 	if _section == "":
 		_counter.size = (size - Vector2(40, 40)).min(Vector2(1010, 640) * k)
 		_counter.position = (size - _counter.size) / 2
@@ -700,18 +744,14 @@ static func target_of(section: String, id: String) -> String:
 func _products() -> Dictionary:
 	var products := {}
 	match _section:
-		"cooking":
-			for id in _recipe_rows:
-				var recipe := CookingRecipes.get_recipe(id)
-				products[id] = [recipe.output, _recipe_name(id, recipe.display_name), recipe_category(id), target_of(_section, id), int(recipe.tier)]
 		"grocery", "trade":
 			for id in _trade_rows:
 				if (_section == "trade" or id in FOOD_IDS) and Runes3D.market_block(get_tree(), id) == "":
-					products[id] = [id, RESOURCE_NAMES.get(id, id), str(RESOURCE_CATEGORIES.get(id, "기타")), "", 1]
+					products[id] = [id, RESOURCE_NAMES.get(id, PotionData.HERBS.get(id, id)), "약초" if id in PotionData.MARKET_HERBS else str(RESOURCE_CATEGORIES.get(id, "기타")), "", 1]
 		"alchemy":
 			if _guild_mode == "제조":
 				for id in _potion_rows:
-					products[id] = [id, PotionData.get_definition(id).display_name, potion_category(id), "정예", PotionData.required_guild_level(id)]
+					products[id] = [id, PotionData.get_definition(id).display_name, potion_category(id), "지도" if id == PotionData.TRAVEL else "정예", PotionData.required_guild_level(id)]
 			elif _guild_mode == "물약 판매":
 				for i in _shop_rows.size():
 					var id := str(AlchemyGuild3D.SHOP[i].id)
@@ -802,6 +842,12 @@ func _build_shelf() -> void:
 
 func _pick_product(id: String) -> void:
 	_picked = id
+	var preview_id := ""
+	if _section in ["alchemy", "trade", "grocery"] and not id.is_empty():
+		var product: Array = _products().get(id, [])
+		if not product.is_empty():
+			preview_id = str(product[0]).trim_prefix("potion:")
+	_herbal_preview.set_item(preview_id)
 	if _section != "":
 		_item_label.text = str(_products()[id][1]) if id != "" else AlchemyGuild3D.NAME if _section == "alchemy" else _title.text
 	if is_instance_valid(_resources) and _feedback_label != null:
@@ -811,7 +857,7 @@ func _pick_product(id: String) -> void:
 	for mode in _mode_buttons:
 		_mode_buttons[mode].set_pressed_no_signal(mode == _guild_mode)
 	for key in _recipe_rows:
-		_recipe_rows[key].row.visible = _section == "" or (_section == "cooking" and key == id)
+		_recipe_rows[key].row.visible = _section == ""
 	for key in _potion_rows:
 		_potion_rows[key].row.visible = _section == "" or (_section == "alchemy" and _guild_mode == "제조" and key == id)
 	_guild_row.row.visible = _section == "alchemy" and _guild_mode == "길드 성장"

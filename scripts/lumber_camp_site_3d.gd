@@ -82,6 +82,9 @@ func _make_workplace() -> void:
 	yard.add_to_group("work_sites_3d")
 	(yard.get_node("CollisionShape3D") as CollisionShape3D).disabled = true
 	yard.max_workers = SITE.LEVEL_WORKERS[0]
+	var meadow := preload("res://scripts/herb_site_3d.gd").new()
+	meadow.position = yard.position + Vector3(0, 0, 29)
+	parent.add_child(meadow)
 	(yard.get_node("SpawnPoint") as Marker3D).position = Vector3(4.0, 0, 5.0)
 	(yard.get_node("DepositPoint") as Marker3D).position = Vector3(-2.0, 0, 3.5)
 	var box := BoxShape3D.new()

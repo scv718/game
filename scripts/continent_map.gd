@@ -5,6 +5,8 @@ extends Control
 
 const Square := preload("res://scripts/trade_square_view.gd")
 const Data := preload("res://scripts/world_roads_data.gd")
+const HerbalPreview := preload("res://scripts/herbal_model_preview.gd")
+const Herbs := preload("res://scripts/regional_herbs_data.gd")
 const Roads := preload("res://scripts/world_roads.gd")
 const Kit := preload("res://scripts/window_kit.gd")
 const Style := preload("res://scripts/board_style.gd")
@@ -50,6 +52,7 @@ var _caravan_note: Label
 var _square: Square
 var _panel: PanelContainer
 var _info: VBoxContainer
+var _info_scroll: ScrollContainer
 # 파견·교역 쪽지에서 내용이 긴 목록만 스크롤한다.
 var _choices: ScrollContainer
 var _max_list_height := 0.0
@@ -59,6 +62,9 @@ var _caravan_line := PackedVector2Array()
 var _party_list: VBoxContainer
 var _escorts: Array = []      # 보내기 쪽지에서 고른 호위
 var _escort_scroll := 0
+var _gather := false
+var _shade_segment := ""
+var _herb_use_index := 0
 var _plan := {}               # 고른 곳까지 일행을 보낸다면
 var _ways := {}               # 파랗게 그릴 길의 번호
 var _pins: Array = []         # 지도 위 일행 표시 {id, at 그림 좌표, ask}
@@ -97,8 +103,15 @@ func _ready() -> void:
 	column.add_child(_party_list)
 	_panel = Kit.board(self)
 	_panel.name = "SitePanel"
+	_info_scroll = ScrollContainer.new()
+	_info_scroll.name = "SiteScroll"
+	_info_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_info_scroll.follow_focus = true
+	_panel.add_child(_info_scroll)
 	_info = VBoxContainer.new()
-	_panel.add_child(_info)
+	_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_info.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_info_scroll.add_child(_info)
 	_panel.minimum_size_changed.connect(_place_panel, CONNECT_DEFERRED)
 	_zoom_box = VBoxContainer.new()
 	add_child(_zoom_box)
@@ -223,8 +236,12 @@ func select(id: String) -> void:
 	if id != selected:
 		_escorts.clear()
 		_escort_scroll = 0
+		_gather = false
+		_shade_segment = ""
+		_herb_use_index = 0
+		_info_scroll.scroll_vertical = 0
 	selected = id
-	if _can_visit():
+	if _can_visit() and not Herbs.SITES.has(selected):
 		_visit()
 	else:
 		_refresh()
@@ -302,7 +319,8 @@ func _refresh() -> void:
 	var chosen := _party_of(selected)
 	if chosen.is_empty() and selected.begins_with("party:"):   # 보고 있던 일행이 돌아왔다
 		selected = ""
-	_plan = _roads.plan(selected) if chosen.is_empty() else {}
+	var herb_trip: bool = selected != Data.HOME and Herbs.SITES.has(selected) and (_gather or _roads.is_linked(selected))
+	_plan = _roads.plan(selected, herb_trip, _shade_segment) if chosen.is_empty() else {}
 	_trace_ways()
 	_panel.visible = selected != ""
 	_info.custom_minimum_size.x = 292 * k
@@ -323,13 +341,18 @@ func _place_panel() -> void:
 	if not is_inside_tree() or not _panel.visible:
 		return
 	var pad := ceilf(12 * k)
-	var need := _panel.get_combined_minimum_size()
+	var available := (size - Vector2.ONE * pad * 2).floor()
+	var margins := _panel.get_theme_stylebox("panel").get_minimum_size()
+	var need := _info.get_combined_minimum_size() + margins
 	if is_instance_valid(_choices):
-		# 창 안쪽의 지도에는 별도 클리핑 경계가 있어 실제 지도 높이를 사용한다.
 		var list := _choices.get_child(0) as Control
 		var rows := minf(_max_list_height, ceilf(list.get_combined_minimum_size().y) + 2)
-		need.y += minf(rows, maxf(0, floorf(size.y - pad * 2) - need.y))
-	_panel.size = need.ceil()
+		var other_height := need.y - _choices.custom_minimum_size.y
+		_choices.custom_minimum_size.y = minf(rows, maxf(52 * k, available.y - other_height))
+		need.y = other_height + _choices.custom_minimum_size.y
+	if need.y > available.y:
+		need.x += _info_scroll.get_v_scroll_bar().get_combined_minimum_size().x
+	_panel.size = need.ceil().min(available)
 	_panel.position = Vector2(floorf(size.x - _panel.size.x - pad), pad)
 	queue_redraw()
 
@@ -388,6 +411,8 @@ func _fill_site() -> void:
 	var detail: String = Data.SITES[selected][4] if special else ""
 	_heading(_site_name(selected), detail)
 	var locked: bool = _roads.is_locked(selected)
+	if Herbs.SITES.has(selected):
+		_show_herbs(state, locked)
 	if special and not (state == "linked" and Data.SPECIALTY.has(selected)) and (_plan.is_empty() or locked):
 		Kit.label(_info, detail, "", true)
 	if state == "linked":
@@ -399,8 +424,10 @@ func _fill_site() -> void:
 				Kit.label(_info, "마을과 이어진 길이 없습니다.", "Bad", true)
 		elif Data.SPECIALTY.has(selected):
 			_fill_trade(_info)
-		elif not special:
+		elif not special and not _plan.has("harvest"):
 			Kit.label(_info, "연결 완료  ·  이웃한 길목으로 갈 수 있습니다.", "Good", true)
+		if _plan.has("harvest"):
+			_fill_send()
 		return
 	if locked:
 		Kit.label(_info, _roads.party_block(selected) + ".", "", true)
@@ -408,11 +435,73 @@ func _fill_site() -> void:
 	_fill_send()
 
 
+func _show_herbs(state: String, locked: bool) -> void:
+	var status: Dictionary = _roads.harvest_status(selected)
+	var stock: Dictionary = status.stock
+	var stock_label := Kit.label(_info, "", "Small", true)
+	stock_label.name = "HerbStock"
+	stock_label.tooltip_text = Herbs.SITES[selected].location + "\n" + Herbs.describe(stock)
+	if selected == Data.HOME:
+		var update_stock := func():
+			for work in get_tree().get_nodes_in_group("work_sites_3d"):
+				if work.get_meta("work_site", "") == "wild_herb" and work.has_method("remaining"):
+					stock_label.text = "마을 채집터 · 기본 약초 %d/%d · 다음 낮 재생" % [work.remaining(), stock.herb]
+					return
+			stock_label.text = "마을 채집터 · 기본 약초 하루 최대 %d" % stock.herb
+		_live.append(update_stock)
+		return
+	var plant_ids: Array = stock.keys()
+	var plant_menu := OptionButton.new()
+	plant_menu.name = "HerbUses"
+	plant_menu.tooltip_text = "약초의 남은 수량과 제조 용도를 확인합니다."
+	plant_menu.expand_icon = true
+	plant_menu.add_theme_constant_override("icon_max_width", roundi(22 * k))
+	_info.add_child(plant_menu)
+	var ready: bool = status.days == 0 and status.party == 0
+	for id in plant_ids:
+		plant_menu.add_item("%s  %d/%d" % [Herbs.NAMES[id], stock[id] if ready else 0, stock[id]])
+		var icon := Icons.texture_for(id)
+		plant_menu.set_item_icon(plant_menu.item_count - 1, icon if icon != null else Icons.texture_for("herb"))
+		plant_menu.get_popup().set_item_icon_max_width(plant_menu.item_count - 1, roundi(20 * k))
+	var details := HBoxContainer.new()
+	details.name = "HerbDetails"
+	_info.add_child(details)
+	var usage := Kit.label(details, "", "Small", true)
+	usage.name = "HerbPotionUses"
+	usage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var preview := HerbalPreview.new()
+	details.add_child(preview)
+	preview.custom_minimum_size = Vector2(72, 48) * k
+	var show_usage := func(i: int):
+		_herb_use_index = i
+		usage.text = "제조 · " + ", ".join(Herbs.USES[plant_ids[i]])
+		preview.set_item(plant_ids[i])
+	_herb_use_index = mini(_herb_use_index, plant_ids.size() - 1)
+	plant_menu.select(_herb_use_index)
+	show_usage.call(_herb_use_index)
+	plant_menu.item_selected.connect(show_usage)
+	var harvest_note := "채집 가능" if ready else ("채집 예약됨" if status.party != 0 else "%d일차 재생" % status.ready)
+	stock_label.text = "%s · 재생 %d일 · 운송 %d골드" % [harvest_note, status.regrow, status.fee]
+	if state == "linked" or locked:
+		return
+	var mode := CheckButton.new()
+	mode.name = "HarvestMode"
+	mode.text = "길을 이으며 약초 채집"
+	mode.set_pressed_no_signal(_gather)
+	_info.add_child(mode)
+	mode.toggled.connect(func(value: bool):
+		_gather = value
+		_refresh.call_deferred())
+
+
 # ── 길 잇는 일행 ─────────────────────────────────────────────
 
 ## 고른 것이 일행이거나 일행이 잇고 있는 길목이면 그 일행. 아니면 {}.
 func _party_of(id: String) -> Dictionary:
-	return _roads.party(int(id.trim_prefix("party:"))) if id.begins_with("party:") else _roads.party_on(id)
+	if id.begins_with("party:"):
+		return _roads.party(int(id.trim_prefix("party:")))
+	var linking: Dictionary = _roads.party_on(id)
+	return _roads.harvest_party_on(id) if linking.is_empty() else linking
 
 
 func _fill_party_list() -> void:
@@ -421,7 +510,10 @@ func _fill_party_list() -> void:
 	for p in _roads.parties:
 		var b := Button.new()
 		b.name = "Party_%d" % p.id
-		b.text = "%s  대답하기" % _site_name(p.to) if p.ask != "" else "%s  %d일차 귀환" % [_site_name(p.to), _roads.back_day(p)]
+		var place := _site_name(p.to) + (" 채집" if p.has("harvest") else "")
+		b.text = "%s  대답하기" % place if p.ask != "" else "%s  %d일차 귀환" % [place, _roads.back_day(p)]
+		if p.get("waiting_for_storage", false):
+			b.text = place + "  입고 대기"
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(select.bind("party:%d" % p.id))
@@ -446,14 +538,16 @@ func _fill_send() -> void:
 	load_row.name = "Load"
 	_info.add_child(load_row)
 	for id in _plan.cost:
-		Icons.add_icon(load_row, id, roundi(26 * k))
+		Icons.add_icon(load_row, "shadeleaf_draught" if id == Roads.SHADELEAF_STOCK else id, roundi(26 * k))
 		var need := Kit.label(load_row, str(_plan.cost[id]), "Num")
 		need.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_live.append(func(): need.add_theme_color_override("font_color", Kit.PAGE.TEXT if _roads._res().get_amount(id) >= _plan.get("cost", {}).get(id, 0) else Kit.PAGE.BAD))
 	if _plan.risk > 0.0:
 		_pair("도적 %d명" % _plan.foes, "조우 확률 %d%%" % maxi(1, roundi(_plan.risk * 100)), "", "Bad")
 	else:
-		Kit.label(_info, "첫 파견은 도적을 만나지 않습니다.", "Good")
+		Kit.label(_info, "이 일행은 도적과 마주치지 않습니다.", "Good")
+	if not _plan.risk_segments.is_empty():
+		_fill_shade_choice()
 	_escorts = _escorts.filter(func(id): return _roads.escort_block(id, _escorts.slice(0, _escorts.find(id))) == "")
 	_pair("호위", "%d / %d명" % [_escorts.size(), Data.ESCORT_MAX], "", "Small")
 	_fill_escorts()
@@ -470,8 +564,38 @@ func _fill_send() -> void:
 		var share := roundi(_roads.night_share(_escorts) * 100)
 		Kit.label(_info, "밤 전투력 약 −%d%%" % share if share > 0 else "밤 전투력 변화 없음", "Bad" if share > 0 else "Good")
 	var to := selected
-	_add_primary("LinkButton", "일행 보내기", func(): return _roads.party_block(to, _escorts), func(): _roads.send_party(to, _escorts))
+	var gathering := _plan.has("harvest")
+	var action := "길 연결과 채집 일행 보내기" if gathering and not _plan.new.is_empty() else ("채집 일행 보내기" if gathering else "일행 보내기")
+	_add_primary("HarvestButton" if gathering else "LinkButton", action,
+		func(): return _roads.party_block(to, _escorts, gathering, _shade_segment),
+		func(): _roads.send_party(to, _escorts, gathering, _shade_segment))
 	Kit.label(_info, "해가 지기 전까지 취소 가능", "Small")
+
+
+func _fill_shade_choice() -> void:
+	var res := get_node("/root/VillageResources")
+	if res.get_amount(Roads.SHADELEAF_STOCK) == 0 and _shade_segment.is_empty():
+		return
+	var choice := OptionButton.new()
+	choice.name = "ShadeleafSegment"
+	choice.tooltip_text = "고른 길 한 구간의 매복 위험을 25% 줄입니다."
+	choice.add_item("그늘잎 물약 사용 안 함")
+	choice.set_item_metadata(0, "")
+	_info.add_child(choice)
+	for index in range(1, _plan.route.size()):
+		var leg: String = _plan.route[index]
+		var estimate: Dictionary = _roads.plan(selected, _plan.has("harvest"), leg)
+		if not estimate.has("shade_segment"):
+			continue
+		choice.add_item("그늘잎 · " + _site_name(_plan.route[index - 1]) + " → " + _site_name(leg))
+		choice.set_item_metadata(choice.item_count - 1, leg)
+		if leg == _shade_segment:
+			choice.select(choice.item_count - 1)
+	if choice.item_count < 2:
+		choice.hide()
+	choice.item_selected.connect(func(i: int):
+		_shade_segment = choice.get_item_metadata(i)
+		_refresh.call_deferred())
 
 
 func _fill_escorts() -> void:
@@ -518,10 +642,15 @@ func _fill_escorts() -> void:
 
 ## 떠난 일행의 쪽지. 이벤트가 있으면 여기서 고른다.
 func _fill_party(p: Dictionary) -> void:
-	_heading("%s 일행" % _site_name(p.to))
+	_heading("%s %s일행" % [_site_name(p.to), "채집 " if p.has("harvest") else ""])
 	var names: Array = _roads.escorts_of(p).map(func(m): return m.display_name)
 	Kit.label(_info, "호위 없음" if names.is_empty() else "호위  " + ", ".join(names), "Small", true)
-	_pair("남은 길목  %d곳" % p.new.size(), "%d일차 아침 귀환" % _roads.back_day(p), "", "Good")
+	var return_label := "창고 입고 대기" if p.get("waiting_for_storage", false) else "%d일차 아침 귀환" % _roads.back_day(p)
+	_pair("남은 길목  %d곳" % p.new.size(), return_label, "", "Good")
+	if p.has("harvest"):
+		Kit.label(_info, "귀환 채집분  " + Herbs.describe(p.harvest), "Small", true)
+	if p.has("shade_segment"):
+		Kit.label(_info, "그늘잎 적용 구간 · " + _site_name(p.shade_segment) + " 방향", "Small", true)
 	if p.news != "":
 		Kit.label(_info, p.news + ".", "Accent", true)
 	if not p.bag.is_empty():
@@ -746,7 +875,7 @@ func _add_primary(id: String, text: String, block: Callable, action: Callable, p
 	b.name = id
 	b.text = text
 	b.theme_type_variation = "Primary"
-	b.focus_mode = Control.FOCUS_NONE
+	b.focus_mode = Control.FOCUS_ALL if id == "HarvestButton" else Control.FOCUS_NONE
 	b.pressed.connect(action)
 	box.add_child(b)
 	_live.append(func():

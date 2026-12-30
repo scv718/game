@@ -85,11 +85,14 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	super(delta)
+	if home_mode != 0:
+		return
 	_search_timer = maxf(_search_timer - delta, 0.0)
 	_gather_timer = maxf(_gather_timer - delta, 0.0)
 	if _despawn_pending:
 		_despawn_timeout -= delta
 		if _despawn_timeout <= 0.0:
+			_deposit_last_carry()
 			_try_despawn()
 			return
 	match state:
@@ -212,7 +215,7 @@ func _tick_return() -> void:
 
 func _tick_deposit() -> void:
 	if carried_amount > 0 and carried_resource_id != "":
-		VillageResources.add(carried_resource_id, carried_amount)
+		get_node("/root/VillageResources").add(carried_resource_id, carried_amount)
 		carried_amount = 0
 		carried_resource_id = ""
 		_notify_carry_changed()
@@ -228,6 +231,8 @@ func _tick_deposit() -> void:
 
 
 func _on_move_finished(status: int, _final_position: Vector3) -> void:
+	if _home_move_finished(status):
+		return
 	match state:
 		State.MOVE_TO_HERB:
 			match status:
@@ -374,7 +379,7 @@ func _try_despawn() -> void:
 
 func _deposit_last_carry() -> void:
 	if carried_amount > 0 and carried_resource_id != "":
-		VillageResources.add(carried_resource_id, carried_amount)
+		get_node("/root/VillageResources").add(carried_resource_id, carried_amount)
 		carried_amount = 0
 		carried_resource_id = ""
 		_notify_carry_changed()
@@ -430,3 +435,26 @@ func get_workplace() -> Node:
 
 func is_assigned() -> bool:
 	return is_instance_valid(workplace)
+
+
+func get_sprite_look() -> String:
+	return "lumberjack"
+
+
+func is_working() -> bool:
+	return is_gathering()
+
+
+func _pause_work() -> void:
+	_release_herb_claim()
+	target_herb = null
+	if _despawn_pending:
+		_deposit_last_carry()
+		_try_despawn()
+		return
+	_tick_deposit()
+	_set_state(State.IDLE)
+
+
+func _resume_work() -> void:
+	_search_timer = 0.0

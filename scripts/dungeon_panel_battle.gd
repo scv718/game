@@ -1,6 +1,8 @@
 extends RefCounted
 class_name DungeonPanelBattle
 
+const MealBenefits := preload("res://scripts/meal_benefits.gd")
+
 ## 던전 노드 전투를 화면 패널에서 요약으로 진행한다 (2026-11-23 사용자 결정: "패널 요약").
 ## 3D 아레나 없이 체력·공격 간격으로 시간을 흘려 싸우고, 전투 기록을 남긴다.
 ## - 원정대: 앞줄이 먼저 맞는다. 뒷줄은 앞줄이 다 쓰러지면 맞는다(적 궁수는 아무나 쏜다).
@@ -42,6 +44,7 @@ var log_lines: Array = []
 var _rng := RandomNumberGenerator.new()
 ## 이번 전투에서 쓰러진 용병 id(호출자가 사망 처리).
 var fallen: Array = []
+const Brews = preload("res://scripts/potion_reactions.gd")
 var potions_used := 0
 var focus_target := -1
 ## 화면 속도: 전투 1초를 실제 몇 초에 보여 주는지의 역수(DungeonExpedition이 노드 길이에 맞춘다).
@@ -55,6 +58,7 @@ var wards := Ward.new()
 ## enemy_units: [{name, hp, dmg, interval, ranged, must_defeat?, guard?, special?: {name, element, cooldown, first, windup, power, all?, burn?, stun?, slow?, drain?}}]
 func setup(party_units: Array, enemy_units: Array, p_seed: int) -> void:
 	wards.clear()
+	potions_used = 0
 	_rng.seed = p_seed
 	rune_zones.clear()
 	party.clear()
@@ -66,6 +70,7 @@ func setup(party_units: Array, enemy_units: Array, p_seed: int) -> void:
 		unit["cd"] = _rng.randf_range(0.2, float(unit.interval))
 		unit["armor"] = 1.0
 		unit["side"] = "party"
+		unit["drank"] = false
 		unit["slot"] = party.size()
 		_apply_runes(unit)
 		party.append(unit)
@@ -152,19 +157,18 @@ func _battle_start_potions() -> void:
 		if not u.alive:
 			continue
 		var kept: Array = []
-		var potion_armor := 1.0
 		for pid in u.potions:
 			var data := PotionData.get_definition(str(pid))
-			if data != null and data.trigger_type == PotionData.TriggerType.BATTLE_START:
+			if not u.drank and data != null and data.trigger_type == PotionData.TriggerType.BATTLE_START:
+				u.drank = true
 				if data.effect_type == PotionData.EffectType.ATTACK_BUFF:
-					u.dmg = roundi(float(u.dmg) * (1.0 + data.effect_amount / 100.0))
+					u["potion_attack"] = maxf(float(u.get("potion_attack", 0.0)), data.effect_amount / 100.0)
 				elif data.effect_type == PotionData.EffectType.ARMOR_BUFF:
-					potion_armor = 1.0 - data.effect_amount / 100.0
+					u["potion_guard"] = maxf(float(u.get("potion_guard", 0.0)), data.effect_amount / 100.0)
 				potions_used += 1
 				_log("%s %s 마심" % [u.name, data.display_name], "potion")
 			else:
 				kept.append(pid)
-		u.armor = float(u.armor) * potion_armor
 		u.potions = kept
 
 
@@ -228,6 +232,9 @@ func _tick(u: Dictionary, d: float) -> void:
 		u.guard_left = maxf(0.0, float(u.guard_left) - d)
 		u.special_left = maxf(0.0, float(u.special_left) - d)
 	Runes3D.Combat.tick(u, d, self)
+	if u.side == "party" and not u.drank and not u.potions.is_empty():
+		Brews.retry(u, self)
+		_try_heal_potion(u)
 	if float(u.get("burn_left", 0.0)) > 0.0:
 		_burn_tick(u, d)
 		if not u.alive:
@@ -235,7 +242,10 @@ func _tick(u: Dictionary, d: float) -> void:
 	if float(u.get("slow_left", 0.0)) > 0.0:
 		u.slow_left = float(u.slow_left) - d
 		d *= float(u.slow)
-	u.cd = float(u.cd) - d * (1.0 - float(u.get("rune_state", {}).get("chill", 0)))
+	if u.side == "party" and u.has("fatigue"):
+		d *= Brews.Meal.fatigue_multiplier(float(u.fatigue), u.get("meal_effects", {}),
+				0.5 if u.get("rune_state", {}).has("brew_vigor") else 0.0)
+	u.cd = float(u.cd) - d * (1.3 if u.get("rune_state", {}).has("brew_frenzy") else 1.0) * (1.0 - float(u.get("rune_state", {}).get("chill", 0)))
 	if float(u.cd) > 0.0:
 		return
 	u.cd = float(u.interval)
@@ -308,16 +318,16 @@ func _cast(u: Dictionary, s: Dictionary) -> bool:
 	for e in enemies:
 		if e.alive and not is_same(e, first) and hits.size() < int(s.targets):
 			hits.append(e)
-	s.cd = float(s.cooldown)
+	s.cd = MealBenefits.spell_cooldown(float(s.cooldown), u.get("meal_effects", {})) if u.get("spellcaster", false) else float(s.cooldown)
 	_log("%s %s" % [u.name, s.name], "skill")
 	skill_cast.emit(u, s, hits)
-	var amount := maxi(1, roundi(float(u.dmg) * float(s.power)))
+	var amount := maxi(1, roundi(_direct_attack(u) * float(s.power)))
 	var runes: Dictionary = Runes3D.Combat.begin(u.get("rune_fx", {}), true, s)
 	Runes3D.Combat.Reactions.aim(runes, hits, hits[hits.size() / 2].slot if s.get("kind", "") == "area" else first.slot, self)
 	for t in hits:
 		if not t.alive:
 			continue   # 앞서 맞은 적에게서 번진 룬 피해로 이미 쓰러졌다
-		_damage(u, t, maxi(1, roundi(amount * float(t.armor))))
+		_damage(u, t, maxi(1, roundi(amount * float(t.armor))), "", {}, {"skill": true, "spell": u.get("spellcaster", false)})
 		Runes3D.Combat.trigger(u, t, runes, self)
 		if not t.alive:
 			continue
@@ -363,7 +373,7 @@ func _release_special(u: Dictionary) -> void:
 	skill_cast.emit(u, special, targets)
 	for t in targets:
 		var before := int(t.hp)
-		if not _strike(u, t, float(special.power), Ward.for_strike(seal, t)):
+		if not _strike(u, t, float(special.power), Ward.for_strike(seal, t), {"spell": special.get("spell", false), "area": special.get("all", false), "projectile": special.get("projectile", false)}):
 			continue
 		if special.has("drain"):
 			_drain(u, roundi((before - int(t.hp)) * float(special.drain)))
@@ -371,10 +381,13 @@ func _release_special(u: Dictionary) -> void:
 			continue
 		if special.has("stun"):
 			t.cd = float(t.cd) + float(special.stun)
+			Runes3D.Combat.status(Runes3D.Combat.state(t), "stun", 1, float(special.stun))
 		if special.has("slow"):
 			Runes3D.Combat.slow(t, 1.0 - float(special.slow[0]), float(special.slow[1]))
+			Brews.remedy(t, "slow", self)
 		if special.has("burn"):
 			Runes3D.Combat.burn(t, u, maxi(1, roundi(float(u.dmg) * float(special.burn[0]))), float(special.burn[1]))
+			Brews.remedy(t, "burn", self)
 	wards.close(seal)
 
 
@@ -407,7 +420,7 @@ func _hit(attacker: Dictionary, target: Dictionary) -> void:
 
 
 ## 무기로 한 번 친다. 눈이 가려졌거나 상대가 룬 안개에 흐려져 있으면 빗나가고 false.
-func _strike(attacker: Dictionary, target: Dictionary, power := 1.0, seal: Dictionary = {}) -> bool:
+func _strike(attacker: Dictionary, target: Dictionary, power := 1.0, seal: Dictionary = {}, tags := {}) -> bool:
 	if Runes3D.Combat._misses(attacker, _rng.randf):
 		_log(("%s, 신기루를 때림" if attacker.rune_state.has("lured") else "%s, 모래에 눈이 가려 빗나감") % attacker.name, "rune")
 		missed.emit(target)
@@ -420,10 +433,15 @@ func _strike(attacker: Dictionary, target: Dictionary, power := 1.0, seal: Dicti
 		_log("%s의 공격이 %s 룬 안개에 빗나감" % [attacker.name, target.name], "rune")
 		missed.emit(target)
 		return false
-	var amount := maxi(1, roundi(float(attacker.dmg) * power * (1.0 - float(attacker.get("rune_state", {}).get("weaken", 0)))))
-	_damage(attacker, target, maxi(1, roundi(amount * float(target.armor))), "", seal)
+	var amount := maxi(1, roundi(_direct_attack(attacker) * power * (1.0 - float(attacker.get("rune_state", {}).get("weaken", 0)))))
+	_damage(attacker, target, maxi(1, roundi(amount * float(target.armor))), "", seal, tags if not tags.is_empty() else {"projectile": attacker.get("ranged", false)})
 	Runes3D.Combat.trigger(attacker, target, Runes3D.Combat.begin(attacker.get("rune_fx", {}), false), self)
 	return true
+
+
+func _direct_attack(unit: Dictionary) -> float:
+	return float(unit.dmg) * MealBenefits.attack_multiplier(unit.get("meal_effects", {}),
+		bool(unit.get("physical_ranged", false)), float(unit.get("potion_attack", 0.0)))
 
 
 ## 룬이 터졌다(RuneCombat3D가 부른다): 화면에 알리고, 드물게 나오는 효과만 기록한다.
@@ -436,13 +454,20 @@ func rune_hit(id: String, source: Dictionary, targets: Array) -> void:
 
 
 ## 피해를 주고 쓰러지면 기록한다. 쓰러졌으면 true.
-func _damage(attacker: Dictionary, target: Dictionary, amount: int, cause: String = "", seal: Dictionary = {}) -> bool:
+func _damage(attacker: Dictionary, target: Dictionary, amount: int, cause: String = "", seal: Dictionary = {}, tags := {}) -> bool:
 	if not target.alive:
 		return false
 	# 룬 피해와 화상에는 때린 쪽 특성이 붙지 않는다.
 	var factor := TRAITS.guard(target, attacker, enemies.filter(func(e): return e.alive).size()) * (TRAITS.edge(attacker, target, self) if cause == "" else 1.0)
 	if factor != 1.0:
 		amount = 0 if factor == 0.0 else maxi(1, roundi(amount * factor))
+	if cause == "" and amount > 0:
+		if target.side == "party":
+			amount = Brews.incoming(target, amount, tags, self)
+		elif attacker.get("side") == "party":
+			amount = Brews.outgoing(attacker, target, amount, tags.get("spell", false), self)
+	elif target.side == "party" and amount > 0:
+		amount = Brews.incoming(target, amount, {"direct": false}, self)
 	amount = Runes3D.Combat.absorb(target, amount, attacker, self)
 	if seal.is_empty():
 		target.hp = maxi(0, int(target.hp) - amount)
@@ -452,6 +477,8 @@ func _damage(attacker: Dictionary, target: Dictionary, amount: int, cause: Strin
 		amount = Ward.reduced(amount)
 		target.hp = maxi(0, hp - amount)
 		wards.hit(seal, original, hp - int(target.hp))
+	if cause == "" and amount > 0 and target.side == "enemy" and attacker.get("side") == "party":
+		Brews.landed(attacker, target, not tags.get("skill", false), self)
 	TRAITS.panel_wounded(self, attacker, target, amount)
 	if int(target.hp) > 0:
 		if target.side == "party":
@@ -481,6 +508,8 @@ func _burn_tick(u: Dictionary, d: float) -> void:
 
 
 func _try_heal_potion(u: Dictionary) -> void:
+	if u.get("drank", false) or u.hp <= 0 or Brews.incapacitated(u) or u.get("rune_state", {}).has("heal_block"):
+		return
 	for i in u.potions.size():
 		var data := PotionData.get_definition(str(u.potions[i]))
 		if data == null or data.effect_type != PotionData.EffectType.HEAL:
@@ -490,6 +519,7 @@ func _try_heal_potion(u: Dictionary) -> void:
 		var before := roundi(100.0 * float(u.hp) / float(u.max_hp))
 		u.hp = mini(int(u.max_hp), int(u.hp) + int(data.effect_amount))
 		u.potions.remove_at(i)
+		u.drank = true
 		potions_used += 1
 		_log("%s 체력 %d%% → %s 자동 사용" % [u.name, before, data.display_name], "potion")
 		return

@@ -102,6 +102,8 @@ var potion_damage_taken_multiplier := 1.0
 ## 2026-12-24 밤 식사(night_prep_3d.gd feed): 마을에서 싸우는 그날 밤만. merc_data는 건드리지 않아 망령에게 옮겨 가지 않는다.
 var meal_attack_multiplier := 1.0
 var meal_damage_taken_multiplier := 1.0
+var meal_effects := {}
+const MealBenefits := preload("res://scripts/meal_benefits.gd")
 ## 2026-11-18 부대 전술(SquadTactics3D): 돌격 버프(이동·공격 배율, 남은 시간), 보호막(막을 피해량, 남은 시간).
 var tactic_speed_multiplier := 1.0
 var tactic_attack_multiplier := 1.0
@@ -179,6 +181,8 @@ signal died(mercenary: Node)
 ## TASK-021-3: 이번 전투(밤)에서 Potion을 이미 소비했는지. alive Actor는 밤마다
 ## spawn되므로 이 flag는 전투 단위로 자연 리셋되어 동일 조건에서 multi-consume을
 ## 방지한다. pause/2x 무관하게 상태(trigger/HP)만으로 결정해 deterministic.
+const Brews = preload("res://scripts/potion_reactions.gd")
+var expedition_bottles: Array = []
 var _potion_consumed := false
 ## PixelLab 8방향 스프라이트(시트가 없으면 null). model_look을 비우면 용병 id로 외형을 고른다.
 var model_look := ""
@@ -325,7 +329,7 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3.ZERO
 		return
 	_tick_tactics(delta)
-	_attack_cd = maxf(0.0, _attack_cd - delta * (1.0 - float(get_meta("rune_state", {}).get("chill", 0))))
+	_attack_cd = maxf(0.0, _attack_cd - delta * (1.3 if get_meta("rune_state", {}).has("brew_frenzy") else 1.0) * (1.0 - float(get_meta("rune_state", {}).get("chill", 0))))
 	ElementSkills3D.tick(_skill_cds, delta)
 	Arsenal3D.keep_idle(self, merc_data)   # 란: 등 뒤 무기고(다른 용병은 바로 돌아간다)
 	ImmortalKnight3D.tick(self, delta)   # 발테르: 갑주 재생·그림(다른 용병은 바로 돌아간다)
@@ -1287,27 +1291,27 @@ func _receive_damage(amount: int, melee_attacker: EnemyActor3D, direct := true) 
 	if direct:
 		_receive_direct(amount, melee_attacker, null)
 	else:
-		_receive_hp(amount, melee_attacker)
+		_receive_hp(amount, melee_attacker, null, {"direct": false})
 
 
 ## 공격 출처는 이 타격의 인자로만 넘긴다. 피격 신호에서 재진입한 룬·다른 사격과 공유하지 않는다.
-func _receive_direct(amount: int, melee_attacker: EnemyActor3D, shooter: EnemyActor3D) -> void:
+func _receive_direct(amount: int, melee_attacker: EnemyActor3D, shooter: EnemyActor3D, tags := {}) -> void:
 	set_meta("rune_missed", false)
 	if Runes3D.Combat.dodge(self):
 		set_meta("rune_missed", true)
 		return
-	_receive_hp(amount, melee_attacker, shooter)
+	_receive_hp(amount, melee_attacker, shooter, tags)
 
 
-func _receive_hp(amount: int, melee_attacker: EnemyActor3D, shooter: EnemyActor3D = null) -> void:
+func _receive_hp(amount: int, melee_attacker: EnemyActor3D, shooter: EnemyActor3D = null, tags := {}) -> void:
 	if not alive or amount <= 0:
 		return
-	var guard := potion_damage_taken_multiplier * meal_damage_taken_multiplier
-	if guard < 1.0:
-		amount = maxi(1, roundi(amount * guard))
 	amount = roundi(amount * MonsterRoles3D.expose_multiplier(self))   # 2026-12-09 응시자 약점 노출
 	var by: EnemyActor3D = melee_attacker if melee_attacker != null else shooter
 	amount = TRAITS.hit(self, amount, by)
+	if shooter != null:
+		tags = tags.merged({"projectile": true})
+	amount = Brews.incoming(self, amount, tags)
 	amount = Runes3D.Combat.absorb(self, amount, by)
 	if amount <= 0:
 		return
@@ -1564,14 +1568,66 @@ func _wall_auto_target() -> Node:
 ## _potion_consumed를 true로 두어 동일 조건에서 multi-consume을 방지한다.
 ## dead이면 _physics_process가 이 호출에 도달하지 않고, service도 alive false를
 ## 거부한다. VillageResources autoload는 NodePath로 런타임 조회한다(2D 패턴 동일).
+func drink_event(id: String, before := false) -> bool:
+	if not alive or current_hp <= 0 or merc_data == null or not merc_data.alive:
+		return false
+	if not get_meta("squad_leader", true) or merc_data.id.begins_with("wall_guard_"):
+		return false
+	var away := expedition_potion_use.is_valid()
+	if away:
+		if _potion_consumed or not expedition_bottles.has(id):
+			return false
+	elif not merc_data.has_potion_slot() or merc_data.potion_slot_id != id:
+		return false
+	if not PotionData.can_equip(id, merc_data.merc_class == MercenaryData.MercClass.MAGE):
+		return false
+	if not before and Brews.incapacitated(self):
+		return false
+	if away:
+		expedition_bottles.erase(id)
+	else:
+		var clock := get_node("/root/GameTime")
+		var day: int = clock.get_day_number()
+		if clock.get_phase() != clock.Phase.NIGHT or merc_data.get_meta("last_village_potion_day", -1) == day:
+			return false
+		if not get_node("/root/VillageResources").spend("potion:" + id, 1):
+			return false
+		merc_data.potion_slot_count -= 1
+		merc_data.set_meta("last_village_potion_day", day)
+	_potion_consumed = true
+	SoundBank.play(self, "potion_drink", global_position)
+	return true
+
+
 func _tick_auto_potion() -> void:
-	if _potion_consumed or merc_data == null:
+	if merc_data == null or not alive or current_hp <= 0 or not get_meta("squad_leader", true) or merc_data.id.begins_with("wall_guard_"):
+		return
+	if not expedition_potion_use.is_valid() and not merc_data.has_potion_slot():
+		return
+	if Brews.incapacitated(self):
+		return
+	Brews.retry(self)
+	if get_meta("rune_state", {}).has("heal_block"):
 		return
 	var result: Dictionary
 	if expedition_potion_use.is_valid():
+		if _potion_consumed:
+			return
 		result = expedition_potion_use.call(current_hp, merc_data.max_hp)
 	else:
+		if not merc_data.has_potion_slot():
+			return
+		var clock := get_node_or_null("/root/GameTime")
+		if clock == null or clock.get_phase() != clock.Phase.NIGHT:
+			return
+		# 같은 밤 재소환과 다음 밤까지 남는 배우 모두 용병의 마지막 사용일로 판정한다.
+		var day: int = clock.get_day_number()
+		_potion_consumed = int(merc_data.get_meta("last_village_potion_day", -1)) == day
+		if _potion_consumed:
+			return
 		result = _try_personal_potion()
+		if result.get("ok") == true:
+			merc_data.set_meta("last_village_potion_day", day)
 	if result.get("ok") == true:
 		current_hp = int(result.get("new_hp", current_hp))
 		_potion_consumed = true
@@ -1832,8 +1888,12 @@ func is_debuff_ring_visible() -> bool:
 
 func _get_attack_damage() -> int:
 	var base := (merc_data.attack_damage if merc_data != null else 0) * float(traits.get("_power", 1.0))
-	# TASK-023-2: 전역 사기 보너스 승수를 base에 곱한다. base는 변조하지 않는다.
-	return roundi(float(base) * morale_multiplier * expedition_attack_multiplier * meal_attack_multiplier * potion_attack_multiplier * tactic_attack_multiplier 		* MonsterRoles3D.dread_multiplier(self))   # 2026-12-09 떠도는 망령 공포 오라
+	var buffs := meal_effects.duplicate()
+	buffs["attack"] = maxf(float(buffs.get("attack", 0.0)), maxf(expedition_attack_multiplier, meal_attack_multiplier) - 1.0)
+	var arrows := merc_data != null and merc_data.merc_class == MercenaryData.MercClass.ARCHER
+	var bonus := 0.2 if get_meta("rune_state", {}).has("brew_strength") else potion_attack_multiplier - 1.0
+	var supply := MealBenefits.attack_multiplier(buffs, arrows, bonus)
+	return roundi(float(base) * morale_multiplier * supply * tactic_attack_multiplier * MonsterRoles3D.dread_multiplier(self))
 
 
 ## 본인이 낀 룬으로 효과·오오라를 다시 맞춘다(장착이 바뀌면 Runes3D가 부른다).
@@ -1906,7 +1966,14 @@ func _get_attack_interval() -> float:
 func _fatigue() -> float:
 	if merc_data == null or not merc_data.has_meta("night_fatigue"):
 		return 1.0
-	return clampf(float(merc_data.get_meta("night_fatigue")), 0.3, 1.0)
+	var factor := clampf(float(merc_data.get_meta("night_fatigue")), 0.3, 1.0)
+	return Brews.Meal.fatigue_multiplier(factor, meal_effects, 0.5 if get_meta("rune_state", {}).has("brew_vigor") else 0.0)
+
+
+func meal_spell_cooldown(seconds: float) -> float:
+	if merc_data == null or merc_data.merc_class != MercenaryData.MercClass.MAGE:
+		return seconds
+	return MealBenefits.spell_cooldown(seconds, meal_effects)
 
 
 func _get_move_speed() -> float:

@@ -12,7 +12,7 @@ const CLOCK_SCALE := 0.75
 const PALETTE := DESIGN.WOOD_PALETTE
 const RIGHT_W := 340.0          # 오른쪽 아래 선택 창 폭
 const SQUAD_COLORS := [Color("d77a68"), Color("79a9ce"), Color("79b69b"), Color("c8a65e"), Color("a88fc2")]
-const RESOURCE_NAMES := {"gold": "골드", "wood": "목재", "stone": "석재", "food": "식재료", "meal": "요리"}
+const RESOURCE_NAMES := {"herb": "약초", "gold": "골드", "wood": "목재", "stone": "석재", "food": "식재료", "meal": "요리"}
 const TOAST_SECONDS := 3.0
 const ALERT_SECONDS := 6.0
 const RESOURCES := [["gold", "gold"], ["wood", "wood"], ["stone", "stone"], ["food", "food"], ["meal", "meal"]]
@@ -1655,14 +1655,19 @@ func _work_site_window(site: Workplace3D) -> void:
 	var level := QUARRY_SITE.level_of(site)
 	var night := GameTime.get_phase() == GameTime.Phase.NIGHT
 	var has_room := site.has_available_slot()
-	_window_header(info.title, "Lv.%d" % level, null)
-	var product := "stone" if site is Quarry3D else "wood"
+	var meadow: bool = site.get_meta("work_site", "") == "wild_herb"
+	_window_header(info.title, "매일 아침 재생" if meadow else "Lv.%d" % level, null)
+	var product := "herb" if meadow else ("stone" if site is Quarry3D else "wood")
 	_work_site_production_row(product, "%s 생산" % RESOURCE_NAMES[product])
 	_work_site_worker_list(site, workers, night)
 	if not night and has_room:
 		_work_site_assignment(site, info.title)
 	_refresh_work_site_status(night)
 
+	if meadow:
+		_muted(_label("약초 2개 → 연금술 길드에서 치유 포션 1병", context), 13)
+		if not night and has_room:
+			_muted(_label("일꾼 목록에서 광부나 벌목꾼을 끌어 놓으세요", context), 12)
 	var hire_reason := QUARRY_SITE.hire_block_reason(site)
 	var hire := _button("%s 고용 · %s" % [info.worker, TownBuilder3D.cost_text(QUARRY_SITE.HIRE_COST)], context, func():
 		if QUARRY_SITE.hire(site):
@@ -1675,6 +1680,8 @@ func _work_site_window(site: Workplace3D) -> void:
 	if not night and has_room and not hire_reason.is_empty():
 		_muted(_label(hire_reason, context), 12)
 
+	if meadow:
+		return
 	var cost := QUARRY_SITE.next_cost(site)
 	var upgrade_reason := QUARRY_SITE.upgrade_block_reason(site)
 	var upgrade := _flat("최고 단계" if cost.is_empty() else "작업장 확장 · Lv.%d" % (level + 1), context, func():
@@ -1741,7 +1748,8 @@ func _available_site_workers(site: Workplace3D) -> Array[WorkerData]:
 	var waiting := WorkerRoster.get_unassigned()
 	if site is Farm3D:
 		return waiting.filter(func(worker): return worker.job == WorkerData.Job.FARMER and WorkerRoster.get_actor(worker) == null)
-	return waiting.filter(func(worker): return worker.job != WorkerData.Job.FARMER and WorkerRoster.get_actor(worker) == null)
+	# 이동 중인 이전 배우는 마지막 짐만 반납한다. 배치표와 동일하게 재배치를 허용한다.
+	return waiting.filter(func(worker): return SiteActions.block_reason(worker, site).is_empty())
 
 
 func _work_site_assignment(site: Workplace3D, title: String) -> void:
@@ -1798,6 +1806,8 @@ func _refresh_work_site_status(night: bool) -> void:
 		active += int(working)
 		var state := work_site_worker_states[worker]
 		state.text = "휴식" if night else ("작업 중" if working else "준비 중")
+		if not night and actor is HerbGatherer3D:
+			state.text = "채집 중" if working else ("운반 중" if actor.carried_amount > 0 else ("채집 완료" if selected_building.remaining() == 0 else "이동 중"))
 		if not night and actor is Farmer3D:
 			state.text = "운반 중" if actor.carried_amount > 0 else ("수확 중" if working else "재배 중")
 	var summary := "배치 대기"
@@ -1818,6 +1828,8 @@ func _refresh_work_site_status(night: bool) -> void:
 			var ripe := farm.get_crops().filter(func(crop): return crop.is_ready()).size()
 			summary = "수확 가능 %d칸" % ripe if ripe > 0 else "재배 중"
 			color = PALETTE.GOOD if ripe > 0 else PALETTE.MUTED
+	if is_instance_valid(selected_building) and selected_building.get_meta("work_site", "") == "wild_herb":
+		summary = "남음 %d · 창고 %d" % [selected_building.remaining(), VillageResources.get_amount("herb")]
 	work_site_production.text = summary
 	work_site_production.add_theme_color_override("font_color", color)
 

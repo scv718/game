@@ -1,6 +1,8 @@
 extends Node
 class_name CookingProduction
 
+const Meals := preload("res://scripts/meal_catalog.gd")
+
 ## TASK-020-2 최소 Cooking Production Path.
 ##
 ## 확정된 Kitchen building identity(장면/슬롯/배치 지점)는 GAME_DESIGN.md에 최소
@@ -59,6 +61,31 @@ func set_resource_source(source: Node) -> void:
 
 func get_resource_source() -> Node:
 	return _resources
+
+
+func combo_preview(first: String, second: String, bowls: int) -> Dictionary:
+	var id := Meals.combo(first, second)
+	if id.is_empty() or bowls < 1 or bowls > 10 or not is_instance_valid(_resources):
+		return {}
+	var limit := 10
+	var single := Meals.cost(id, 1)
+	for ingredient in single:
+		limit = mini(limit, int(_resources.get_amount(ingredient)) / int(single[ingredient]))
+	var stock: int = _resources.get_amount(id)
+	var capacity: int = _resources.get_capacity(id)
+	limit = mini(limit, maxi(0, (int(_resources.MAX_AMOUNT) if capacity < 0 else capacity) - stock))
+	return {"id": id, "cost": Meals.cost(id, bowls), "bowls": bowls, "limit": limit, "stock": stock}
+
+
+func craft_combo(first: String, second: String, bowls: int) -> Dictionary:
+	var preview := combo_preview(first, second, bowls)
+	if preview.is_empty() or bowls > int(preview.limit):
+		return {"success": false, "reason": "insufficient_stock_or_capacity"}
+	var id: String = preview.id
+	var result: Dictionary = _resources.apply_transaction(preview.cost, {id: bowls}, "", _resources.remember_meal.bind(id))
+	if result.ok:
+		meal_produced.emit(id, id, bowls)
+	return {"success": result.ok, "output": id, "amount": bowls if result.ok else 0, "reason": result.code}
 
 
 func _process(delta: float) -> void:

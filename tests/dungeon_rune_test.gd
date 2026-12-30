@@ -302,7 +302,7 @@ func _run() -> void:
 	b.setup([armored], [_foe(1000, 100)], 1)
 	var rng_before := b._rng.state
 	b._hit(b.enemies[0], b.party[0])
-	_check(int(b.party[0].hp) == 920 and b.potions_used == 2, "duplicate iron skin potions keep the same armor bonus (%d)" % int(b.party[0].hp))
+	_check(int(b.party[0].hp) == 920 and b.potions_used == 1 and b.party[0].potions == ["iron_skin_tonic"], "one iron skin consumed per battle and spare preserved (%d)" % int(b.party[0].hp))
 	_check(b._rng.state == rng_before, "a hit without blindness does not consume a random roll")
 
 	b = DungeonPanelBattle.new()

@@ -1,5 +1,8 @@
 extends Node
 
+const Meals := preload("res://scripts/meal_catalog.gd")
+var _run_food := {}
+
 ## TASK-027-1 최소 DungeonManager(autoload).
 ## DungeonDefinition / DungeonRewardTable 데이터 기반 정의를 등록하고, Dungeon
 ## instance를 생성/조회/state 전환하는 persistent owner다.
@@ -235,10 +238,37 @@ func start_run(dungeon_id: String) -> bool:
 	if not _can_transition_dungeon(dungeon_id, DungeonDefinition.DungeonState.IN_PROGRESS):
 		return false
 	var prep := DungeonPreparationManager.get_preparation(dungeon_id)
-	if prep != null and not prep.get_food_slot().is_empty():
-		if not VillageResources.remove_food(prep.get_food_slot(), 1):
-			return false
-	return set_dungeon_state(dungeon_id, DungeonDefinition.DungeonState.IN_PROGRESS)
+	var food := prep.get_food_slot() if prep != null else ""
+	if food.is_empty():
+		return set_dungeon_state(dungeon_id, DungeonDefinition.DungeonState.IN_PROGRESS)
+	var count := food_cost(prep)
+	if VillageResources.get_food_count(food) < count:
+		return false
+	return VillageResources.apply_transaction({food: count}, {}, "", _begin_fed_run.bind(dungeon_id, food, count)).ok
+
+
+func _begin_fed_run(dungeon_id: String, food: String, count: int) -> bool:
+	if not set_dungeon_state(dungeon_id, DungeonDefinition.DungeonState.IN_PROGRESS):
+		return false
+	_run_food[get_current_run_id(dungeon_id)] = {"food": food, "count": count}
+	return true
+
+
+func open_run_food(dungeon_id: String, fighting: bool) -> String:
+	var id := get_current_run_id(dungeon_id)
+	var packed: Dictionary = _run_food.get(id, {})
+	if packed.is_empty():
+		return ""
+	if not fighting:
+		if VillageResources.apply_transaction({}, {packed.food: int(packed.count)}).ok:
+			_run_food.erase(id)
+		return ""
+	_run_food.erase(id)
+	return str(packed.food)
+
+
+static func food_cost(prep: DungeonPreparation) -> int:
+	return prep.get_member_ids().size() if Meals.is_meal(prep.get_food_slot()) else 1
 
 
 func complete_run(dungeon_id: String) -> bool:

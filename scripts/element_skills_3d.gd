@@ -470,7 +470,10 @@ static func _try_cast_slots(slots: Array, merc: MercenaryData, cds: Dictionary, 
 		if hits == WEIGHT_BREAK.MISSED and def.get("kind") in [WEIGHT_BREAK.KIND, COVER.KIND]:
 			return str(def.name)  # 회피는 한 차례만 사용한다. 대기나 두 번째 평타는 없다.
 		if hits > 0:
-			cds[s.id] = float(def.cooldown) * passive_mod(merc, "cooldown")
+			var cooldown := float(def.cooldown) * passive_mod(merc, "cooldown")
+			if caster is MercenaryActor3D:
+				cooldown = caster.meal_spell_cooldown(cooldown)
+			cds[s.id] = cooldown
 			if s.id in ["axe_iron_standard", "dagger_legend_decoy"] and is_instance_valid(caster):
 				LEGEND.after_cast(caster, s.id)
 			if def.has("sfx") and not cast_plays_sound:

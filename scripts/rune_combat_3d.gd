@@ -23,6 +23,7 @@ const IMMUNE_SECONDS := 4.0
 const FIGHT_SECONDS := 4.0
 const GUARD_CAP := 0.6
 const STACK_SECONDS := 6.0
+const Brews = preload("res://scripts/potion_reactions.gd")
 const NEAR := 4.0
 const ROOTS := ["root", "iceroot"]
 const ROOT_KEY := -7301   # EnemyActor3D.set_eclipse_rate 자리
@@ -118,6 +119,8 @@ static func action(source: Node, skill := true, def := {}, boost := 1.0) -> Dict
 		fx = source.rune_fx
 	# 특성이 있으면 룬이 없어도 때린 사람을 넘긴다(상대에 따라 달라지는 특성, 마지막에 잡은 사람).
 	if (fx.is_empty() and TRAITS.kit(source).is_empty() and (skill or not source.get_meta("rune_state", {}).has("ember"))) or (skill and source.has_meta("squad_rune_source")):
+		if skill and source is MercenaryActor3D and source.merc_data and (source.merc_data.has_potion_slot() or source.expedition_potion_use.is_valid()):
+			return begin({}, true).merged({"source": weakref(source), "owner": "", "brew_only": true})
 		return {}
 	return begin(fx, skill, def, boost).merged({"source": weakref(source), "owner": owner_id})
 
@@ -152,7 +155,7 @@ static func owner_of(a: Dictionary) -> Node:
 
 
 static func direct(a: Dictionary, target: Variant, damage: int, melee_attacker: EnemyActor3D = null, on_hp_loss: Callable = Callable(),
-		hit_source: Node3D = null, basic_shooter: EnemyActor3D = null) -> void:
+		hit_source: Node3D = null, basic_shooter: EnemyActor3D = null, tags := {}) -> void:
 	if not is_instance_valid(target) or not target.is_inside_tree() or target.is_queued_for_deletion() or target.get("alive") == false or damage <= 0:
 		return
 	var source := owner_of(a)
@@ -166,18 +169,23 @@ static func direct(a: Dictionary, target: Variant, damage: int, melee_attacker: 
 		target.set_meta("rune_missed", true)
 		Vfx.miss(striker)
 		return
-	if melee_attacker != null and target.has_method("_receive_damage"):
+	if melee_attacker != null and target is MercenaryActor3D and not tags.is_empty():
+		target._receive_direct(damage, melee_attacker, null, tags)
+	elif melee_attacker != null and target.has_method("_receive_damage"):
 		target._receive_damage(damage, melee_attacker)
 	elif basic_shooter != null and target is MercenaryActor3D:
 		# 일반 사격이 전달한 출처만 쓴다. 액션 소유자를 사수로 추정하면 특수기까지 연막을 소모한다.
 		target._receive_direct(damage, null, basic_shooter)
 	elif attacker != null and target.has_method("take_damage_from"):
-		target.take_damage_from(damage, attacker)
+		if target is EnemyActor3D and attacker is MercenaryActor3D:
+			target.take_direct_brew_hit(damage, attacker, a.get("skill", false))
+		else:
+			target.take_damage_from(damage, attacker)
 	else:
 		target.take_damage(damage)
 	if previous_hp > 0 and is_instance_valid(target) and target.current_hp < previous_hp:
 		on_hp_loss.call()
-	if source == null or not is_instance_valid(target) or target.get_meta("rune_missed", false):
+	if source == null or a.get("brew_only", false) or not is_instance_valid(target) or target.get_meta("rune_missed", false):
 		return
 	if not a.skill:
 		TRAITS.spark(source, target)
@@ -369,6 +377,8 @@ static func hold(target: Variant, kind: String, seconds: float, battle: Variant 
 	if s.has("immune") or not _alive(target) or steady(target):
 		return false
 	var t := seconds * weight(target)
+	if kind == "ice" and Brews.remedy(target, "ice", battle):
+		return true
 	status(s, kind, 1.0, t)
 	status(s, "immune", 1.0, t + IMMUNE_SECONDS)
 	Vfx.mark(target)
@@ -394,6 +404,8 @@ static func flinch(target: Variant, seconds: float, battle: Variant = null) -> v
 	var t := seconds * weight(target)
 	if battle != null:
 		target.cd = float(target.cd) + t
+		if target.get("side") == "party":
+			status(state(target), "stun", 1, t)
 	else:
 		ElementSkills3D.stun(target, t / maxf(Engine.time_scale, 0.01))
 
@@ -408,12 +420,14 @@ static func push_from(at: Variant, target: Variant, distance: float, battle: Var
 	if not _alive(target) or state(target).has("stone"):
 		return false
 	if battle != null:
-		target.cd = float(target.cd) + weight(target)
+		target.cd = float(target.cd) + (weight(target) * 0.5 if distance != 0 and Brews.displace(target, distance, battle) != distance else weight(target))
 		return true
 	if target.get("on_wall") == true or (target.get("_climber") != null and target._climber.is_climbing()):
 		return false
 	var gap: Vector3 = (target.global_position - at).slide(Vector3.UP)
 	var step := maxf(distance * weight(target), -maxf(0.0, gap.length() - 1.2))
+	if not gap.is_zero_approx():
+		step = Brews.displace(target, step)
 	ElementSkills3D._shove(target, target.global_position + gap.normalized() * step, 0.28, true)
 	return true
 

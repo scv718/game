@@ -117,7 +117,7 @@ func get_defense_zone() -> DefenseZone:
 ## TASK-021-3: Potion slot에 포션을 장착한다. 알려진 potion_id와 양수 count만
 ## 받아들인다. battle start 전에 장착하는 것을 전제로 한다(전투 중 재장착은 아님).
 func equip_potion(potion_id: String, count: int) -> bool:
-	if not PotionData.is_known(potion_id):
+	if not PotionData.can_equip(potion_id, merc_class == MercClass.MAGE):
 		return false
 	potion_slot_id = potion_id
 	potion_slot_count = maxi(0, count)

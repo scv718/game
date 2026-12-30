@@ -90,18 +90,20 @@ func _run() -> void:
 	main.add_child(b)
 	await _frames(2)
 	var base_attack := a._get_attack_damage()
-	runtime._provisions.resources = res
 	runtime._party_actors = {"alch_a": a, "alch_b": b}
-	runtime._packed_potions = ["strength_draught", "iron_skin_tonic", "healing_potion"]
 	var strength_before: int = crafter.get_stock("strength_draught")
+	res.add("potion:healing_potion", 1)
+	_check(runtime._pack_bottles(["strength_draught", "iron_skin_tonic", "healing_potion"]), "departure reserves bottles")
+	_check(crafter.get_stock("strength_draught") == strength_before - 1, "reserved at departure")
 	runtime._apply_battle_start_potions()
 	_check(runtime._packed_potions == ["healing_potion"], "buff draughts are drunk at battle start; healing stays packed")
-	_check(crafter.get_stock("strength_draught") == strength_before - 1, "a drunk draught leaves the stock")
-	_check(a._get_attack_damage() > base_attack or b._get_attack_damage() > base_attack, "the strength draught raises attack (+26%%)")
-	var hp0: int = a.current_hp
-	a.take_damage(100)
-	var taken := hp0 - a.current_hp
-	_check(taken <= 74 and taken > 0, "the iron skin tonic reduces damage taken (100 → %d)" % taken)
+	_check(crafter.get_stock("strength_draught") == strength_before - 1, "no second debit at battle start")
+	_check(a._get_attack_damage() == roundi(base_attack * 1.2), "fixed strength at Lv.3")
+	var hp0: int = b.current_hp
+	b.take_damage(20)
+	var taken := hp0 - b.current_hp
+	_check(taken == 16, "the iron skin tonic reduces damage taken (20 → %d)" % taken)
+	runtime._return_bottles()
 	runtime._party_actors = {}
 
 	# 저장·불러오기: 길드 레벨

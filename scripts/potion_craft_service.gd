@@ -25,8 +25,8 @@ func _init(p_resources: Node = null) -> void:
 
 
 ## 제작 가능 여부: 정의 존재 + 모든 재료가 스톡에 충분.
-func can_craft(potion_id: String) -> bool:
-	var data := PotionData.get_definition(potion_id)
+func can_craft(potion_id: String, alternative := false) -> bool:
+	var data := _recipe(potion_id, alternative)
 	if data == null:
 		return false
 	if _guild_block(potion_id) != "":
@@ -45,8 +45,8 @@ func _guild_block(potion_id: String) -> String:
 ##   성공: {"ok": true, "potion_id": ..., "count": 1}
 ##   실패: {"ok": false, "reason": "unknown_potion" | "insufficient_ingredients"
 ##          | "no_resources", "potion_id": ..., "count": 0}
-func craft(potion_id: String) -> Dictionary:
-	var data := PotionData.get_definition(potion_id)
+func craft(potion_id: String, alternative := false) -> Dictionary:
+	var data := _recipe(potion_id, alternative)
 	if data == null:
 		return {"ok": false, "reason": "unknown_potion", "potion_id": potion_id, "count": 0}
 	if resources == null or not is_instance_valid(resources):
@@ -57,7 +57,10 @@ func craft(potion_id: String) -> Dictionary:
 		return {"ok": false, "reason": "insufficient_ingredients", "potion_id": potion_id, "count": 0}
 	if not resources.has_method("apply_transaction"):
 		return {"ok": false, "reason": "unsupported_source", "potion_id": potion_id, "count": 0}
-	var result: Dictionary = resources.apply_transaction(data.ingredients, {stock_key(potion_id): 1})
+	var credits := {stock_key(potion_id): 1}
+	if alternative and potion_id in ["strength_draught", "iron_skin_tonic"]:
+		credits["unsellable:" + potion_id] = 1
+	var result: Dictionary = resources.apply_transaction(data.ingredients, credits)
 	if not result["ok"]:
 		return {"ok": false, "reason": result["code"], "potion_id": potion_id, "count": 0}
 	return {"ok": true, "reason": "", "potion_id": potion_id, "count": 1}
@@ -81,3 +84,45 @@ func _has_all_ingredients(data: PotionData) -> bool:
 		if not resources.has(resource_id, int(data.ingredients[resource_id])):
 			return false
 	return true
+
+
+static func _recipe(id: String, alternative: bool) -> PotionData:
+	var data := PotionData.get_definition(id)
+	if data and alternative:
+		data.ingredients = PotionData.alternate(id)
+		if data.ingredients.is_empty():
+			return null
+	return data
+
+
+static func shadeleaf_debit(selected: bool, segment_risk: float) -> Dictionary:
+	return {STOCK_PREFIX + PotionData.TRAVEL: 1} if selected and segment_risk > 0.0 else {}
+
+
+static func market_remaining(res: Node) -> int:
+	var day := 1
+	if res.is_inside_tree():
+		day = res.get_node("/root/GameTime").get_day_number()
+	return 4 if res.get_amount("_herb_day") != day else maxi(0, 4 - res.get_amount("_herb_bought"))
+
+
+## 출발 시 대체식 재고가 먼저 빠진다. 남은 정규 제조분 한도를 넘어선 귀환품은 판매할 수 없다.
+static func packed_regular(res: Node, costs: Dictionary) -> Dictionary:
+	var regular := {}
+	for id in ["strength_draught", "iron_skin_tonic"]:
+		var count := int(costs.get(STOCK_PREFIX + id, costs.get(id, 0)))
+		if count > 0:
+			regular[id] = maxi(0, count - res.get_amount("unsellable:" + id))
+	return regular
+
+
+static func add_returns(credit: Dictionary, bottles: Array, regular: Dictionary) -> void:
+	var returned := {}
+	for id in bottles:
+		returned[id] = int(returned.get(id, 0)) + 1
+	for id in returned:
+		var key := STOCK_PREFIX + str(id)
+		credit[key] = int(credit.get(key, 0)) + int(returned[id])
+		var restricted := int(returned[id]) - int(regular.get(id, returned[id]))
+		if restricted > 0:
+			credit["unsellable:" + id] = restricted
