@@ -180,6 +180,11 @@ func is_working() -> bool:
 
 
 func _replace_with_quaternius() -> void:
+	if preload("res://scripts/worker_views/worker_look.gd").attach(self):
+		var old_capsule := _visual.get_node_or_null("BodyMesh")
+		if old_capsule != null:
+			old_capsule.hide()
+		return
 	if WorkerSprite3D.has_look(get_sprite_look()):
 		_worker_sprite = WorkerSprite3D.attach(_visual, get_sprite_look())
 		var capsule := _visual.get_node_or_null("BodyMesh")
