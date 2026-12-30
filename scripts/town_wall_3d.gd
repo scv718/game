@@ -131,7 +131,11 @@ func _build_ring(ring: Dictionary) -> void:
 				var piece := make_segment(String(ring["style"]), s, seg, broken)
 				piece.transform = Transform3D(basis, center)
 				if ring["name"] == "town_wall" and ring["style"] == "fortress" and not broken:
-					NORTH_WARD.fit(piece, ring["gates"][0])
+					# End bits follow the local X axis of the wall, even on reversed edges.
+					var ends := (1 if i == 0 else 0) | (2 if i == n - 1 else 0)
+					if ends in [1, 2] and basis.x.dot(Vector3(dir.x, 0.0, dir.y)) < 0.0:
+						ends = 3 - ends
+					NORTH_WARD.fit(piece, ring["gates"][0], ends)
 				add_child(piece)
 				if broken:
 					_broken_xforms.append(Transform3D(basis, center))

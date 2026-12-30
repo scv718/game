@@ -9,6 +9,8 @@ const CLEAR_WIDTH := 22.5
 const MESH_LENGTH := 10.9
 const GATE_HALF_SPAN := 24.75  # Half the passage plus one tower.
 const BAYS := 4
+const CURTAIN := preload("res://scenes/visual/ward_curtain.res")
+const LONG_RUN := 13.9
 
 
 class Surface extends MeshInstance3D:
@@ -26,10 +28,11 @@ class Surface extends MeshInstance3D:
 ## SiegeTarget3D derives its cached attack box from visible meshes. A wider
 ## buttress must not change attack reach. Reuse the original section's local
 ## box even after moving, rotating or damaging it. Mounted devices keep their
-## own real extents. Only the eight authored bodies receive this adapter.
+## own real extents. Only intact pre-placed stone bodies receive this adapter.
 class Section extends StaticBody3D:
 	var face: MeshInstance3D
 	var original: AABB
+	var frame: Node3D
 
 	func siege_bounds() -> AABB:
 		if has_meta(SiegeTarget3D.META_BOUNDS):
@@ -40,7 +43,8 @@ class Section extends StaticBody3D:
 			if not child.is_visible_in_tree() or child is Light3D or child is GPUParticles3D:
 				continue
 			var local := original if child == face else child.get_aabb()
-			var box := child.global_transform * local
+			var body := frame if child == face and is_instance_valid(frame) else child
+			var box := body.global_transform * local
 			if box.size.length_squared() > 0.0001:
 				result = result.merge(box) if found else box
 				found = true
@@ -59,6 +63,10 @@ static func house(gate: Node3D, scale: float) -> MeshInstance3D:
 	gate.add_child(shell)
 	var paving := BuildingDressing3D.add_detail(shell, THRESHOLD)
 	paving.scale = Vector3.ONE * scale
+	# Gate3D builds its house deferred, usually after the district ground.
+	var districts := gate.get_tree().get_first_node_in_group("town_districts_3d") if gate.is_inside_tree() else null
+	if districts:
+		districts.quarter.paving.bind_threshold(paving)
 	return shell
 
 
@@ -91,11 +99,15 @@ static func update(gate: Node3D, shell: Node3D, pivots: Array[Node3D], stage: in
 
 ## Called while assembling the town ring, before the piece enters the
 ## scene. Player-built walls and other rings continue to use their own models.
-static func fit(piece: StaticBody3D, main: Vector2) -> void:
-	if piece.get_script() != null or piece.basis.z.dot(Vector3.RIGHT) < 0.9999:
+static func fit(piece: StaticBody3D, main: Vector2, ends: int = 0) -> void:
+	if piece.get_script() != null or piece.has_meta("player_wall"):
 		return
 	var span := float(piece.get_meta("wall_length"))
 	if span <= 0.0:
+		return
+	if piece.basis.z.dot(Vector3.RIGHT) < 0.9999:
+		if main.is_equal_approx(FortressLayout3D.TOWN_GATES[0] * FortressLayout3D.DISTRICT_SPACING):
+			_fit_curtain(piece, span, ends)
 		return
 	var first_center := GATE_HALF_SPAN + span * 0.5
 	var local := piece.position - Vector3(main.x, 0.0, main.y)
@@ -138,3 +150,37 @@ static func fit(piece: StaticBody3D, main: Vector2) -> void:
 	stock.free()
 	section.add_child(panel)
 	section.move_child(panel, 0)
+
+
+## Keep the stock scaled pivot. Its original mesh bounds remain authoritative
+## for targeting, even on a diagonal after sinking or tilting a damaged bay.
+static func _fit_curtain(piece: StaticBody3D, span: float, ends: int) -> void:
+	var stock := piece.get_child(0) as Node3D
+	if not stock or not stock.has_meta("wall_visual"):
+		return
+	var bounds := AABB()
+	for part: MeshInstance3D in stock.find_children("*", "MeshInstance3D", true, false):
+		var local_xf := part.transform
+		var parent := part.get_parent()
+		while parent != stock:
+			local_xf = (parent as Node3D).transform * local_xf
+			parent = parent.get_parent()
+		var box := local_xf * part.get_aabb()
+		bounds = bounds.merge(box) if bounds.has_volume() else box
+	if not bounds.has_volume():
+		return
+	piece.set_script(Section)
+	var section := piece as Section
+	section.frame = stock
+	section.original = bounds
+	for part in stock.get_children():
+		part.free()
+	var panel := Surface.new()
+	panel.name = "Curtain"
+	var nominal := LONG_RUN if span >= 12.0 else MESH_LENGTH
+	panel.scale = Vector3(span / nominal, 1, 1) / stock.scale
+	panel.mesh = CURTAIN.get_item_mesh(ends + (4 if span >= 12.0 else 0))
+	var arc := piece.position.dot(piece.basis.x)
+	panel.set_instance_shader_parameter(&"ward_anchor", Vector4(arc, 0, 0, 0))
+	section.face = panel
+	stock.add_child(panel)
