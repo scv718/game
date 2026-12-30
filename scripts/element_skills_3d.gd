@@ -11,6 +11,7 @@ class_name ElementSkills3D
 ## - 2026-12-09 바람·대지 스킬 추가. 2026-12-13 노엘에게 바람, 테오·하람에게 대지 배정.
 
 const VFX := preload("res://scripts/vfx_player_3d.gd")
+const BashCue := preload("res://scripts/vfx/bash_cue.gd")
 const FX := preload("res://scripts/vfx/skill_playback.gd")
 const FOE_FALL := preload("res://scripts/vfx/foe_fall.gd")
 const MARKS := preload("res://scripts/vfx/battle_marks.gd")
@@ -681,7 +682,15 @@ static func cast(def: Dictionary, origin: Vector3, base_damage: int, reach: floa
 	if def.has("art"):  # 검사 기술: 시전자가 직접 움직이며 벤다(피해는 아래 delay에)
 		if caster is MercenaryActor3D and caster._model3d != null:
 			caster._model3d.resolve_selected(str(def.art), float(def.get("delay", 0.0)))
+		var bash: BashCue
+		if def.art == "shield_bash" and caster is MercenaryActor3D and caster._vfx_look == "shield_bulwark":
+			bash = BashCue.for_tree(tree)
+			if bash != null:
+				bash.listen()
 		SwordArts3D.perform(def, caster, origin, dir, first, reach, parent)
+		if bash != null:
+			def = def.duplicate()
+			def["_bash_sound"] = bash.finish_listening(origin)
 	# 큰 그림(범위 이펙트)
 	var vfx := str(def.get("vfx", ""))
 	if vfx != "":
@@ -900,7 +909,10 @@ static func _land(def: Dictionary, hits: Array, center: Vector3, dmg: int, dir: 
 		if def.has("expose_armor") and e.has_method("apply_armor_exposure"):
 			e.apply_armor_exposure(float(def.expose_armor))
 		if e.has_method("take_damage"):
-			Runes3D.Combat.direct(def.get("rune_action", {}), e, dmg)
+			if def.has("_bash_sound"):
+				Runes3D.Combat.direct(def.get("rune_action", {}), e, dmg, null, def._bash_sound)
+			else:
+				Runes3D.Combat.direct(def.get("rune_action", {}), e, dmg)
 		if def.has("slow"):
 			RangedSkills3D._slow(e, float(def.slow[0]), float(def.slow[1]))
 		if def.has("stun"):
@@ -2342,6 +2354,7 @@ static func warm_up(tree: SceneTree) -> void:
 	if _warmed or tree == null:
 		return
 	_warmed = true
+	BashCue.for_tree(tree)
 	# 같은 월드(안개·그림자·환경이 같아야 실제 화면용 셰이더가 만들어진다)의 게임 카메라에서 먼 곳을 따로 비춘다.
 	# 땅 밑은 안 된다: 깊이 무시(no_depth_test) 그림이 땅을 뚫고 게임 화면에 보인다.
 	var vp := SubViewport.new()
