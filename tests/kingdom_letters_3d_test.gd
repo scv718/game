@@ -74,15 +74,15 @@ func _run() -> void:
 	s = _fresh(main)
 	s.profile = {"name": "아스달", "title": "용병대장", "origin": "APPOINTED", "summary": ""}
 	s.trust = 50
-	var food0: int = res.get_amount("food")
+	var food0: int = res.get_amount("crop")
 	gold0 = res.get_amount("gold")
 	var req := s.send("곡식 창고가 불탔다.", "FOOD_SUPPLY", 30)
 	await process_frame
 	_check(res.get_amount("gold") == gold0 - 5, "courier costs 5 gold")
 	_check(req.decision.decision == "APPROVE", "30 food approved (%s)" % str(req.decision))
-	_check(res.get_amount("food") == food0, "nothing arrives before the reply")
+	_check(res.get_amount("crop") == food0, "nothing arrives before the reply")
 	s.deliver_due(time.get_day_number() + 2)
-	_check(res.get_amount("food") == food0 + 30, "30 food arrives with the reply (%d)" % (res.get_amount("food") - food0))
+	_check(res.get_amount("crop") == food0 + 30, "30 food arrives with the reply (%d)" % (res.get_amount("crop") - food0))
 	_check(str(req.reply).begins_with("용병대장 아스달에게.") and str(req.reply).contains("식량 30"), "reply names the grant:\n" + str(req.reply))
 	_check(str(req.effects).contains("식량 30"), "effects listed (%s)" % req.effects)
 	var again := s.send("식량을 더 보내라", "FOOD_SUPPLY", 30)

@@ -22,7 +22,7 @@ var _target: Node = null
 
 
 func _ready() -> void:
-	ElementSkills3D.warm_up(get_tree())  # 첫 스킬 발동 끊김 방지(그림·셰이더 미리 만들기)
+	ElementSkills3D.warm_up.call_deferred(get_tree())  # 첫 스킬 발동 끊김 방지(그림·셰이더 미리 만들기). 장면을 바로 켜면 뿌리가 바빠 지금은 못 붙인다
 	_source = get_node_or_null("/root/MercenaryRoster")
 	_target = get_tree().get_first_node_in_group("mercenary_roster_3d")
 	if _target == null:

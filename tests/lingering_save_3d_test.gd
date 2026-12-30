@@ -82,6 +82,13 @@ func _run() -> void:
 	await _frames(5)
 	time.advance(time.get_phase_duration() + 0.1)
 	await _frames(3)
+	# 2026-12-27: 이 싸움에서 쓰러진 병사는 불러와도 되살아나지 않는다(다음 재편성 때 채운다).
+	var squads: SquadRoster3D = get_first_node_in_group("squad_roster_3d")
+	for a in squads.soldier_actors().slice(0, 4):
+		a.take_damage(999999)
+	await _frames(2)
+	var alive_a := squads.total_soldiers()
+	_check(alive_a > 0 and alive_a < squads.available_soldiers(), "squads are short of soldiers before saving (%d)" % alive_a)
 	var field: Array = spawner.get_enemies().filter(func(e): return e.alive and e.is_in_group("enemies_3d"))
 	var carried: int = spawner._carry_hold.size()
 	_check(time.get_phase() == time.Phase.DAY and field.size() > 0 and carried > 0, "day 2 has enemies on the map (%d) and waiting in the portal (%d)" % [field.size(), carried])
@@ -138,6 +145,9 @@ func _run() -> void:
 	_check(_town_gate(main_b, "east").is_open(), "the gate the player opened during the day stays open")
 	var merc_b: Array = get_first_node_in_group("mercenary_roster_3d")._actors.values().filter(func(a): return is_instance_valid(a) and a.merc_data.id == hurt_merc_id)
 	_check(merc_b.size() == 1 and int(merc_b[0].current_hp) == hurt_merc_hp, "deployed merc keeps its battle damage (%s / %d)" % [str(merc_b.map(func(a): return a.current_hp)), hurt_merc_hp])
+
+	squads = get_first_node_in_group("squad_roster_3d")
+	_check(squads.total_soldiers() == alive_a and squads.soldier_actors().size() == alive_a, "fallen soldiers stay fallen after loading (%d, %d on the field / %d)" % [squads.total_soldiers(), squads.soldier_actors().size(), alive_a])
 
 	# 같은 저장을 다시 불러와도 두 배가 되지 않는다.
 	_check(service.load_slot_now(SLOT), "reloading the same slot works")

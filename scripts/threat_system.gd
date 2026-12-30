@@ -121,9 +121,13 @@ func to_snapshot() -> Dictionary:
 	}
 
 
-## 스냅샷 복원(향후 persistence용). 현재 저장 시스템이 없어 실제 사용처는 아직 없다.
+## 저장 시점의 위협도와 경과 시간 기준을 함께 복원한다.
 func from_snapshot(snapshot: Dictionary) -> void:
 	_current = clampf(float(snapshot.get("current", 0.0)), 0.0, max_threat)
+	# 불러온 시각까지 건너뛴 시간은 흐른 시간이 아니다(낮 중간 저장을 불러오면 위협도가 한꺼번에 올랐다).
+	_last_phase = GameTime.get_phase()
+	_last_elapsed = GameTime.get_phase_elapsed()
+	_last_duration = GameTime.get_phase_duration()
 	threat_changed.emit(_current, max_threat)
 
 

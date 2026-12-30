@@ -26,7 +26,7 @@ const VERSION := 1
 const WorldRoads := preload("res://scripts/world_roads.gd")
 const NightPrep := preload("res://scripts/night_prep_3d.gd")
 const ROOT_GROUPS := ["core_buildings_3d", "movable_3d", "buildings_3d", "walls_3d", "houses_3d", "gates_3d", "torch_posts_3d"]
-const SIEGE_GROUPS := ["buildings_3d", "service_buildings_3d", "walls_3d", "houses_3d", "town_wall_segments_3d", "torch_posts_3d"]
+const SIEGE_GROUPS := ["buildings_3d", "service_buildings_3d", "walls_3d", "houses_3d", "town_wall_segments_3d", "torch_posts_3d", "watch_towers_3d"]
 
 signal saved(slot: String)
 signal loaded(slot: String)
@@ -68,8 +68,14 @@ static func slot_path(slot: String) -> String:
 	return "%s/%s.json" % [DIR, slot]
 
 
+# 교체 중 종료돼 본 파일이 없는 경우에만 직전 정상본을 읽는다. .tmp는 읽지 않는다.
+static func _read_path(slot: String) -> String:
+	var path := slot_path(slot)
+	return path if FileAccess.file_exists(path) else path + ".bak"
+
+
 static func has_slot(slot: String) -> bool:
-	return FileAccess.file_exists(slot_path(slot))
+	return FileAccess.file_exists(_read_path(slot))
 
 
 ## 슬롯 요약(메뉴 표시용): {day, saved_at} 또는 {}.
@@ -83,7 +89,7 @@ static func slot_info(slot: String) -> Dictionary:
 static func read_slot(slot: String) -> Dictionary:
 	if not has_slot(slot):
 		return {}
-	var text := FileAccess.get_file_as_string(slot_path(slot))
+	var text := FileAccess.get_file_as_string(_read_path(slot))
 	var parsed: Variant = JSON.parse_string(text)
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return {}
@@ -137,13 +143,33 @@ func save_slot(slot: String) -> bool:
 		return false
 	var data := capture()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
-	var file := FileAccess.open(slot_path(slot), FileAccess.WRITE)
-	if file == null:
+	# 옆에 다 쓴 뒤 바꿔 끼운다. 쓰는 도중 꺼져도 앞 저장이 남는다.
+	var draft := slot_path(slot) + ".tmp"
+	var file := FileAccess.open(draft, FileAccess.WRITE)
+	var written: bool = file != null and file.store_string(JSON.stringify(JSON.from_native(data), "\t"))
+	if file != null:
+		file.flush()
+		written = written and file.get_error() == OK
+		file.close()
+	if not written or not _commit_draft(slot):
 		last_error = "파일을 쓸 수 없습니다"
 		return false
-	file.store_string(JSON.stringify(JSON.from_native(data), "\t"))
-	file.close()
 	saved.emit(slot)
+	return true
+
+
+# 기존 파일을 바로 덮지 않는다. 교체 도중 실패해도 슬롯에는 직전 저장이 남는다.
+static func _commit_draft(slot: String) -> bool:
+	var path := ProjectSettings.globalize_path(slot_path(slot))
+	var backup := path + ".bak"
+	if FileAccess.file_exists(path) and DirAccess.rename_absolute(path, backup) != OK:
+		return false
+	if DirAccess.rename_absolute(path + ".tmp", path) != OK:
+		if FileAccess.file_exists(backup):
+			DirAccess.rename_absolute(backup, path)
+		return false
+	if FileAccess.file_exists(backup):
+		DirAccess.remove_absolute(backup)
 	return true
 
 
@@ -220,6 +246,7 @@ func capture() -> Dictionary:
 		"exploration": _capture_exploration(),
 		"world_roads": WorldRoads.service(get_tree()).to_snapshot(),
 		"night_prep": NightPrep.service(get_tree()).to_snapshot(),
+		"letters": KingdomLetters.service(get_tree()).to_snapshot(),
 		"market": _market().market_snapshot() if _market() != null else {},
 	}
 	var world := _capture_world()
@@ -503,6 +530,9 @@ func apply(data: Dictionary) -> void:
 	res.restore_meal_history(data.get("meal_history", []))
 	_node("PopulationConsumption").last_consumed_day = int(data.get("food_consumed_day", time.get_day_number()))
 	res._capacities = (data.get("capacities", {}) as Dictionary).duplicate(true)
+	if res._amounts.has("food"):   # 2026-12-27 전에는 왕실 식량이 아무도 못 먹는 "food"로 들어왔다
+		res._amounts["crop"] = int(res._amounts.get("crop", 0)) + int(res._amounts["food"])
+		res._amounts.erase("food")
 	for id in res._amounts:
 		res.changed.emit(id, int(res._amounts[id]))
 
@@ -520,6 +550,7 @@ func apply(data: Dictionary) -> void:
 	_apply_dungeons(data.get("dungeons", {}))
 	_apply_exploration(data.get("exploration", {}))
 	WorldRoads.service(get_tree()).from_snapshot(data.get("world_roads", {}))
+	KingdomLetters.service(get_tree()).from_snapshot(data.get("letters", {}))
 	if _market() != null:
 		_market().restore_market(data.get("market", {}))
 	var built_nodes := _apply_world(data.get("world", {}))
@@ -535,7 +566,8 @@ func apply(data: Dictionary) -> void:
 	var meadow := preload("res://scripts/medieval_quarry_site_3d.gd").find_site(get_tree(), "wild_herb")
 	if meadow != null:
 		meadow.restore(data.get("herb_meadow", {}))
-	_apply_squads(data.get("squads", {}))
+	# 아침까지 남은 적과 싸우던 저장이면 쓰러진 병사를 채우지 않는다. 적을 다 잡으면 그때 재편성한다.
+	_apply_squads(data.get("squads", {}), not (data.get("enemies", {}) as Dictionary).get("field", []).is_empty())
 	NightPrep.service(get_tree()).from_snapshot(data.get("night_prep", {}))
 	_apply_enemies(data.get("enemies", {}))
 	var roster3d := get_tree().get_first_node_in_group("mercenary_roster_3d")
@@ -636,7 +668,7 @@ func _apply_world(data: Dictionary) -> Array:
 			continue
 		if _kind_of(root) != str(entry.get("kind", "")):
 			continue
-		root.global_transform = entry["xf"]
+		_place(root, entry)
 		SiegeTarget3D.forget_bounds(root)
 		_apply_state(root, entry.get("state", {}))
 	# 플레이어가 지은 건물.
@@ -659,6 +691,14 @@ func _apply_world(data: Dictionary) -> Array:
 	return built_nodes
 
 
+## 무너져 주저앉은 건물은 눌린 높이로 저장돼 있다. 새로 세운 건물의 높이를 지켜야 불러올 때마다 더 눌리지 않고, 고치면 제 높이로 선다.
+static func _place(root: Node3D, entry: Dictionary) -> void:
+	var tall := root.scale.y
+	root.global_transform = entry["xf"]
+	if int(entry.get("state", {}).get("hp", {}).get(".", [1])[0]) <= 0:
+		root.scale.y = tall
+
+
 func _rebuild(entry: Dictionary) -> Node3D:
 	var xf: Transform3D = entry["xf"]
 	var world := _world()
@@ -669,7 +709,7 @@ func _rebuild(entry: Dictionary) -> Node3D:
 				return null
 			var house: Node3D = fill.build_house_at(str(entry.get("kind", "house")), xf.origin, xf.basis.get_euler().y)
 			if house != null:
-				house.global_transform = xf
+				_place(house, entry)
 			return house
 		"tower":
 			var fill := _fill()
@@ -677,12 +717,12 @@ func _rebuild(entry: Dictionary) -> Node3D:
 				return null
 			var tower: Node3D = fill.build_tower_at(xf.origin, xf.basis.get_euler().y, str(entry.get("kind", "watchtower")))
 			if tower != null:
-				tower.global_transform = xf
+				_place(tower, entry)
 			return tower
 		"torch":
 			var torch := TorchPost3D.new()
 			world.add_child(torch)
-			torch.global_transform = xf
+			_place(torch, entry)
 			return torch
 		"town_wall":
 			var style := str(entry.get("style", TownBuilder3D.WALL_STYLE))
@@ -694,7 +734,7 @@ func _rebuild(entry: Dictionary) -> Node3D:
 				TownWall3D.mark_reinforced(piece)
 			var parent := world.find_child("TownWall3D", true, false)
 			(parent if parent != null else world).add_child(piece)
-			piece.global_transform = xf
+			_place(piece, entry)
 			return piece
 		"scene":
 			var scene := load(str(entry.get("scene", ""))) as PackedScene
@@ -704,7 +744,7 @@ func _rebuild(entry: Dictionary) -> Node3D:
 			if node is Gate3D and node.has_method("setup"):
 				node.setup(str(entry.get("dir", "north")))
 			world.add_child(node)
-			node.global_transform = xf
+			_place(node, entry)
 			if node is Quarry3D:
 				_bind_quarry(node)
 			return node
@@ -762,7 +802,9 @@ func _apply_state(root: Node3D, state: Dictionary) -> void:
 		var gate := root as Gate3D
 		gate.current_hp = int(state["gate_hp"])
 		if gate.current_hp <= 0:
-			gate._breach()
+			gate.state = Gate3D.GateState.BREACHED   # breached 신호는 보내지 않는다. 방금 뚫린 것이 아니다
+			gate._apply_state()
+			gate.gate_state_changed.emit(gate, true)
 		else:
 			gate._sync_damage_visual()
 			if state.has("gate_open"):   # 옛 저장은 키가 없어 시작 상태 그대로
@@ -801,6 +843,7 @@ static func _set_siege_hp(node: Node3D, hp: int, mx: int) -> void:
 		TownWall3D.show_damage(node, float(hp) / maxf(mx, 1))  # 기울기·부러진 말뚝도 저장된 체력대로
 	if hp <= 0:
 		node.set_meta(SiegeTarget3D.META_DOWN, true)
+		SiegeTarget3D.dim_lights(node, true)
 		if not has_states and not node.has_meta("siege_scale_y"):
 			node.set_meta("siege_scale_y", node.scale.y)
 			node.scale.y *= 0.35
@@ -832,7 +875,7 @@ func _apply_workers(entries: Array, built_nodes: Array) -> void:
 		roster.assign(pair[0], pair[1])
 
 
-func _apply_squads(data: Dictionary) -> void:
+func _apply_squads(data: Dictionary, fighting := false) -> void:
 	var roster := _squads()
 	if roster == null or data.is_empty():
 		return
@@ -847,7 +890,10 @@ func _apply_squads(data: Dictionary) -> void:
 			roster.squads.back()["post"] = String(e.get("post", ""))
 	roster._serial = int(data.get("serial", roster.squads.size()))
 	roster._soldier_serial = int(data.get("soldier_serial", 0))
-	roster.muster()
+	if fighting:
+		roster.squads_changed.emit()
+	else:
+		roster.muster()
 
 
 # ── 노드 찾기 ────────────────────────────────────────────────

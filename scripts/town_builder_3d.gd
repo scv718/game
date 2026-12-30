@@ -764,7 +764,8 @@ func _end_joined_walls(xf: Transform3D, length: float, ignore: Node = null) -> A
 			continue
 		var sd := Vector3(n.global_transform.basis.x.x, 0, n.global_transform.basis.x.z).normalized() * float(n.get_meta("wall_length", WALL_LENGTH)) / 2.0
 		for e in [n.global_position + sd, n.global_position - sd]:
-			if mine.any(func(m): return Vector2(m.x - e.x, m.z - e.z).length() < 0.6):
+			# 닿은 끝에서 같은 쪽으로 뻗으면 이어 붙인 것이 아니라 포갠 것이다(같은 자리를 두 번 눌러 또 짓던 것).
+			if mine.any(func(m): return Vector2(m.x - e.x, m.z - e.z).length() < 0.6 and (xf.origin - m).normalized().dot((n.global_position - e).normalized()) < 0.9):
 				rids.append_array(_bodies_of(n))
 				break
 	return rids

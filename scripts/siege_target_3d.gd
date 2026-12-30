@@ -195,6 +195,7 @@ static func damage(node: Node3D, amount: int) -> bool:
 	if hp > 0:
 		return false
 	node.set_meta(META_DOWN, true)
+	dim_lights(node, true)
 	if node.is_in_group(WALL_SEGMENT_GROUP):
 		set_wall_solid(node, false)
 	if not has_states:
@@ -209,6 +210,51 @@ static func damage(node: Node3D, amount: int) -> bool:
 	if audio != null:
 		audio.play_id("torch_snuff" if node is TorchPost3D else "building_collapse", node.global_position)
 	return true
+
+
+## 무너진 건물의 창문·등불을 끈다(어둠 속 적을 밝히지도 않는다). 고치면 다음 밤부터, 밤이면 바로 켠다.
+## 시설(svc_*)은 불빛이 공성 대상의 부모 아래에 있어 옮기는 뿌리에서 찾는다. 횃불대는 스스로 켜고 끈다.
+static func dim_lights(node: Node3D, down: bool) -> void:
+	if node is TorchPost3D:
+		return
+	var body := TownBuilder3D.movable_root(node)
+	var time := node.get_node_or_null("/root/GameTime")
+	for l in (body if body != null else node).find_children("*", "OmniLight3D", true, false):
+		if down:
+			l.set_meta(META_DOWN, true)
+			l.visible = false
+		elif l.has_meta(META_DOWN):
+			l.remove_meta(META_DOWN)
+			l.visible = time != null and time.get_phase() == time.Phase.NIGHT
+	for mi in (body if body != null else node).find_children("*", "MeshInstance3D", true, false):
+		_dim_panes(mi, down)
+
+
+## 창문은 조명을 안 받는 노란 재질, 등불 번짐은 lantern_spill 표면이라 조명을 꺼도 빛난다. 무너진 동안만 어두운 재질로 덮는다.
+static func _dim_panes(mi: MeshInstance3D, down: bool) -> void:
+	if not down:
+		var before: Dictionary = mi.get_meta("lit_panes", {})
+		for s in before:
+			mi.set_surface_override_material(s, before[s])
+		mi.remove_meta("lit_panes")
+		return
+	if mi.mesh == null or mi.material_override != null or mi.has_meta("lit_panes"):
+		return
+	var kept := {}
+	for s in mi.mesh.get_surface_count():
+		var mat := mi.get_active_material(s)
+		var dark: Material = null
+		if mat is ShaderMaterial and mat.shader != null and mat.shader.resource_path.ends_with("lantern_spill.gdshader"):
+			dark = mat.duplicate()
+			dark.set_shader_parameter("evening", 0.0)
+		elif mat is BaseMaterial3D and (mat.emission_enabled or (mat.vertex_color_use_as_albedo and mat.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED)):
+			dark = StandardMaterial3D.new()
+			dark.albedo_color = Color("2b2f3d")
+		if dark != null:
+			kept[s] = mi.get_surface_override_material(s)
+			mi.set_surface_override_material(s, dark)
+	if not kept.is_empty():
+		mi.set_meta("lit_panes", kept)
 
 
 ## 낮이 오면 공성 피해를 원래대로 되돌리지 않는다(수리 규칙 미구현). 테스트용 초기화만 제공.
@@ -354,6 +400,7 @@ static func _restore_paid(node: Node3D, hp: int) -> bool:
 		node.remove_meta("siege_scale_y")
 	node.set_meta(META_HP, hp)
 	node.set_meta(META_DOWN, false)
+	dim_lights(node, false)
 	if node.is_in_group(WALL_SEGMENT_GROUP):
 		set_wall_solid(node, true)
 	if node.has_method("set_visual_integrity"):

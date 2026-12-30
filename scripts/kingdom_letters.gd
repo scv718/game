@@ -15,7 +15,7 @@ class_name KingdomLetters
 ## 용병대장 아스달이오", "부패한 사령관을 죽이고 자리를 뺏은 아무개다"). 이름·직함·내력(ORIGINS)은 낱말로 뽑고,
 ## 왕실의 첫 신뢰도와 태도는 엔진이 내력으로 정한다. 신원은 '본인 주장'으로 기록해 이후 모든 답신 부름말·문맥에 쓴다
 ## (파인튜닝이 아니라 기록). 세계관 진실은 신원과 무관하게 확인해 주지 않는다.
-## 한계: 서신 기록·신뢰도·신원은 아직 저장되지 않는다. 왕실 병력 파견은 아직 군자금으로 대신한다(임시 병사 규칙 없음).
+## 서신 기록·신뢰도·신원은 SaveGame3D가 to_snapshot으로 저장한다. 한계: 왕실 병력 파견은 아직 군자금으로 대신한다(임시 병사 규칙 없음).
 
 signal changed
 signal letter_arrived(letter: Dictionary)
@@ -70,7 +70,7 @@ const ACTION_KO := {
 	"GRANT_GOLD": "군자금 {amount}골드", "GRANT_FOOD": "식량 {amount}", "GRANT_WOOD": "목재 {amount}", "GRANT_STONE": "석재 {amount}",
 	"LEVY_FOOD": "마을에서 식량 {amount} 공출", "SEND_SCHOLARS": "학술원 조사단 파견", "TRUST_CHANGE": "",
 }
-const RESOURCE_OF := {"GRANT_GOLD": "gold", "GRANT_FOOD": "food", "GRANT_WOOD": "wood", "GRANT_STONE": "stone"}
+const RESOURCE_OF := {"GRANT_GOLD": "gold", "GRANT_FOOD": "crop", "GRANT_WOOD": "wood", "GRANT_STONE": "stone"}
 
 ## 사령관 신원(첫 서신에서 뽑음, 본인 주장). {name, title, origin, summary}. 비어 있으면 아직 안 밝힘.
 var profile := {}
@@ -106,6 +106,30 @@ func _time() -> Node:
 
 func _res() -> Node:
 	return get_node_or_null("/root/VillageResources")
+
+
+## 마을이 먹을 수 있는 것 전부(PopulationConsumption이 먹는 것과 같다).
+func _food_stock() -> int:
+	var res := _res()
+	var total := 0
+	if res != null:
+		for id in res.food_ids():
+			total += int(res.get_amount(id))
+	return total
+
+
+func to_snapshot() -> Dictionary:
+	return {"profile": profile.duplicate(true), "trust": trust, "letters": letters.duplicate(true), "next_id": _next_id, "last_grant": _last_grant.duplicate()}
+
+
+## 예전 저장({})은 서신을 한 번도 안 보낸 것으로 읽는다.
+func from_snapshot(data: Dictionary) -> void:
+	profile = (data.get("profile", {}) as Dictionary).duplicate(true)
+	trust = int(data.get("trust", START_TRUST))
+	letters = (data.get("letters", []) as Array).duplicate(true)
+	_next_id = int(data.get("next_id", 1))
+	_last_grant = (data.get("last_grant", {}) as Dictionary).duplicate()
+	changed.emit()
 
 
 func _day() -> int:
@@ -342,10 +366,24 @@ func _apply(d: Dictionary) -> String:
 				res.add(RESOURCE_OF[t], amt)
 			parts.append("+" + ACTION_KO[t].format({"amount": amt}))
 		elif t == "LEVY_FOOD":
-			var take := mini(amt, int(res.get_amount("food")) if res != null else 0)
-			if res != null and take > 0:
-				res.spend("food", take)
-			parts.append("식량 -%d (공출)" % take)
+			var take := mini(amt, _food_stock())
+			var left := take
+			# 곡물 → 다른 생식 재료 → 요리(조합식 포함).
+			var order := ["crop"]
+			if take > 0:
+				for id in res.food_ids():
+					if id != "crop" and res.is_raw_edible(id):
+						order.append(id)
+				for id in res.food_ids():
+					if res.is_cooked(id):
+						order.append(id)
+			for id in order:
+				if left <= 0:
+					break
+				var n := mini(left, int(res.get_amount(id)))
+				if n > 0 and res.spend(id, n):
+					left -= n
+			parts.append("식량 -%d (공출)" % (take - left))
 		elif t == "TRUST_CHANGE":
 			trust = clampi(trust + amt, 0, 100)
 			parts.append("왕실 신뢰 %+d" % amt)
@@ -430,8 +468,7 @@ func decide(req: Dictionary) -> Dictionary:
 			d = {"decision": "PARTIAL_APPROVAL", "actions": [{"type": "GRANT_GOLD", "amount": gold}, {"type": "TRUST_CHANGE", "amount": -2}],
 				"reason": "중앙군 일부가 북부로 차출되어 병력 대신 용병을 고용할 군자금을 보냄"}
 		"FOOD_SUPPLY":
-			var res := _res()
-			if res != null and int(res.get_amount("food")) > 300:
+			if _food_stock() > 300:
 				return {"decision": "COUNTER_DEMAND", "actions": [{"type": "LEVY_FOOD", "amount": 20}],
 					"reason": "마을 식량이 넉넉하므로 오히려 공출을 요구함"}
 			var cap := int(round(60.0 * f))

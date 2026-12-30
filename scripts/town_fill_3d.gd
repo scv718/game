@@ -805,7 +805,7 @@ func _set_night(on: bool) -> void:
 	_update_lanterns()
 	_night_lights = _night_lights.filter(func(l): return is_instance_valid(l))
 	for l in _night_lights:
-		(l as OmniLight3D).visible = on
+		(l as OmniLight3D).visible = on and not l.has_meta(SiegeTarget3D.META_DOWN)
 
 
 func _process(_delta: float) -> void:

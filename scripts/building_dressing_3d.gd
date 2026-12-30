@@ -123,7 +123,7 @@ func _on_phase_changed(phase: int, _day_number: int) -> void:
 
 func _set_night(on: bool) -> void:
 	for l in _night_lights:
-		(l as OmniLight3D).visible = on
+		(l as OmniLight3D).visible = on and not l.has_meta(SiegeTarget3D.META_DOWN)
 
 
 func is_night_lit() -> bool:
