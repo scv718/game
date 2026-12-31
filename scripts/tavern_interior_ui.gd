@@ -8,11 +8,11 @@ const Art := preload("res://scripts/tavern_style.gd")
 const Kit := preload("res://scripts/window_kit.gd")
 const Frame := preload("res://scripts/shop_frame.gd")
 const SKILL_TEXT := {
-	"pierce": "일직선으로 %d명을 꿰뚫는다 (공격력 ×%.1f)",
-	"multi": "가까운 적 %d명에게 동시에 쏜다 (공격력 ×%.1f)",
-	"rain": "적이 가장 몰린 곳에 반경 %.0f 범위 공격 (공격력 ×%.1f)",
+	"pierce": "일직선 위 적 %d명 관통 (공격력 ×%.1f)",
+	"multi": "가까운 적 %d명 동시 사격 (공격력 ×%.1f)",
+	"rain": "적이 가장 몰린 곳에 반경 %.0f 범위 피해 (공격력 ×%.1f)",
 	"single": "한 명에게 큰 피해 (공격력 ×%.1f)",
-	"chain": "번개가 적 %d명에게 튄다 (공격력 ×%.1f)",
+	"chain": "적 %d명에게 이어지는 번개 (공격력 ×%.1f)",
 	"nova": "반경 %.0f 피해와 둔화 (공격력 ×%.1f)",
 	"meteor": "반경 %.0f 큰 범위 피해 (공격력 ×%.1f)",
 }
@@ -601,13 +601,13 @@ func _numbers(c: Dictionary) -> Array[String]:
 
 ## 직업 설명(정보 창 첫 줄)
 const CLASS_DESC := {
-	MercenaryData.MercClass.SWORDSMAN: "근접 전투로 방어선 앞에서 적을 막아낸다.",
-	MercenaryData.MercClass.ARCHER: "멀리서 활을 쏜다. 감시탑에서 사거리가 늘어난다.",
-	MercenaryData.MercClass.MAGE: "원거리에서 마력탄과 마법으로 적을 공격한다.",
-	MercenaryData.MercClass.WARRIOR: "높은 체력으로 버티며 강한 근접 공격을 가한다.",
-	MercenaryData.MercClass.LANCER: "긴 창으로 적의 접근을 저지하는 근접 병사다.",
-	MercenaryData.MercClass.ROGUE: "빠른 근접 공격으로 적을 연달아 찌른다.",
-	MercenaryData.MercClass.HEALER: "가장 많이 다친 아군을 치료한다. 치료할 대상이 없을 때는 약한 마력탄을 쏜다.",
+	MercenaryData.MercClass.SWORDSMAN: "방어선 앞을 지키는 근접 병과",
+	MercenaryData.MercClass.ARCHER: "활을 쓰는 원거리 병과 · 감시탑에서 사거리 증가",
+	MercenaryData.MercClass.MAGE: "마력탄과 마법을 쓰는 원거리 병과",
+	MercenaryData.MercClass.WARRIOR: "체력이 높고 공격이 강한 근접 병과",
+	MercenaryData.MercClass.LANCER: "긴 창으로 적의 접근을 막는 근접 병과",
+	MercenaryData.MercClass.ROGUE: "연속 찌르기가 빠른 근접 병과",
+	MercenaryData.MercClass.HEALER: "가장 많이 다친 아군 치료 · 대상이 없으면 약한 마력탄 공격",
 }
 
 
@@ -650,7 +650,7 @@ func info_text(c: Dictionary, detail_only := false) -> String:
 	elif not skill.is_empty():
 		lines.append("%s" % skill.name)
 		lines.append("[color=%s]%s[/color]" % [dim, _skill_desc(skill)])
-		lines.append("[color=%s]재사용 %.0f초 · 감시탑에서 자동으로 쓴다[/color]" % [dim, float(skill.cooldown)])
+		lines.append("[color=%s]재사용 %.0f초 · 감시탑에서 자동 사용[/color]" % [dim, float(skill.cooldown)])
 	elif merc_class == MercenaryData.MercClass.HEALER:
 		lines.append("치료")
 		lines.append("[color=%s]공격 대신 아군 체력을 공격력 x %.1f만큼 회복[/color]" % [dim, MercenaryData.HEAL_POWER])

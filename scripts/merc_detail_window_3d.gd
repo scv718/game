@@ -546,7 +546,7 @@ func _build_skills(merc: MercenaryData) -> void:
 		text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(text)
 		Kit.label(text, str(definition.get("name", "?")), "Head").add_theme_font_size_override("font_size", maxi(13, roundi(18 * k)))
-		var details := str(definition.note) if ranked else _skill_details(definition, passive)
+		var details := _skill_details(definition, passive)
 		if not details.is_empty():
 			Kit.label(text, details, "Small", true)
 		var mark := SkillMark.new()   # 닿는 범위
@@ -586,7 +586,7 @@ func _build_rank_bar(merc: MercenaryData) -> void:
 func _build_rank(merc: MercenaryData, index: int, slot: Dictionary, text: Node, row: Node, state: String) -> void:
 	var change := RANKS.next_change(slot.id, slot.rank)
 	if change != "":
-		Kit.label(text, "%d단계: %s" % [slot.rank + 1, change], "Accent", true)
+		Kit.label(text, "%d단계: %s" % [slot.rank + 1, _keep_words(change)], "Accent", true)
 	var side := VBoxContainer.new()
 	side.add_theme_constant_override("separation", roundi(2 * k))
 	side.custom_minimum_size.x = 84 * k
@@ -603,15 +603,25 @@ func _build_rank(merc: MercenaryData, index: int, slot: Dictionary, text: Node, 
 	up.disabled = change == "" or short
 
 
-## 스킬 자료를 한 줄로. 적을 것이 없으면 자료의 설명글을 쓴다.
+## 줄이 낱말 가운데서 끊기거나 가운뎃점으로 시작하지 않게 한다(U+2060 = 붙임, 보이지 않는다).
+static func _keep_words(text: String) -> String:
+	return RegEx.create_from_string("(?<=[가-힣])(?=[가-힣])").sub(text, "\u2060", true).replace(" · ", "\u00a0· ")
+
+
+## 스킬 자료를 한 줄로. 설명글이 있으면 위력과 설명글, 없으면 수치만 쓴다.
 static func _skill_details(definition: Dictionary, passive: bool) -> String:
 	var fields: Array[String] = []
+	var note := str(definition.get("note", ""))
+	if note != "":
+		# 단계 설명에는 위력이 이미 들어 있다.
+		var plain := passive or not definition.has("power") or note.contains("배 피해")
+		return _keep_words(note if plain else "위력 %s배 · %s" % [str(definition.power), note])
 	if passive:
 		var modifiers: Dictionary = definition.get("mod", {})
 		if modifiers.has("power"):
-			fields.append("스킬 위력 %s배" % str(modifiers.power))
+			fields.append("스킬 위력 %+d%%" % roundi((float(modifiers.power) - 1.0) * 100.0))
 		if modifiers.has("cooldown"):
-			fields.append("재사용 시간 %s배" % str(modifiers.cooldown))
+			fields.append("스킬 재사용 시간 %+d%%" % roundi((float(modifiers.cooldown) - 1.0) * 100.0))
 	else:
 		if definition.has("power"):
 			fields.append("위력 %s배" % str(definition.power))
@@ -626,8 +636,8 @@ static func _skill_details(definition: Dictionary, passive: bool) -> String:
 		if definition.has("pull") or definition.has("pull_distance"):
 			fields.append("끌어당김")
 		if definition.has("radius"):
-			fields.append("범위 %s" % str(definition.radius))
-	return ", ".join(fields) if not fields.is_empty() else str(definition.get("note", ""))
+			fields.append("범위 %s" % str(definition.radius).trim_suffix(".0"))
+	return " · ".join(fields)
 
 
 func _build_runes(merc: MercenaryData) -> void:

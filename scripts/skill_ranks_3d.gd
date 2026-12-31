@@ -27,49 +27,49 @@ const RESET_GOLD_PER_POINT := 5
 const STEPS := {
 	"dagger_legend_footfall": {
 		1: {"bonus": 0.15}, 3: {"bonus": 0.30, "hunt": true},
-		"text": "우리 원거리 용병을 노리는 적에게 평타와 새 기술 피해 +{bonus}.",
-		"third": "네브가 때린 그 적이 쓰러지면 엇갈린 칼끝을 바로 다시 쓴다."},
+		"text": "우리 원거리 용병을 노리는 적에게 평타·엇갈린 칼끝·발목 그림자 피해 +{bonus}",
+		"third": "네브가 때린 그 적이 쓰러지면 엇갈린 칼끝 재사용 시간 초기화"},
 	"dagger_legend_cross": {
 		1: {"power": 0.8, "back": 0.8, "power_back": 0.45}, 3: {"power": 1.2, "back": 1.2, "power_back": 0.7, "leap": 5.0},
-		"text": "앞에서 {power}, 그림자가 등 뒤에서 {power_back}. 적이 다른 아군을 노리면 뒤쪽 칼은 {back}.",
-		"third": "그림자가 곁의 다른 적에게 건너가 한 번 더 벤다."},
+		"text": "앞에서 {power}, 등 뒤 그림자 {power_back} 피해 · 다른 아군을 노리는 적이면 뒤쪽 칼 {back}",
+		"third": "그림자가 곁의 다른 적에게 이동해 추가 베기"},
 	"dagger_legend_ankle": {
 		1: {"power": 0.5, "bind": 0.6}, 3: {"power": 1.0, "bind": 1.1, "count": 2},
-		"text": "후열을 쫓는 일반 근접 적의 발목을 물어 {power} 피해, {bind} 동안 이동을 막는다.",
-		"third": "한 번에 두 적을 문다."},
+		"text": "후열을 쫓는 일반 근접 적에게 {power} 피해 · {bind} 이동 불가",
+		"third": "대상 2명으로 증가"},
 	"dagger_legend_turned": {
 		1: {"bonus": 0.2, "window": 2.5}, 3: {"bonus": 0.5, "wound": 0.2},
-		"text": "미끼나 발목 그림자에 걸린 적은 {window} 동안 등을 보인다. 엇갈린 칼끝의 뒤쪽 칼 +{bonus}.",
-		"third": "표식이 끝까지 남고, 그동안 모든 아군이 그 적에게 20% 더 아프게 친다."},
+		"text": "미끼나 발목 그림자에 걸린 적에게 {window} 표식 · 엇갈린 칼끝의 뒤쪽 칼 피해 +{bonus}",
+		"third": "표식이 끝까지 유지 · 표식 동안 모든 아군이 그 적에게 주는 피해 +20%"},
 	"dagger_legend_decoy": {
 		1: {"duration": 0.9, "cooldown": 22.0}, 3: {"duration": 1.4, "burst": 1.6, "burst_radius": 4.0},
-		"text": "후열을 쫓는 일반 근접 적 둘을 {duration} 동안 빈 측면으로 꾀어낸다.",
-		"third": "허상이 사라질 때 터져 곁의 적에게 1.6배 피해."},
+		"text": "후열을 쫓는 일반 근접 적 둘을 {duration} 동안 빈 측면으로 유인",
+		"third": "허상이 사라질 때 폭발, 곁의 적에게 1.6배 피해"},
 	"s_moon_needle": {
 		1: {"power": 0.22}, 3: {"power": 0.40, "hops": 2},
-		"text": "평타가 맞으면 바늘이 곁의 다른 적을 꿰어 평타의 {power} 피해.",
-		"third": "바늘이 한 번 더 건너가 적 둘을 꿴다."},
+		"text": "평타 적중 시 곁의 다른 적에게 평타의 {power} 피해",
+		"third": "바늘 대상 2명으로 증가"},
 	"s_tack": {
 		1: {"power": 0.8, "share": 0.20}, 3: {"power": 1.2, "count": 3},
-		"text": "가까운 적들을 실로 {duration} 묶고 {power} 피해. 하나가 받은 피해의 {share}가 나머지에게도 들어간다.",
-		"third": "둘이 아니라 셋을 묶는다."},
+		"text": "가까운 적들에게 {power} 피해, {duration} 동안 실로 연결 · 하나가 받은 피해의 {share}를 나머지에게도 전달",
+		"third": "연결 대상 3명으로 증가"},
 	"s_knot": {
 		1: {"power": 1.2, "cap": 1.4}, 3: {"power": 1.8, "again": 0.6},
-		"text": "체력이 가장 많은 적에게 {duration} 동안 매듭을 건다. 터질 때 {power} + 그동안 받은 피해의 일부(최대 {cap}).",
-		"third": "터진 매듭이 곁의 다른 적에게 60% 세기로 한 번 더 걸린다."},
+		"text": "체력이 가장 많은 적에게 {duration} 동안 매듭 설치 · 폭발 시 {power} 피해 + 그동안 받은 피해의 일부(최대 {cap})",
+		"third": "폭발한 매듭이 곁의 다른 적에게 60% 위력으로 1회 이동"},
 	"s_dark_seam": {
 		1: {"limit": 1, "radius": 5.0}, 3: {"limit": 3, "power": 1.0},
-		"text": "실로 묶인 적이 쓰러지면 남은 실이 가까운 적에게 옮겨 간다. 시침질마다 {limit}.",
-		"third": "옮겨 꿰인 적도 1.0배 피해를 받는다."},
+		"text": "실로 묶인 적이 쓰러지면 가까운 적에게 실 이동 · 시침질마다 {limit}",
+		"third": "실이 옮겨 간 적에게 1.0배 피해"},
 	"s_eclipse_suture": {
 		1: {"power": 1.25, "root": 0.6, "cooldown": 28.0}, 3: {"power": 1.8, "echo": 0.6},
-		"text": "두 갈래로 온 무리가 만나는 자리를 꿰매 {power} 피해, {root} 동안 이동을 막는다.",
-		"third": "꿰맨 자리가 0.5초 뒤 60% 세기로 한 번 더 닫힌다."},
+		"text": "두 갈래로 온 무리가 만나는 자리에 {power} 피해 · {root} 이동 불가",
+		"third": "0.5초 뒤 같은 자리에 60% 위력으로 1회 추가 피해"},
 }
 const LABELS := {
 	"power": ["피해", "x"], "back": ["다른 아군을 노리는 적의 뒤쪽 칼", "x"], "power_back": ["뒤쪽 칼", "x"], "bonus": ["추가 피해", "%"],
-	"window": ["표식", "s"], "cooldown": ["대기", "s"], "bind": ["묶기", "s"], "duration": ["지속", "s"], "share": ["나눔", "%"],
-	"cap": ["쌓인 피해 한도", "x"], "limit": ["옮기기", "n"], "radius": ["거리", ""], "root": ["묶기", "s"],
+	"window": ["표식", "s"], "cooldown": ["재사용 시간", "s"], "bind": ["이동 불가", "s"], "duration": ["지속", "s"], "share": ["피해 전달", "%"],
+	"cap": ["쌓인 피해 한도", "x"], "limit": ["실 이동", "n"], "radius": ["거리", ""], "root": ["이동 불가", "s"],
 }
 
 static var _defs := {}
@@ -131,15 +131,15 @@ static func reset_cost(merc: MercenaryData) -> int:
 ## 되돌릴 수 없으면 이유, 할 수 있으면 "".
 static func reset_block(tree: SceneTree, merc: MercenaryData) -> String:
 	if reset_cost(merc) == 0:
-		return "쓴 점수가 없습니다"
+		return "사용한 점수 없음"
 	var yard := TrainingGround3D.find(tree)
 	if yard == null or SiegeTarget3D.is_destroyed(yard):
-		return "훈련장이 필요합니다"
+		return "훈련장 필요"
 	var clock := tree.root.get_node("GameTime")
 	if clock.get_phase() != clock.Phase.DAY:
-		return "낮에만 할 수 있습니다"
+		return "낮에만 가능"
 	if not tree.root.get_node("VillageResources").has("gold", reset_cost(merc)):
-		return "골드가 부족합니다"
+		return "골드 부족"
 	return ""
 
 
@@ -164,7 +164,7 @@ static func def_at(id: String, rank: int) -> Dictionary:
 	if not _defs.has(key):
 		var def: Dictionary = ElementSkills3D.SKILLS[id].duplicate(true)
 		def.merge(STEPS[id].get(rank, {}), true)
-		def.note = _fill(STEPS[id].text, def) + (" " + STEPS[id].third if rank == MAX_RANK else "")
+		def.note = _fill(STEPS[id].text, def) + (" · " + STEPS[id].third if rank == MAX_RANK else "")
 		_defs[key] = def
 	return _defs[key]
 
@@ -180,7 +180,7 @@ static func next_change(id: String, rank: int) -> String:
 		if now.has(key) and now[key] != next[key]:
 			out.append("%s %s → %s" % [LABELS[key][0], _show(key, now[key]), _show(key, next[key])])
 	var line := ", ".join(out)
-	return line + ". 새 효과: " + STEPS[id].third if rank + 1 == MAX_RANK else line
+	return line + " · 새 효과: " + STEPS[id].third if rank + 1 == MAX_RANK else line
 
 
 static func _fill(text: String, def: Dictionary) -> String:
@@ -196,5 +196,5 @@ static func _show(key: String, value: float) -> String:
 		"x": return "%s배" % str(snappedf(value, 0.01))
 		"%": return "%d%%" % roundi(value * 100.0)
 		"s": return "%s초" % str(snappedf(value, 0.1)).trim_suffix(".0")
-		"n": return "%d번" % roundi(value)
+		"n": return "%d회" % roundi(value)
 	return str(value).trim_suffix(".0")

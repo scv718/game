@@ -10,11 +10,11 @@ class_name SquadTactics3D
 const ENGAGE_RANGE := 10.0
 const TACTICS := {
 	MercenaryData.MercClass.SWORDSMAN: {"id": "charge", "name": "돌격", "cooldown": 15.0, "speed": 1.5, "attack": 1.3, "seconds": 4.0,
-		"desc": "교전하면 부대 전원이 4초간 이동 +50% · 공격 +30%"},
+		"desc": "교전 시 부대 전원 4초 동안 이동 +50% · 공격 +30%"},
 	MercenaryData.MercClass.ARCHER: {"id": "volley", "name": "일제 사격", "cooldown": 10.0, "power": 1.5, "reach": 22.0,
-		"desc": "부대장과 궁병이 같은 적에게 한꺼번에 쏜다(1발당 공격 ×1.5)"},
+		"desc": "부대장과 궁병이 같은 적에게 동시 사격(1발당 공격력 ×1.5)"},
 	MercenaryData.MercClass.MAGE: {"id": "shield", "name": "보호막", "cooldown": 18.0, "ratio": 0.3, "seconds": 6.0, "radius": 8.0,
-		"desc": "곁의 부대원에게 6초간 최대 체력 30%만큼 피해를 막는 보호막"},
+		"desc": "곁의 부대원에게 6초 동안 최대 체력 30%의 보호막"},
 }
 const VOLLEY_COLOR := Color("e8d9a8")
 
@@ -36,7 +36,7 @@ static func describe(leader: MercenaryData) -> String:
 	var t := tactic_for(leader)
 	if t.is_empty():
 		return ""
-	return "부대 전술: %s — %s (%d초마다)" % [t.name, t.desc, int(t.cooldown)]
+	return "부대 전술: %s · %s (%d초마다)" % [t.name, t.desc, int(t.cooldown)]
 
 
 static func _nearest_enemy(tree: SceneTree, origin: Vector3, reach: float) -> Node3D:
