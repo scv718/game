@@ -306,7 +306,7 @@ func _upgrade_row(kind: String, effect: String) -> void:
 	words.add_theme_constant_override("separation", 0)
 	foot.add_child(words)
 	Kit.label(words, "%s 레벨 %d" % [_title.text, MercCare3D.level_of(node)], "Head")
-	Kit.label(words, "더 키울 곳이 없습니다" if cost.is_empty() else "레벨 %d  %s" % [MercCare3D.level_of(node) + 1, effect], "Small")
+	Kit.label(words, "최고 단계" if cost.is_empty() else "레벨 %d  %s" % [MercCare3D.level_of(node) + 1, effect], "Small")
 	if not cost.is_empty():
 		_window.costs(foot, cost)
 		var b := _button("키우기", foot, true)
@@ -331,7 +331,7 @@ func _build_infirmary() -> void:
 	var patients := MercCare3D.patients(mercs)
 	_title.text = "치료소"
 	_subtitle.text = "레벨 %d · 침대 %d/%d · 낮 1분에 체력 %d%% 회복" % [lv, patients.size(), beds, roundi(float(MercCare3D.HEAL_PER_MIN.get(lv, 0.5)) * 100)]
-	var hint := _label("아침마다 체력 30%가 저절로 낫습니다. 누운 용병은 원정을 못 가고, 밤이 되면 일어나 싸웁니다.", _body, 12, MUTED)
+	var hint := _label("아침마다 체력 30%가 자동으로 회복됩니다. 누운 용병은 원정을 못 가고, 밤이 되면 일어나 싸웁니다.", _body, 12, MUTED)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if _night_note():
 		return
@@ -361,7 +361,7 @@ func _build_infirmary() -> void:
 	var wounded := mercs.filter(func(m): return MercCare3D.is_wounded(m) and not MercCare3D.in_bed(m))
 	wounded.sort_custom(func(a, b): return MercCare3D.hp_ratio(a) < MercCare3D.hp_ratio(b))
 	if wounded.is_empty():
-		_label("다친 용병이 없습니다.", list, 12, MUTED)
+		_label("다친 용병 없음", list, 12, MUTED)
 	for m in wounded:
 		var h := _card(m, list)
 		var v := _name_col(m, h)
@@ -436,9 +436,9 @@ func _build_cure() -> void:
 				traits.start_cure(tree, m, id)
 				_rebuild())
 	if left.get_child_count() == 0:
-		_label("입원한 용병이 없습니다.", left, 12, MUTED)
+		_label("입원한 용병 없음", left, 12, MUTED)
 	if list.get_child_count() == 0:
-		_label("고칠 특성이 있는 용병이 없습니다.", list, 12, MUTED)
+		_label("치료할 특성이 있는 용병 없음", list, 12, MUTED)
 
 
 # ── 목욕탕 ───────────────────────────────────────────────────
@@ -455,7 +455,7 @@ func _build_bath() -> void:
 	var hint := _label("던전에서 세 곳을 넘게 들르면 그날 밤 공격과 이동이 느려집니다. 해 지기 전에 씻으면 풀립니다.", _body, 12, MUTED)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if MercCare3D.find(tree, MercCare3D.BATHHOUSE) == null:
-		_label("마을에 목욕탕이 없습니다.", _body, 13, MUTED)
+		_label("목욕탕 없음", _body, 13, MUTED)
 		return
 	if _night_note():
 		return
@@ -476,7 +476,7 @@ func _build_bath() -> void:
 	var list := _scroll_list(cols[1])
 	var tired := mercs.filter(func(m): return MercCare3D.is_fatigued(m) and not MercCare3D.in_bath(m))
 	if tired.is_empty():
-		_label("피로한 용병이 없습니다.", list, 12, MUTED)
+		_label("피로한 용병 없음", list, 12, MUTED)
 	for m in tired:
 		var h := _card(m, list)
 		var v := _name_col(m, h)

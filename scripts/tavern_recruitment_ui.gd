@@ -318,7 +318,7 @@ func _rebuild_merc_candidates() -> void:
 		row.add_child(btn)
 		_mercenary_hire_buttons[id] = btn
 	if candidates.is_empty():
-		Kit.label(_merc_box, "오늘은 새로 찾아온 용병이 없습니다.")
+		Kit.label(_merc_box, "오늘 찾아온 용병 없음")
 
 
 func _inspect(id: String) -> void:

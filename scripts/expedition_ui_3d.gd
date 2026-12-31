@@ -560,7 +560,7 @@ func _build_prep() -> void:
 			if (available[id] == "") == free_first:
 				_idle_card(_merc(id), row, available[id])
 	if available.is_empty():
-		_say("남은 용병이 없습니다.", row, 13, Kit.ROOM.MUTED).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_say("남은 용병 없음", row, 13, Kit.ROOM.MUTED).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 	var plan := _box(low, true, 8)
 	plan.custom_minimum_size.x = 318 * k
@@ -572,7 +572,7 @@ func _build_prep() -> void:
 	_live["until"] = _fact(facts, "해 지기까지")
 	_live["fit"] = _fact(facts, "그 안에 둘러볼 곳")
 	var keep := _box(facts, false, 6)
-	_wide(_say("저절로 돌아오기", keep, 13.5))
+	_wide(_say("자동 귀환", keep, 13.5))
 	var ratio: float = e.retreat_ratio
 	var rule := _button("체력 %d%% 아래" % roundi(ratio * 100) if ratio > 0.0 else "끔", keep)
 	rule.name = "RetreatRule"
@@ -602,7 +602,7 @@ func _site_side(left: Control) -> void:
 	_wide(_say(e.dungeon_name(_site_id), head, 23, Color.TRANSPARENT, true))
 	_say("위험도 %d" % (e.dungeon_tier(_site_id) + 1), head, 16, Kit.ROOM.BAD, true).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var boss := str(e.CRYPT_WARDEN.name if _site_id == "ne_crypt" else e.ENEMY_TYPES.warden.name)
-	_say("모두 %d층, 끝에서 %s 기다립니다" % [DungeonNodeMap.LAYERS, boss + ("이" if (boss.unicode_at(boss.length() - 1) - 0xAC00) % 28 else "가")], left, 13.5, Kit.ROOM.MUTED)
+	_say("총 %d층 · 보스: %s" % [DungeonNodeMap.LAYERS, boss], left, 13.5, Kit.ROOM.MUTED)
 	var card := Kit.board(left, "Card")
 	card.custom_minimum_size.y = 152 * k
 	var column := _box(card, true, 7)
@@ -710,7 +710,7 @@ func _party_card(x: Variant, parent: Node) -> void:
 	var slots := _box(column, false, 5)
 	slots.alignment = BoxContainer.ALIGNMENT_CENTER
 	var food := str(x.food)
-	var info := "음식 · 첫 전투에 먹습니다"
+	var info := "음식 · 첫 전투에 사용"
 	if Meals.is_meal(food):
 		info = Meals.meal_name(food) + " · " + Meals.describe(food)
 	elif not food.is_empty():
@@ -718,16 +718,16 @@ func _party_card(x: Variant, parent: Node) -> void:
 	var fb := _slot(slots, food, "음식", info)
 	if food.is_empty() and not e.available_foods().any(func(item): return e.food_stock(item) > e.draft_use(item)):
 		fb.disabled = true
-		fb.tooltip_text = "더 나눠 줄 음식이 없습니다."
+		fb.tooltip_text = "나눠 줄 음식 없음"
 	fb.pressed.connect(func(): e.draft_cycle_food(id))
 	var pots: Array = x.potions
 	for i in e.POTION_SLOTS:
 		var pid := str(pots[i]) if i < pots.size() else ""
 		var data := PotionData.get_definition(pid)
-		var pb := _slot(slots, pid, "포션", data.display_name if data != null else "포션 · 치유는 체력 30% 아래에서, 힘과 철갑은 싸움을 시작할 때 저절로 마십니다.")
+		var pb := _slot(slots, pid, "포션", data.display_name if data != null else "포션 · 치유는 체력 30% 아래에서, 힘과 철갑은 전투 시작 때 자동으로 마십니다.")
 		if pid.is_empty() and not e.available_potions().any(func(item): return e.potion_stock(item) > e.draft_use(item)):
 			pb.disabled = true
-			pb.tooltip_text = "더 나눠 줄 포션이 없습니다."
+			pb.tooltip_text = "나눠 줄 포션 없음"
 		var slot_i: int = i
 		pb.pressed.connect(func(): e.draft_cycle_potion(id, slot_i))
 
@@ -953,7 +953,7 @@ func _side_panel(parent: Node) -> void:
 	var got := _box(bag, true, 6)
 	_say("지금까지 얻은 것", got, 16, Color.TRANSPARENT, true)
 	if e.loot.is_empty():
-		_say("아직 없습니다", got, 13.5, Kit.ROOM.MUTED)
+		_say("없음", got, 13.5, Kit.ROOM.MUTED)
 	else:
 		_loot_grid(got, e.loot, 46, 4)
 	var sun := _box(side, false, 6)
@@ -1110,7 +1110,7 @@ func _fighter(parent: Node, p: Dictionary, unit: Dictionary, bars: Dictionary, s
 	var cast := _box(column, false, 9)
 	cast.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	if skill.is_empty():
-		_say("쓸 스킬이 없습니다", cast, 13, Kit.ROOM.MUTED).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_say("사용할 스킬 없음", cast, 13, Kit.ROOM.MUTED).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	else:
 		var b := _button("", cast)
 		b.name = "UseSkill%d" % slot
@@ -1271,7 +1271,7 @@ func _build_result() -> void:
 	elif late:
 		why = "밤이 되고 %d초 뒤에 닿았습니다. 룬을 뺀 전리품의 절반을 잃었습니다." % int(e.LATE_DELAY)
 	elif s.get("auto", false):
-		why = "정해 둔 대로 저절로 돌아왔습니다."
+		why = "자동 귀환 기준에 따라 돌아왔습니다."
 	if why != "":
 		_say(why, left, 14, Kit.ROOM.BAD if wiped or late else Color.TRANSPARENT).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
@@ -1463,7 +1463,7 @@ func _update_live() -> void:
 			var wait := float(skill.cd) / maxf(e.battle.pace, 0.001)   # 화면(실제) 초
 			var button: Button = parts[0]
 			button.disabled = not unit.alive or wait > 0.0 or e.battle.is_over()
-			button.tooltip_text = "%s · 놔두면 저절로 씁니다" % skill.name
+			button.tooltip_text = "%s · 자동 사용" % skill.name
 			(parts[1] as TextureRect).texture = Kit.skill_icon(str(skill.id), str(skill.kind))
 			(parts[1] as TextureRect).self_modulate = Color(0.42, 0.4, 0.42) if button.disabled else Color.WHITE
 			(parts[2] as Label).text = str(ceili(wait)) if unit.alive and wait > 0.0 else ""

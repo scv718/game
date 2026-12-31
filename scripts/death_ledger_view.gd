@@ -244,7 +244,7 @@ func _refresh() -> void:
 	# 최신 사망이 위로(같은 날은 기록 번호 순서 유지)
 	shown.sort_custom(func(a, b): return a.death_day > b.death_day if a.death_day != b.death_day else a.record_id.naturalnocasecmp_to(b.record_id) < 0)
 	if records.is_empty():
-		_empty_row("기록 없음. 아직 쓰러진 이가 없습니다.")
+		_empty_row("기록 없음")
 	elif shown.is_empty():
 		_empty_row("조건에 맞는 기록 없음")
 	if not shown.any(func(r): return r.record_id == _selected_id):

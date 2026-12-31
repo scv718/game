@@ -160,8 +160,8 @@ func _column(parent: Node, gap: float) -> VBoxContainer:
 func _fill_rail() -> void:
 	Kit.clear(_rail)
 	if _prep.has_last():
-		_button(_rail, "RepeatButton", "어제처럼", _repeat).tooltip_text = "어제 넣은 것 가운데 아직 안 넣은 것을 한꺼번에 넣습니다"
-	_button(_rail, "AutoButton", "저절로 채우기 " + ("켜짐" if _prep.auto else "꺼짐"), _toggle_auto).tooltip_text = "해가 질 때 지난번과 같은 준비를 넣습니다. 아직 고른 적이 없으면 탄과 충전만 넣습니다. 언제든 끌 수 있습니다"
+		_button(_rail, "RepeatButton", "어제처럼", _repeat).tooltip_text = "어제와 같은 준비를 한꺼번에 넣습니다"
+	_button(_rail, "AutoButton", "자동 준비 " + ("켜짐" if _prep.auto else "꺼짐"), _toggle_auto).tooltip_text = "해가 질 때 지난번과 같은 준비를 넣습니다. 기록이 없으면 탄과 충전만 넣습니다. 언제든 끌 수 있습니다"
 	if OS.get_cmdline_user_args().has("--food-review"):
 		_button(_rail, "FoodReviewPolicy", "검수 " + ("B · 식사 별도" if _prep.separate_rations() else "A · 기존 택일"), _toggle_food_policy)
 	_place_rail.call_deferred()
@@ -248,7 +248,7 @@ func _pick(parent: Node, pick: String, effect: String) -> void:
 	var choose := _button(foot, "ChooseButton", "고르기" if gap.is_empty() else NAMES[gap.keys()[0]] + " 부족", _choose.bind(pick), true)
 	choose.disabled = foes == 0 or not gap.is_empty()
 	if _prep.rations_active() and not _prep.separate_rations():
-		choose.tooltip_text = "고르면 오늘 밤 부대 식사는 쉽니다"
+		choose.tooltip_text = "선택하면 오늘 밤 부대 식사는 취소됩니다"
 
 
 func _fill(kind: String, title: String, counter: String) -> void:
@@ -465,7 +465,7 @@ func _summary(parent: Node) -> void:
 		Kit.label(text, Meals.meal_name(food))
 		Kit.label(text, Meals.describe(food).replace(" · ", "\n"), "Small", true)
 	else:
-		Kit.label(text, "부대마다 다른 요리를 먹습니다" if _who == EVERYONE and not planned.is_empty() else "아직 고른 요리가 없습니다", "Small", true)
+		Kit.label(text, "부대별로 다른 요리 선택됨" if _who == EVERYONE and not planned.is_empty() else "선택한 요리 없음", "Small", true)
 	var needed := 0
 	var lacking := 0
 	for row in _prep.ration_preview().rows:
@@ -507,7 +507,7 @@ func _warning(foes: int) -> String:
 			shortages.append("%s %d병" % [PotionData.get_definition(pid).display_name, -free])
 	if not shortages.is_empty():
 		return "장착한 포션 부족: " + ", ".join(shortages)
-	return "오늘 밤은 습격이 없습니다" if foes == 0 else ""
+	return "오늘 밤 습격 없음" if foes == 0 else ""
 
 
 func _toggle_meals() -> void:

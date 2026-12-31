@@ -466,7 +466,7 @@ func _instructions() -> void:
 		elif _hover == Stage.KEEP:
 			_note.text = "주점 주인: 누르면 고용 게시판을 엽니다"
 		elif _chars.is_empty():
-			_note.text = "오늘은 더 고용할 용병이 없습니다"
+			_note.text = "오늘 고용할 수 있는 용병 없음"
 		else:
 			_note.text = "오늘 온 용병 %d명, 눌러서 살펴보세요" % _chars.size()
 	_hints.text = "← → 용병 고르기    B 게시판    Esc 나가기" if _chars.size() else "B 게시판    Esc 나가기"
@@ -562,12 +562,12 @@ func _show_info(id: String) -> void:
 		Kit.label(words, load("res://scripts/merc_detail_window_3d.gd")._skill_details(def, passive), "Small", true)
 		Kit.label(row, "레벨 %d" % int(slot.unlock) if int(slot.unlock) > 1 else "처음부터", "Small").size_flags_vertical = SIZE_SHRINK_CENTER
 	if slots.is_empty():
-		Kit.label(sheet, "가진 스킬이 없습니다", "Small")
+		Kit.label(sheet, "보유 스킬 없음", "Small")
 	_panel.rule(sheet)
-	Kit.label(sheet, "부대장을 맡으면", "Head")
+	Kit.label(sheet, "부대장 효과", "Head")
 	Kit.label(sheet, _leader_words(str(c.grade)))
 	if MercenaryData.class_is_shooter(kind):
-		Kit.label(sheet, "감시탑에 세우면 사거리 %.0f" % (RangedSkills3D.TOWER_ARCHER_RANGE if kind == MercenaryData.MercClass.ARCHER else RangedSkills3D.TOWER_RANGE), "Small")
+		Kit.label(sheet, "감시탑 배치 시 사거리 %.0f" % (RangedSkills3D.TOWER_ARCHER_RANGE if kind == MercenaryData.MercClass.ARCHER else RangedSkills3D.TOWER_RANGE), "Small")
 	var foot := Kit.board(column, "Card")
 	var last := HBoxContainer.new()
 	last.add_theme_constant_override("separation", roundi(20 * k))
@@ -655,7 +655,7 @@ func info_text(c: Dictionary, detail_only := false) -> String:
 		lines.append("치료")
 		lines.append("[color=%s]공격 대신 아군 체력을 공격력 x %.1f만큼 회복[/color]" % [dim, MercenaryData.HEAL_POWER])
 	elif ranged:
-		lines.append("[color=%s]없음 (레어 등급부터 스킬을 쓴다)[/color]" % dim)
+		lines.append("[color=%s]없음 (레어 등급부터 보유)[/color]" % dim)
 	else:
 		lines.append("[color=%s]없음 · 근접 전투[/color]" % dim)
 	lines.append("")

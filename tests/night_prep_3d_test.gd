@@ -158,7 +158,7 @@ func _run() -> void:
 	_set_stock("herb", 300)
 	var hud := get_nodes_in_group("command_hud_3d")[0]
 	var rows: Array = hud._day_slats().filter(func(r): return r[0] == "prep")
-	_check(rows.size() == 1 and rows[0][2] == "밤 준비: 아직 안 함" and rows[0].size() == 6, "today's list has the night row")
+	_check(rows.size() == 1 and rows[0][2] == "밤 준비: 미완료" and rows[0].size() == 6, "today's list has the night row")
 	rows[0][4].call()
 	var ui: Control = get_first_node_in_group("night_prep_ui")
 	_check(ui != null and ui.is_open() and hud._modal_open(), "the row opens the window and the window blocks the world")

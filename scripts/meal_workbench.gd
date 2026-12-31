@@ -157,7 +157,7 @@ func refresh() -> void:
 			refresh.call_deferred())
 		_history.add_child(again)
 	if known.is_empty():
-		Kit.label(_history, "아직 만들어 본 요리가 없습니다", "Small")
+		Kit.label(_history, "만들어 본 요리 없음", "Small")
 	var preview: Dictionary = _cooking.combo_preview(_pair[0], _pair[1], int(_quantity.value))
 	var id: String = preview.id
 	Kit.clear(_dish)

@@ -703,7 +703,7 @@ func _forge_part(parent: Control, merc: MercenaryData, part: String) -> void:
 	sheet.add_theme_constant_override("separation", roundi(12 * k))
 	_panel.socket(sheet, ItemIcons.texture_for(_weapon_icon(merc) if part == "weapon" else "armor"), 104)
 	_panel.pips(sheet, Smithy3D.MAX_LEVEL, stage)
-	_panel.middle(Kit.label(sheet, "아직 강화하지 않음" if stage == 0 else "%d단계" % stage, "Small"))
+	_panel.middle(Kit.label(sheet, "강화 전" if stage == 0 else "%d단계" % stage, "Small"))
 	var change := HBoxContainer.new()
 	change.alignment = BoxContainer.ALIGNMENT_CENTER
 	change.add_theme_constant_override("separation", roundi(14 * k))

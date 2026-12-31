@@ -283,7 +283,7 @@ func growth(parent: Control, heading: String, words: String, rows: Array, now: i
 	column.add_theme_constant_override("separation", roundi(10 * k))
 	foot.add_child(column)
 	if cost.is_empty():
-		middle(Kit.label(column, "더 키울 곳이 없습니다", "Head"))
+		middle(Kit.label(column, "최고 단계", "Head"))
 		return null
 	var need := HBoxContainer.new()
 	need.add_theme_constant_override("separation", roundi(14 * k))

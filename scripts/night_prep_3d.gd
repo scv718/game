@@ -404,7 +404,7 @@ func _on_phase_changed(phase: int, _number: int) -> void:
 		var missed := _repeat(_last if has_last() else {"ammo": true, "charge": true})
 		var hud := get_tree().get_first_node_in_group("command_hud_3d")
 		if hud != null and (summary() != "" or missed != ""):
-			hud._event("밤 준비를 저절로 넣었습니다: " + summary() if missed == "" else missed, missed != "")
+			hud._event("밤 준비 자동 완료: " + summary() if missed == "" else missed, missed != "")
 	for b in ballistas().slice(0, _ammo) + towers().slice(0, _charge):
 		_loaded[b.get_instance_id()] = true
 	_feed_all()

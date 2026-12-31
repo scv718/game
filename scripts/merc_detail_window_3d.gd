@@ -243,7 +243,7 @@ func _rebuild_list() -> void:
 		face.pressed.connect(select.bind(m.id))
 		_list.add_child(face)
 	if _list.get_child_count() == 0:
-		Kit.label(_list, "조건에 맞는 용병이 없습니다", "Small")
+		Kit.label(_list, "조건에 맞는 용병 없음", "Small")
 
 
 func _draw_face(face: Button, picture: Texture2D, grade: Color, ratio: float, chosen: bool) -> void:
@@ -350,8 +350,8 @@ func _rebuild_detail() -> void:
 	var merc: MercenaryData = MercenaryRoster.get_mercenary(selected_id)
 	if merc == null or not merc.alive:
 		_drop_figure()
-		Kit.label(_who, "아직 용병이 없습니다", "Title")
-		Kit.label(_who, "주점에서 용병을 고용하면 이 장부에 적힙니다.", "", true)
+		Kit.label(_who, "보유 용병 없음", "Title")
+		Kit.label(_who, "주점에서 용병을 고용하세요.", "", true)
 		return
 	var grade_key := str(merc.get_meta("grade", "common"))
 	var head := HBoxContainer.new()
@@ -515,9 +515,9 @@ func _build_skills(merc: MercenaryData) -> void:
 	if ranked:
 		_build_rank_bar(merc)
 	else:
-		_section("스킬", "%d / %d, 전투 중 스스로 씁니다" % [open_count, slots.size()] if not slots.is_empty() else "")
+		_section("스킬", "%d / %d · 전투 중 자동 사용" % [open_count, slots.size()] if not slots.is_empty() else "")
 	if slots.is_empty():
-		Kit.label(_skills, "가진 스킬이 없습니다", "Small")
+		Kit.label(_skills, "보유 스킬 없음", "Small")
 	for i in slots.size():
 		var slot: Dictionary = slots[i]
 		var definition: Dictionary = slot.def
@@ -580,7 +580,7 @@ func _build_rank_bar(merc: MercenaryData) -> void:
 	if block != "":
 		Kit.label(row, block, "Small", true).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if points == 0:
-		Kit.label(_skills, "점수가 없습니다. " + ("레벨이 오르면 1점을 얻습니다." if merc.level < ElementSkills3D.MAX_LEVEL else "최고 레벨이라 초기화해야 다시 올립니다."), "Bad", true).name = "RankShort"
+		Kit.label(_skills, "남은 점수 없음. " + ("레벨이 오를 때마다 1점을 얻습니다." if merc.level < ElementSkills3D.MAX_LEVEL else "최고 레벨이라 초기화해야 다시 올립니다."), "Bad", true).name = "RankShort"
 
 
 func _build_rank(merc: MercenaryData, index: int, slot: Dictionary, text: Node, row: Node, state: String) -> void:
@@ -726,7 +726,7 @@ func _build_gear(merc: MercenaryData) -> void:
 	for slot in gear:
 		Kit.label(_skills, "%s: %s" % [slot, gear[slot]])
 	if not gear.is_empty():
-		Kit.label(_skills, "장비 효과는 아직 전투에 쓰이지 않습니다.", "Small", true)
+		Kit.label(_skills, "장비 효과는 현재 전투에 적용되지 않습니다.", "Small", true)
 	_build_sword(merc)
 
 
@@ -760,7 +760,7 @@ func _build_sword(merc: MercenaryData) -> void:
 	var others := _mercs().filter(func(m): return m.id != merc.id)
 	var wrong := others.filter(func(m): return MercSwords3D.other_kind(m) != "")
 	others = others.filter(func(m): return MercSwords3D.other_kind(m) == "")
-	Kit.label(_skills, "맞바꿀 상대 (능력치는 그대로입니다)" if not others.is_empty() else "맞바꿀 한손검 용병이 더 없습니다.", "Small")
+	Kit.label(_skills, "교환 대상 (능력치 변화 없음)" if not others.is_empty() else "교환할 수 있는 한손검 용병 없음", "Small")
 	var grid := GridContainer.new()
 	grid.name = "SwordSwap"
 	grid.columns = 2

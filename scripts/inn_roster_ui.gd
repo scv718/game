@@ -263,8 +263,8 @@ func _seat_people() -> void:
 	_card.visible = _tabs.current_tab == 0
 	if people.is_empty():
 		selected_id = ""
-		Kit.label(_card_box, "아직 묵는 용병이 없습니다", "Head")
-		Kit.label(_card_box, "주점에서 용병을 고용하면 이곳에 머뭅니다.", "Small", true)
+		Kit.label(_card_box, "묵는 용병 없음", "Head")
+		Kit.label(_card_box, "주점에서 용병을 고용하세요.", "Small", true)
 		_place_card.call_deferred()
 		return
 	if not people.any(func(m): return m.id == selected_id):
@@ -510,7 +510,7 @@ func _refresh() -> void:
 	_unassign_buttons.clear()
 	var local := _management_hud() != null
 	if WorkerRoster.get_count() == 0:
-		Kit.label(_worker_list, "고용한 일꾼이 없습니다.", "Small")
+		Kit.label(_worker_list, "고용한 일꾼 없음", "Small")
 	for w in WorkerRoster.get_workers():
 		var row := HBoxContainer.new()
 		var info := Label.new()
@@ -544,7 +544,7 @@ func _refresh() -> void:
 				assign.text = WorkerBoard.title_of(target) + " 배치"
 			else:
 				assign.text = "배치 대기"
-				assign.tooltip_text = "배치할 수 있는 일터가 없습니다." if not _manage_workers.disabled else _manage_workers.tooltip_text
+				assign.tooltip_text = "배치할 수 있는 일터 없음" if not _manage_workers.disabled else _manage_workers.tooltip_text
 		_assign_buttons[w.id] = assign
 		_unassign_buttons[w.id] = unassign
 		row.add_child(info)

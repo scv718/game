@@ -30,7 +30,7 @@ const UNKNOWN := Color(0.38, 0.27, 0.18, 0.78)
 const WAY := Color("96c4ff")
 const WAY_EDGE := Color("24345c")
 const LAND_KO := {"plain": "들길", "snow": "눈길", "sea": "바닷길", "forest": "숲길", "mountain": "산길", "marsh": "늪길", "desert": "사막길"}
-const STATE_KO := {"linked": "이어짐", "open": "이을 수 있음", "unknown": "아직 모름"}
+const STATE_KO := {"linked": "이어짐", "open": "이을 수 있음", "unknown": "미확인"}
 const ICON_RADIUS := {"capital": 56.0, "home": 34.0, "city": 32.0, "port": 26.0, "fort": 26.0, "tower": 20.0, "village": 22.0, "north": 22.0, "ruin": 25.0, "hamlet": 22.0, "town": 26.0}
 const LABEL_SIZE := {"capital": 40.0, "home": 32.0, "city": 26.0}
 
@@ -602,7 +602,7 @@ func _fill_shade_choice() -> void:
 func _fill_escorts() -> void:
 	var mercs: Array = get_node("/root/MercenaryRoster").get_alive()
 	if mercs.is_empty():
-		Kit.label(_info, "함께 갈 용병이 없습니다.", "Small")
+		Kit.label(_info, "함께 갈 용병 없음", "Small")
 		return
 	var why := {}
 	for m in mercs:

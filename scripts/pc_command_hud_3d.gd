@@ -1125,7 +1125,7 @@ func _prep_slats() -> Array:
 	var done: String = prep.summary()
 	if done == "" and prep.foes() == 0:
 		return []
-	var row := ["prep", _icon("moon"), "밤 준비: " + (done if done != "" else "아직 안 함"), "열기", _day_view.open_prep, false]
+	var row := ["prep", _icon("moon"), "밤 준비: " + (done if done != "" else "미완료"), "열기", _day_view.open_prep, false]
 	if done == "" and prep.has_last():
 		row.append(func(): _repeat_prep(prep))
 	return [row]
@@ -1164,15 +1164,15 @@ func _day_slats() -> Array:
 		if headless > 0:
 			out.append(["leaders", _icon("dock_squad"), "부대장 없는 부대 %d" % headless, "편성", toggle_squad_window, false])
 		if bench > 0:
-			out.append(["bench", _icon("dock_mercenary"), "맡은 자리가 없는 용병 %d" % bench, "편성", toggle_squad_window, false])
+			out.append(["bench", _icon("dock_mercenary"), "미배치 용병 %d" % bench, "편성", toggle_squad_window, false])
 		out.append_array(_prep_slats())
 		out.append(["report", _icon("threat"), "오늘 밤 북쪽에서 적 %d" % coming if coming > 0 else "오늘 밤 습격 없음", "길 보기", func(): _center_on(DefensePosts3D.point_of(get_tree(), "front")), false])
 		return out
 	var places: Array = Shelf.sites(get_tree())
 	if not places.any(func(s): return s is Farm3D):
-		out.append(["farm", _icon("items/crop"), "식재료가 필요합니다", "농장 짓기", func(): get_tree().get_first_node_in_group("building_placement")._on_catalog_item_pressed("farm"), false])
+		out.append(["farm", _icon("items/crop"), "식재료 부족", "농장 짓기", func(): get_tree().get_first_node_in_group("building_placement")._on_catalog_item_pressed("farm"), false])
 	elif _resource_amount("meal") == 0 and _resource_amount("food") > 0:
-		out.append(["cook", _icon("items/meal_hearty_stew"), "요리할 재료가 있습니다", "요리", func(): ShopInteriorUI.open_in(get_tree(), "svc_kitchen"), false])
+		out.append(["cook", _icon("items/meal_hearty_stew"), "요리 가능", "요리", func(): ShopInteriorUI.open_in(get_tree(), "svc_kitchen"), false])
 	var fresh := _new_faces()
 	if fresh > 0:
 		out.append(["tavern", _icon("dock_recruit"), "새 용병 %d명" % fresh, "주점", func(): TavernInteriorUI.open_in(get_tree()), false])

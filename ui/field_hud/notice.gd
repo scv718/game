@@ -111,10 +111,10 @@ func _show_page() -> void:
 		if role == "prep":
 			icon = hud._icon("dock_inn")
 			if state == "":
-				title = ("밤 준비" if again else "밤 준비가 남았다") if title.ends_with("아직 안 함") else "밤 준비 완료"
+				title = ("밤 준비" if again else "밤 준비 필요") if title.ends_with("미완료") else "밤 준비 완료"
 				action = "준비" if title != "밤 준비 완료" else "변경"
 		elif role == "farm" and state == "":
-			title = "식재료가 부족하다"
+			title = "식재료 부족"
 			action = "농장"
 		elif role == "report" and state == "":
 			title = title.get_slice(",", 0)

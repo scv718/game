@@ -355,7 +355,7 @@ func _fill_detail(data: Dictionary) -> void:
 			var bonus: Dictionary = roster.leader_bonus(squad)
 			Kit.label(_detail, "부대장 효과: 병사 체력 +%d%%, 공격 +%d" % [roundi((float(bonus.hp_mult) - 1.0) * 100.0), int(bonus.attack)], "Good", true)
 			var tactic: String = SquadTactics3D.describe(roster._elite_data(squad.elite_id))
-			Kit.label(_detail, ("지상에 합류하면: " if data.notes.has(squad.elite_id) else "") + tactic, "", true)
+			Kit.label(_detail, ("지상 합류 시: " if data.notes.has(squad.elite_id) else "") + tactic, "", true)
 		else:
 			Kit.label(_detail, "부대장을 세우면 병사가 강해집니다.", "", true)
 		if data.night:
@@ -455,7 +455,7 @@ func leader_picker(roster: Node, squad: Dictionary, parent: Node) -> void:
 		if m == current:
 			pick.select(pick.item_count - 1)
 	pick.disabled = choices.is_empty() or hud._reforming_after_battle(roster)
-	pick.tooltip_text = "부대장을 세우면 부대 병사가 강해집니다. 등급이 높을수록 더 강해집니다.\n정예를 세우면 대기 용병이 정예 자리로 올라갑니다." if not choices.is_empty() else "넣을 용병이 없습니다"
+	pick.tooltip_text = "부대장을 세우면 부대 병사가 강해집니다. 등급이 높을수록 더 강해집니다.\n정예를 세우면 대기 용병이 정예 자리로 올라갑니다." if not choices.is_empty() else "배치할 수 있는 용병 없음"
 	if hud._reforming_after_battle(roster):
 		pick.tooltip_text = "남은 적을 물리친 뒤 바꿀 수 있습니다"
 	parent.add_child(pick)
