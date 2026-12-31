@@ -80,7 +80,7 @@ func face(yaw: float, delta: float) -> void:
 	_yaw = yaw if delta <= 0.0 else lerp_angle(_yaw, yaw, 1.0 - exp(-15.0 * delta))
 	var camera := get_viewport().get_camera_3d()
 	var right := camera.global_basis.x.normalized() if camera != null else Vector3.RIGHT
-	global_basis = (Basis(right, -_tilt) * Basis(Vector3.UP, _yaw)).scaled(Vector3.ONE * unit)
+	global_basis = (Basis(right, -_tilt) * Basis(Vector3.UP, _yaw)).scaled(Vector3.ONE * unit * float(get_parent().get_meta(&"grow", 1.0)))
 
 
 func step(direction: Vector3, speed: float, delta: float) -> void:

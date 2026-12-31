@@ -234,7 +234,7 @@ func set_wave_outline(world_width: float) -> void:
 	for mat in _outline_materials:
 		if enabled:
 			mat.stencil_outline_thickness = clampf(world_width / _outline_materials[mat], 0.001, 0.45)
-			mat.stencil_color = Color("232027")
+			mat.stencil_color = Color("8c1f1a")
 		mat.stencil_mode = BaseMaterial3D.STENCIL_MODE_OUTLINE if enabled else BaseMaterial3D.STENCIL_MODE_DISABLED
 
 

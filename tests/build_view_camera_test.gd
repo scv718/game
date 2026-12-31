@@ -63,7 +63,7 @@ func _orbit(cam: Node3D, placement: Node) -> void:
 		key.keycode = KEY_F6
 		key.pressed = pressed
 		root.push_input(key, true)
-	_check(cam.yaw_degrees == 90 and cam.pitch_degrees == -45 and cam.get_camera().size == 210, "F6 resets angles only")
+	_check(cam.yaw_degrees == 90 and cam.pitch_degrees == -45 and cam.get_camera().size == cam.NIGHT_SIZE, "F6 resets angles only")
 	cam._on_phase_changed(0, 3)
 	cam._process(1.0)
 
@@ -99,7 +99,7 @@ func _run() -> void:
 	placement.emit_signal("mode_changed", true)
 	_check(cam.is_build_view(), "build view on")
 	_check(is_equal_approx(cam.get_pitch_target(), -45.0), "build mode keeps 45-degree elevation")
-	_check(is_equal_approx(cam.get_zoom_target(), cam.night_zoom), "build mode uses battlefield zoom")
+	_check(is_equal_approx(cam.get_zoom_target(), cam._zoom_for_size(cam.BUILD_SIZE)), "build mode sees past the wall")
 	cam._on_phase_changed(0, 2)   # 배치 중 낮 바뀜에도 유지
 	_check(is_equal_approx(cam.get_pitch_target(), cam.night_pitch_degrees), "phase change keeps build view")
 	placement.emit_signal("mode_changed", false)
@@ -136,7 +136,8 @@ func _run() -> void:
 			_check(is_equal_approx(cam.get_camera().size, limit), "wheel limit %s at %s" % [limit, wh])
 		cam._on_phase_changed(1, 2)
 		cam._process(1.0)
-		_check(is_equal_approx(cam.get_camera().size, 210.0), "night size %s" % wh)
+		_check(is_equal_approx(cam.get_camera().size, 165.0), "night size %s" % wh)
+		_check(is_equal_approx(cam.unit_scale_for(84.0), 1.0) and is_equal_approx(cam.unit_scale_for(165.0), 1.35) and is_equal_approx(cam.unit_scale_for(270.0), 1.6), "units grow only when the view is far")
 		cam._on_phase_changed(0, 3)
 	print("BUILD_VIEW_CAMERA failures=%d" % failures)
 	quit(1 if failures > 0 else 0)

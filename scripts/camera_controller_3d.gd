@@ -39,9 +39,14 @@ var _previous_west_limit := -INF
 
 ## 마을과 전장은 화면 높이에 관계없이 같은 월드 범위를 보여 준다.
 const DAY_SIZE := 195.0
-const NIGHT_SIZE := 210.0
+const NIGHT_SIZE := 165.0
+const BUILD_SIZE := 210.0   # 건물을 놓을 때는 성벽 앞까지 넓게 본다
 const FAR_SIZE := 270.0
 const NEAR_SIZE := 84.0
+## 싸움터를 멀리서 볼 때만 병력과 적의 그림을 키운다. UNIT_NEAR보다 가까우면 건물과 맞춘 제 크기다. 판정은 그대로다.
+const UNIT_NEAR := 110.0
+const UNIT_NIGHT := 1.35
+const UNIT_MAX := 1.6
 const WHEEL_REFERENCE_HEIGHT := 1080.0
 
 ## 기존 입력·검사에서 쓰는 배율은 현재 뷰포트에 맞춰 환산한다.
@@ -74,6 +79,7 @@ var wheel_zoom_step: float:
 @export_range(4.0, 64.0, 1.0) var edge_scroll_margin := 20.0
 
 var _night_mode := false
+var _unit_scale := 1.0
 var _target_size := DAY_SIZE
 var _focus_zoom := 1.0
 var _zoom_target: float:
@@ -149,7 +155,7 @@ func set_build_view(active: bool) -> void:
 	_anchor_build_zoom = true
 	if active:
 		_pre_build_size = _target_size
-		_target_size = NIGHT_SIZE
+		_target_size = BUILD_SIZE
 	else:
 		_target_size = NIGHT_SIZE if _night_mode else _pre_build_size
 
@@ -322,6 +328,7 @@ func _process(delta: float) -> void:
 		_anchor_build_zoom = false
 	_camera.size = next_size
 	_apply_fixed_orientation()
+	_size_units(delta)
 	if anchor.is_finite():
 		position += anchor - ground_point_from_screen(cursor)
 
@@ -333,6 +340,21 @@ func _process(delta: float) -> void:
 		position.x = bounds.position.x
 	_clamp_position(position, bounds)
 	_previous_west_limit = bounds.position.x
+
+
+func unit_scale_for(size: float) -> float:
+	return clampf(remap(size, UNIT_NEAR, NIGHT_SIZE, 1.0, UNIT_NIGHT), 1.0, UNIT_MAX)
+
+
+func _size_units(delta: float) -> void:
+	var battle := not _focus_active and not _build_view and UnitCommand3D.battle_on(get_tree())
+	_unit_scale = move_toward(_unit_scale, unit_scale_for(_camera.size) if battle else 1.0, delta * 1.5)
+	for group in [&"enemies_3d", &"mercenaries_3d"]:
+		for unit in get_tree().get_nodes_in_group(group):
+			var visual := unit.get_node_or_null(^"Visual") as Node3D
+			if visual != null and not is_equal_approx(visual.scale.x, _unit_scale):
+				visual.scale = Vector3.ONE * _unit_scale
+				visual.set_meta(&"grow", _unit_scale)   # 전역 방향을 직접 정하는 모델이 읽는다
 
 
 func _ground_half_extent_per_unit() -> Vector2:
@@ -478,7 +500,7 @@ func _on_phase_changed(phase: int, _day_number: int) -> void:
 func _apply_phase(phase: int) -> void:
 	_night_mode = (phase == GameTime.Phase.NIGHT)
 	_anchor_build_zoom = false
-	_target_size = NIGHT_SIZE if _night_mode or _build_view else DAY_SIZE
+	_target_size = BUILD_SIZE if _build_view else (NIGHT_SIZE if _night_mode else DAY_SIZE)
 
 
 ## 아래는 테스트/후속 태스크(Interaction3D, Tactical Migration)용 접근자.

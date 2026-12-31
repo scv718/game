@@ -959,7 +959,8 @@ func _upright() -> void:
 	var right := Vector3(sin(vy + PI / 2), 0, cos(vy + PI / 2))
 	if _link_clock >= 0.0:
 		yaw = _draw_link(yaw)
-	global_basis = Basis(right, -TILT) * Basis(Vector3.UP, yaw)
+	var grow := float(get_parent().get_meta(&"grow", 1.0))   # 싸움터 카메라가 멀 때 키우는 배율
+	global_basis = (Basis(right, -TILT) * Basis(Vector3.UP, yaw)).scaled(Vector3.ONE * grow)
 	if not _motions.is_empty() and weapon_hand != null and weapon_hand.visible and not weapon_hand.top_level:
 		(weapon_hand.get_parent() as BoneAttachment3D).on_skeleton_update()
 	if offhand_hand != null and offhand_hand.visible:
@@ -975,7 +976,7 @@ func _upright() -> void:
 			rot = global_basis.orthonormalized() * Basis(Vector3.BACK, -deg_to_rad(float(_rig.get("tilt", 0.0))))
 			if _rig.get("lantern_out", false):
 				rot = rot * Basis(Vector3.UP, -PI / 2.0)
-		weapon_hand.global_transform = Transform3D(rot.scaled(Vector3.ONE * float(weapon_hand.get_meta("k"))), _palm("R") if not _motions.is_empty() else _bone_pos("R_Hand"))
+		weapon_hand.global_transform = Transform3D(rot.scaled(Vector3.ONE * grow * float(weapon_hand.get_meta("k"))), _palm("R") if not _motions.is_empty() else _bone_pos("R_Hand"))
 	if shield_hand != null and shield_hand.visible:
 		var hand := _palm("L") if not _motions.is_empty() else _bone_pos("L_Hand")
 		var out := hand - _bone_pos("Spine02")
@@ -988,12 +989,12 @@ func _upright() -> void:
 			rot = Basis(n, upright, n.cross(upright)) * Basis(Quaternion(shield_hand.get_meta("axis_up") as Vector3, Vector3.UP))
 		if _carry != null:
 			rot = _carry.shield_basis(rot)
-		var mount := rot.scaled(Vector3.ONE * float(shield_hand.get_meta("k")))
-		var center := hand + n * HEIGHT * 0.07
+		var mount := rot.scaled(Vector3.ONE * grow * float(shield_hand.get_meta("k")))
+		var center := hand + n * HEIGHT * grow * 0.07
 		if _rig.has("shield_handle") and not _motions.is_empty():
 			# 하준의 카이트 방패는 수직을 유지한 후 가죽 손잡이의 실제 중앙을 왼손에 붙인다.
 			var p: Array = _rig.shield_handle
-			mount = rot.scaled(Vector3.ONE * _model.scale.x * float(_rig.get("shield_handle_scale", 1.0)))
+			mount = rot.scaled(Vector3.ONE * grow * _model.scale.x * float(_rig.get("shield_handle_scale", 1.0)))
 			center = hand - mount * Vector3(p[0], p[1], p[2])
 		shield_hand.global_transform = Transform3D(mount, center)
 

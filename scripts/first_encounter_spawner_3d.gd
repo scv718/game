@@ -403,14 +403,14 @@ func _track_wave_model(enemy: EnemyActor3D) -> void:
 		model.set_wave_outline(_outline_width)
 
 
-## 직교 카메라의 세로 가시 범위로 0.95px를 환산한다. 줌 보간의 미세한 변화에는 재질을 갱신하지 않는다.
+## 직교 카메라의 세로 가시 범위로 1.5px를 환산한다. 줌 보간의 미세한 변화에는 재질을 갱신하지 않는다.
 func _sync_wave_outline() -> void:
 	var width := 0.0
 	if GameTime.get_phase() == GameTime.Phase.NIGHT:
 		var viewport := get_viewport()
 		var camera := viewport.get_camera_3d()
 		if camera != null:
-			width = 0.95 * camera.size / maxf(viewport.get_visible_rect().size.y, 1.0)
+			width = 1.5 * camera.size / maxf(viewport.get_visible_rect().size.y, 1.0)
 	if absf(width - _outline_width) <= width * 0.01:
 		return
 	_outline_width = width
