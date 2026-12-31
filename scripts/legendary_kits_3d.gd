@@ -1,6 +1,6 @@
 extends RefCounted
 
-## 레전더리 후보 네 명(하르나·네브·오르빈·녹시아)의 새 고유 기술 16개. 어느 외형에도 배정하지 않았다.
+## 레전더리 후보 네 명(하르나·네브·오르빈·녹시아)의 새 고유 기술 16개. 하르나와 오르빈은 레벨 해금, 네브와 녹시아는 단계 성장이다.
 ## 다섯째 칸(철기 군령·그림자 미끼·삼중 화살막·월식 봉합)은 원래 파일이 그대로 맡고, 여기서는 성공 직후의 연계만 붙인다.
 const FX := preload("res://scripts/vfx/skill_legendary.gd")
 const MELEE := preload("res://scripts/melee_contact_3d.gd")
@@ -22,7 +22,14 @@ const HEADING := 0.7071068
 
 ## 열린 칸의 정의. 시험 인스턴스가 바꾸는 _ground_skill_slots를 같이 쓴다. 없으면 빈 사전.
 static func owned(actor: Variant, id: String) -> Dictionary:
-	if is_instance_valid(actor) and actor is MercenaryActor3D and actor.merc_data != null:
+	if is_instance_valid(actor) and actor is WatchTower3D:
+		var elite: MercenaryData = actor.get_elite()
+		if elite == null or not elite.alive:
+			return {}
+		for slot in ElementSkills3D.unlocked(elite):
+			if slot.id == id:
+				return slot.def
+	elif is_instance_valid(actor) and actor is MercenaryActor3D and actor.merc_data != null:
 		for slot in actor._ground_skill_slots():
 			if slot.id == id:
 				return slot.def
@@ -30,6 +37,14 @@ static func owned(actor: Variant, id: String) -> Dictionary:
 
 
 static func cast(def: Dictionary, caster: Node3D, foe: Node3D, power: int, reach: float) -> int:
+	if caster is WatchTower3D and caster.is_inside_tree() and caster.is_active():
+		var elite: MercenaryData = caster.get_elite()
+		if elite == null or not elite.alive or elite.merc_class != CLASS.ARCHER:
+			return 0
+		match def.kind:
+			"legend_orbin_heel": return _heel(def, caster, power, reach)
+			"legend_orbin_guide": return _guide(def, caster, power, reach)
+		return 0
 	if not caster is MercenaryActor3D or not caster.is_inside_tree() or not caster.alive or caster.merc_data == null:
 		return 0
 	var actor := caster as MercenaryActor3D
@@ -80,12 +95,11 @@ static func might(actor: MercenaryActor3D, foe: Variant) -> float:
 				foe.died.connect(_prey_down.bind(actor.get_instance_id()), CONNECT_ONE_SHOT)
 			return 1.0 + float(def.bonus)
 		CLASS.ARCHER:
-			def = owned(actor, "bow_legend_read")
-			return 1.0 + float(def.bonus) if not def.is_empty() and approaching(actor, foe) else 1.0
+			return _bow_gain(actor, foe)
 	return 1.0
 
 
-static func _hit(actor: MercenaryActor3D, foe: Node, amount: float, def: Dictionary) -> void:
+static func _hit(actor: Node3D, foe: Node, amount: float, def: Dictionary) -> void:
 	Runes3D.Combat.direct(def.get("rune_action", {}), foe, maxi(1, roundi(amount)), null, Callable(), actor)
 
 
@@ -282,24 +296,49 @@ static func _free_ankle(source: int, foe_id: int) -> void:
 
 # --- 오르빈 ---
 
-static func approaching(actor: MercenaryActor3D, foe: Variant) -> bool:
+static func _post(actor: Node3D) -> Vector3:
+	return actor.global_position if actor is WatchTower3D else actor.defense_point
+
+
+static func _bow_gain(actor: Node3D, foe: Variant) -> float:
+	var def := owned(actor, "bow_legend_read")
+	return 1.0 + float(def.bonus) if not def.is_empty() and approaching(actor, foe) else 1.0
+
+
+static func approaching(actor: Node3D, foe: Variant) -> bool:
 	if not is_instance_valid(foe) or not foe is EnemyActor3D or not foe.alive:
 		return false
 	var pace: Vector3 = foe.velocity.slide(Vector3.UP)
-	var goal: Vector3 = (actor.defense_point - foe.global_position).slide(Vector3.UP)
+	var goal: Vector3 = (_post(actor) - foe.global_position).slide(Vector3.UP)
 	return pace.length_squared() > 0.01 and pace.normalized().dot(goal.normalized()) >= HEADING
 
 
 ## 방어 지점에 가까운 순서. 성벽 위에서도 땅의 적만 겨눈다.
-static func _on_road(actor: MercenaryActor3D, reach: float) -> Array:
-	var foes := RangedSkills3D.enemies_in_range(actor.get_tree(), actor.global_position, reach).filter(func(e):
-		return PLAN.grounded(actor, e) and PLAN.sight(actor, actor.global_position, WorldCoords3D.flatten(e.global_position)))
-	var home := actor.defense_point
+static func _on_road(actor: Node3D, reach: float) -> Array:
+	var origin: Vector3 = actor.top_position() if actor is WatchTower3D else actor.global_position
+	var near := RangedSkills3D.enemies_in_range(actor.get_tree(), origin, reach)
+	if near.is_empty():
+		return []
+	# 높은 자리에서 내려다볼 때 발밑의 탑이나 성벽 구간만 제외한다. 닫힌 문과 다른 시설은 여전히 시야를 막는다.
+	var exclude: Array[RID] = []
+	if actor is WatchTower3D:
+		var model: Node3D = actor._tower_model()
+		if model != null:
+			for body in model.find_children("*", "StaticBody3D", true, false):
+				exclude.append(body.get_rid())
+	elif actor.on_wall and is_instance_valid(actor._wall_segment) and actor._wall_segment is StaticBody3D:
+		exclude.append(actor._wall_segment.get_rid())
+	var foes := near.filter(func(e):
+		if not PLAN.grounded(actor, e):
+			return false
+		var point := WorldCoords3D.flatten(e.global_position)
+		return PLAN.Ground.path_open(actor, origin, point, exclude) if actor is WatchTower3D or actor.on_wall else PLAN.sight(actor, origin, point))
+	var home := _post(actor)
 	foes.sort_custom(func(a, b): return WorldCoords3D.distance_xz(a.global_position, home) < WorldCoords3D.distance_xz(b.global_position, home))
 	return foes
 
 
-static func _heel(def: Dictionary, actor: MercenaryActor3D, power: int, reach: float) -> int:
+static func _heel(def: Dictionary, actor: Node3D, power: int, reach: float) -> int:
 	var foes := _on_road(actor, reach)
 	if foes.is_empty():
 		return 0
@@ -311,14 +350,14 @@ static func _heel(def: Dictionary, actor: MercenaryActor3D, power: int, reach: f
 			foe = known[0]
 	var sure := not survey.is_empty() and marked(foe, SURVEYED)
 	var point := WorldCoords3D.flatten(foe.global_position + foe.velocity * float(def.delay))
-	var amount := power * float(def.power) * might(actor, foe) * (1.0 + float(survey.bonus) if sure else 1.0)
-	FX.heel(actor, point, def.radius, def.delay, foe if sure else null)
+	var amount := power * float(def.power) * _bow_gain(actor, foe) * (1.0 + float(survey.bonus) if sure else 1.0)
+	FX.heel(actor._figures if actor is WatchTower3D else actor, point, def.radius, def.delay, foe if sure else null)
 	_clock(actor, def.delay).timeout.connect(_heel_land.bind(actor.get_instance_id(), foe.get_instance_id() if sure else 0, point, amount, def))
 	return 1
 
 
 static func _heel_land(actor_id: int, sure_id: int, point: Vector3, amount: float, def: Dictionary) -> void:
-	var actor := instance_from_id(actor_id) as MercenaryActor3D
+	var actor := instance_from_id(actor_id) as Node3D
 	if not is_instance_valid(actor) or not actor.is_inside_tree():
 		return
 	var foe := instance_from_id(sure_id) as EnemyActor3D if sure_id != 0 else null
@@ -338,7 +377,7 @@ static func _heel_land(actor_id: int, sure_id: int, point: Vector3, amount: floa
 	_hit(actor, foe, amount, def)
 
 
-static func _guide(def: Dictionary, actor: MercenaryActor3D, power: int, reach: float) -> int:
+static func _guide(def: Dictionary, actor: Node3D, power: int, reach: float) -> int:
 	var foes := _on_road(actor, reach).filter(func(e): return approaching(actor, e))
 	if foes.size() < int(def.min_targets):
 		return 0
@@ -350,7 +389,7 @@ static func _guide(def: Dictionary, actor: MercenaryActor3D, power: int, reach: 
 	return foes.size()
 
 
-static func survey(actor: MercenaryActor3D, foe: EnemyActor3D) -> void:
+static func survey(actor: Node3D, foe: EnemyActor3D) -> void:
 	var def := owned(actor, "bow_legend_survey")
 	if not def.is_empty():
 		foe.set_meta(SURVEYED, _clock(foe, def.window))

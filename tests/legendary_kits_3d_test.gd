@@ -1,6 +1,6 @@
 extends SceneTree
 
-## 레전더리 후보 네 명의 새 기술 16개: 미배정 상태, 발동 조건, 수치, 연계, 정지·정리.
+## 레전더리 후보 네 명의 새 기술 16개: 레벨별 배정, 발동 조건, 수치, 연계, 정지·정리.
 const E := preload("res://scripts/element_skills_3d.gd")
 const K := preload("res://scripts/legendary_kits_3d.gd")
 const F := preload("res://scripts/legendary_fields_3d.gd")
@@ -166,6 +166,18 @@ func _pursue(foe: TrialFoe, prey: Trial) -> void:
 
 
 func _catalog() -> void:
+	for sample in [
+		["banner_harna", CLASS.WARRIOR, KITS.harna],
+		["feather_orbin", CLASS.ARCHER, KITS.orbin],
+		["polearm_lancer", CLASS.LANCER, ["sword_mastery", "sword_lunge", "sword_pommel", "arms_focus", "sword_pierce"]],
+	]:
+		var merc := MercenaryData.new("unlock_" + str(sample[0]), sample[0], sample[1])
+		MercSprite3D.assign_look(merc.id, sample[0])
+		for level in range(1, 11):
+			merc.level = level
+			var count := [1, 3, 5, 7, 10].filter(func(lv): return lv <= level).size()
+			_check(E.unlocked(merc).map(func(slot): return slot.id) == sample[2].slice(0, count), "%s Lv.%d 실제 해금" % [sample[0], level])
+		MercSprite3D.assigned_looks.erase(merc.id)
 	for who in KITS:
 		for i in 5:
 			var id: String = KITS[who][i]
@@ -173,7 +185,7 @@ func _catalog() -> void:
 			_check(def.get("tier") == "unique" and str(def.get("note", "")) != "" and (def.get("kind") == "passive") == (E.SLOT_KINDS[i] == "passive"), "%s %d번 칸 종류와 설명" % [who, i + 1])
 			var used := E.LOOK_SKILLS.values().any(func(t): return t.values().has(id)) \
 				or E.CLASS_LOADOUTS.values().any(func(t): return t.values().any(func(ids): return ids.has(id)))
-			_check(not used, id + " 미배정")
+			_check(used == (who in ["harna", "orbin"]), id + " 레벨 해금 구성 여부")
 			if E.SLOT_KINDS[i] == "active" and i < 4:
 				_check(not SoundBank.get_def(E.sound_id(def)).is_empty(), id + " 효과음 지정")
 	for element in E.ELEMENT_NAMES:
@@ -217,12 +229,12 @@ func _harna() -> void:
 	for i in 3:
 		var side := _foe(HERE + X * (4.0 + i * 2.5) + Z * 5.0)
 		allies.append(_duo(HERE + X * (4.0 + i * 2.5) + Z * 2.0, side))
-	allies[0]._attack_cd = 1.05
-	allies[1]._attack_cd = 2.0
-	allies[2]._attack_cd = 3.0
+	allies[0]._attack_cd = 0.75
+	allies[1]._attack_cd = 1.0
+	allies[2]._attack_cd = 0.8
 	_act(hero, foe)
-	_check(foe.hits.back() == 90 and is_equal_approx(allies[1]._attack_cd, 1.4) and is_equal_approx(allies[2]._attack_cd, 2.4), "박자 맞추기 0.9배와 두 동료 0.6초 단축", foe.hits)
-	_check(allies[0]._attack_cd == 1.05, "준비에 들어갈 동료는 그대로")
+	_check(foe.hits.back() == 90 and is_equal_approx(allies[1]._attack_cd, 0.7) and is_equal_approx(allies[2]._attack_cd, 0.5), "박자 맞추기 0.9배와 두 동료 0.3초 단축", foe.hits)
+	_check(allies[0]._attack_cd == 0.75, "준비에 들어갈 동료는 그대로")
 	hero._skill_cds.axe_legend_lead = 6.0
 	_act(allies[0])
 	_check(hero._skill_cds.axe_legend_lead == 6.0, "신호를 받지 않은 동료의 공격은 무관")

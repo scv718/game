@@ -101,6 +101,47 @@ func _test_seo(tower: WatchTower3D, seo: MercenaryData) -> void:
 	await process_frame
 
 
+func _test_orbin(tower: WatchTower3D) -> void:
+	var time := root.get_node("GameTime")
+	var orbin := MercenaryData.new("tower_orbin", "오르빈", MercenaryData.MercClass.ARCHER)
+	orbin.set_meta("grade", "legendary")
+	orbin.attack_damage = 20
+	MercSprite3D.assign_look(orbin.id, "feather_orbin")
+	root.get_node("MercenaryRoster").add_mercenary(orbin)
+	_check(tower.station_elite(orbin.id), "Orbin can garrison a tower")
+	tower.set_physics_process(false)
+	var first := _enemy_near(tower.global_position + Vector3.LEFT * 10.0, 500)
+	var second := _enemy_near(tower.global_position + Vector3.LEFT * 10.25 + Vector3.BACK * 2.2, 500)
+	EnemyGrid3D.invalidate()
+	time._phase = time.Phase.NIGHT
+	tower._elite_cd = 5.0  # 평타와 기술 피해를 분리
+	tower._physics_process(0.016)
+	_check(tower._skill_cds.is_empty(), "no legacy rain at level one")
+	orbin.level = 3
+	tower._physics_process(0.016)
+	await create_timer(0.5).timeout
+	_check(tower.last_skill == "발치 꿰기" and first.current_hp == 460 and second.current_hp == 500, "heel clears the tower deck and hits only the first foe")
+	orbin.level = 5
+	# 예측 위치 반경 3 안으로 들어오는 두 적. 시험 적은 자체 이동이 꺼져 있어 위치도 함께 옮긴다.
+	first.global_position = tower.global_position + Vector3.LEFT * 10.0
+	second.global_position = first.global_position + Vector3.BACK * 2.1
+	EnemyGrid3D.invalidate()
+	first.velocity = Vector3.RIGHT
+	second.velocity = Vector3.RIGHT
+	tower._physics_process(0.016)
+	for i in 28:
+		await physics_frame
+		first.global_position += Vector3.RIGHT / 60.0
+		second.global_position = first.global_position + Vector3.BACK * 2.1
+		EnemyGrid3D.invalidate()
+	_check(tower.last_skill == "길잡이 살" and first.current_hp == 446 and second.current_hp == 486, "guide hits both approaching targets once (%s, %d, %d)" % [tower.last_skill, first.current_hp, second.current_hp])
+	time._phase = time.Phase.DAY
+	tower.unstation_elite()
+	for e in [first, second]:
+		e.queue_free()
+	tower.set_physics_process(true)
+
+
 func _run() -> void:
 	var time := root.get_node("GameTime")
 	time.set_auto_advance(false)
@@ -241,6 +282,10 @@ func _run() -> void:
 	if seo != null:
 		var restored: MercenaryData = mercs.get_mercenary(seo.id)
 		_check(restored != null and restored.level == 5 and loaded[1].station_elite(restored.id) and _tower_text(loaded[1]).contains("탑에서 자동 사용 · 관통 화살"), "loaded Lv.5 archer keeps her kit after replacing a soldier")
+	loaded[0].unstation_elite()
+	loaded[1].set_physics_process(false)
+	loaded[2].set_physics_process(false)
+	await _test_orbin(loaded[0])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveGame3D.slot_path(SLOT)))
 
 	print("WATCH_TOWER checks=%d failures=%d" % [checks, failures])

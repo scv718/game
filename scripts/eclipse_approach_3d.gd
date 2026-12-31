@@ -27,9 +27,11 @@ static func eligible(enemy: Variant, height: float) -> bool:
 		and (enemy._climber == null or enemy._climber.phase != WallClimber3D.Phase.TOP)
 
 
-static func clear_path(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> bool:
+static func clear_path(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, exclude: Array[RID] = []) -> bool:
 	var ray := PhysicsRayQueryParameters3D.create(from + CONTACT.LIFT, to + CONTACT.LIFT, CONTACT.BLOCKERS)
 	ray.hit_from_inside = true
+	if not exclude.is_empty():
+		ray.exclude = exclude
 	return space.intersect_ray(ray).is_empty()
 
 

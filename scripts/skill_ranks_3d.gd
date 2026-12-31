@@ -1,10 +1,15 @@
 extends RefCounted
 
-## 스킬 단계 시험판(2026-12-23 사용자 승인). 다섯 기술을 1레벨부터 쓰고, 레벨이 오를 때 얻는 1점으로 기술을 3단계까지 올린다.
-## KITS에 있는 외형만 이 규칙을 쓴다. 나머지는 ElementSkills3D의 레벨별 해금 그대로다.
+## 네브·녹시아 스킬 단계. 다섯 기술을 1레벨부터 쓰고, 레벨이 오를 때 얻는 1점으로 기술을 3단계까지 올린다.
+## 단계 구성이 있는 외형만 이 규칙을 쓴다. 나머지는 ElementSkills3D의 레벨별 해금 그대로다.
 ## 2단계 = SKILLS의 수치. 1단계와 3단계는 아래 표가 덮어쓴다.
 ## 단계는 용병 meta 한 줄("11213")이라 저장 형식이 바뀌지 않는다. 옛 저장에는 meta가 없어 전부 1단계, 점수는 레벨 - 1점으로 열린다.
 
+## 영입 외형과 옛 저장 키를 같은 성장표로 조회한다. 실제 외형과 특성은 바꾸지 않는다.
+const KIT_KEYS := {
+	"shadow_neb": "legend_neb",
+	"eclipse_noxia": "legend_noxia",
+}
 const KITS := {
 	"legend_neb": ["dagger_legend_footfall", "dagger_legend_cross", "dagger_legend_ankle", "dagger_legend_turned", "dagger_legend_decoy"],
 	"legend_noxia": ["s_moon_needle", "s_tack", "s_knot", "s_dark_seam", "s_eclipse_suture"],
@@ -70,8 +75,13 @@ const LABELS := {
 static var _defs := {}
 
 
+static func _kit_key(merc: MercenaryData) -> String:
+	var look := MercSprite3D.look_for(merc.id)
+	return KIT_KEYS.get(look, look)
+
+
 static func kit_of(merc: MercenaryData) -> Array:
-	return KITS.get(MercSprite3D.look_for(merc.id), []) if merc != null else []
+	return KITS.get(_kit_key(merc), []) if merc != null else []
 
 
 ## 단계 다섯 개. 저장 값이 없거나 깨졌거나 레벨보다 많이 쓴 기록이면 전부 1단계.
@@ -108,7 +118,7 @@ static func raise(merc: MercenaryData, slot: int) -> bool:
 ## 이미 찍은 것은 그대로 두고 남은 점수만 추천 순서로 쓴다.
 static func auto(merc: MercenaryData) -> void:
 	var seen := {}
-	for slot: int in AUTO.get(MercSprite3D.look_for(merc.id), []):
+	for slot: int in AUTO.get(_kit_key(merc), []):
 		seen[slot] = int(seen.get(slot, 1)) + 1
 		if ranks(merc)[slot] < seen[slot]:
 			raise(merc, slot)

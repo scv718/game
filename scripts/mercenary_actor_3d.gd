@@ -1008,7 +1008,7 @@ func _attack_step() -> void:
 			return
 		if not fallback and not has_unique_kit and (not turn_slots.is_empty() or ElementSkills3D.casts_on_ground(merc_data)):
 			# 쿨타임이 끝난 높은 칸부터 평타 대신 사용. 검사 기술은 현재 근접 표적을 향한다.
-			var melee_kit := merc_data.merc_class in [MercenaryData.MercClass.SWORDSMAN, MercenaryData.MercClass.WARRIOR, MercenaryData.MercClass.ROGUE]
+			var melee_kit := merc_data.merc_class in [MercenaryData.MercClass.LANCER, MercenaryData.MercClass.SWORDSMAN, MercenaryData.MercClass.WARRIOR, MercenaryData.MercClass.ROGUE]
 			var weapon_target: Node3D = hit_target as Node3D if melee_kit else null
 			var skill_reach := _attack_range() + (ATTACK_HOLD_MARGIN if weapon_target != null else 0.0)
 			var slots := turn_slots if not turn_slots.is_empty() else _ground_skill_slots()

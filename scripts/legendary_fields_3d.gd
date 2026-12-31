@@ -8,11 +8,12 @@ const EPS := 0.00001
 class Field extends Node3D:
 	var def: Dictionary
 	var power: int
-	var actor: MercenaryActor3D
+	var actor: Node3D
 	var age := 0.0
 	var _born: int
+	var _archer_id := ""
 
-	func _attach(p_def: Dictionary, p_actor: MercenaryActor3D, p_power: int, at: Vector3) -> void:
+	func _attach(p_def: Dictionary, p_actor: Node3D, p_power: int, at: Vector3) -> void:
 		def = p_def
 		actor = p_actor
 		power = p_power
@@ -26,11 +27,17 @@ class Field extends Node3D:
 		Runes3D.Combat.direct(def.get("rune_action", {}), foe, maxi(1, roundi(amount)), null, Callable(), actor)
 
 	func _physics_process(delta: float) -> void:
-		if not is_instance_valid(actor) or not actor.alive:
+		if not is_instance_valid(actor) or not _active():
 			queue_free()
 		elif not is_queued_for_deletion() and _born != Engine.get_physics_frames():
 			age += delta
 			_step()
+
+	func _active() -> bool:
+		if actor is WatchTower3D:
+			var elite: MercenaryData = actor.get_elite()
+			return actor.is_active() and elite != null and elite.alive and elite.id == _archer_id
+		return actor.alive
 
 	func _step() -> void:
 		pass
@@ -41,10 +48,12 @@ class Guide extends Field:
 	var struck := {}
 	var _art: Node3D
 
-	func begin(p_def: Dictionary, p_actor: MercenaryActor3D, point: Vector3, p_power: int) -> void:
+	func begin(p_def: Dictionary, p_actor: Node3D, point: Vector3, p_power: int) -> void:
 		name = &"GuideFeather"
+		if p_actor is WatchTower3D:
+			_archer_id = p_actor.elite_id
 		_attach(p_def, p_actor, p_power, point)
-		_art = FX.guide(self, p_actor, def)
+		_art = FX.guide(self, p_actor._figures if p_actor is WatchTower3D else p_actor, def)
 
 	func _step() -> void:
 		if age + EPS >= float(def.delay) + float(def.duration):
@@ -62,7 +71,7 @@ class Guide extends Field:
 				continue
 			struck[foe.get_instance_id()] = true
 			FX.guide_hit(self, foe)
-			var gain: float = kits.might(actor, foe)
+			var gain: float = kits._bow_gain(actor, foe)
 			RangedSkills3D._slow(foe, def.slow[0], def.slow[1])
 			kits.survey(actor, foe)
 			_strike(foe, power * float(def.power) * gain)

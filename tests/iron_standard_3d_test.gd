@@ -229,7 +229,7 @@ func _selection() -> void:
 	_check(DEF.candidate and DEF.tier == "unique" and DEF.cooldown == 22.0, "레전더리 전사 고유 후보")
 	for table in E.CLASS_LOADOUTS.values():
 		for key in table:
-			_check(not ID in table[key], "상시 무기 슬롯 유지 " + str(key))
+			_check((ID in table[key]) == (key == "banner_harna"), "하르나만 군령 배정 " + str(key))
 	for kit in E.LOOK_SKILLS.values():
 		_check(not kit.values().has(ID), "기존 고유 배정 유지")
 	_check(_chosen() == [allies[0],allies[1],allies[2]], "네 명 중 거리순 세 명")

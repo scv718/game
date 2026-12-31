@@ -30,9 +30,9 @@ static func available(caster: MercenaryActor3D) -> bool:
 
 
 ## 성문을 닫은 틱에는 새 충돌체가 물리 서버에 아직 반영되지 않을 수 있다.
-static func path_open(node: Node3D, from: Vector3, to: Vector3) -> bool:
+static func path_open(node: Node3D, from: Vector3, to: Vector3, exclude: Array[RID] = []) -> bool:
 	var world := node.get_world_3d()
-	if not GROUND.clear_path(world.direct_space_state, from, to):
+	if not GROUND.clear_path(world.direct_space_state, from, to, exclude):
 		return false
 	for gate in node.get_tree().get_nodes_in_group(&"gates_3d"):
 		if not gate is Gate3D or not gate.is_closed() or gate.get_world_3d() != world:

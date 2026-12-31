@@ -207,7 +207,7 @@ func tavern() -> void:
 	ui.close()
 	await frames(4)
 	var hero: MercenaryData = roster.get_mercenary(id)
-	check(hero != null and MercSprite3D.look_for(id) == appearance and Ranks.kit_of(hero).is_empty(),"normal roster, no trial ranks")
+	check(hero != null and MercSprite3D.look_for(id) == appearance and Ranks.kit_of(hero).size() == (0 if harna or orbin else 5),"normal roster and registered skill count")
 	var detail: Node = load("res://scripts/merc_detail_window_3d.gd").open_in(self,id)
 	await frames(25)
 	await shot("detail")
@@ -256,6 +256,8 @@ func tavern() -> void:
 	get_first_node_in_group("camera_controller_3d").focus_area(actor.global_position,Vector2(8,8))
 	await frames(12)
 	await shot("night")
+	if not harna and not orbin and not noxia:
+		await strike(hero,true)   # 실제 고용한 네브의 엇갈린 칼끝
 	await strike(hero,false)
 	if harna or noxia or orbin:
 		return
@@ -299,6 +301,8 @@ func strike(hero: MercenaryData, trial: bool) -> void:
 		return
 	actor._attack_cd = 0.5 if harna else 0.3
 	actor._skill_cds = {"dagger_legend_ankle":99.0,"dagger_legend_decoy":99.0}
+	if not harna and not trial:
+		actor._skill_cds["dagger_legend_cross"] = 99.0  # 기본 공격 검사
 	var damage_ticks := []
 	for i in (132 if harna else 49):
 		await physics_frame
@@ -329,13 +333,14 @@ func needle_pair(actor: MercenaryActor3D, foe: EnemyActor3D) -> void:
 	var hp := foe.current_hp
 	actor._attack_cd = 0.5
 	var spell_tick := -1
-	for tick in 216:
+	var knot_tick := -1
+	for tick in 228:
 		await physics_frame
 		if foe.current_hp != hp:
-			if not releases.is_empty():
-				hits.append(tick)
+			if spell_tick >= 0 and absi(tick - spell_tick - 150) <= 1:
+				knot_tick = tick
 			else:
-				check(spell_tick >= 0 and tick == spell_tick + 1, "opening mage skill deals damage")
+				hits.append(tick)
 			hp = foe.current_hp
 		model.update(0.0, 1.0 / 60.0)
 		actor._attack_cd = maxf(0.0, actor._attack_cd - 1.0 / 60.0)
@@ -345,11 +350,11 @@ func needle_pair(actor: MercenaryActor3D, foe: EnemyActor3D) -> void:
 		actor._attack_step()
 		if not model.released_now():
 			continue
-		# 기존 마법사 기술을 먼저 쓰고, 재사용 대기 중인 두 평타를 계측한다.
+		# 조여드는 매듭을 먼저 쓰고, 재사용 대기 중인 두 평타를 계측한다.
 		if spell_tick < 0 and not actor.last_skill.is_empty():
 			spell_tick = tick
 			print("MAGE ", actor.last_skill, " tick=", tick)
-			check(actor.last_skill == "유성우" and actor._skill_cds.has("legacy"), "normal mage skill on first cast")
+			check(actor.last_skill == "조여드는 매듭" and actor._skill_cds.has("s_knot"), "normal mage skill on first cast")
 			actor.last_skill = ""
 			continue
 		releases.append(tick)
@@ -365,6 +370,7 @@ func needle_pair(actor: MercenaryActor3D, foe: EnemyActor3D) -> void:
 				print("NEEDLE launch error=", error)
 				check(error < 0.001, "orb starts inside the needle tip")
 		check(hand.visible and flights == 1, "one orb at release")
+	check(knot_tick >= 0, "knot damage after 2.5 seconds")
 	print("NEEDLE releases=", releases, " hits=", hits, " hp=", hp, " skill=", actor.last_skill)
 	check(spell_tick >= 0 and releases.size() == 2 and releases[0] - spell_tick == 60 and releases[1] - releases[0] == 60, "two casts one second apart")
 	check(hits.size() == 2 and releases.size() == 2 and hits[1] - hits[0] == 60 and absi(hits[0] - releases[0] - 46) <= 1 and actor.last_skill.is_empty(), "two delayed basic hits")

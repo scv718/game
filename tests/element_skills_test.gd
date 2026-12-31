@@ -43,7 +43,13 @@ func _check_mage_roster() -> void:
 	}
 	var mage_class := MercenaryData.MercClass.MAGE
 	var looks := MercCandidates.looks_for_class(mage_class)
-	_check(looks.size() == expected.size() and looks.all(func(look): return expected.has(look)), "all current mage candidates are covered")
+	# 녹시아는 일반 마법사의 레벨별 해금 대신 단계 성장표를 쓴다.
+	_check(looks.size() == expected.size() + 1 and "eclipse_noxia" in looks and expected.keys().all(func(look): return look in looks), "all current mage candidates are covered")
+	var noxia := MercenaryData.new("mage_test_noxia", "녹시아", mage_class)
+	MercSprite3D.assign_look(noxia.id, "eclipse_noxia")
+	var skills := ElementSkills3D.unlocked(noxia)
+	_check(skills.map(func(s): return s.id) == ["s_moon_needle", "s_tack", "s_knot", "s_dark_seam", "s_eclipse_suture"]
+		and skills.all(func(s): return s.rank == 1), "Noxia starts with five rank-one skills")
 	for look in expected:
 		var entry: Array = expected[look]
 		var grade: String = entry[0]

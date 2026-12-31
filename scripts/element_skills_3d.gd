@@ -79,6 +79,7 @@ const SWORDSMAN_SKILLS := {
 ## 궁수 외형별 Lv1·3·5·7·10 궁술(2026-12-16). 세오는 쇠뇌라 한 발이 무거운 쪽, 비앙(예전 저장)은 여러 발 쪽.
 ## 표에 없는 궁수 외형은 예전 등급 스킬(RangedSkills3D)을 쓴다. 남은 기술(다리 쏘기·발묶음·일제 사격)은 새 궁수 몫.
 const ARCHER_SKILLS := {
+	"feather_orbin": ["bow_legend_read", "bow_legend_heel", "bow_legend_guide", "bow_legend_survey", "bow_legend_cordon"],
 	"crossbow_ranger": ["bow_mastery", "bow_aimed", "bow_pierce", "bow_watch", "bow_snipe"],
 	"beastkin_archer": ["bow_mastery", "bow_split", "bow_fan", "bow_focus", "bow_rain"],
 }
@@ -86,7 +87,11 @@ const CLASS_LOADOUTS := {
 	MercenaryData.MercClass.SWORDSMAN: SWORDSMAN_SKILLS,
 	MercenaryData.MercClass.ARCHER: ARCHER_SKILLS,
 	MercenaryData.MercClass.MAGE: {"f1_tsundere": ["p_mastery", "f_lance", "f_blockade", "p_focus", "f_ignite"]},
-	MercenaryData.MercClass.WARRIOR: {"shortwand_elven_mage": ["sword_mastery", "axe_hook", "axe_sunder", "arms_focus", "axe_rend"]},
+	MercenaryData.MercClass.WARRIOR: {
+		"shortwand_elven_mage": ["sword_mastery", "axe_hook", "axe_sunder", "arms_focus", "axe_rend"],
+		"banner_harna": ["axe_legend_ranks", "axe_legend_lead", "axe_legend_beat", "axe_legend_reply", "axe_iron_standard"],
+	},
+	MercenaryData.MercClass.LANCER: {"polearm_lancer": ["sword_mastery", "sword_lunge", "sword_pommel", "arms_focus", "sword_pierce"]},
 	MercenaryData.MercClass.ROGUE: {"dagger_shadow_scout": ["sword_mastery", "dagger_twin", "dagger_slow", "arms_focus", "dagger_interrupt"]},
 }
 const ARROW_COLOR := Color("ffd27a")
@@ -210,7 +215,7 @@ const SKILLS := {
 	"dagger_weakness_fracture": {"name": "약점 실금", "tier": "mid", "kind": "weakness_fracture", "candidate": true,
 		"power": 1.10, "duration": 2.4, "bonus": 1.35, "half_angle": 55.0, "cooldown": 10.0, "sfx": "skill_dagger",
 		"note": "함께 싸우는 아군 쪽에 실금을 새긴다. 그 방향에서 다른 아군이 맞힌 근접 평타 한 번을 강화한다."},
-	# 미배정 레전더리 도적 시안. 발동에 성공한 경우에만 기존 쿨타임 경로를 탄다.
+	# 네브의 그림자 미끼. 발동에 성공한 경우에만 기존 쿨타임 경로를 탄다.
 	"dagger_legend_decoy": {"name": "그림자 미끼", "tier": "unique", "kind": "shadow_decoy", "sfx": "skill_shadow_decoy", "radius": 16.0, "duration": 1.2, "lockout": 5.0, "cooldown": 18.0, "note": "후열을 추격 중인 일반 근접 적 둘을 1.2초간 빈 측면으로 유인한다. 같은 적은 5초간 다시 유인할 수 없다."},
 	# 궁수 — 2026-12-16 궁술(무속성). 화살이 실제로 날아가 꽂힐 때 피해("arrows"). multi = 가까운 N명에게 한 발씩.
 	"bow_mastery": {"name": "궁술 숙련", "tier": "passive", "kind": "passive", "mod": {"power": 1.1}, "cooldown": 0.0},
@@ -236,13 +241,13 @@ const SKILLS := {
 	"bow_snipe": {"name": "저격", "tier": "high", "kind": "single", "power": 3.0, "cooldown": 13.0, "arrows": true, "hit": "critical_burst", "sfx": "skill_execute", "target_roles": [MonsterRoles3D.Role.SIEGE, MonsterRoles3D.Role.SUPPORT, MonsterRoles3D.Role.COMMANDER], "role_passive": "bow_watch"},
 	"bow_barrage": {"name": "일제 사격", "tier": "high", "kind": "multi", "power": 1.3, "count": 6, "cooldown": 13.0, "arrows": true, "sfx": "skill_arrow_volley"},
 	"bow_legend_cordon": {"name": "삼중 화살막", "tier": "unique", "kind": "volley_cordon", "power": 2.15, "radius": 3.6, "spacing": 4.3, "delay": 0.58, "gap": 0.24, "slow": [0.45, 2.2], "cooldown": 20.0, "ground3d": "volley", "sfx": "skill_arrow_volley", "note": "길목을 따라 세 차례 황금 화살이 이동하며 진입을 막는다. 겹친 범위에 있는 적도 한 번만 맞는다."},
-	# 2026-12-23 미배정 레전더리 네 명의 새 기술 16개(규칙 LegendaryKits). 5번 칸은 철기 군령·그림자 미끼·삼중 화살막·월식 봉합.
+	# 레전더리 네 명의 기술 16개(규칙 LegendaryKits). 네브와 녹시아는 단계 성장표로 배정한다. 5번 칸은 철기 군령·그림자 미끼·삼중 화살막·월식 봉합.
 	"axe_legend_ranks": {"name": "전열의 선두", "tier": "unique", "kind": "passive", "candidate": true, "radius": 8.0, "limit": 3, "bonus": 0.06, "cooldown": 0.0,
 		"note": "가까이서 싸우는 근접 동료 한 명마다 평타와 새 기술 피해 +6%(최대 +18%)."},
 	"axe_legend_lead": {"name": "선두의 일격", "tier": "unique", "kind": "legend_harna_lead", "candidate": true, "power": 1.6, "joint": 2.1, "stun": 0.5, "cooldown": 6.0, "sfx": "skill_axe",
 		"note": "군기 창으로 찌른다. 다른 근접 동료도 노리는 적이면 더 아프고 0.5초 경직시킨다."},
-	"axe_legend_beat": {"name": "박자 맞추기", "tier": "unique", "kind": "legend_harna_beat", "candidate": true, "power": 0.9, "radius": 10.0, "limit": 2, "advance": 0.6, "floor": 0.5, "cooldown": 11.0, "sfx": "skill_shield",
-		"note": "표적을 치며 신호를 보낸다. 가장 오래 기다릴 근접 동료 둘의 공격 대기를 0.6초 줄인다."},
+	"axe_legend_beat": {"name": "박자 맞추기", "tier": "unique", "kind": "legend_harna_beat", "candidate": true, "power": 0.9, "radius": 10.0, "limit": 2, "advance": 0.3, "floor": 0.5, "cooldown": 11.0, "sfx": "skill_shield",
+		"note": "표적을 치며 신호를 보낸다. 가장 오래 기다릴 근접 동료 둘의 공격 대기를 0.3초 줄인다."},
 	"axe_legend_reply": {"name": "응답하는 전열", "tier": "unique", "kind": "passive", "candidate": true, "window": 4.0, "refund": 1.5, "cooldown": 0.0,
 		"note": "박자 맞추기나 철기 군령을 받은 동료가 4초 안에 공격하면 선두의 일격 대기가 1.5초 줄어든다."},
 	"dagger_legend_footfall": {"name": "발소리 듣기", "tier": "unique", "kind": "passive", "candidate": true, "bonus": 0.25, "cooldown": 0.0,
@@ -365,7 +370,7 @@ static func slot_ids(element: String, grade: String, look: String = "") -> Array
 static func slots_for(merc: MercenaryData) -> Array:
 	if merc == null:
 		return []
-	var ranked := RANKS.slots(merc)   # 스킬 단계 시험판(네브·녹시아)
+	var ranked := RANKS.slots(merc)   # 네브·녹시아의 단계별 스킬
 	if not ranked.is_empty():
 		return ranked
 	var look := MercSprite3D.look_for(merc.id)
@@ -415,7 +420,7 @@ static func casts_on_ground(merc: MercenaryData) -> bool:
 	if merc == null:
 		return false
 	var look := MercSprite3D.look_for(merc.id)
-	return merc.merc_class == MercenaryData.MercClass.MAGE or LOOK_SKILLS.has(look) or RANKS.KITS.has(look) \
+	return merc.merc_class == MercenaryData.MercClass.MAGE or LOOK_SKILLS.has(look) or not RANKS.kit_of(merc).is_empty() \
 		or not _fixed_slots(look, merc.merc_class).is_empty()
 
 
@@ -466,7 +471,9 @@ static func _try_cast_slots(slots: Array, merc: MercenaryData, cds: Dictionary, 
 			var roles: Array = def.get("target_roles", [])
 			if def.has("role_passive") and not has_unlocked(merc, str(def.role_passive)):
 				roles = []
-			hits = cast(def, origin, dmg, reach, parent, caster, weapon_target, roles)
+			# 감시탑의 궁수는 지상 배우가 없다. 예측 사격 두 기술만 탑을 시전자로 받는다.
+			var source := tower if tower != null and s.id in ["bow_legend_heel", "bow_legend_guide"] else caster
+			hits = cast(def, origin, dmg, reach, parent, source, weapon_target, roles)
 			cast_plays_sound = true
 		if hits == WEIGHT_BREAK.MISSED and def.get("kind") in [WEIGHT_BREAK.KIND, COVER.KIND]:
 			return str(def.name)  # 회피는 한 차례만 사용한다. 대기나 두 번째 평타는 없다.

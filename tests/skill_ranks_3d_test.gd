@@ -1,6 +1,6 @@
 extends "res://tests/legendary_kits_3d_test.gd"
 
-## 스킬 단계 시험판(네브·녹시아): 점수·상한·초기화·저장·옛 저장·다른 용병 그대로, 3단계 효과 10개, 장부 창.
+## 스킬 단계(네브·녹시아): 점수·상한·초기화·저장·옛 저장·다른 용병 그대로, 3단계 효과 10개, 장부 창.
 const SAVE := preload("res://scripts/save_game_3d.gd")
 
 
@@ -17,6 +17,7 @@ func _run() -> void:
 	_table()
 	_points()
 	_saves()
+	_registered()
 	_others()
 	_refund()
 	await _neb_third()
@@ -27,7 +28,7 @@ func _run() -> void:
 	root.get_node("AudioManager").stop_one_shots()
 	await _ticks(10)
 	await create_timer(0.1, true, false, true).timeout
-	_check(checks == 108, "중간에 끊긴 검사 없음", checks)
+	_check(checks == 114, "중간에 끊긴 검사 없음", checks)
 	print("SKILL_RANKS checks=%d failures=%d" % [checks, failures])
 	quit(0 if failures == 0 else 1)
 
@@ -91,9 +92,27 @@ func _saves() -> void:
 		_check(_spread(back) == "11111", "깨진 값 '%s'은 1단계로 읽음" % broken, _spread(back))
 
 
+func _registered() -> void:
+	for who in ["neb", "noxia"]:
+		var look := "shadow_neb" if who == "neb" else "eclipse_noxia"
+		var original := _hero(who, 5)
+		var m := MercCandidates.to_mercenary({"id": "guest_" + who, "name": who,
+			"merc_class": original.merc_class, "look": look, "grade": "legendary",
+			"max_hp": 100, "attack_damage": 10})
+		_check(E.casts_on_ground(m) and E.unlocked(m).map(func(s): return s.id) == KITS[who], look + " 고용 전 미리보기와 1레벨 지상 기술")
+		m.level = original.level
+		RANKS.auto(m)
+		RANKS.auto(original)
+		_check(_spread(m) == _spread(original) and RANKS.points(m) == 0, look + " 기존 자동 배분 순서")
+		var back := _reload(m)
+		_check(MercSprite3D.look_for(back.id) == look and E.slots_for(back) == E.slots_for(original), look + " 저장 후 외형과 단계 보존")
+
+
 func _others() -> void:
 	var seen := 0
 	for look in MercCandidates.LOOK_GRADES.keys() + E.ARCHER_SKILLS.keys():
+		if look in ["shadow_neb", "eclipse_noxia"]:
+			continue
 		var role: int = CLASS.ARCHER if E.ARCHER_SKILLS.has(look) else MercCandidates.class_of_look(look)
 		for level in [1, 4, 10]:
 			var m := MercenaryData.new("other_%s_%d" % [look, level], look, role)
