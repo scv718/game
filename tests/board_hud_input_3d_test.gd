@@ -88,16 +88,16 @@ func _run() -> void:
 	ui._refresh()
 	await _frames(4)
 	# 마을 화면
-	_check(not ui.shelf.visible and not ui.tray.visible and ui.build_button.is_visible_in_tree() and not ui.elite_panel.visible, "town opens without permanent worker cards")
+	_check(not ui.shelf.visible and not ui.tray.visible and ui._field.nav.build.is_visible_in_tree() and not ui.elites_visible(), "town opens without permanent worker cards")
 	_check(main.find_child("OpenVillageOverview", true, false) == null and main.find_child("VillageOverviewControls", true, false) == null, "no village preview controls")
-	_check(not ui.graves.visible and ui.worker_button.is_visible_in_tree(), "empty record count hidden, workforce available")
-	await _click(ui.speed_buttons[2])
+	_check(not ui.graves.visible and ui._field.watch.worker.is_visible_in_tree(), "empty record count hidden, workforce available")
+	await _click(ui._field.watch.speeds[2])
 	await _key(KEY_SPACE)
 	_check(time.get_time_scale() == 0, "pause at double speed")
 	await _key(KEY_SPACE)
 	_check(time.get_time_scale() == 2, "double speed restored")
-	await _click(ui.speed_buttons[1])
-	await _click(ui.worker_button)
+	await _click(ui._field.watch.speeds[1])
+	await _click(ui._field.watch.worker)
 	_check(ui.shelf.is_visible_in_tree(), "worker count opens staffing")
 	var workers := root.get_node("WorkerRoster")
 	await _click(ui.shelf.find_child("EmptySlot", true, false))
@@ -135,25 +135,26 @@ func _run() -> void:
 	_check(not placement.is_active() and ui.tray.visible, "escape stops placing and returns to the build board")
 	await _key(KEY_ESCAPE)
 	_check(not ui.tray.visible and not main.get_node("OptionsMenu").visible, "escape closes the build board before the options menu")
-	var shortcut: Button = ui.slat_list.find_child("Slat_farm", true, false)
+	var shortcut: Button = ui._field.board.tasks.filter(func(b): return b.is_visible_in_tree() and b.data.id == "farm").front()
 	await _click(shortcut)
 	_check(placement.is_active() and placement._building_type == "farm" and not ui.build_open, "the farm to-do starts placing without opening the build board")
 	placement._set_active(false)
 	await _frames(4)
 	ui._refresh()
 	# 배치 화면
-	await _click(ui.flip_post)
+	await _click(ui._field.nav.post)
 	await _frames(60)
-	_check(ui.elite_panel.visible and ui.squad_row.visible and not ui.shelf.visible, "post view shows portraits and banners")
+	_check(ui.elites_visible() and ui._field.line.heroes[0].is_visible_in_tree() and ui._field.line.parties[0].is_visible_in_tree() and not ui.shelf.visible, "post view shows portraits and banners")
 	_check(ui.tags.marks.is_visible_in_tree() and ui.preview.visible and ui.preview.marks.size() == ui._squads().squads.size(), "post view previews every squad at its post")
 	var front: Button = ui.tags.flags["front"]
 	_check(front.is_visible_in_tree() and ui.tags.flags["square"].is_visible_in_tree(), "all posts from the front to the square are on screen")
-	await _drag(ui.cards[0].button, front)
+	await _drag(ui._field.line.heroes.filter(func(b): return b.data.id == merc.id).front(), front)
 	_check(DefensePosts3D.post_of_merc(merc) == "front", "dropping a portrait on a flag stations that mercenary")
 	var squad: Dictionary = ui._squads().squads[0]
-	await _drag(ui.squad_row.find_child("SquadButton_" + squad.id, true, false), front)
+	var banner: Button = ui._field.line.parties.filter(func(b): return b.data.id == squad.id).front()
+	await _drag(banner, front)
 	_check(DefensePosts3D.post_of_squad(squad) == "front", "dropping a banner on a flag stations that squad")
-	await _click(ui.squad_row.find_child("SquadButton_" + squad.id, true, false))
+	await _click(banner)
 	_check(ui.selected_squad == squad.id and ui.context_panel.visible, "clicking a banner opens that squad")
 	await _click(ui.tags.flags["camp"])
 	_check(DefensePosts3D.post_of_squad(squad) == "camp", "clicking a flag stations the picked squad")
@@ -166,17 +167,17 @@ func _run() -> void:
 	await _key(KEY_ESCAPE)
 	_check(not ui.squad_window.visible, "closing the training view returns to the field")
 	# 밤에는 전투 화면으로 바뀌고 아침에 돌아온다
-	await _click(ui.flip_town)
+	await _click(ui._field.nav.post)
 	time.advance(time.get_phase_duration() + 0.1)
 	await _frames(10)
-	_check(ui.elite_panel.visible and ui.command_tray.visible and not ui.tray.visible and not ui.shelf.visible, "night switches to the battle view")
+	_check(ui._field.board.raid.is_visible_in_tree() and ui._field.line.heroes[0].is_visible_in_tree() and not ui._field.nav.build.visible and not ui.tray.visible and not ui.shelf.visible, "night switches to the battle view")
 	root.size = Vector2i(960, 540)
 	await _frames(8)
-	_check(not ui.tags.marks.visible and ui.squad_row.is_visible_in_tree(), "night hides field numbers but keeps squad cards at 960x540")
+	_check(not ui.tags.marks.visible and ui._field.line.parties[0].is_visible_in_tree(), "night hides field numbers but keeps squad cards at 960x540")
 	_check(ui.find_child("MiniMap3D", true, false) == null, "no minimap after resize")
 	await _key(KEY_B)
-	_check(not ui.build_open and not ui.build_button.visible and not placement.is_catalog_open(), "B builds nothing during battle")
-	_check(ui.flip_town.disabled and not ui.preview.visible, "the town view and the preview are closed during battle")
+	_check(not ui.build_open and not ui._field.nav.build.visible and not placement.is_catalog_open(), "B builds nothing during battle")
+	_check(not ui._field.nav.post.visible and not ui.preview.visible, "the town view and the preview are closed during battle")
 	print("BOARD_HUD_RESULT=", "PASS" if failures == 0 else "FAIL", " failures=", failures)
 	quit(1 if failures else 0)
 
@@ -217,17 +218,9 @@ func _build_board(main: Node, placement: Node) -> void:
 	var catalog: Array = placement.get_building_catalog().map(func(e): return e.asset_name)
 	for id in catalog:
 		var tile := ui.tray.find_child("Dock_move" if id == "move" else "Build_" + id, true, false) as Button
-		var picture: Texture2D
-		if tile:
-			for connection in tile.draw.get_connections():
-				var draw: Callable = connection.callable
-				if draw.get_method() == &"_draw_entry":
-					picture = draw.get_bound_arguments()[1] as Texture2D
-		# 수정구 두 종류는 건설 전용 PNG 대신 비전 가루 아이콘을 그린다.
+		var picture: Texture2D = tile.get_meta("art").texture if tile else null
 		var valid := picture != null and picture.get_width() > 0 and picture.get_height() > 0
-		if id in ["gravity_orb", "rupture_orb"]:
-			valid = valid and picture == preload("res://scripts/item_icons.gd").texture_for("arcane_dust")
-		elif id != "move":
+		if id != "move":
 			valid = valid and picture.resource_path == "res://ui/build/%s.png" % id
 		_check(valid, "catalog tile draws its picture: %s" % id)
 	for size in [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(1152, 648), Vector2i(1024, 768), Vector2i(960, 540), Vector2i(2560, 1080), Vector2i(1600, 900)]:
@@ -236,16 +229,22 @@ func _build_board(main: Node, placement: Node) -> void:
 		ui._refresh()
 		await _frames(2)
 		var board: Rect2 = ui.tray.get_global_rect()
-		_check(Rect2(Vector2.ZERO, size).encloses(board) and [ui.top, ui.resource_panel, ui.dock, ui.flip, ui.build_button].all(func(p): return not p.visible or not p.get_global_rect().intersects(board)), "build board clears active controls at %s" % size)
-		_check(not ui.shelf.visible and not ui.checklist.visible and not ui.tags.visible, "building replaces jobs and tags at %s" % size)
-		for tile in ui.tray.find_children("Build_*", "Button", true, false):
-			_check(board.encloses(tile.get_global_rect()) and tile.size.y >= 34 and tile.is_visible_in_tree(), "%s is inside the board at %s" % [tile.name, size])
+		_check(Rect2(Vector2.ZERO, size).encloses(board) and not ui._field.covers(board), "build board clears active controls at %s" % size)
+		_check(not ui.shelf.visible and not ui.tags.visible, "building replaces jobs and tags at %s" % size)
+		for page in 2:
+			ui.tray._turn(page)
+			await _frames(2)
+			for tile in ui.tray._pages[page].find_children("Build_*", "Button", true, false):
+				_check(board.encloses(tile.get_global_rect()) and tile.size.y >= 34 and tile.is_visible_in_tree(), "%s is inside the board at %s" % [tile.name, size])
+		ui.tray._turn(0)
 	await _key(KEY_B)
 	_check(not ui.tray.visible, "B closes the build board")
-	await _click(ui.build_button)
+	await _click(ui._field.nav.build)
 	_check(ui.tray.visible, "the build button opens the board")
+	await _click(ui.tray.tabs.get_child(1))
 	await _click(ui.tray.find_child("Build_stone_wall", true, false))
 	_check(ui.build_reason("stone_wall") != "" and not ui._building() and ui.tray.visible, "a locked building does not start placing")
+	await _click(ui.tray.tabs.get_child(0))
 	var resources := root.get_node("VillageResources")
 	var wood: int = resources.get_amount("wood")
 	resources.spend("wood", wood)

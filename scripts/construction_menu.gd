@@ -1,180 +1,175 @@
-extends PanelContainer
+extends "res://scripts/shop_frame.gd"
 
-## 기존 건설 카탈로그를 두 열로 편집한다. 비용과 배치 판정은 HUD와 건설 도구가 담당한다.
-const Style := preload("res://scripts/board_style.gd")
-const Icons := preload("res://scripts/item_icons.gd")
-const INK := Color("2d211a")
-const EDGE := Color("96734a")
-const RULE := Color("674d34")
+## 건설판(2026-12-31 시안). 화면 아래 가운데에 걸고, 왼쪽 양피지에 가리킨 건물을 크게 보인다.
+## 비용과 배치 판정은 HUD와 건설 도구가 담당한다.
+const PANEL := Vector2(898, 288)
+const TITLES := ["마을과 생산", "방어 시설"]
+const HINTS := {
+	"farm": "밀과 채소를 기릅니다. 일꾼을 보내야 일이 돌아갑니다.",
+	"lumberyard": "목재를 베어 옵니다. 일꾼을 보내야 일이 돌아갑니다.",
+	"quarry": "광맥 위에 짓습니다. 광부 둘이 돌을 캡니다.",
+	"house": "일꾼 자리가 둘 늘어납니다.",
+	"road_dirt": "시작할 곳과 끝날 곳을 눌러 깝니다.",
+	"road_stone": "시작할 곳과 끝날 곳을 눌러 깝니다. 돌 하나로 네 칸을 깝니다.",
+	"town_wall": "적을 막는 울타리입니다. 체력 200.",
+	"stone_wall": "단단한 성벽입니다. 체력 400. 바리스타와 수정구를 올릴 수 있습니다.",
+	"wall": "한 칸씩 이어서 놓는 성벽입니다.",
+	"gate": "성벽 사이에 놓는 문입니다.",
+	"watchtower": "일반병, 궁수, 마법사 가운데 한 명을 위에 세울 수 있습니다.",
+	"torch": "밤에 둘레 열 칸을 밝힙니다. 어둠 속의 적에게는 궁수 사거리가 60%로 줄어듭니다.",
+	"ballista": "돌 성벽 위에 올립니다. 밤이면 큰 화살로 적을 꿰뚫습니다.",
+	"mage_tower": "마법사 한 명을 올리면 밤에 넓은 곳을 때립니다.",
+	"gravity_orb": "돌 성벽 위에 올리고 마법사가 맡습니다. 북문 밖 하늘을 나는 적을 누릅니다.",
+	"rupture_orb": "돌 성벽 위에 올리고 마법사가 맡습니다. 비전 가루 둘로 그날 밤 지휘관이나 지원병을 두 번 때립니다.",
+}
 
 var _hud: Control
-var _k: float
-var _column: VBoxContainer
-var _items: Array[Button] = []
-var _hint: Label
 var _key := ""
-var _row_count := 0
-var _fitted_height := -1
+var _pages: Array[Control] = []
+var _paper: VBoxContainer
+var _page := 0
 
 
 func _init(hud: Control, unit: float) -> void:
 	_hud = hud
-	_k = unit
+	k = unit
 	name = "BuildTray"
-	var box := Style.flat(INK, 10 * _k, EDGE, 2)
-	box.shadow_size = roundi(8 * _k)
-	box.shadow_color = Color(0, 0, 0, 0.35)
-	add_theme_stylebox_override("panel", box)
-	_column = VBoxContainer.new()
-	_column.add_theme_constant_override("separation", roundi(3 * _k))
-	add_child(_column)
+	theme = Kit.theme(Kit.ROOM, k)
 	hide()
 
 
+func _ready() -> void:
+	setup(_hud.toggle_build)
+	close_button.name = "CloseCatalog"
+	close_button.tooltip_text = "건설 닫기 (B / Esc)"
+	_wallet.hide()
+	for i in 2:
+		add_tab(TITLES[i], _turn.bind(i))
+
+
 func refresh() -> void:
-	var placement := get_tree().get_first_node_in_group("building_placement")
-	var catalog: Array = placement.get_building_catalog()
 	var groups := [[], []]
 	var states := []
-	for entry in catalog:
+	for entry in get_tree().get_first_node_in_group("building_placement").get_building_catalog():
 		var asset: String = entry.asset_name
-		if asset == "move":
-			continue
-		groups[int(entry.category == "Defense")].append(asset)
-		states.append([asset, _hud.build_reason(asset)])
-	var compact := get_viewport_rect().size.y < 600
-	var key := str([states, compact])
-	if _key == key:
+		if asset != "move":
+			groups[int(entry.category == "Defense")].append(asset)
+			states.append([asset, _hud.build_reason(asset)])
+	if _key == str(states):
 		return
-	_key = key
-	_items.clear()
-	_row_count = 0
-	_fitted_height = -1
+	_key = str(states)
 	_hud.management_buttons.assign([_hud.build_button])
-	for old in _column.get_children():
-		_column.remove_child(old)
-		old.queue_free()
-	groups[0].append("move")
-	for i in groups.size():
-		var row := HBoxContainer.new()
-		row.alignment = BoxContainer.ALIGNMENT_CENTER
-		row.add_theme_constant_override("separation", roundi(10 * _k))
-		_column.add_child(row)
-		var title: Label = _hud._say("마을과 생산" if i == 0 else "방어 시설", row, 17, Style.TORCH, true)
-		title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var rule := ColorRect.new()
-		rule.color = RULE
-		rule.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		rule.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		rule.custom_minimum_size.y = 1
-		row.add_child(rule)
-		if i == 0:
-			var close: Button = _hud._button("닫기", row, _hud.toggle_build)
-			close.name = "CloseCatalog"
-			close.custom_minimum_size.x = 46 * _k
-			close.tooltip_text = "건설 닫기 (B / Esc)"
-			_hud._dress(close, StyleBoxEmpty.new(), 14, false, Color("d4bc99"))
+	Kit.clear(body)
+	_pages.clear()
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", roundi(12 * k))
+	body.add_child(row)
+	_paper = paper(row)
+	(_paper.get_parent().get_parent() as Control).custom_minimum_size.x = 262 * k
+	for i in 2:
+		var page := HBoxContainer.new()
+		page.size_flags_horizontal = SIZE_EXPAND_FILL
+		page.add_theme_constant_override("separation", roundi(10 * k))
+		row.add_child(page)
+		_pages.append(page)
 		var grid := GridContainer.new()
-		grid.columns = 3 if compact and i == 1 else 2
-		grid.add_theme_constant_override("h_separation", roundi(5 * _k))
-		grid.add_theme_constant_override("v_separation", roundi(2 * _k))
-		_column.add_child(grid)
-		_row_count += ceili(float(groups[i].size()) / grid.columns)
+		grid.columns = maxi(3, ceili(groups[i].size() / 2.0))
+		grid.size_flags_horizontal = SIZE_EXPAND_FILL
+		for way in ["h_separation", "v_separation"]:
+			grid.add_theme_constant_override(way, roundi(8 * k))
+		page.add_child(grid)
 		for asset in groups[i]:
 			_entry(asset, grid)
-	_hint = _hud._say("", _column, 14, Style.BONE)
-	_hint.clip_text = true
-	_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint.add_theme_stylebox_override("normal", Style.flat(Color("211711"), 5 * _k))
-	_describe()
+		if i == 0:
+			_mover(page)
+	_turn(_page)
+
+
+func _turn(page: int) -> void:
+	_page = page
+	choose_tab(tabs.get_child(page))
+	for i in _pages.size():
+		_pages[i].visible = i == page
+	_show(_pages[page].get_child(0).get_child(0).get_meta("asset"))
+
+
+func _picture(asset: String) -> Texture2D:
+	return load("res://ui/build/%s.png" % asset)
 
 
 func _entry(asset: String, grid: GridContainer) -> void:
-	var move := asset == "move"
-	var title: String = "건물 이동" if move else _hud._title_of(asset)
-	var cost: Dictionary = {} if move else _hud._cost_of(asset)
-	var reason: String = "" if move else _hud.build_reason(asset)
-	var picture: Texture2D = _hud._icon("dock_move") if move else (Icons.texture_for("arcane_dust") if asset in ["gravity_orb", "rupture_orb"] else load("res://ui/build/%s.png" % asset))
-	var action: Callable = _hud.begin_move if move else _hud._pick_build.bind(asset)
-	var b: Button = _hud._button("", grid, action)
-	b.name = "Dock_move" if move else "Build_" + asset
-	var price := "G" if move else ("석재 1로 4칸" if asset == "road_stone" else TownBuilder3D.cost_text(cost))
-	var desc: String = "옮길 건물을 선택하세요." if move else BuildingPlacement3D.CATALOG_HINTS.get(asset, "지을 자리를 선택하세요.")
-	b.tooltip_text = "%s  ·  %s\n%s" % [title, price, reason if reason != "" else desc]
-	b.set_meta("label", b.tooltip_text)
+	var b := card(grid, _picture(asset), _hud._title_of(asset))
+	b.name = "Build_" + asset
+	b.toggle_mode = false
+	b.size_flags_vertical = SIZE_EXPAND_FILL
+	b.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	b.set_meta("asset", asset)
-	b.custom_minimum_size = Vector2(roundi(216 * _k), 0)
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	_hud._dress(b, Style.flat(Color("3a2b21"), 0), 15)
-	b.add_theme_stylebox_override("hover", Style.flat(Color("5b422b"), 0, Color("bd935c"), 1))
-	b.add_theme_stylebox_override("pressed", Style.flat(Color("241910"), 0, Style.TORCH, 1))
-	b.mouse_entered.connect(_describe.bind(reason if reason != "" else desc, reason != ""))
-	b.mouse_exited.connect(_describe)
-	b.draw.connect(_draw_entry.bind(b, picture, title, cost, reason))
-	_hud.management_buttons.append(b)
-	_items.append(b)
-
-
-func _describe(text := "", blocked := false) -> void:
-	_hint.text = text if text != "" else "건물을 고른 뒤 마을에 놓으세요."
-	_hint.add_theme_color_override("font_color", Style.BAD if blocked else Color("dfcbab"))
-
-
-func fit(height: float) -> void:
-	var available := floori(height)
-	if _fitted_height == available or _items.is_empty():
-		return
-	_fitted_height = available
-	for b in _items:
-		b.custom_minimum_size.y = 0
-	_hint.show()
-	var room := available - get_combined_minimum_size().y
-	if room / _row_count < 49 * _k:
-		_hint.hide()
-		room = available - get_combined_minimum_size().y
-	var row_h := clampi(floori(room / _row_count), 34, roundi(70 * _k))
-	for b in _items:
-		b.custom_minimum_size.y = row_h
-	reset_size()
-
-
-func _draw_entry(b: Button, picture: Texture2D, title: String, cost: Dictionary, reason: String) -> void:
-	var asset: String = b.get_meta("asset")
-	var move := asset == "move"
-	var locked := reason != "" and not reason.ends_with("부족")
-	var h := b.size.y
-	var margin := roundf(5 * _k)
-	var art_w := roundf(minf(72 * _k, (h - margin * 2) * 1.62))
-	var art_h := roundf(art_w / 1.62)
-	var frame := Rect2(margin, floorf((h - art_h) / 2), art_w, art_h)
-	if move or asset in ["gravity_orb", "rupture_orb"]:
-		var icon := minf(art_h, 32 * _k)
-		b.draw_texture_rect(picture, Rect2(frame.get_center() - Vector2.ONE * icon / 2, Vector2.ONE * icon), false)
+	b.pressed.connect(_hud._pick_build.bind(asset))
+	b.mouse_entered.connect(_show.bind(asset))
+	var art: TextureRect = b.get_meta("art")
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.clip_contents = true
+	var reason: String = _hud.build_reason(asset)
+	var cost: Dictionary = _hud._cost_of(asset)
+	b.set_meta("label", "%s  ·  %s\n%s" % [_hud._title_of(asset), TownBuilder3D.cost_text(cost), reason if reason != "" else HINTS.get(asset, "")])
+	if reason != "" and not reason.ends_with("부족"):
+		note(b, reason.trim_prefix("건축 ") if reason.begins_with(EngineerWorks3D.NAME) else "자리가 없음", false)
+	elif cost.is_empty():
+		note(b, "공짜")
 	else:
-		b.draw_rect(frame.grow(1), RULE)
-		b.draw_texture_rect(picture, frame, false, Color("998e82") if locked else Color.WHITE)
-	var x := roundf(frame.end.x + 10 * _k)
-	var line := floorf(h * 0.5 - 2 * _k)
-	var width := b.size.x - x - margin
-	var size: int = _hud.fs(16)
-	var ink := Style.TORCH if b.is_hovered() else (Color("d1c1ac") if locked else Style.BONE)
-	b.draw_string(Style.head(), Vector2(x, line), title, HORIZONTAL_ALIGNMENT_LEFT, width, size, ink)
-	line += roundf(minf(h * 0.46, 22 * _k))
-	size = _hud.fs(14)
-	if move or locked or cost.is_empty():
-		var sub := "단축키  G" if move else "무료"
-		if locked:
-			sub = reason.trim_prefix("건축 ") if reason.begins_with(EngineerWorks3D.NAME) else "설치 조건 필요"
-		b.draw_string(Style.BODY, Vector2(x, line), sub, HORIZONTAL_ALIGNMENT_LEFT, width, size, Style.BAD if locked else Color("d9c5a5"))
-		return
+		var line: HBoxContainer = b.get_meta("line")
+		line.add_theme_constant_override("separation", roundi(6 * k))
+		_prices(line, cost, 13, Kit.ROOM.BAD)
+	_hud.management_buttons.append(b)
+
+
+func _prices(parent: Control, cost: Dictionary, points: float, short: Color) -> void:
 	for id in cost:
-		var icon := roundf(18 * _k)
-		b.draw_texture_rect(Icons.texture_for(id), Rect2(x, line - roundf(14 * _k), icon, icon), false)
-		x += icon + 3 * _k
-		var text := str(cost[id]) + (" / 4칸" if asset == "road_stone" else "")
-		var color := Style.BONE if VillageResources.get_amount(id) >= int(cost[id]) else Style.BAD
-		b.draw_string(Style.BODY, Vector2(x, line), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
-		x += Style.BODY.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 10 * _k
+		var number := Kit.price(parent, id, int(cost[id]), k, points)
+		if VillageResources.get_amount(id) < int(cost[id]):
+			number.add_theme_color_override("font_color", short)
+
+
+func _mover(page: Control) -> void:
+	var b := card(page, _hud._icon("dock_move"), "옮기기")
+	b.name = "Dock_move"
+	b.toggle_mode = false
+	b.size_flags_horizontal = SIZE_FILL
+	b.custom_minimum_size.x = 96 * k
+	b.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	b.set_meta("label", "지은 건물의 자리를 바꿉니다 (G)")
+	b.pressed.connect(_hud.begin_move)
+	b.mouse_entered.connect(_show.bind("move"))
+	(b.get_meta("art") as Control).custom_minimum_size.y = 60 * k
+	note(b, "단축키 G")
+	_hud.management_buttons.append(b)
+
+
+## 가리킨 건물을 양피지에 크게.
+func _show(asset: String) -> void:
+	Kit.clear(_paper)
+	if asset == "move":
+		Kit.label(_paper, "옮기기", "Title")
+		rule(_paper)
+		Kit.label(_paper, "지은 건물을 누른 뒤 새 자리를 누르세요. 드는 것은 없습니다.", "", true)
+		return
+	var frame := Kit.board(_paper, "Socket")
+	var art := Kit.picture(frame, _picture(asset), Vector2(0, 84) * k)
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.clip_contents = true
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", roundi(10 * k))
+	_paper.add_child(head)
+	Kit.label(head, _hud._title_of(asset), "Title").size_flags_horizontal = SIZE_EXPAND_FILL
+	_prices(head, _hud._cost_of(asset), 17, Kit.PAGE.BAD)
+	rule(_paper)
+	var reason: String = _hud.build_reason(asset)
+	if reason != "":
+		Kit.label(_paper, reason, "Bad", true)
+	Kit.label(_paper, HINTS.get(asset, "지을 자리를 누르세요."), "Small" if reason != "" else "", true)
+
+
+## 왼쪽 초상과 오른쪽 메뉴 사이, 화면 아래에 맞춘다.
+func fit(view: Vector2, left: float, right: float) -> void:
+	size = Vector2(minf(PANEL.x * k, right - left), PANEL.y * k).round()
+	position = Vector2(clampf(view.x * 0.515 - size.x * 0.5, left, right - size.x), view.y - size.y - 14 * k).round()

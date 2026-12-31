@@ -7,24 +7,27 @@ extends RefCounted
 
 const Style := preload("res://scripts/board_style.gd")
 const Book := preload("res://scripts/book_style.gd")
+const Timber := preload("res://scripts/timber.gd")
 const DESIGN := preload("res://scripts/command_theme.gd")
-const SHEET := Color("5a371f")
+const SHEET := Color("382622")
 const ROOM := {
-	"BG": Color("2a1810"), "PANEL": SHEET, "CARD": Color("40260f"), "EDGE": Color("8a6238"), "TEXT": Color("f5ecd8"),
-	"MUTED": Color("d8c3a0"), "ACCENT": Color("ffd27a"), "GOOD": Color("a9d878"), "BAD": Color("ff9d8c"),
-	"DISABLED_TEXT": Color("a08a6c"), "HOVER": Color("6d4526"), "PRESSED": Color("7a5426"), "HOVER_PRESSED": Color("86602e"),
-	"TRACK": Color("23140b"),
+	"BG": Color("241716"), "PANEL": SHEET, "CARD": Color("30201d"), "EDGE": Color("86583a"), "TEXT": Color("fff1d5"),
+	"MUTED": Color("cdbfb0"), "ACCENT": Color("ffe0a0"), "GOOD": Color("b5e07a"), "BAD": Color("ff9d8c"),
+	"DISABLED_TEXT": Color("9c8d80"), "HOVER": Color("5b3724"), "PRESSED": Color("6b4229"), "HOVER_PRESSED": Color("7d5033"),
+	"TRACK": Color("1a1010"),
 }
 const PAGE := {
-	"BG": Color("efe5cd"), "PANEL": Color("dccfb4"), "CARD": Color("c9b998"), "EDGE": Color("8d7758"), "TEXT": Color("2c211b"),
-	"MUTED": Color("5f4c3a"), "ACCENT": Color("7a3412"), "GOOD": Color("3d7a2c"), "BAD": Color("a3301f"),
-	"DISABLED_TEXT": Color("84735c"), "HOVER": Color("e8dcc0"), "PRESSED": Color("b99f70"), "HOVER_PRESSED": Color("c4ab7c"),
-	"TRACK": Color("8f7f66"),
+	"BG": Color("fbeccb"), "PANEL": Color("ecd6a4"), "CARD": Color("dfc48c"), "EDGE": Color("a97f4e"), "TEXT": Color("3a2016"),
+	"MUTED": Color("6d4a30"), "ACCENT": Color("8a4d1c"), "GOOD": Color("356b28"), "BAD": Color("9c2f24"),
+	"DISABLED_TEXT": Color("8d7252"), "HOVER": Color("f3dfb2"), "PRESSED": Color("cfa968"), "HOVER_PRESSED": Color("d9b878"),
+	"TRACK": Color("6d4a30"),
 }
-const TABS := [["merc", "용병", Color("c98a55")], ["map", "지도", Color("7fa876")], ["letters", "서신", Color("cb7a74")]]
+const CREAM := Color("fff1d5")
+const TABS := [["merc", "용병", "cloth_4"], ["map", "지도", "cloth_3"], ["letters", "서신", "cloth_1"]]
 
 static var _themes := {}
 static var _figures := {}
+static var _skills := {}
 
 
 static func scale_for(view: Vector2) -> float:
@@ -45,72 +48,138 @@ static func theme(palette: Dictionary, k: float) -> Theme:
 static func _make_theme(palette: Dictionary, k: float) -> Theme:
 	var room := palette == ROOM
 	var t: Theme = DESIGN.create(palette)
-	var fs := func(points: float) -> int: return maxi(11, roundi(points * k))
+	var u := k * 1.25
+	var fs := func(points: float) -> int: return maxi(12, roundi(points * k))
 	t.default_font = Style.BODY
-	t.default_font_size = fs.call(16)
+	t.default_font_size = fs.call(14)
 	if not room:   # 종이 위 글자에는 게임 기본 테마의 검은 그림자를 끈다
 		for type in ["Label", "RichTextLabel"]:
 			t.set_color("font_shadow_color", type, Color.TRANSPARENT)
 	t.set_color("default_color", "RichTextLabel", palette.TEXT)
 	t.set_color("font_placeholder_color", "TextEdit", palette.DISABLED_TEXT)
-	for entry in [["Title", 31, true, "TEXT"], ["Head", 21, true, "TEXT"], ["Num", 22, true, "TEXT"], ["Small", 14, false, "MUTED"], ["Good", 15, false, "GOOD"], ["Bad", 15, false, "BAD"], ["Accent", 15, false, "ACCENT"]]:
+	for entry in [["Title", 25, true, "TEXT"], ["Head", 18, true, "TEXT"], ["Num", 18, true, "TEXT"], ["Small", 12.5, false, "MUTED"], ["Good", 14, false, "GOOD"], ["Bad", 14, false, "BAD"], ["Accent", 14, false, "ACCENT"]]:
 		t.set_type_variation(entry[0], "Label")
 		t.set_font_size("font_size", entry[0], fs.call(entry[1]))
 		t.set_color("font_color", entry[0], palette[entry[3]])
 		if entry[2]:
 			t.set_font("font", entry[0], Style.head())
-	t.set_constant("separation", "HBoxContainer", roundi(10 * k))
-	t.set_constant("separation", "VBoxContainer", roundi(8 * k))
+	t.set_constant("separation", "HBoxContainer", roundi(9 * k))
+	t.set_constant("separation", "VBoxContainer", roundi(7 * k))
 	# 판 안의 칸
-	var cell: StyleBoxFlat = Style.flat(Color(0, 0, 0, 0.25) if room else Color(palette.TEXT, 0.08), 10 * k)
+	var cell: StyleBoxFlat = Style.flat(Color(0, 0, 0, 0.26) if room else Color(palette.TEXT, 0.07), 9 * k)
+	cell.set_corner_radius_all(roundi(4 * k))
 	t.set_stylebox("panel", "PanelContainer", cell)
 	t.set_stylebox("panel", "Panel", cell)
-	# 매단 나무판과 간판
-	for entry in [["Board", SHEET, 20.0], ["Sign", Color.TRANSPARENT, 18.0]]:
-		var wood := Style.wood(entry[2] * k, 3 * k)
-		wood.plain = entry[1]
-		wood.rope = 72.0 * k
+	# 무쇠를 댄 큰 판, 이름판, 틀만 있는 칸, 양피지
+	var frame: StyleBox = Timber.box("board", u, 20 * k)
+	frame.drop = 10 * u
+	var sign_box: StyleBox = Timber.box("plaque", u, 16 * k, 9 * k)
+	sign_box.drop = 6 * u
+	for entry in [["Board", frame], ["Sign", sign_box], ["Card", Timber.box("card", u, 15 * k)], ["CardOn", Timber.box("plaque_on", u, 15 * k)], ["Paper", Timber.box("paper", u, 18 * k)], ["Slip", Timber.box("slip", u, 14 * k, 11 * k)], ["Socket", Timber.box("socket", u, 6 * k)], ["Bare", StyleBoxEmpty.new()]]:
 		t.set_type_variation(entry[0], "PanelContainer")
-		t.set_stylebox("panel", entry[0], wood)
-	t.set_type_variation("Bare", "PanelContainer")
-	t.set_stylebox("panel", "Bare", StyleBoxEmpty.new())
-	# 단추
-	var pad := 8 * k
-	var fills := {"normal": Color(0, 0, 0, 0.27) if room else Color(palette.TEXT, 0.12), "hover": Color(1, 0.85, 0.55, 0.2) if room else Color(palette.TEXT, 0.22), "disabled": Color(0, 0, 0, 0.14) if room else Color(palette.TEXT, 0.05)}
-	var brass: Color = Style.tone("b") if room else Color("b98f45")
-	for type in ["Button", "OptionButton", "MenuButton"]:
-		for state in fills:
-			t.set_stylebox(state, type, Style.flat(fills[state], pad))
-		t.set_stylebox("pressed", type, Style.flat(brass, pad))
-		t.set_stylebox("hover_pressed", type, Style.flat(brass.lightened(0.12), pad))
-		t.set_stylebox("focus", type, Style.flat(Color.TRANSPARENT, pad, Color(palette.ACCENT, 0.8), maxi(1, roundi(2 * k))))
-		t.set_color("font_hover_color", type, palette.ACCENT)
-		t.set_color("font_pressed_color", type, Style.DARK_TEXT)
-		t.set_color("font_hover_pressed_color", type, Style.DARK_TEXT)
-		t.set_color("font_disabled_color", type, palette.DISABLED_TEXT)
-	t.set_type_variation("Primary", "Button")
-	var main := brass if room else Color("8f2f28")
-	var ink: Color = Style.DARK_TEXT if room else Color("fff3dc")
-	for state in [["normal", main], ["hover", main.lightened(0.15)], ["pressed", main.darkened(0.15)], ["hover_pressed", main]]:
-		t.set_stylebox(state[0], "Primary", Style.flat(state[1], 11 * k, main.darkened(0.4), maxi(1, roundi(2 * k))))
-	t.set_stylebox("disabled", "Primary", Style.flat(Color(0, 0, 0, 0.3) if room else Color(palette.TEXT, 0.12), 11 * k))
-	t.set_font("font", "Primary", Style.head())
-	t.set_font_size("font_size", "Primary", fs.call(19))
+		t.set_stylebox("panel", entry[0], entry[1])
+	# 단추는 나무판에서도 종이에서도 같은 나무 단추다
+	for type in ["Button", "OptionButton", "MenuButton", "Primary", "Round"]:
+		var kinds := {"normal": "button", "hover": "button_hover", "pressed": "button_on", "hover_pressed": "button_on", "disabled": "off"}
+		var pad := Vector2(12, 7)
+		if type == "Primary":
+			kinds = {"normal": "primary", "hover": "primary_hover", "pressed": "primary_press", "hover_pressed": "primary_press", "disabled": "off"}
+			pad = Vector2(14, 10)
+		elif type == "Round":
+			kinds = {"normal": "round", "hover": "round_on", "pressed": "round_on", "hover_pressed": "round_on", "disabled": "round"}
+			pad = Vector2.ZERO
+		if type in ["Primary", "Round"]:
+			t.set_type_variation(type, "Button")
+			t.set_font("font", type, Style.head())
+			t.set_font_size("font_size", type, fs.call(17 if type == "Primary" else 22))
+		for state in kinds:
+			var face: StyleBox = Timber.box(kinds[state], u, pad.x * k, pad.y * k)
+			if state == "disabled":
+				face.tint = Color(0.78, 0.76, 0.76)
+			t.set_stylebox(state, type, face)
+		t.set_stylebox("focus", type, StyleBoxEmpty.new() if type == "Round" else Style.flat(Color.TRANSPARENT, 6 * k, Color(1, 0.94, 0.72, 0.9), maxi(1, roundi(2 * k))))
+		for state in ["font_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
+			t.set_color(state, type, CREAM)
+		t.set_color("font_hover_color", type, Color.WHITE)
+		t.set_color("font_disabled_color", type, ROOM.DISABLED_TEXT)
+		t.set_constant("h_separation", type, roundi(7 * k))
+		if type == "OptionButton":   # 목록의 물건 그림이 원래 크기로 칸을 늘리지 않게
+			t.set_constant("icon_max_width", type, roundi(22 * k))
+	# 룬·재료를 올리는 큰 둥근 자리
+	t.set_type_variation("Plate", "Button")
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var disc: StyleBox = Timber.box("plate" if state in ["normal", "disabled"] else "plate_on", u, 6 * k)
+		t.set_stylebox(state, "Plate", disc)
+	t.set_stylebox("focus", "Plate", StyleBoxEmpty.new())
+	t.set_font("font", "Plate", Style.head())
+	t.set_font_size("font_size", "Plate", fs.call(24))
+	t.set_color("font_disabled_color", "Plate", ROOM.DISABLED_TEXT)
+	# 물건 카드: 고른 것은 밝은 나무에 흰 테
+	t.set_type_variation("Tile", "Button")
+	var tiles := {"normal": "card", "hover": "button_hover", "pressed": "button_on", "hover_pressed": "button_on", "disabled": "card"}
+	for state in tiles:
+		var tile: StyleBox = Timber.box(tiles[state], u, 9 * k)
+		if state == "disabled":
+			tile.tint = Color(0.72, 0.7, 0.7)
+		t.set_stylebox(state, "Tile", tile)
+	t.set_stylebox("focus", "Tile", StyleBoxEmpty.new())
+	for type in ["LineEdit", "TextEdit"]:
+		t.set_stylebox("normal", type, Timber.box("socket", u, 10 * k, 6 * k))
+		t.set_stylebox("focus", type, Timber.box("socket_on", u, 10 * k, 6 * k))
+		t.set_color("font_color", type, CREAM)
+		t.set_color("caret_color", type, CREAM)
+		t.set_color("font_placeholder_color", type, ROOM.DISABLED_TEXT)
+	if palette == PAGE:   # 종이 위의 글 칸은 밝은 종이에 먹으로 쓴다
+		for state in ["normal", "focus"]:
+			var sheet: StyleBoxFlat = Style.flat(Color("fff6dd"), 0, Color("8a5a34") if state == "normal" else Color("9c2f24"), maxi(1, roundi(2 * k)))
+			sheet.content_margin_left = 12 * k
+			sheet.content_margin_right = 12 * k
+			sheet.content_margin_top = 9 * k
+			sheet.content_margin_bottom = 9 * k
+			t.set_stylebox(state, "TextEdit", sheet)
+		t.set_color("font_color", "TextEdit", palette.TEXT)
+		t.set_color("caret_color", "TextEdit", palette.TEXT)
+		t.set_color("font_placeholder_color", "TextEdit", palette.MUTED)
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		t.set_stylebox(state, "CheckBox", Style.flat(Color.TRANSPARENT, 4 * k))
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
-		t.set_color(state, "Primary", ink)
-	t.set_color("font_disabled_color", "Primary", palette.DISABLED_TEXT)
-	t.set_stylebox("normal", "LineEdit", Style.flat(palette.BG, pad, Color(palette.EDGE, 0.8), 1))
-	t.set_stylebox("focus", "LineEdit", Style.flat(palette.BG, pad, palette.ACCENT, 1))
-	t.set_stylebox("normal", "TextEdit", Style.flat(palette.BG, pad, Color(palette.EDGE, 0.8), 1))
-	t.set_stylebox("focus", "TextEdit", Style.flat(palette.BG, pad, palette.ACCENT, 1))
+		t.set_color(state, "CheckBox", palette.TEXT)
+	for state in ["checked", "checked_disabled"]:
+		t.set_icon(state, "CheckBox", Timber.texture("check_on", u))
+	for state in ["unchecked", "unchecked_disabled"]:
+		t.set_icon(state, "CheckBox", Timber.texture("check_off", u))
+	t.set_constant("h_separation", "CheckBox", roundi(9 * k))
+	var slide: StyleBoxFlat = Style.flat(ROOM.TRACK, 3 * k, Color("0d0e18"), 1)
+	slide.content_margin_top = 4 * k
+	slide.content_margin_bottom = 4 * k
+	t.set_stylebox("slider", "HSlider", slide)
+	for state in ["grabber_area", "grabber_area_highlight"]:
+		t.set_stylebox(state, "HSlider", Style.flat(Color("c98a3a"), 3 * k, Color("0d0e18"), 1))
+	t.set_icon("grabber", "HSlider", Timber.texture("round", u * 0.62))
+	t.set_icon("grabber_highlight", "HSlider", Timber.texture("round_on", u * 0.62))
+	t.set_icon("grabber_disabled", "HSlider", Timber.texture("round", u * 0.62))
 	for type in ["TabContainer", "TabBar"]:
-		t.set_stylebox("tab_selected", type, Style.flat(brass, pad))
-		t.set_stylebox("tab_unselected", type, Style.flat(fills.normal, pad))
-		t.set_stylebox("tab_hovered", type, Style.flat(fills.hover, pad))
-		t.set_color("font_selected_color", type, Style.DARK_TEXT)
-		t.set_color("font_unselected_color", type, palette.TEXT)
-		t.set_color("font_hovered_color", type, palette.ACCENT)
+		t.set_stylebox("tab_selected", type, Timber.box("button_on", u, 13 * k, 7 * k))
+		t.set_stylebox("tab_unselected", type, Timber.box("button", u, 13 * k, 7 * k))
+		t.set_stylebox("tab_hovered", type, Timber.box("button_hover", u, 13 * k, 7 * k))
+		t.set_stylebox("tab_focus", type, StyleBoxEmpty.new())
+		for state in ["font_selected_color", "font_unselected_color", "font_hovered_color"]:
+			t.set_color(state, type, CREAM)
 	t.set_stylebox("panel", "TabContainer", Style.flat(Color.TRANSPARENT, 4 * k))
+	# 얇은 막대와 스크롤
+	var groove: StyleBoxFlat = Style.flat(ROOM.TRACK, 0, Color("0d0e18"), 1)
+	t.set_stylebox("background", "ProgressBar", groove)
+	t.set_stylebox("fill", "ProgressBar", Style.flat(Color("86b84a"), 0, Color("0d0e18"), 1))
+	t.set_color("font_color", "ProgressBar", CREAM)
+	for type in ["VScrollBar", "HScrollBar"]:
+		var rail: StyleBoxFlat = Style.flat(Color(0, 0, 0, 0.35), 3 * k)
+		t.set_stylebox("scroll", type, rail)
+		for state in [["grabber", "86583a"], ["grabber_highlight", "b98a5e"], ["grabber_pressed", "ffe6a0"]]:
+			t.set_stylebox(state[0], type, Style.flat(Color(state[1]), 3 * k))
+	for type in ["PopupMenu", "PopupPanel", "TooltipPanel"]:
+		t.set_stylebox("panel", type, Timber.box("plaque", u, 11 * k, 8 * k))
+	for type in ["PopupMenu", "TooltipLabel"]:
+		t.set_color("font_color", type, CREAM)
 	return t
 
 
@@ -123,7 +192,7 @@ static func backdrop(parent: Control, picture: Texture2D, pixel := false) -> Tex
 	image.texture = picture
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if pixel else CanvasItem.TEXTURE_FILTER_LINEAR
+	image.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	parent.add_child(image)
@@ -167,8 +236,6 @@ static func board(parent: Control, variation := "Board") -> PanelContainer:
 ## 밧줄 길이를 이 판에만 따로 정한다(바로 위 판까지). 0이면 매달지 않고 세워 둔 판.
 static func hang(panel: Control, k: float, rope: float, grain := false) -> void:
 	var wood := Style.wood((18 if grain else 20) * k, 3 * k)
-	wood.plain = Color.TRANSPARENT if grain else SHEET
-	wood.rope = rope
 	panel.add_theme_stylebox_override("panel", wood)
 
 
@@ -190,6 +257,9 @@ static func close_button(parent: Node, hint: String, action: Callable) -> Button
 	b.text = "×"
 	b.tooltip_text = "닫기 (%s)" % hint
 	b.focus_mode = Control.FOCUS_NONE
+	b.theme_type_variation = "Round"
+	b.custom_minimum_size = Vector2.ONE * 34 * scale_for(parent.get_viewport().get_visible_rect().size if parent.is_inside_tree() else Vector2(1920, 1080))
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.pressed.connect(action)
 	parent.add_child(b)
 	return b
@@ -238,10 +308,98 @@ static func picture(parent: Node, texture: Texture2D, side: Vector2) -> TextureR
 	image.custom_minimum_size = side
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	image.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if texture != null and texture.get_width() >= 100 else CanvasItem.TEXTURE_FILTER_NEAREST
+	image.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(image)
 	return image
+
+
+## 속성이 없는 용병의 직업 스킬은 id가 모두 legacy라 kind로 고른다(ranged_skills_3d.gd SKILLS).
+const CLASS_SKILLS := {"pierce": "bow_pierce", "multi": "bow_barrage", "rain": "bow_rain", "single": "f_lance", "nova": "i_prison", "meteor": "f_meteor"}
+
+
+## 스킬 문양(ui/icons/skills/<스킬 id>.png). 없으면 null. 직접 그리는 곳이 있어 불러온 것을 붙들어 둔다(풀리면 흰 칸이 된다).
+static func skill_icon(id: String, kind := "") -> Texture2D:
+	if id == "legacy":
+		id = CLASS_SKILLS.get(kind, id)
+	if not _skills.has(id):
+		var path := "res://ui/icons/skills/%s.png" % id
+		_skills[id] = load(path) if ResourceLoader.exists(path) else null
+	return _skills[id]
+
+
+## 물자 그림 뒤에 숫자. 숫자 이름표를 돌려준다.
+static func price(parent: Node, id: String, amount: int, k: float, points := 17.0) -> Label:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", roundi(4 * k))
+	parent.add_child(row)
+	var icons: Script = load("res://scripts/item_icons.gd")
+	picture(row, icons.texture_for(id), Vector2.ONE * points * 1.45 * k)
+	var number := label(row, str(amount), "Num")
+	number.add_theme_font_size_override("font_size", maxi(12, roundi(points * k)))
+	return number
+
+
+## 수량 고르기: 빼기 단추, 직접 적는 칸, 더하기 단추. 누르고 있으면 계속 오르내린다. 값은 range가 들고 있다.
+static func stepper(parent: Node, range: Range, unit: String, k: float) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = "Stepper"
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", roundi(8 * k))
+	parent.add_child(row)
+	var less := _step_button(row, "−", range, -1, k)
+	var field := LineEdit.new()
+	field.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	field.custom_minimum_size = Vector2(88, 34) * k
+	field.add_theme_font_override("font", Style.head())
+	field.add_theme_font_size_override("font_size", maxi(12, roundi(16 * k)))
+	field.select_all_on_focus = true
+	field.context_menu_enabled = false
+	row.add_child(field)
+	var more := _step_button(row, "+", range, 1, k)
+	var show_value := func(_value := 0.0):
+		field.text = "%d%s" % [int(range.value), unit]
+		less.disabled = range.value <= range.min_value
+		more.disabled = range.value >= range.max_value
+	var take := func(_text := ""):
+		var number := field.text.trim_suffix(unit).strip_edges()
+		if number.is_valid_int():
+			range.value = int(number)
+		show_value.call()
+	field.text_submitted.connect(func(_text): field.release_focus())
+	field.focus_exited.connect(take)
+	range.value_changed.connect(show_value)
+	row.tree_exiting.connect(func():
+		if is_instance_valid(range) and range.value_changed.is_connected(show_value):
+			range.value_changed.disconnect(show_value))
+	show_value.call()
+	return row
+
+
+static func _step_button(row: Node, text: String, range: Range, step: int, k: float) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.theme_type_variation = "Round"
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2.ONE * 35 * k
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(b)
+	var repeat := Timer.new()
+	repeat.process_mode = Node.PROCESS_MODE_ALWAYS
+	repeat.ignore_time_scale = true
+	b.add_child(repeat)
+	b.button_down.connect(func():
+		range.value += step
+		repeat.start(0.35))
+	b.button_up.connect(repeat.stop)
+	repeat.timeout.connect(func():
+		if b.disabled:
+			repeat.stop()
+			return
+		range.value += step
+		repeat.start(0.05))
+	return b
 
 
 ## 용병의 지금 외형(전장에 나와 있으면 그 배우의 것).
@@ -298,26 +456,22 @@ static func book_tabs(parent: Control, current: String, close: Callable) -> HBox
 	var x := close_button(row, "Esc", close)
 	x.name = "BookClose"
 	x.size_flags_vertical = Control.SIZE_SHRINK_END
-	x.set_meta("tint", Color("9c3a30"))
 	return row
 
 
 static func place_tabs(row: HBoxContainer, book: Rect2, k: float) -> void:
 	for b in row.get_children():
-		if not b.has_meta("tint"):
+		if not b.has_meta("tint") or b.name == "BookClose":
 			continue
 		var on: bool = b.get_meta("on", false)
-		var tint: Color = b.get_meta("tint")
 		for state in ["normal", "hover", "pressed"]:
-			var box: StyleBoxFlat = Style.flat(tint if on or state != "normal" else tint.darkened(0.16), 10 * k, Book.COVER_EDGE, maxi(1, roundi(3 * k)))
-			box.content_margin_top = (17 if on else 9) * k
-			box.border_width_bottom = 0
+			var box: StyleBox = Timber.box(str(b.get_meta("tint")) + ("_on" if on or state != "normal" else ""), k * 1.25, 12 * k)
+			box.content_margin_top = (15 if on else 9) * k
+			box.content_margin_bottom = 8 * k
 			b.add_theme_stylebox_override(state, box)
 		b.add_theme_font_override("font", Style.head())
-		b.add_theme_font_size_override("font_size", maxi(12, roundi(18 * k)))
-		for state in ["font_color", "font_hover_color", "font_pressed_color"]:
-			b.add_theme_color_override(state, Color("fff3dc") if b.name == "BookClose" else Style.DARK_TEXT)
-		b.custom_minimum_size.x = (78 if b.name != "BookClose" else 44) * k
+		b.add_theme_font_size_override("font_size", maxi(12, roundi(17 * k)))
+		b.custom_minimum_size.x = 78 * k
 	row.size = Vector2(book.size.x - 60 * k, 56 * k)
 	row.position = Vector2(book.position.x + 30 * k, book.position.y - 56 * k + 4 * k)
 

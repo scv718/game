@@ -92,13 +92,13 @@ func _run() -> void:
 	# 2026-11-20 가게 내부: 시설을 누르면 내부 화면, 작업대(솥·플라스크)나 점원을 누르면 물자 창
 	_interact("svc_kitchen").use_station()
 	_check(panel.visible and panel.get_section() == "cooking", "kitchen opens the supply panel at cooking")
-	_check(_visible_rows(panel, "_recipe_rows") > 0 and _visible_rows(panel, "_potion_rows") == 0,
+	_check(panel._meal_workbench.is_visible_in_tree() and not panel._page.visible,
 		"kitchen shows recipes only")
 	panel.close()
 	var alchemy_shop: ShopInteriorUI = _interact("svc_alchemy")
 	alchemy_shop.use_station()
 	_check(panel.visible and panel.get_section() == "alchemy", "alchemy workshop opens the potion section")
-	_check(_visible_rows(panel, "_potion_rows") > 0 and _visible_rows(panel, "_recipe_rows") == 0,
+	_check(panel._shelf.has_node("Product_healing_potion") and not panel._meal_workbench.visible,
 		"alchemy workshop shows potions only")
 	_check(panel._mode_buttons["제조"].visible and not panel._mode_buttons["길드 성장"].visible, "the flask opens crafting only")
 	panel.close()
@@ -107,8 +107,7 @@ func _run() -> void:
 	panel.close()
 	alchemy_shop.close()
 	_interact("svc_trading").talk_to_keeper()
-	var tabs: TabContainer = panel.get("_tabs")
-	_check(panel.visible and panel.get_section() == "trade" and tabs.current_tab == 1,
+	_check(panel.visible and panel.get_section() == "trade" and panel._shelf.has_node("Product_wood"),
 		"trading post opens the trade tab")
 	_check(not (panel.get("_trade_rows") as Dictionary).is_empty(), "default price table lists tradable goods")
 

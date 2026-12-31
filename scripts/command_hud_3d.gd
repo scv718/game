@@ -479,7 +479,7 @@ func _build_clock() -> void:
 	dial.name = "ClockDial"
 	dial.custom_minimum_size = CLOCK_DIAL.get_size() * CLOCK_SCALE
 	dial.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	dial.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	dial.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	dial.mouse_filter = Control.MOUSE_FILTER_PASS
 	dial.draw.connect(_draw_clock)
 	row.add_child(dial)
@@ -550,7 +550,7 @@ func _resource_cell(parent: Node, icon_texture: Texture2D, title: String) -> Lab
 		icon.custom_minimum_size = Vector2(18, 18)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell.add_child(icon)
@@ -665,7 +665,7 @@ func _build_elites() -> void:
 		button.add_theme_constant_override("icon_max_width", 24)
 		button.add_theme_constant_override("h_separation", 6)
 		button.clip_text = true
-		button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		var hp := ProgressBar.new()
 		hp.custom_minimum_size = Vector2(0, 3)
 		hp.show_percentage = false
@@ -946,7 +946,7 @@ func _build_navigation() -> void:
 		button.icon = load("res://ui/icons/dock_%s.png" % entry[2])
 		button.expand_icon = true
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		button.add_theme_color_override("icon_disabled_color", Color(1, 1, 1, 0.36))
 		button.custom_minimum_size = Vector2(44, 44)
 		button.set_meta("label", entry[0] + (" (%s)" % entry[1] if entry[1] != "" else ""))
@@ -1340,10 +1340,7 @@ func _refresh_cards() -> void:
 			card.panel.add_theme_stylebox_override("panel", _card_frame(picked))
 		var look: String = actor._vfx_look if is_instance_valid(actor) else MercSprite3D.look_for(merc.id)
 		if card.button.get_meta("look", "") != look:
-			var atlas := AtlasTexture.new()
-			atlas.atlas = load(MercSprite3D.sheet_path(look))
-			atlas.region = MercSprite3D.portrait_region(atlas.atlas)
-			card.button.icon = atlas
+			card.button.icon = preload("res://scripts/board_style.gd").portrait(look)
 			card.button.set_meta("look", look)
 	if mercs.is_empty():
 		cards[0].panel.visible = false
@@ -1399,9 +1396,7 @@ func _refresh_context() -> void:
 		context_panel.visible = true
 		var actor: Node = roster.get_actor(selected_id)
 		var look: String = actor._vfx_look if is_instance_valid(actor) else MercSprite3D.look_for(merc.id)
-		var portrait := AtlasTexture.new()
-		portrait.atlas = load(MercSprite3D.sheet_path(look))
-		portrait.region = MercSprite3D.portrait_region(portrait.atlas)
+		var portrait: Texture2D = preload("res://scripts/board_style.gd").portrait(look)
 		_window_header(merc.display_name, "%s %s Lv.%d" % [MercCandidates.GRADE_NAMES.get(merc.get_meta("grade", ""), ""), merc.get_class_name_ko(), merc.level], portrait)
 		_window_bar(PALETTE.GOOD)
 		context_info.text = "HP"
@@ -2011,7 +2006,7 @@ func _window_header(title: String, subtitle: String, portrait: Texture2D) -> voi
 		image.custom_minimum_size = Vector2(32, 32)
 		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		image.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		frame.add_child(image)
 	var names := _column(head)
 	names.add_theme_constant_override("separation", 0)
@@ -2020,8 +2015,11 @@ func _window_header(title: String, subtitle: String, portrait: Texture2D) -> voi
 	var sub := _label(subtitle, names)
 	sub.add_theme_font_size_override("font_size", 12)
 	sub.add_theme_color_override("font_color", PALETTE.MUTED)
-	var close := _flat("×", head, close_context)
-	close.custom_minimum_size = Vector2(24, 24)
+	var close := _button("×", head, close_context)
+	close.theme_type_variation = "Round"
+	var unit: float = preload("res://scripts/window_kit.gd").scale_for(get_viewport_rect().size)
+	close.custom_minimum_size = Vector2.ONE * 30 * unit
+	close.add_theme_font_size_override("font_size", maxi(12, roundi(16 * unit)))
 	close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	close.tooltip_text = "닫기 (Esc)"
 	var line := ColorRect.new()

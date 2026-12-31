@@ -171,6 +171,20 @@ func _run() -> void:
 	_check(prep.auto and ui.find_child("AutoButton", true, false).text.contains("켜짐"), "auto starts off and one press turns it on")
 	ui.find_child("AutoButton", true, false).pressed.emit()
 	_check(not prep.auto, "and off again")
+	# 방패를 고르고 요리를 누르면 그 부대에만, "모두"면 전부에. 같은 요리를 다시 누르면 거둔다
+	var groups: Array = prep.ration_groups().keys()
+	var tap := func(id: String): ui.find_child(id, true, false).pressed.emit()
+	tap.call("Ration_" + str(groups[0]).replace(":", "_"))
+	tap.call("Dish_meal_carrot_soup")
+	_check(prep.ration_plan(groups[0]) == "meal_carrot_soup" and groups.slice(1).all(func(g): return prep.ration_plan(g) == ""), "a dish goes only to the chosen squad")
+	tap.call("AllRations")
+	tap.call("Dish_meal_hearty_stew")
+	_check(groups.all(func(g): return prep.ration_plan(g) == "meal_hearty_stew"), "with everyone chosen the dish goes to all")
+	tap.call("MealToggle")
+	_check(prep.rations_active() and prep.summary().contains("부대 식사"), "the button reserves the meal")
+	tap.call("MealToggle")
+	tap.call("Dish_meal_hearty_stew")
+	_check(not prep.rations_requested() and groups.all(func(g): return prep.ration_plan(g) == "") and ui.find_child("MealToggle", true, false).disabled, "the same dish again takes it back, and nothing can be reserved without a dish")
 	prep.choose("trap")
 
 	# ── 밤: 탄과 함정 ──

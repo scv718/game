@@ -1,7 +1,7 @@
 extends CanvasLayer
 class_name ExpeditionUI3D
 
-## 던전 원정 창 (2026-11-23, 시안 D:/game-art/dungeon_ui_20261123/dungeon_ui_mock.png).
+## 던전 원정 창(2026-12-31 시안: 나무판과 양피지, D:/game-art/ui-plan-20261230/new/prep_wood 등).
 ## ① 원정 준비: 대기 용병 → 앞줄·뒷줄(최대 4명), 음식 1·포션 2칸, 철수 규칙, 해 질 녘까지 노드 수.
 ## ② 던전 지도: 갈래 길(다음 한 칸까지만 종류가 보임), 해 질 녘 막대, 원정대 체력, 들고 있는 전리품, 지금 귀환.
 ## ③ 노드 진행: 체력 막대·전투 기록·얻은 것 → "계속 들어갈까요?" 계속 / 귀환.
@@ -12,23 +12,23 @@ class_name ExpeditionUI3D
 const ItemIcons := preload("res://scripts/item_icons.gd")
 const BattleStage := preload("res://scripts/dungeon_battle_stage.gd")
 
-const GOLD := Color("c1af87")
-const GOLD2 := Color("c1af87")
-const TEXT := Color("deded4")
-const MUTED := Color("a1a99e")
-const PANEL := Color("1b1e1d")
-const PANEL2 := Color("1b1e1d")
-const CARD := Color("1b1e1d")
-const EDGE := Color("49504a")
-const LINE := Color("2f3531")
-const RED := Color("cc8a7e")
-const GREEN := Color("8ea578")
-const VIOLET := Color("9d7cf0")
-
-const MIN_WINDOW := Vector2(1072, 624)
-const MAX_WINDOW := Vector2(1256, 744)
 const Kit := preload("res://scripts/window_kit.gd")
-const BOSS_SIZE := 62.0
+const Frame := preload("res://scripts/shop_frame.gd")
+const Timber := preload("res://scripts/timber.gd")
+const Meals := preload("res://scripts/meal_catalog.gd")
+
+const BIG := Vector2(1083, 588)
+const SMALL := Vector2(860, 420)
+const GREEN := Color("86b84a")
+const AMBER := Color("d9973f")
+const BLOOD := Color("c9443c")
+const INK := Color("5a3a22")
+const RED := Color("a8322a")
+const NODE_INKS := {
+	DungeonNodeMap.BATTLE: Color("5a3a22"), DungeonNodeMap.ELITE: Color("9c2f24"), DungeonNodeMap.TREASURE: Color("8a5a14"),
+	DungeonNodeMap.REST: Color("4e7430"), DungeonNodeMap.GHOST: Color("6a4a9a"), DungeonNodeMap.BOSS: Color("f7e6bd"),
+}
+const PRIZES := [["gold", "골드"], ["rune_f", "룬"], ["ghost_essence", "유령 정수"], ["arcane_dust", "비전 가루"]]
 
 const FOOD_NAMES := {
 	"berry": "산딸기", "apple": "사과", "carrot": "당근", "stew": "스튜", "crop": "곡물", "meat": "고기",
@@ -45,9 +45,9 @@ var _root: Control
 var _studio := preload("res://scripts/facility_stage_3d.gd").new()
 var _corner: Array
 var _backdrop: ColorRect
-var _window: PanelContainer
-var _title: Label
-var _subtitle: Label
+var _window: Frame
+var _rail := HBoxContainer.new()   # 윗변 오른쪽: 챙겨 갈 물자와 자동 원정
+var _supplies: PanelContainer
 var _auto_button: Button
 var _body: Control
 var _rules_expanded := false
@@ -59,10 +59,11 @@ var _hover_node := -1
 var _result_seen := true
 var _site_id := ""
 var _dirty := false
-var _status_text := ""
 ## 이번 원정의 전투 모델: 읽는 중인 경로와, 원정이 끝날 때까지 들고 있는 리소스.
 var _warming: Array = []
 var _models: Array = []
+static var _shadow: GradientTexture2D
+static var _glyphs := {}
 
 
 func _exp() -> Node:
@@ -212,21 +213,11 @@ func _process(delta: float) -> void:
 
 # ── 뼈대 ─────────────────────────────────────────────────────
 
-static func _box(fill: Color, edge: Color, margin: int = 8, width: int = 1) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = fill
-	s.border_color = edge
-	s.set_border_width_all(width)
-	s.set_content_margin_all(margin)
-	return s
-
-
 func _build() -> void:
 	_root = Control.new()
 	_root.name = "ExpeditionRoot"
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.theme = preload("res://scripts/command_theme.gd").create()
 	add_child(_root)
 	_backdrop = ColorRect.new()
 	_backdrop.color = Color(0.03, 0.02, 0.06, 0.55)
@@ -237,70 +228,58 @@ func _build() -> void:
 	_corner = Kit.signboard(_backdrop, "원정대 회관", "정찰과 원정 준비")
 	_corner[0].set_meta("own_theme", true)
 
-	_window = PanelContainer.new()
+	_window = Frame.new()
 	_window.name = "Window"
-	_window.add_theme_stylebox_override("panel", _box(PANEL, EDGE, 0))
+	_window.set_meta("own_theme", true)
 	_root.add_child(_window)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 0)
-	_window.add_child(col)
-	var bar := PanelContainer.new()
-	bar.add_theme_stylebox_override("panel", _box(Color("272c29"), EDGE, 10))
-	col.add_child(bar)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 12)
-	bar.add_child(head)
-	_title = _label("", head, 19, GOLD2)
-	_subtitle = _label("", head, 14, MUTED)
-	_subtitle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_subtitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_subtitle.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_auto_button = _button("자동 원정", head)
+	_window.setup(close)
+	_window.close_button.name = "CloseExpedition"
+	_window.refresh_wallet()
+	_body = _window.body
+	_window.add_child(_rail)
+	_rail.minimum_size_changed.connect(_place_rail)
+	_supplies = Kit.board(_rail, "Sign")
+	_auto_button = _button("자동 원정", _rail)
 	_auto_button.name = "AutoExplore"
+	_auto_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_auto_button.tooltip_text = "켜면 갈림길과 전투 결과에서 잠시 기다린 뒤 원정대가 다음 행동을 고릅니다."
 	_auto_button.pressed.connect(func():
 		var expedition := _exp()
 		if expedition != null:
 			expedition.set_auto_explore(not expedition.auto_explore)
 			_update_live())
-	var x := _button("닫기", head)
-	x.name = "CloseExpedition"
-	x.tooltip_text = "닫기 (Esc)"
-	x.custom_minimum_size = Vector2(64, 32)
-	x.pressed.connect(close)
-	var pad := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		pad.add_theme_constant_override("margin_" + side, 16 if side != "top" else 12)
-	pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	col.add_child(pad)
-	_body = Control.new()
-	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pad.add_child(_body)
 	_root.resized.connect(_fit_window)
-	_fit_window()
 
 
+func _place_rail() -> void:
+	_rail.reset_size()
+	_rail.position = Vector2(_window.size.x - 36 * _window.k - _rail.size.x, -34 * _window.k)
+
+
+## 준비 중에는 왼쪽에 회관을 함께 보이고, 떠난 뒤에는 창만 가운데에 둔다.
 func _fit_window() -> void:
-	if _is_open and _view == View.PREP:
-		_fit_hall()
+	if not _is_open:
 		return
-	_corner[0].hide()
-	_studio.dismiss()
-	_window.theme = null
-	_window.custom_minimum_size = Vector2.ZERO
-	_window.add_theme_stylebox_override("panel", _box(PANEL, EDGE, 0))
-	var available := _root.size - Vector2(24, 24)
-	if available.x <= 0.0 or available.y <= 0.0:
+	var view := get_viewport().get_visible_rect().size
+	var k := Kit.scale_for(view)
+	if not is_equal_approx(k, _window.k):
+		_rebuild()   # 글자와 그림 크기가 배율에 묶여 있다
 		return
-	# 일반 창에서는 글자 크기를 먼저 지키고, 큰 화면에서는 정보와 무대를 함께 키운다.
-	var min_size: Vector2 = _live.get("compact", MIN_WINDOW)
-	var factor := minf(available.x / min_size.x, available.y / min_size.y)
-	var preferred := clampf(minf(_root.size.x / 1400.0, _root.size.y / 810.0), 1.0, 2.4)
-	var zoom := minf(preferred, factor)
-	_window.scale = Vector2.ONE * zoom
-	_window.size = min_size if _live.has("compact") else (available / zoom - Vector2(44, 22)).clamp(MIN_WINDOW, MAX_WINDOW).floor()
-	_window.position = ((_root.size - _window.size * zoom) * 0.5).round()
+	var side: Vector2 = ((_live.get("size", BIG) as Vector2) * k).min(view - Vector2(40, 90) * k).round()
+	var free := view - side
+	var hall := _view == View.PREP and free.x - 40 * k > 313
+	_window.position = Vector2(free.x - 40 * k if hall else free.x * 0.5, free.y * 0.5 + 14 * k).round()
+	_window.size = side
+	_window._arrange()
+	_place_rail()
+	_corner[0].visible = hall
+	if hall:
+		_corner[0].theme = Kit.theme(Kit.ROOM, k)
+		_corner[0].reset_size()
+		_corner[0].position = Vector2(28, 26) * k
+		_studio.present(&"expedition", _window.position.x)
+	else:
+		_studio.dismiss()
 
 
 func hud_notice() -> String:
@@ -326,117 +305,121 @@ func hud_notice() -> String:
 
 # ── 작은 부품 ────────────────────────────────────────────────
 
-func _label(text: String, parent: Node, size: int = 14, color: Color = TEXT) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	parent.add_child(l)
+func _say(text: String, parent: Node, points := 14.0, color := Color.TRANSPARENT, head := false) -> Label:
+	var l := Kit.label(parent, text, "Head" if head else "")
+	l.add_theme_font_size_override("font_size", maxi(12, roundi(points * _window.k)))
+	if color.a > 0.0:
+		l.add_theme_color_override("font_color", color)
 	return l
 
-func _fitted_name(value: String, parent: Node, color := TEXT) -> Label:
-	var label := _label(value, parent, 14, color)
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	label.tooltip_text = value
-	return label
+
+## 남는 폭을 차지하고 넘치면 줄이는 글.
+func _wide(l: Label) -> Label:
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	return l
 
 
-func _scroll(parent: Control, id: String) -> ScrollContainer:
-	var scroll := ScrollContainer.new()
-	scroll.name = id
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	parent.add_child(scroll)
-	return scroll
+func _box(parent: Node, vertical := true, gap := 8.0) -> BoxContainer:
+	var b: BoxContainer = VBoxContainer.new() if vertical else HBoxContainer.new()
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_theme_constant_override("separation", roundi(gap * _window.k))
+	parent.add_child(b)
+	return b
 
 
-
-
-func _button(text: String, parent: Node, kind: String = "") -> Button:
+func _button(text: String, parent: Node, kind := "", action := Callable()) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
-	match kind:
-		"gold":
-			b.add_theme_stylebox_override("normal", _box(Color("3a3a2f"), GOLD, 8))
-			b.add_theme_stylebox_override("hover", _box(Color("403f33"), GOLD2, 8))
-			b.add_theme_color_override("font_color", Color("c1af87"))
-		"red":
-			b.add_theme_stylebox_override("normal", _box(Color("2c1a1a"), Color("7a3a33"), 8))
-			b.add_theme_stylebox_override("hover", _box(Color("3a2020"), RED, 8))
-			b.add_theme_color_override("font_color", Color("cc8a7e"))
+	b.theme_type_variation = kind
+	if action.is_valid():
+		b.pressed.connect(action)
 	parent.add_child(b)
 	return b
 
 
-func _section(text: String, parent: Node) -> void:
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 2)
-	parent.add_child(v)
-	_label(text, v, 14, GOLD)
-	var line := ColorRect.new()
-	line.color = LINE
-	line.custom_minimum_size = Vector2(0, 1)
-	v.add_child(line)
-
-
-func _bar(parent: Node, ratio: float, color: Color, height: int = 8) -> ProgressBar:
+func _bar(parent: Node, ratio: float, color := GREEN, height := 9.0) -> ProgressBar:
 	var b := ProgressBar.new()
 	b.min_value = 0.0
 	b.max_value = 1.0
+	b.step = 0.0
 	b.value = ratio
 	b.show_percentage = false
-	b.custom_minimum_size = Vector2(0, height)
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.custom_minimum_size = Vector2(0, height * _window.k)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	b.add_theme_stylebox_override("background", _box(Color("1f2321"), Color("49504a"), 0))
-	b.add_theme_stylebox_override("fill", _box(color, color, 0, 0))
+	if color != GREEN:
+		b.add_theme_stylebox_override("fill", Kit.Style.flat(color, 0, Color("0d0e18"), 1))
 	parent.add_child(b)
 	return b
 
 
-func _tag(text: String, parent: Node, color: Color = MUTED, icon_id: String = "") -> PanelContainer:
-	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", _box(Color(0, 0, 0, 0), Color("49504a"), 3))
-	parent.add_child(p)
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 4)
-	p.add_child(h)
-	if icon_id != "" and ItemIcons.texture_for(icon_id) != null:
-		ItemIcons.add_icon(h, icon_id, 16)
-	_label(text, h, 12, color)
-	return p
+func _face(merc_id: String, parent: Node, side: float) -> PanelContainer:
+	return _window.socket(parent, Kit.Style.portrait(MercSprite3D.look_for(merc_id)), side)
 
 
-func _portrait(merc_id: String, parent: Node, size: int = 48) -> void:
-	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", _box(Color("272c29"), GOLD, 1))
-	frame.custom_minimum_size = Vector2(size, size)
-	parent.add_child(frame)
-	var look := MercSprite3D.look_for(merc_id)
-	var path := MercSprite3D.sheet_path(look)
-	if path != "" and ResourceLoader.exists(path):
-		var tex := AtlasTexture.new()
-		tex.atlas = load(path)
-		tex.region = MercSprite3D.portrait_region(tex.atlas)
-		var rect := TextureRect.new()
-		rect.texture = tex
-		rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		frame.add_child(rect)
+## 홈에 담긴 그림. 넘치는 데는 잘라 꽉 채운다.
+func _framed(parent: Node, picture: Texture2D) -> Control:
+	var hole := Kit.board(parent, "Socket")
+	hole.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var art := Kit.picture(hole, picture, Vector2.ZERO)
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.clip_contents = true
+	return art
 
 
-func _clear(node: Node) -> void:
-	for c in node.get_children():
-		node.remove_child(c)
-		c.queue_free()
+## 그림 안에 선 사람. across = 0~1 가로 자리, lift = 바닥에서 띄운 높이.
+func _figure(scene: Control, merc_id: String, across: float, lift: float, height: float) -> TextureRect:
+	var k := _window.k
+	if _shadow == null:
+		var ramp := Gradient.new()
+		ramp.colors = PackedColorArray([Color(0.02, 0.02, 0.04, 0.75), Color(0.02, 0.02, 0.04, 0.0)])
+		_shadow = GradientTexture2D.new()
+		_shadow.gradient = ramp
+		_shadow.fill = GradientTexture2D.FILL_RADIAL
+		_shadow.fill_from = Vector2(0.5, 0.5)
+		_shadow.fill_to = Vector2(0.5, 0.0)
+	var under := Kit.picture(scene, _shadow, Vector2.ZERO)
+	under.stretch_mode = TextureRect.STRETCH_SCALE
+	_stand(under, across, lift - height * 0.05, Vector2(height * 0.72, height * 0.13))
+	var texture := Kit.figure(MercSprite3D.look_for(merc_id))
+	var person := Kit.picture(scene, texture, Vector2.ZERO)
+	var wide := height * (float(texture.get_width()) / texture.get_height() if texture != null else 1.0)
+	_stand(person, across, lift, Vector2(wide, height))
+	return person
 
 
-static func _clock(seconds: float) -> String:
-	var s := maxi(0, ceili(seconds))
-	return "%d:%02d" % [s / 60, s % 60]
+func _stand(c: Control, across: float, lift: float, side: Vector2) -> void:
+	var k := _window.k
+	c.anchor_left = across
+	c.anchor_right = across
+	c.anchor_top = 1.0
+	c.anchor_bottom = 1.0
+	c.offset_left = -side.x * 0.5 * k
+	c.offset_right = side.x * 0.5 * k
+	c.offset_top = -(lift + side.y) * k
+	c.offset_bottom = -lift * k
+
+
+## 물건 한 칸: 그림, 오른쪽 아래 수량, 아래 이름.
+func _prize(parent: Node, id: String, amount: int, side: float, title := "") -> void:
+	var cell := _box(parent, true, 4)
+	var hole := _window.socket(cell, ItemIcons.texture_for(id), side)
+	if amount > 0:
+		var n := _say(str(amount), hole, side * 0.3, Kit.CREAM, true)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		n.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		n.size_flags_vertical = Control.SIZE_FILL
+		n.add_theme_color_override("font_outline_color", Color("1a1010"))
+		n.add_theme_constant_override("outline_size", maxi(3, roundi(4 * _window.k)))
+	if title != "":
+		var l := _window.middle(_say(title, cell, 13))
+		l.custom_minimum_size.x = (side + 22) * _window.k
+		l.clip_text = true
+	else:
+		hole.tooltip_text = "%s %d" % [_exp().loot_name(id), amount]
 
 
 func _merc(id: String) -> MercenaryData:
@@ -444,13 +427,21 @@ func _merc(id: String) -> MercenaryData:
 	return roster.get_mercenary(id) if roster != null else null
 
 
-func _grade_tag(m: MercenaryData, parent: Node) -> void:
-	var grade := str(m.get_meta("grade", "common"))
-	_tag(str(MercCandidates.GRADE_NAMES.get(grade, "일반")), parent, Color(str(MercCandidates.GRADE_COLORS.get(grade, "c9c2b0"))))
+func _merc_name(id: String) -> String:
+	var m := _merc(id)
+	return m.display_name if m != null else id
+
+
+static func _clock(seconds: float) -> String:
+	var s := maxi(0, ceili(seconds))
+	return "%d:%02d" % [s / 60, s % 60]
 
 
 func _clear_view() -> void:
-	_clear(_body)
+	Kit.clear(_body)
+	Kit.clear(_window.tabs)
+	Kit.clear(_supplies)
+	_supplies.hide()
 	_live.clear()
 	_node_buttons.clear()
 	_map_canvas = null
@@ -459,6 +450,9 @@ func _clear_view() -> void:
 
 func _rebuild() -> void:
 	_clear_view()
+	_window.k = Kit.scale_for(get_viewport().get_visible_rect().size)
+	_window.theme = Kit.theme(Kit.ROOM, _window.k)
+	_rail.add_theme_constant_override("separation", roundi(8 * _window.k))
 	match _view:
 		View.PREP:
 			_build_prep()
@@ -470,50 +464,6 @@ func _rebuild() -> void:
 			_build_result()
 	_update_live()
 	_fit_window()
-
-
-## 준비 중에는 작전대와 안내판을 함께 보여 주고, 출발 뒤에는 기존 지도 영역을 복원한다.
-func _fit_hall() -> void:
-	if not _is_open:
-		return
-	var empty := _site_id == ""
-	var viewport_size := get_viewport().get_visible_rect().size
-	var k := Kit.scale_for(viewport_size)
-	var inset := Vector2(28, 26) * k
-	_corner[0].visible = true
-	_corner[0].position = inset
-	_corner[0].theme = Kit.theme(Kit.ROOM, k)
-	_corner[0].size = Vector2.ZERO
-	_window.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_window.scale = Vector2.ONE
-	if empty:
-		_window.theme = Kit.theme(Kit.ROOM, k)
-		_window.custom_minimum_size = Vector2.ZERO
-		Kit.hang(_window, k, 64 * k)
-		_window.size = Vector2(minf(viewport_size.x - 2 * inset.x, maxf(438, 581 * k)), maxf(252, 311 * k))
-	else:
-		_window.theme = null
-		_window.add_theme_stylebox_override("panel", _box(PANEL, EDGE, 0))
-		_window.custom_minimum_size = Vector2.ZERO
-		_window.size = (viewport_size - Vector2(340, 52)).clamp(MIN_WINDOW, MAX_WINDOW)
-	var limit_x := viewport_size.x - 2.0 * inset.x
-	if not empty and viewport_size.x >= 1280.0:
-		limit_x = minf(limit_x, viewport_size.x - 340.0)
-	var shrink := minf(1.0, minf(limit_x / _window.size.x, (viewport_size.y - 2 * inset.y) / _window.size.y))
-	_window.scale = Vector2.ONE * shrink
-	var free := viewport_size - _window.size * shrink
-	_window.position = (free / 2.0).round()
-	if empty or free.x > 313:
-		_window.position.x = roundf(free.x - inset.x)
-		_studio.present(&"expedition", _window.position.x)
-	else:
-		_corner[0].hide()
-		_studio.dismiss()
-
-
-func _fill(c: Control) -> void:
-	c.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_body.add_child(c)
 
 
 # ── ① 원정 준비 ──────────────────────────────────────────────
@@ -539,121 +489,151 @@ func _build_prep() -> void:
 	# begin_draft도 changed를 보낸다. 화면을 그릴 때마다 부르면 클릭 도중에 버튼이 교체된다.
 	if e.draft.get("dungeon_id", "") != _site_id:
 		e.begin_draft(_site_id)
-	var dm := get_node_or_null("/root/DungeonManager")
-	var tier: int = e.dungeon_tier(_site_id)
-	_title.text = "원정 준비 · %s" % e.dungeon_name(_site_id)
-	_subtitle.text = "위험도 %d  ·  %d층에 보스" % [tier + 1, DungeonNodeMap.LAYERS]
-	var root := HBoxContainer.new()
-	root.add_theme_constant_override("separation", 18)
-	_fill(root)
-
-	# 왼쪽: 던전 고르기 + 대기 용병 + 규칙
-	var left := VBoxContainer.new()
-	left.custom_minimum_size = Vector2(336, 0)
-	left.add_theme_constant_override("separation", 8)
-	root.add_child(left)
+	var k := _window.k
+	_window.set_title("원정")
 	if sites.size() > 1:
-		var destinations := OptionButton.new()
-		destinations.name = "Destination"
-		destinations.fit_to_longest_item = false
-		left.add_child(destinations)
 		for id in sites:
-			var cleared: bool = dm != null and dm.cleared_today(id)
-			destinations.add_item(e.dungeon_name(id) + ("  ·  오늘 정복" if cleared else ""))
-		destinations.select(sites.find(_site_id))
-		destinations.item_selected.connect(func(index: int): _pick_site(sites[index]))
-	_section("대기 용병", left)
-	var scroll := _scroll(left, "AvailableMercs")
-	var list := VBoxContainer.new()
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", 6)
-	scroll.add_child(list)
+			var tab := _window.add_tab(str(e.dungeon_name(id)).get_slice(" ", str(e.dungeon_name(id)).get_slice_count(" ") - 1), _pick_site.bind(id))
+			tab.name = "Site_" + id
+			tab.set_meta("on", id == _site_id)
+	_show_supplies(e)
+	var root := _box(_body, false, 18)
+	var left := _box(root, true, 9)
+	left.custom_minimum_size.x = 364 * k
+	_site_side(left)
+	var right := _box(root, true, 9)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	# 넷이 서는 자리: 왼쪽부터 뒷줄, 오른쪽 끝이 앞줄
+	var scene := _framed(right, load("res://ui/dungeon/hall.png"))
+	var rear: Array = e.draft_members().filter(func(x): return not x.front)
+	var front: Array = e.draft_members().filter(func(x): return x.front)
+	var slots := []
+	slots.resize(e.MAX_PARTY)
+	for i in rear.size():
+		slots[i] = rear[i]
+	for i in front.size():
+		slots[e.MAX_PARTY - front.size() + i] = front[i]
+	for text in ["뒷줄은 앞줄 뒤에서 돕습니다", "앞줄이 먼저 맞습니다"]:
+		var hint := _say(text, scene, 13, Color("f0d8c0"))
+		hint.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT if text.begins_with("뒷") else Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, roundi(6 * k))
+	var split := ColorRect.new()
+	split.color = Color("e8b070", 0.8)
+	split.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scene.add_child(split)
+	_stand(split, maxf(0.5, rear.size() / float(e.MAX_PARTY)), 0, Vector2(1.6, 70))
+	var cards := _box(right, false, 8)
+	for i in slots.size():
+		if slots[i] != null:
+			var x: Dictionary = slots[i]
+			_figure(scene, str(x.id), (i + 0.5) / slots.size(), 34, 130)
+			var swap := _button("뒷줄로" if x.front else "앞줄로", scene, "", e.draft_toggle_row.bind(str(x.id)))
+			swap.name = "Row_" + str(x.id)
+			swap.add_theme_font_size_override("font_size", maxi(12, roundi(12 * k)))
+			_stand(swap, (i + 0.5) / slots.size(), 4, Vector2(66, 27))
+			swap.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		_party_card(slots[i], cards)
+
+	var low := _box(right, false, 10)
+	low.custom_minimum_size.y = 190 * k
+	var bench := Kit.board(low, "Card")
+	bench.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var resting := _box(bench, true, 6)
+	var top := _box(resting, false, 10)
+	_say("쉬는 용병", top, 16, Color.TRANSPARENT, true)
+	var status := _wide(_say("", top, 13, Kit.ROOM.BAD))
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_live["status"] = status
+	var roll := ScrollContainer.new()
+	roll.name = "AvailableMercs"
+	roll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	resting.add_child(roll)
+	var row := _box(roll, false, 7)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var available := _availability(e)
 	_live["availability"] = available
 	_live["next_check"] = 0.15
-	var shown := available.size()
-	for id in available:
-		_idle_card(_merc(id), list, available[id])
-	if shown == 0:
-		_label("편성할 수 있는 용병이 없습니다.", list, 12, MUTED)
-	var warning := _label("쓰러진 용병은 영구 사망합니다.\n늦게 귀환하면 룬 외 전리품의 절반을 잃습니다.", left, 13, Color("f0b7a2"))
-	warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var detail := _button("", left)
-	detail.name = "ExpeditionRules"
-	var rules := _label("전투 후에도 잃은 체력은 유지됩니다. 아침마다 30%%를 회복하며 치료소에서 더 빨리 낫습니다.\n%d곳을 넘기면 한 곳마다 밤 공격·이동 속도가 %d%%씩 감소합니다. 목욕탕에서 피로를 풀 수 있습니다.\n늦은 원정대는 밤이 시작된 뒤 %d초에 합류합니다." % [e.FATIGUE_FREE, roundi(e.FATIGUE_STEP * 100), int(e.LATE_DELAY)], left, 13, MUTED)
-	rules.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var show_rules := func():
-		detail.text = "원정 규칙 접기" if _rules_expanded else "부상·피로·귀환 규칙 보기"
-		rules.visible = _rules_expanded
-	show_rules.call()
-	detail.pressed.connect(func():
-		_rules_expanded = not _rules_expanded
-		show_rules.call())
+	for free_first in [true, false]:
+		for id in available:
+			if (available[id] == "") == free_first:
+				_idle_card(_merc(id), row, available[id])
+	if available.is_empty():
+		_say("남은 용병이 없습니다.", row, 13, Kit.ROOM.MUTED).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
-	# 오른쪽: 원정대 진형 + 보급 + 철수 규칙 + 예상 + 출정
-	var right := VBoxContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 8)
-	root.add_child(right)
-	_section("원정대  %d / %d" % [e.draft_members().size(), e.MAX_PARTY], right)
-	var formation := _scroll(right, "Formation")
-	var rows := HBoxContainer.new()
-	rows.add_theme_constant_override("separation", 12)
-	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	formation.add_child(rows)
-	for front in [true, false]:
-		var colv := VBoxContainer.new()
-		colv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		colv.add_theme_constant_override("separation", 6)
-		rows.add_child(colv)
-		_label("앞줄  ·  먼저 공격받음" if front else "뒷줄  ·  앞줄 뒤에서 지원", colv, 13, MUTED)
-		var members: Array = e.draft_members().filter(func(x): return bool(x.front) == front)
-		for x in members:
-			_party_card(x, colv)
-		if members.is_empty():
-			var empty := PanelContainer.new()
-			empty.add_theme_stylebox_override("panel", _box(Color("1b1e1d"), Color("2f3531"), 10))
-			empty.custom_minimum_size = Vector2(0, 84)
-			colv.add_child(empty)
-			var hint := _label("비어 있음", empty, 13, MUTED)
-			hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_label("보급 칸을 눌러 음식 1개와 포션 2개를 고르세요. 포션은 자동으로 사용합니다.", right, 13, MUTED).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var rule_row := HBoxContainer.new()
-	rule_row.add_theme_constant_override("separation", 12)
-	right.add_child(rule_row)
-	_label("자동 귀환", rule_row, 14, GOLD)
+	var plan := _box(low, true, 8)
+	plan.custom_minimum_size.x = 318 * k
+	var sheet := Kit.board(plan, "Paper")
+	sheet.theme = Kit.theme(Kit.PAGE, k)
+	sheet.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var facts := _box(sheet, true, 3)
+	facts.alignment = BoxContainer.ALIGNMENT_CENTER
+	_live["until"] = _fact(facts, "해 지기까지")
+	_live["fit"] = _fact(facts, "그 안에 둘러볼 곳")
+	var keep := _box(facts, false, 6)
+	_wide(_say("저절로 돌아오기", keep, 13.5))
 	var ratio: float = e.retreat_ratio
-	var rule := _button("합산 체력 %d%% 이하" % roundi(ratio * 100) if ratio > 0.0 else "끔", rule_row)
+	var rule := _button("체력 %d%% 아래" % roundi(ratio * 100) if ratio > 0.0 else "끔", keep)
 	rule.name = "RetreatRule"
+	rule.add_theme_font_size_override("font_size", maxi(12, roundi(12.5 * k)))
 	rule.tooltip_text = "눌러서 기준을 바꿉니다. 원정대 전체의 남은 체력 비율을 기준으로 합니다."
 	rule.pressed.connect(func():
 		var options: Array = e.RETREAT_CHOICES
 		var i := options.find(e.retreat_ratio)
 		e.set_retreat_ratio(options[(i + 1) % options.size()]))
-	var est := HBoxContainer.new()
-	est.add_theme_constant_override("separation", 18)
-	right.add_child(est)
-	_label("왕복 %d초  ·  탐색 1회 약 %d초" % [int(e.TRAVEL * 2), int(e.NODE_TIME)], est, 14)
-	_live["fit"] = _label("", est, 14, GOLD2)
-	var foot := HBoxContainer.new()
-	foot.alignment = BoxContainer.ALIGNMENT_END
-	right.add_child(foot)
-	var status := _label("", foot, 13, Color("cc8a7e"))
-	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_live["status"] = status
-	var go := _button("출정", foot, "gold")
-	go.name = "Depart"
-	go.custom_minimum_size = Vector2(150, 44)
-	go.add_theme_font_size_override("font_size", 17)
-	go.pressed.connect(func():
+	var go := _window.primary(plan, "출정", func():
 		var reason: String = e.depart()
 		if reason == "":
 			_set_view(View.MAP)
 		else:
 			status.text = reason)
+	go.name = "Depart"
+	go.add_theme_font_size_override("font_size", maxi(12, roundi(22 * k)))
 	_live["go"] = go
+
+
+## 던전 그림과 이름, 얻는 것(물음표를 누르면 규칙).
+func _site_side(left: Control) -> void:
+	var e := _exp()
+	var k := _window.k
+	_framed(left, load("res://ui/dungeon/%s.png" % (_site_id if ResourceLoader.exists("res://ui/dungeon/%s.png" % _site_id) else "ne_ruins")))
+	var head := _box(left, false, 8)
+	_wide(_say(e.dungeon_name(_site_id), head, 23, Color.TRANSPARENT, true))
+	_say("위험도 %d" % (e.dungeon_tier(_site_id) + 1), head, 16, Kit.ROOM.BAD, true).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var boss := str(e.CRYPT_WARDEN.name if _site_id == "ne_crypt" else e.ENEMY_TYPES.warden.name)
+	_say("모두 %d층, 끝에서 %s 기다립니다" % [DungeonNodeMap.LAYERS, boss + ("이" if (boss.unicode_at(boss.length() - 1) - 0xAC00) % 28 else "가")], left, 13.5, Kit.ROOM.MUTED)
+	var card := Kit.board(left, "Card")
+	card.custom_minimum_size.y = 152 * k
+	var column := _box(card, true, 7)
+	var top := _box(column, false, 6)
+	_wide(_say("조심할 것" if _rules_expanded else "얻는 것", top, 16, Color.TRANSPARENT, true))
+	var ask := _button("규칙" if not _rules_expanded else "얻는 것", top, "", func():
+		_rules_expanded = not _rules_expanded
+		_rebuild())
+	ask.name = "ExpeditionRules"
+	ask.add_theme_font_size_override("font_size", maxi(12, roundi(12.5 * k)))
+	if _rules_expanded:
+		_say("쓰러진 용병은 영영 돌아오지 못합니다. 해가 진 뒤에 돌아오면 룬을 뺀 전리품의 절반을 잃습니다.", column, 13, Kit.ROOM.BAD).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_say("%d곳을 넘기면 한 곳마다 밤에 %d%%씩 느려집니다. 목욕탕에서 풀 수 있습니다." % [e.FATIGUE_FREE, roundi(e.FATIGUE_STEP * 100)], column, 13, Kit.ROOM.MUTED).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		return
+	var row := _box(column, false, 0)
+	for prize in PRIZES:
+		_prize(row, prize[0], 0, 52, prize[1])
+		row.get_child(-1).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+func _show_supplies(e: Node) -> void:
+	var row := _box(_supplies, false, 12)
+	var food := 0
+	for id in e.available_foods():
+		food += int(e.food_stock(id))
+	var potions := 0
+	for id in e.available_potions():
+		potions += int(e.potion_stock(id))
+	Kit.price(row, "meal_hearty_stew", food, _window.k)
+	Kit.price(row, "healing_potion", potions, _window.k)
+	_supplies.show()
 
 
 func _pick_site(id: String) -> void:
@@ -662,69 +642,42 @@ func _pick_site(id: String) -> void:
 
 
 func _build_no_site() -> void:
-	_title.text = "원정 준비"
-	_subtitle.text = ""
-	_live["compact"] = Vector2(600, 222)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 14)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	_fill(v)
+	var k := _window.k
+	_window.set_title("원정")
+	_live["size"] = Vector2(560, 330)
 	var exploration := get_node_or_null("/root/ExplorationManager")
 	var scouting: bool = exploration != null and exploration.is_exploring(exploration.RUINS_REGION)
-	var msg := _label("북동쪽 폐허 정찰 중" if scouting else "북동쪽 폐허를 정찰하면 원정을 떠날 수 있습니다.", v, 16)
-	msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var root := _box(_body, true, 14)
+	var sheet := Kit.board(root, "Paper")
+	sheet.theme = Kit.theme(Kit.PAGE, k)
+	sheet.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var column := _box(sheet, true, 8)
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	_window.middle(_say("북동쪽 폐허", column, 25, Color.TRANSPARENT, true))
+	var msg := _window.middle(_say("정찰대가 길을 살피고 있습니다" if scouting else "아직 길을 모릅니다. 정찰을 보내면 원정을 떠날 수 있습니다.", column, 15))
 	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	v.add_theme_constant_override("separation", 20)
 	if scouting:
-		_live["scouting"] = msg
-		_live["scout_progress"] = _bar(v, 0, GOLD)
+		_live["scouting"] = _window.middle(_say("", column, 22, Kit.PAGE.ACCENT, true))
+		_live["scout_progress"] = _bar(root, 0, AMBER, 16)
 	elif exploration != null:
-		var b := _button("폐허 정찰 시작", v, "gold")
-		b.name = "ScoutRuins"
-		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		b.disabled = not exploration.can_start_exploration(exploration.RUINS_REGION)
-		b.pressed.connect(func():
+		var b := _window.primary(root, "정찰 보내기", func():
 			exploration.start_exploration(exploration.RUINS_REGION)
 			_rebuild())
+		b.name = "ScoutRuins"
+		b.disabled = not exploration.can_start_exploration(exploration.RUINS_REGION)
 
 
 func _idle_card(m: MercenaryData, parent: Node, block: String) -> void:
-	var b := Button.new()
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 88 if block != "" else 72)
-	b.add_theme_stylebox_override("normal", _box(CARD, LINE, 8))
-	b.add_theme_stylebox_override("hover", _box(Color("272c29"), GOLD, 8))
-	b.add_theme_stylebox_override("disabled", _box(Color("1b1e1d"), Color("272c29"), 8))
+	var b := _window.card(parent, Kit.Style.portrait(MercSprite3D.look_for(m.id)), m.display_name)
+	b.name = "Idle_" + m.id
+	b.toggle_mode = false
+	b.size_flags_horizontal = Control.SIZE_FILL
+	b.custom_minimum_size.x = 92 * _window.k
 	b.disabled = block != ""
-	b.tooltip_text = "%s · %s" % [m.display_name, block if block != "" else "눌러서 원정대에 편성"]
-	parent.add_child(b)
-	var h := HBoxContainer.new()
-	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.set_anchors_preset(Control.PRESET_FULL_RECT)
-	h.offset_left = 8
-	h.offset_top = 8
-	h.offset_right = -8
-	h.offset_bottom = -8
-	b.add_child(h)
-	_portrait(m.id, h, 50)
-	var v := VBoxContainer.new()
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 3)
-	h.add_child(v)
-	var line := HBoxContainer.new()
-	v.add_child(line)
-	_fitted_name(m.display_name, line, TEXT if block == "" else MUTED)
-	_tag(m.get_class_name_ko(), line)
-	_grade_tag(m, line)
-	var wounded := MercCare3D.is_wounded(m)
-	_label("Lv.%d · 체력 %d/%d · 공격 %d%s" % [m.level, MercCare3D.hp(m), m.max_hp, m.attack_damage, " · 부상" if wounded else ""], v, 12, GOLD if wounded and block == "" else MUTED)
-	if wounded:
-		_bar(v, MercCare3D.hp_ratio(m), GREEN if MercCare3D.hp_ratio(m) > 0.5 else Color("d9a441"), 4)
-	if block != "":
-		_label(block, v, 12, RED).text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	for c in _all_children(h):
-		if c is Control:
-			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hurt := MercCare3D.is_wounded(m)
+	_window.note(b, "못 감" if block != "" else ("다침" if hurt else "Lv.%d" % m.level), block == "" and not hurt)
+	b.get_meta("art").modulate = Color.WHITE if block == "" else Color(0.55, 0.5, 0.5)
+	b.tooltip_text = "%s · %s · Lv.%d\n체력 %d/%d · 공격 %d\n%s" % [m.display_name, m.get_class_name_ko(), m.level, MercCare3D.hp(m), m.max_hp, m.attack_damage, block if block != "" else "눌러서 원정대에 넣기"]
 	var id := m.id
 	b.pressed.connect(func():
 		var reason: String = _exp().draft_add(id)
@@ -732,89 +685,77 @@ func _idle_card(m: MercenaryData, parent: Node, block: String) -> void:
 			_live["status"].text = reason)
 
 
-func _all_children(node: Node) -> Array:
-	var out: Array = []
-	for c in node.get_children():
-		out.append(c)
-		out.append_array(_all_children(c))
-	return out
-
-
-func _party_card(x: Dictionary, parent: Node) -> void:
+func _party_card(x: Variant, parent: Node) -> void:
 	var e := _exp()
-	var m := _merc(str(x.id))
+	var k := _window.k
+	var card := Kit.board(parent, "Card")
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.custom_minimum_size = Vector2(0, 112 * k)
+	var m := _merc(str(x.id)) if x != null else null
 	if m == null:
+		var hint := _window.middle(_say("빈 자리", card, 14, Kit.ROOM.DISABLED_TEXT))
+		hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		return
-	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", _box(CARD, LINE, 8))
-	parent.add_child(p)
-	var h := HBoxContainer.new()
-	p.add_child(h)
-	_portrait(m.id, h, 44)
-	var v := VBoxContainer.new()
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 4)
-	h.add_child(v)
-	var line := HBoxContainer.new()
-	v.add_child(line)
-	_fitted_name(m.display_name, line)
-	_label(m.get_class_name_ko(), line, 12, MUTED)
-	var slots := HBoxContainer.new()
-	slots.add_theme_constant_override("separation", 4)
-	v.add_child(slots)
+	var column := _box(card, true, 6)
+	var line := _box(column, false, 4)
+	_wide(_say(m.display_name, line, 16, Color.TRANSPARENT, true)).tooltip_text = m.display_name
 	var id := str(x.id)
+	var out_b := _button("×", line, "Round", e.draft_remove.bind(id))
+	out_b.name = "Remove_" + id
+	out_b.tooltip_text = "원정대에서 빼기"
+	out_b.add_theme_font_size_override("font_size", maxi(12, roundi(14 * k)))
+	out_b.custom_minimum_size = Vector2.ONE * 23 * k
+	out_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_bar(column, MercCare3D.hp_ratio(m), GREEN if MercCare3D.hp_ratio(m) > 0.5 else AMBER, 8).tooltip_text = "체력 %d/%d" % [MercCare3D.hp(m), m.max_hp]
+	var slots := _box(column, false, 5)
+	slots.alignment = BoxContainer.ALIGNMENT_CENTER
 	var food := str(x.food)
-	var meals := preload("res://scripts/meal_catalog.gd")
-	var info := "음식 · 첫 전투에 적용"
-	if meals.is_meal(food):
-		info = meals.meal_name(food) + " · " + meals.describe(food)
+	var info := "음식 · 첫 전투에 먹습니다"
+	if Meals.is_meal(food):
+		info = Meals.meal_name(food) + " · " + Meals.describe(food)
 	elif not food.is_empty():
 		info = str(FOOD_NAMES.get(food, food))
 	var fb := _slot(slots, food, "음식", info)
 	if food.is_empty() and not e.available_foods().any(func(item): return e.food_stock(item) > e.draft_use(item)):
 		fb.disabled = true
-		fb.tooltip_text = "더 배정할 음식이 없습니다."
+		fb.tooltip_text = "더 나눠 줄 음식이 없습니다."
 	fb.pressed.connect(func(): e.draft_cycle_food(id))
 	var pots: Array = x.potions
 	for i in e.POTION_SLOTS:
 		var pid := str(pots[i]) if i < pots.size() else ""
 		var data := PotionData.get_definition(pid)
-		var pb := _slot(slots, pid, "포션", data.display_name if data != null else "치유는 체력 30% 이하, 힘과 철갑은 전투 시작 시 사용합니다.")
+		var pb := _slot(slots, pid, "포션", data.display_name if data != null else "포션 · 치유는 체력 30% 아래에서, 힘과 철갑은 싸움을 시작할 때 저절로 마십니다.")
 		if pid.is_empty() and not e.available_potions().any(func(item): return e.potion_stock(item) > e.draft_use(item)):
 			pb.disabled = true
-			pb.tooltip_text = "더 배정할 포션이 없습니다."
+			pb.tooltip_text = "더 나눠 줄 포션이 없습니다."
 		var slot_i: int = i
 		pb.pressed.connect(func(): e.draft_cycle_potion(id, slot_i))
-	var side := VBoxContainer.new()
-	side.add_theme_constant_override("separation", 4)
-	h.add_child(side)
-	var row_b := _button("뒷줄로" if x.front else "앞줄로", side)
-	row_b.add_theme_font_size_override("font_size", 13)
-	row_b.pressed.connect(func(): e.draft_toggle_row(id))
-	var out_b := _button("빼기", side)
-	out_b.add_theme_font_size_override("font_size", 13)
-	out_b.pressed.connect(func(): e.draft_remove(id))
 
 
 func _slot(parent: Node, item_id: String, empty_text: String, tip: String) -> Button:
-	var b := Button.new()
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(36, 36)
+	var k := _window.k
+	var b := _button("", parent)
+	b.custom_minimum_size = Vector2.ONE * 39 * k
 	b.tooltip_text = tip
-	var filled := item_id != ""
-	b.add_theme_stylebox_override("normal", _box(Color("1b1e1d"), GOLD if filled else EDGE, 2))
-	b.add_theme_stylebox_override("hover", _box(Color("272c29"), GOLD2, 2))
-	parent.add_child(b)
-	var tex := ItemIcons.texture_for(item_id) if filled else null
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		b.add_theme_stylebox_override(state, Timber.box("socket_on" if state in ["hover", "pressed"] else "socket", k * 1.25, 5 * k))
+	var tex := ItemIcons.texture_for(item_id) if item_id != "" else null
 	if tex != null:
 		b.icon = tex
 		b.expand_icon = true
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	else:
-		b.text = empty_text if not filled else item_id.left(2)
-		b.add_theme_font_size_override("font_size", 12)
-		b.add_theme_color_override("font_color", MUTED)
+		b.text = empty_text if item_id == "" else item_id.left(2)
+		b.add_theme_font_size_override("font_size", maxi(12, roundi(12 * k)))
+		b.add_theme_color_override("font_color", Kit.ROOM.MUTED)
 	return b
+
+
+## 양피지 위 한 줄. 값 이름표를 돌려준다.
+func _fact(parent: Node, title: String, points := 17.0) -> Label:
+	var row := _box(parent, false, 6)
+	_wide(_say(title, row, 13.5))
+	return _say("", row, points, Color.TRANSPARENT, true)
 
 
 # ── ② 던전 지도 ──────────────────────────────────────────────
@@ -825,104 +766,116 @@ func _build_map() -> void:
 		_view = View.PREP
 		_build_prep()
 		return
-	_title.text = e.dungeon_name()
-	_subtitle.text = "입구  ·  총 %d층" % DungeonNodeMap.LAYERS if e.current_node < 0 else "%d / %d층" % [e.current_layer() + 1, DungeonNodeMap.LAYERS]
-	var root := HBoxContainer.new()
-	root.add_theme_constant_override("separation", 16)
-	_fill(root)
-	var left := VBoxContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	root.add_child(left)
-	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", _box(Color("1b1e1d"), LINE, 0))
-	frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left.add_child(frame)
+	var k := _window.k
+	_window.set_title(e.dungeon_name())
+	var root := _box(_body, false, 18)
+	var sheet := Kit.board(root, "Paper")
+	sheet.theme = Kit.theme(Kit.PAGE, k)
+	sheet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var column := _box(sheet, true, 4)
+	var head := _box(column, false, 12)
+	_say("입구" if e.current_node < 0 else "%d층" % (e.current_layer() + 1), head, 24, Color.TRANSPARENT, true)
+	_say("모두 %d층" % DungeonNodeMap.LAYERS, head, 14, Kit.PAGE.MUTED).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var info := _wide(_say("", head, 14))
+	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_live["map_info"] = info
 	_map_canvas = Control.new()
-	_map_canvas.clip_contents = true
 	_map_canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_map_canvas.draw.connect(_draw_map)
 	_map_canvas.resized.connect(_place_nodes)
-	frame.add_child(_map_canvas)
+	column.add_child(_map_canvas)
 	for node in e.map.nodes:
 		_map_node_button(int(node.id))
-	var info := _label("", left, 14, TEXT)
-	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	info.custom_minimum_size.y = 27
-	info.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_live["map_info"] = info
+	var legend := _box(column, false, 7)
+	for kind in [DungeonNodeMap.BATTLE, DungeonNodeMap.ELITE, DungeonNodeMap.TREASURE, DungeonNodeMap.REST, DungeonNodeMap.GHOST]:
+		Kit.picture(legend, _glyph(kind), Vector2.ONE * 22 * k).self_modulate = NODE_INKS[kind]
+		_wide(_say(DungeonNodeMap.TYPE_NAMES[kind], legend, 13.5))
 	_side_panel(root)
 	_place_nodes.call_deferred()
 
 
+## 직접 그리는 그림은 붙들고 있지 않으면 풀려나 흰 네모가 된다.
+func _glyph(kind: String) -> Texture2D:
+	if not _glyphs.has(kind):
+		_glyphs[kind] = load("res://ui/icons/nodes/%s.png" % kind)
+	return _glyphs[kind]
+
+
+func _node_radius(id: int) -> float:
+	var e := _exp()
+	return (42.0 if e.map.node_type(id) == DungeonNodeMap.BOSS else (31.0 if id in e.choices() else 26.0)) * _window.k
+
+
 func _map_node_button(id: int) -> void:
 	var e := _exp()
-	var map: DungeonNodeMap = e.map
-	var kind := map.node_type(id)
-	var revealed := map.is_revealed(id, e.current_layer())
-	var choices: Array = e.choices()
-	var is_choice := id in choices
-	var done: bool = id in e.visited and id != e.current_node
+	var k := _window.k
+	var kind: String = e.map.node_type(id)
+	var revealed: bool = e.map.is_revealed(id, e.current_layer())
+	var is_choice: bool = id in e.choices()
 	var here: bool = id == e.current_node
+	var done: bool = id in e.visited and not here
+	var boss := kind == DungeonNodeMap.BOSS
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
 	b.name = "Route_%d" % id
-	var size := BOSS_SIZE if kind == DungeonNodeMap.BOSS else (56.0 if revealed else 36.0)
-	b.custom_minimum_size = Vector2(size, size)
-	b.size = Vector2(size, size)
-	var edge := Color("49504a")
-	if kind == DungeonNodeMap.BOSS:
-		edge = Color("a33a33")
-	if is_choice:
-		edge = GOLD2
-	if here:
-		edge = VIOLET
-	var normal := _box(Color("493923") if is_choice else Color("1b1e1d"), edge, 0, 3 if (is_choice or here) else 2)
-	normal.set_corner_radius_all(int(size / 2.0))
-	if is_choice or here:
-		normal.shadow_color = Color(edge, 0.32)
-		normal.shadow_size = 5
-	var hover := normal.duplicate()
-	hover.bg_color = Color("6b4c2c")
-	hover.border_color = Color("ffe09a")
-	b.add_theme_stylebox_override("normal", normal)
-	b.add_theme_stylebox_override("hover", hover if is_choice else normal)
-	b.add_theme_stylebox_override("pressed", hover)
-	b.add_theme_stylebox_override("disabled", normal)
-	b.text = ("망령" if kind == DungeonNodeMap.GHOST else str(DungeonNodeMap.TYPE_NAMES[kind])) if revealed else "?"
-	b.add_theme_font_size_override("font_size", 17 if is_choice or here else 15)
-	var color: Color = DungeonNodeMap.TYPE_COLORS.get(kind, TEXT) if revealed else MUTED
-	b.add_theme_color_override("font_color", Color("ffedbb") if is_choice else color)
-	b.add_theme_color_override("font_disabled_color", color)
-	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	var r := _node_radius(id)
+	b.size = Vector2.ONE * r * 2.0
+	var fill := Color("9c2f24") if boss else (Color("dcb87c") if done or here else Color("fdf1d2"))
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var face: StyleBoxFlat = Kit.Style.flat(fill.lightened(0.35) if state in ["hover", "pressed"] else fill, 0, INK, maxi(2, roundi(2.4 * k)))
+		face.set_corner_radius_all(ceili(r))
+		face.corner_detail = 16
+		b.add_theme_stylebox_override(state, face)
+	b.draw.connect(func():
+		var middle := b.size * 0.5
+		if revealed or boss:
+			var half := r * 0.64
+			var tint: Color = NODE_INKS[kind]
+			b.draw_texture_rect(_glyph(kind), Rect2(middle - Vector2.ONE * half, Vector2.ONE * half * 2.0), false, Color(tint, 0.45) if done else tint)
+		else:
+			var font: Font = Kit.Style.head()
+			var points := roundi(22 * k)
+			b.draw_string(font, middle + Vector2(-r, points * 0.34), "?", HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, points, Color("8c6a4a"))
+		if done:
+			b.draw_polyline(PackedVector2Array([middle + Vector2(-9, 17) * k, middle + Vector2(-1, 25) * k, middle + Vector2(14, 7) * k]), Color("4e7430"), 4.5 * k, true)
+		if here:
+			_flag(b, middle + Vector2(2, -r * 0.55)))
 	b.disabled = not is_choice
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if is_choice else Control.CURSOR_ARROW
-	if here or is_choice or done:
-		var tag := _label("현재 위치" if here else ("이동" if is_choice else "완료"), b, 13, Color("d4bdff") if here else GOLD)
-		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		tag.position = Vector2(-8, size + 3)
-		tag.size = Vector2(size + 16, 21)
-	b.modulate = Color(1, 1, 1, 0.68) if done else Color.WHITE
 	b.mouse_entered.connect(func(): _hover_node = id; _update_live())
 	b.mouse_exited.connect(func():
 		if _hover_node == id:
-			_hover_node = -1)
+			_hover_node = -1
+			_update_live())
 	b.pressed.connect(func(): e.enter_node(id))
 	_map_canvas.add_child(b)
 	_node_buttons[id] = b
+
+
+func _flag(on: Control, foot: Vector2) -> void:
+	var k := _window.k
+	var top := foot - Vector2(0, 44 * k)
+	on.draw_line(foot, top, Color("2a1a12"), 3.4 * k, true)
+	on.draw_colored_polygon(PackedVector2Array([top, top + Vector2(29, 9) * k, top + Vector2(0, 19) * k]), Color("2a1a12"))
+	on.draw_colored_polygon(PackedVector2Array([top + Vector2(1.5, 3) * k, top + Vector2(23, 9) * k, top + Vector2(1.5, 15.5) * k]), RED)
 
 
 func _node_center(id: int) -> Vector2:
 	var e := _exp()
 	if _map_canvas == null or e == null or e.map == null:
 		return Vector2.ZERO
+	var k := _window.k
 	var p: Vector2 = e.map.map_position(id)
-	var r := _map_canvas.size
-	return Vector2(24 + p.x * (r.x - 48), 20 + p.y * (r.y - 40))
+	var last := float(DungeonNodeMap.LAYERS)
+	# 층 가운데 값(0.5칸)을 펴서 첫 층은 왼쪽, 보스는 오른쪽 끝에 닿게 한다.
+	var across := (p.x * last - 0.5) / (last - 1.0)
+	var area := Rect2(72 * k, 34 * k, _map_canvas.size.x - 122 * k, _map_canvas.size.y - 66 * k)
+	return area.position + Vector2(across, p.y) * area.size + Vector2(0, sin(id * 2.1) * 9.0 * k)
 
 
 func _entrance() -> Vector2:
-	return Vector2(18, _map_canvas.size.y / 2.0) if _map_canvas != null else Vector2.ZERO
+	return Vector2(16 * _window.k, _map_canvas.size.y / 2.0) if _map_canvas != null else Vector2.ZERO
 
 
 func _place_nodes() -> void:
@@ -930,7 +883,7 @@ func _place_nodes() -> void:
 		return
 	for id in _node_buttons:
 		var b: Button = _node_buttons[id]
-		b.position = _node_center(id) - b.size / 2.0
+		b.position = (_node_center(id) - b.size / 2.0).round()
 	_map_canvas.queue_redraw()
 
 
@@ -938,85 +891,122 @@ func _draw_map() -> void:
 	var e := _exp()
 	if e == null or e.map == null or _map_canvas == null:
 		return
+	var k := _window.k
 	var map: DungeonNodeMap = e.map
 	var path: Array = [-1] + e.visited
 	var choices: Array = e.choices()
-	# 입구
-	_map_canvas.draw_circle(_entrance(), 7, Color("49504a"))
 	for id in map.layer_nodes(0):
-		_line(_entrance(), _node_center(id), path.back() == -1 and id in choices, path.size() > 1 and path[1] == id)
+		_line(_entrance(), _node_center(id), 8 * k, _node_radius(id), path.back() == -1 and id in choices, path.size() > 1 and path[1] == id)
 	for node in map.nodes:
 		for to in node.links:
-			var walked := false
 			var i := path.find(int(node.id))
-			if i >= 0 and i + 1 < path.size() and int(path[i + 1]) == int(to):
-				walked = true
-			var next: bool = int(node.id) == e.current_node and int(to) in choices
-			_line(_node_center(int(node.id)), _node_center(int(to)), next, walked)
+			var walked: bool = i >= 0 and i + 1 < path.size() and int(path[i + 1]) == int(to)
+			_line(_node_center(int(node.id)), _node_center(int(to)), _node_radius(int(node.id)), _node_radius(int(to)), int(node.id) == e.current_node and int(to) in choices, walked)
+	_map_canvas.draw_circle(_entrance(), 6 * k, INK, true, -1.0, true)
+	for id in choices:
+		_map_canvas.draw_circle(_node_center(id), _node_radius(id) + 6 * k, RED, true, -1.0, true)
+		_map_canvas.draw_circle(_node_center(id), _node_radius(id) + 3 * k, Color("fdf1d2"), true, -1.0, true)
+	if e.current_node < 0:
+		_flag(_map_canvas, _entrance())
 
 
-func _line(a: Vector2, b: Vector2, next: bool, walked: bool) -> void:
+## 두 자리 사이의 조금 휜 길. 지나온 길은 굵게, 고를 수 있는 길은 붉은 토막, 나머지는 가는 점선.
+func _line(a: Vector2, b: Vector2, from: float, to: float, next: bool, walked: bool) -> void:
+	var k := _window.k
+	var span := a.distance_to(b)
+	var gap := 9.0 * k
+	var start := from + gap
+	var stop := span - to - gap
+	if stop <= start:
+		return
+	var side := (b - a).normalized().orthogonal()
+	var at := func(t: float) -> Vector2: return a.lerp(b, t / span) + side * sin(t / span * TAU + a.x) * 5.0 * k
+	var dash := (13.0 if next else 4.5) * k
+	var step := (20.0 if next else 11.0) * k
 	if walked:
-		_map_canvas.draw_line(a, b, VIOLET, 4.0, true)
-	elif next:
-		_map_canvas.draw_dashed_line(a, b, GOLD2, 3.0, 7.0)
-	else:
-		_map_canvas.draw_line(a, b, Color("49504a"), 2.5, true)
+		var points := PackedVector2Array()
+		for i in 15:
+			points.append(at.call(lerpf(start, stop, i / 14.0)))
+		_map_canvas.draw_polyline(points, INK, 4.4 * k, true)
+		return
+	var t := start
+	while t < stop:
+		_map_canvas.draw_line(at.call(t), at.call(minf(t + dash, stop)), RED if next else Color(INK, 0.5), (4.4 if next else 1.8) * k, true)
+		t += step
 
 
 func _side_panel(parent: Node) -> void:
 	var e := _exp()
-	var side := VBoxContainer.new()
-	side.custom_minimum_size = Vector2(318, 0)
-	side.add_theme_constant_override("separation", 6)
-	parent.add_child(side)
-	_live["sun_line"] = _label("", side, 16, GOLD)
-	_live["sun"] = _bar(side, 0.0, Color("e8a44a"), 8)
-	_section("원정대", side)
-	_party_bars(side, "side_hp")
-	_live["potions"] = _label("", side, 13, MUTED)
-	var bag := _scroll(side, "CarriedLoot")
-	if not e.loot.is_empty():
-		var col := VBoxContainer.new()
-		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bag.add_child(col)
-		_section("귀환 시 획득", col)
-		var flow := HFlowContainer.new()
-		col.add_child(flow)
-		for k in e.loot:
-			_tag("%s ×%d" % [e.loot_name(k), int(e.loot[k])], flow, TEXT, str(k))
+	var k := _window.k
+	var side := _box(parent, true, 9)
+	side.custom_minimum_size.x = 292 * k
+	var team := Kit.board(side, "Card")
+	var rows := _box(team, true, 4)
+	var top := _box(rows, false, 8)
+	_wide(_say("원정대", top, 16, Color.TRANSPARENT, true))
+	_live["potions"] = _say("", top, 13, Kit.ROOM.MUTED)
+	_party_bars(rows, "side_hp")
+	var bag := Kit.board(side, "Card")
+	bag.name = "CarriedLoot"
+	bag.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	bag.custom_minimum_size.y = 118 * k
+	var got := _box(bag, true, 6)
+	_say("지금까지 얻은 것", got, 16, Color.TRANSPARENT, true)
+	if e.loot.is_empty():
+		_say("아직 없습니다", got, 13.5, Kit.ROOM.MUTED)
+	else:
+		_loot_grid(got, e.loot, 46, 4)
+	var sun := _box(side, false, 6)
+	_wide(_say("해 지기까지", sun, 14, Kit.ROOM.MUTED))
+	_live["sun_line"] = _say("", sun, 20, Color.TRANSPARENT, true)
+	_live["sun"] = _bar(side, 0.0, AMBER, 7)
 	if e.state == e.State.CHOOSING:
-		_section("한 곳 더 들렀다가 귀환하면", side)
-	var step := _label("", side, 14)
+		_say("한 곳 더 들르고 돌아오면", side, 13.5, Kit.ROOM.MUTED)
+	var step := _say("", side, 14)
 	step.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_live["step"] = step
 	if e.state in [e.State.IN_NODE, e.State.NODE_DONE]:
-		var back := _button("결과 보기" if e.state == e.State.NODE_DONE else ("전투로 돌아가기" if e.battle != null else "탐색으로 돌아가기"), side, "gold")
+		var back := _button("결과 보기" if e.state == e.State.NODE_DONE else ("전투로 돌아가기" if e.battle != null else "탐색으로 돌아가기"), side, "", _set_view.bind(View.NODE))
 		back.name = "BackToBattle"
-		back.pressed.connect(func(): _set_view(View.NODE))
-	var home := _button("지금 귀환", side, "red")
+		back.custom_minimum_size.y = 44 * k
+	var home := _window.primary(side, "", e.return_home)
 	home.name = "ReturnHome"
+	home.add_theme_font_size_override("font_size", maxi(12, roundi(15 * k)))
 	home.visible = e.can_return()
 	home.disabled = not e.can_return()
-	home.pressed.connect(func(): e.return_home())
 	_live["home"] = home
+
+
+## 얻은 물건 칸들. 많으면 굴려 본다.
+func _loot_grid(parent: Node, loot: Dictionary, side: float, columns: int, named := false) -> void:
+	var roll := ScrollContainer.new()
+	roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parent.add_child(roll)
+	var grid := GridContainer.new()
+	grid.columns = columns
+	for way in ["h_separation", "v_separation"]:
+		grid.add_theme_constant_override(way, roundi((10 if named else 6) * _window.k))
+	roll.add_child(grid)
+	for id in loot:
+		_prize(grid, str(id), int(loot[id]), side, _exp().loot_name(str(id)) if named else "")
 
 
 func _party_bars(parent: Node, key: String) -> void:
 	var e := _exp()
+	var k := _window.k
 	var bars := {}
 	for p in e.party:
-		var m := _merc(str(p.id))
-		var row := HBoxContainer.new()
-		parent.add_child(row)
-		var name := _fitted_name(m.display_name if m != null else str(p.id), row, TEXT if p.alive else RED)
-		name.size_flags_horizontal = Control.SIZE_FILL
-		name.custom_minimum_size = Vector2(98, 0)
-		var bar := _bar(row, float(p.hp) / float(maxi(1, int(p.max_hp))), GREEN, 8)
-		var num := _label("", row, 13, MUTED)
-		num.custom_minimum_size = Vector2(70, 0)
+		var row := _box(parent, false, 8)
+		_face(str(p.id), row, 27).modulate = Color.WHITE if p.alive else Color(0.5, 0.42, 0.42)
+		var title := _wide(_say(_merc_name(str(p.id)), row, 14, Color.TRANSPARENT if p.alive else Kit.ROOM.BAD))
+		title.custom_minimum_size.x = 50 * k
+		title.size_flags_stretch_ratio = 0.8
+		var bar := _bar(row, float(p.hp) / float(maxi(1, int(p.max_hp))))
+		var num := _say("", row, 12.5, Kit.ROOM.MUTED)
+		num.custom_minimum_size.x = 58 * k
 		num.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		bars[str(p.id)] = [bar, num, name]
+		bars[str(p.id)] = [bar, num, title]
 	_live[key] = bars
 
 
@@ -1036,135 +1026,205 @@ func _build_node() -> void:
 	if not depth_place.is_empty():
 		layer = depth
 		place = depth_place
-	_title.text = "%s %d층 — %s" % [DungeonNodeMap.TYPE_MARKS.get(kind, ""), layer, place]
-	_subtitle.text = DungeonNodeMap.TYPE_NAMES.get(kind, "")
-	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 8)
-	_fill(root)
+	_window.set_title("%d층, %s" % [layer, place])
 	if e.battle != null:
-		var stage := BattleStage.new()
-		stage.name = "BattleStage"
-		root.add_child(stage)
-		stage.setup(e.battle, str(e.dungeon_id), place, kind == DungeonNodeMap.BOSS, depth)
-	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 22)
-	root.add_child(cols)
-	var lv := VBoxContainer.new()
-	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cols.add_child(lv)
-	_section("원정대", lv)
-	_party_bars(lv, "node_hp")
-	var rv := VBoxContainer.new()
-	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cols.add_child(rv)
-	if e.battle != null:
-		rv.size_flags_stretch_ratio = 1.32
-		_section("집중 공격  ·  다시 누르면 해제", rv)
-		var targets := GridContainer.new()
-		targets.columns = 2
-		rv.add_child(targets)
-		var target_buttons: Array[Button] = []
-		var battle: DungeonPanelBattle = e.battle
-		for index in battle.enemies.size():
-			var target := _button("", targets)
-			target.name = "FocusTarget%d" % index
-			target.toggle_mode = true
-			target.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			target.clip_text = true
-			target.add_theme_stylebox_override("pressed", _box(Color("604724"), Color("f3d083"), 6))
-			target.add_theme_color_override("font_pressed_color", Color("ffefc5"))
-			target.pressed.connect(func():
-				battle.set_focus_target(-1 if battle.focus_target == index else index)
-				_update_live())
-			target_buttons.append(target)
-		_live["enemy_targets"] = target_buttons
-		var skill_buttons := {}
-		for unit in battle.party:
-			if battle.next_skill(int(unit.slot)).is_empty():
-				continue
-			if skill_buttons.is_empty():
-				_section("스킬  ·  자동 사용 중에도 직접 발동 가능", rv)
-				var row := GridContainer.new()
-				row.columns = 2
-				row.name = "SkillButtons"
-				rv.add_child(row)
-				skill_buttons["row"] = row
-			var slot := int(unit.slot)
-			var skill_button := _button("", skill_buttons.row)
-			skill_button.name = "UseSkill%d" % slot
-			skill_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			skill_button.clip_text = true
-			skill_button.pressed.connect(func():
-				battle.use_skill(slot)
-				_update_live())
-			skill_buttons[slot] = skill_button
-		skill_buttons.erase("row")
-		_live["skill_buttons"] = skill_buttons
+		_build_battle(kind, place, depth)
 	else:
-		_live["compact"] = Vector2(894, 312 if e.state == e.State.IN_NODE else (438 if kind in [DungeonNodeMap.BATTLE, DungeonNodeMap.ELITE, DungeonNodeMap.BOSS] else 364))
-		if e.state == e.State.IN_NODE:
-			_section("탐색 중", rv)
-			_label(DungeonNodeMap.TYPE_HINTS.get(kind, ""), rv, 14, TEXT)
-			_live["event_bar"] = _bar(rv, 0.0, GOLD, 8)
-		elif not e.node_loot.is_empty():
-			_section("이곳에서 획득", rv)
+		_build_event(kind)
+
+
+func _build_battle(kind: String, place: String, depth: int) -> void:
+	var e := _exp()
+	var k := _window.k
+	var battle: DungeonPanelBattle = e.battle
+	var root := _box(_body, true, 12)
+	var hole := Kit.board(root, "Socket")
+	hole.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var stage := BattleStage.new()
+	stage.name = "BattleStage"
+	hole.add_child(stage)
+	stage.setup(battle, str(e.dungeon_id), place, kind == DungeonNodeMap.BOSS, depth)
+	stage.custom_minimum_size.y = 0
+	var low := _box(root, false, 10)
+	low.custom_minimum_size.y = 236 * k
+	var skills := {}
+	var bottles := []
+	var bars := {}
+	for p in e.party:
+		var unit := {}
+		for u in battle.party:
+			if str(u.merc_id) == str(p.id):
+				unit = u
+		_fighter(low, p, unit, bars, skills, bottles)
+	_live["node_hp"] = bars
+	_live["skill_buttons"] = skills
+	_live["bottles"] = bottles
+	var right := _box(low, true, 9)
+	right.custom_minimum_size.x = 286 * k
+	var sheet := Kit.board(right, "Paper")
+	sheet.theme = Kit.theme(Kit.PAGE, k)
+	sheet.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var column := _box(sheet, true, 3)
+	_say("먼저 노릴 적", column, 16, Color.TRANSPARENT, true).tooltip_text = "다시 누르면 풀립니다"
+	var roll := ScrollContainer.new()
+	roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(roll)
+	var list := _box(roll, true, 2)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var targets := []
+	for index in battle.enemies.size():
+		targets.append(_target_row(list, battle, index))
+	_live["enemy_targets"] = targets
+	var foot := _box(right, false, 8)
+	var map_b := _button("지도", foot, "", _set_view.bind(View.MAP))
+	map_b.name = "ViewRoute"
+	map_b.custom_minimum_size.y = 58 * k
+	map_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	map_b.add_theme_font_override("font", Kit.Style.head())
+	map_b.add_theme_font_size_override("font_size", maxi(12, roundi(17 * k)))
+	var retreat := _window.primary(foot, "철수", e.retreat_from_battle)
+	retreat.name = "BattleRetreat"
+	retreat.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	retreat.tooltip_text = "이번 전투를 그만두고 앞서 얻은 것을 들고 돌아갑니다."
+
+
+## 싸우는 한 사람: 얼굴과 체력, 바로 쓸 수 있는 스킬, 남은 포션.
+func _fighter(parent: Node, p: Dictionary, unit: Dictionary, bars: Dictionary, skills: Dictionary, bottles: Array) -> void:
+	var k := _window.k
+	var card := Kit.board(parent, "Card")
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var column := _box(card, true, 9)
+	var top := _box(column, false, 9)
+	_face(str(p.id), top, 62)
+	var words := _box(top, true, 2)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	var title := _wide(_say(_merc_name(str(p.id)), words, 17, Color.TRANSPARENT, true))
+	var number := _say("", words, 13, Kit.ROOM.MUTED)
+	bars[str(p.id)] = [_bar(words, 1.0), number, title]
+	if unit.is_empty():
+		return
+	var slot := int(unit.slot)
+	var skill: Dictionary = _exp().battle.next_skill(slot)
+	var cast := _box(column, false, 9)
+	cast.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	if skill.is_empty():
+		_say("쓸 스킬이 없습니다", cast, 13, Kit.ROOM.MUTED).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	else:
+		var b := _button("", cast)
+		b.name = "UseSkill%d" % slot
+		b.custom_minimum_size = Vector2.ONE * 62 * k
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		for state in ["normal", "hover", "pressed", "disabled"]:
+			b.add_theme_stylebox_override(state, Timber.box("socket" if state == "disabled" else "socket_on", k * 1.25))
+		var art := Kit.picture(b, Kit.skill_icon(str(skill.id), str(skill.kind)), Vector2.ZERO)
+		art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, roundi(6 * k))
+		var wait := _window.middle(_say("", b, 26, Kit.CREAM, true))
+		wait.set_anchors_preset(Control.PRESET_FULL_RECT)
+		wait.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		wait.add_theme_color_override("font_outline_color", Color("1a1010"))
+		wait.add_theme_constant_override("outline_size", maxi(4, roundi(6 * k)))
+		b.pressed.connect(func():
+			_exp().battle.use_skill(slot)
+			_update_live())
+		var lines := _box(cast, true, 1)
+		lines.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lines.alignment = BoxContainer.ALIGNMENT_CENTER
+		var skill_name := _wide(_say("", lines, 14.5, Color.TRANSPARENT, true))
+		var state_label := _wide(_say("", lines, 13, Kit.ROOM.MUTED))
+		skills[slot] = [b, art, wait, skill_name, state_label]
+	var bottle := _box(column, false, 7)
+	var hole := _window.socket(bottle, ItemIcons.texture_for("healing_potion"), 22)
+	bottles.append([_wide(_say("", bottle, 13, Kit.ROOM.MUTED)), hole, unit])
+
+
+func _target_row(parent: Node, battle: DungeonPanelBattle, index: int) -> Array:
+	var k := _window.k
+	var b := _button("", parent)
+	b.name = "FocusTarget%d" % index
+	b.toggle_mode = true
+	b.custom_minimum_size.y = 32 * k
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		b.add_theme_stylebox_override(state, Kit.Style.flat({"hover": Color("e6c78f", 0.6), "pressed": Color("dcb478"), "hover_pressed": Color("dcb478")}.get(state, Color.TRANSPARENT), 3 * k))
+	var row := _box(b, false, 8)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, roundi(6 * k))
+	var dot := Panel.new()
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dot.custom_minimum_size = Vector2.ONE * 15 * k
+	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(dot)
+	var title := _wide(_say(str(battle.enemies[index].name), row, 14))
+	title.size_flags_stretch_ratio = 1.3
+	var bar := _bar(row, 1.0, BLOOD)
+	b.pressed.connect(func():
+		battle.set_focus_target(-1 if battle.focus_target == index else index)
+		_update_live())
+	return [b, title, bar, dot]
+
+
+## 싸움이 아닌 곳, 또는 싸움이 끝난 자리.
+func _build_event(kind: String) -> void:
+	var e := _exp()
+	var k := _window.k
+	var busy: bool = e.state == e.State.IN_NODE
+	_live["size"] = SMALL
+	var root := _box(_body, false, 16)
+	var left := _box(root, true, 10)
+	left.custom_minimum_size.x = 292 * k
+	var art := _framed(left, load("res://ui/dungeon/%s.png" % (str(e.dungeon_id) if ResourceLoader.exists("res://ui/dungeon/%s.png" % e.dungeon_id) else "ne_ruins")))
+	art.self_modulate = Color(0.42, 0.4, 0.46)
+	var mark := Kit.picture(art, _glyph(kind), Vector2.ZERO)
+	mark.self_modulate = Color("f7e6bd")
+	mark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, roundi(26 * k))
+	var team := Kit.board(left, "Card")
+	var rows := _box(team, true, 6)
+	_party_bars(rows, "node_hp")
+	var right := _box(root, true, 10)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sheet := Kit.board(right, "Paper")
+	sheet.theme = Kit.theme(Kit.PAGE, k)
+	sheet.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var column := _box(sheet, true, 7)
+	if busy:
+		_say("살펴보는 중", column, 23, Color.TRANSPARENT, true)
+		_say(DungeonNodeMap.TYPE_HINTS.get(kind, ""), column, 15)
+		_live["event_bar"] = _bar(column, 0.0, AMBER, 14)
+	else:
+		_say("이곳에서 얻은 것" if not e.node_loot.is_empty() else "더 볼 것이 없습니다", column, 23, Color.TRANSPARENT, true)
+		if not e.node_loot.is_empty():
 			var flow := HFlowContainer.new()
-			rv.add_child(flow)
-			for k in e.node_loot:
-				_tag("%s ×%d" % [e.loot_name(k), int(e.node_loot[k])], flow, TEXT, str(k))
-		else:
-			_section("탐색 완료", rv)
-			_label("남은 포션  %d개" % e.potions_left(), rv, 14, TEXT)
-	if e.battle != null or e.state == e.State.NODE_DONE:
-		var log_side := lv if e.battle != null else root
-		_section("전투 기록" if kind in [DungeonNodeMap.BATTLE, DungeonNodeMap.ELITE, DungeonNodeMap.BOSS] else "기록", log_side)
+			column.add_child(flow)
+			for id in e.node_loot:
+				_prize(flow, str(id), int(e.node_loot[id]), 56, e.loot_name(str(id)))
 		var log := RichTextLabel.new()
 		log.bbcode_enabled = true
 		log.scroll_following = true
-		log.custom_minimum_size.y = 40.0
 		log.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		log.add_theme_font_size_override("normal_font_size", 13)
-		log.add_theme_color_override("default_color", Color("deded4"))
-		log_side.add_child(log)
+		log.add_theme_font_size_override("normal_font_size", maxi(12, roundi(13 * k)))
+		log.add_theme_color_override("default_color", Kit.PAGE.TEXT)
+		column.add_child(log)
 		_live["log"] = log
 		_live["log_count"] = -1
-	if e.state == e.State.NODE_DONE:
-		var box := PanelContainer.new()
-		box.add_theme_stylebox_override("panel", _box(Color("272c29"), GOLD, 12))
-		root.add_child(box)
-		var bh := HBoxContainer.new()
-		bh.add_theme_constant_override("separation", 14)
-		box.add_child(bh)
-		var bv := VBoxContainer.new()
-		bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bh.add_child(bv)
-		_label("다음 길을 고르세요." if e.can_continue() else "탐색을 마쳤습니다.", bv, 16, GOLD2)
-		var hint := _label("", bv, 14, TEXT)
-		_live["decide_hint"] = hint
-		var go := _button("계속 탐색", bh, "gold")
-		go.name = "ContinueExploring"
-		go.custom_minimum_size = Vector2(170, 42)
-		go.disabled = not e.can_continue()
-		go.pressed.connect(func():
-			if e.continue_on():
-				_set_view(View.MAP))
-		var home := _button("귀환", bh, "red")
-		home.name = "ReturnHome"
-		home.custom_minimum_size = Vector2(120, 42)
-		home.pressed.connect(func(): e.return_home())
-	else:
-		var foot := HBoxContainer.new()
-		foot.alignment = BoxContainer.ALIGNMENT_END
-		root.add_child(foot)
-		if e.battle != null:
-			var retreat := _button("전투 중 철수", foot, "red")
-			retreat.name = "BattleRetreat"
-			retreat.tooltip_text = "이번 전투를 중단하고 앞서 얻은 전리품을 들고 귀환합니다."
-			retreat.pressed.connect(func(): e.retreat_from_battle())
-		var map_b := _button("지도 보기", foot)
+	var foot := _box(right, false, 10)
+	if busy:
+		var map_b := _button("지도", foot, "", _set_view.bind(View.MAP))
 		map_b.name = "ViewRoute"
-		map_b.custom_minimum_size.x = 116
-		map_b.pressed.connect(func(): _set_view(View.MAP))
+		map_b.custom_minimum_size = Vector2(130, 50) * k
+		return
+	_live["decide_hint"] = _say("", right, 14, Kit.ROOM.MUTED)
+	right.move_child(_live["decide_hint"], 1)
+	var home := _button("마을로 돌아가기", foot, "", e.return_home)
+	home.name = "ReturnHome"
+	home.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	home.add_theme_font_override("font", Kit.Style.head())
+	home.add_theme_font_size_override("font_size", maxi(12, roundi(16 * k)))
+	var go := _window.primary(foot, "더 들어가기", func():
+		if e.continue_on():
+			_set_view(View.MAP))
+	go.name = "ContinueExploring"
+	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	go.disabled = not e.can_continue()
 
 
 func _place_name(id: int, kind: String) -> String:
@@ -1184,90 +1244,115 @@ func _place_name(id: int, kind: String) -> String:
 
 func _build_result() -> void:
 	var e := _exp()
+	var k := _window.k
 	var s: Dictionary = e.last_summary
 	var wiped := bool(s.get("wiped", false))
 	var late := bool(s.get("late", false))
 	var fallen: Array = s.get("fallen", [])
-	var survivors: Array = s.get("survivors", [])
-	var loot: Dictionary = s.get("loot", {})
+	var survivors: Array = s.get("survivors", []).filter(func(id): return _merc(str(id)) != null) if not wiped else []
+	var loot: Dictionary = s.get("loot", {}) if not wiped else {}
 	var fatigue := float(s.get("fatigue", 1.0))
-	_title.text = "원정대 전멸" if wiped else ("늦은 귀환" if late else "원정대 귀환")
-	_subtitle.text = "%s  ·  %d곳 탐색%s" % [e.dungeon_name(str(s.get("dungeon_id", ""))), int(s.get("nodes", 0)), "  ·  보스 처치" if s.get("boss", false) else ""]
-	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 12)
-	_fill(root)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root.add_child(scroll)
-	var report := VBoxContainer.new()
-	report.name = "ReturnReport"
-	report.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	report.add_theme_constant_override("separation", 9)
-	scroll.add_child(report)
+	_window.set_title("원정대 전멸" if wiped else ("늦은 귀환" if late else "원정대 귀환"))
+	var root := _box(_body, false, 18)
+	var left := _box(root, true, 8)
+	left.custom_minimum_size.x = 364 * k
+	var scene := _framed(left, load("res://ui/dungeon/gate.png"))
+	scene.self_modulate = Color(0.32, 0.34, 0.5) if wiped or late else Color.WHITE
+	# 뒤에 둘, 앞에 둘
+	var spots := [[0.33, 20.0, 176.0], [0.70, 18.0, 176.0], [0.16, 92.0, 142.0], [0.86, 90.0, 142.0]]
+	for i in range(mini(survivors.size(), spots.size()) - 1, -1, -1):
+		_figure(scene, str(survivors[i]), spots[i][0] if survivors.size() > 1 else 0.5, spots[i][1], spots[i][2])
+	var words := "아무도 돌아오지 못했습니다" if wiped else ("모두 돌아왔습니다" if fallen.is_empty() else "%d명이 돌아왔습니다" % survivors.size())
+	_wide(_say(words, left, 23, Kit.ROOM.BAD if wiped else Color.TRANSPARENT, true))
+	_say("%s에서 %d곳을 둘러봤습니다.%s" % [e.dungeon_name(str(s.get("dungeon_id", ""))), int(s.get("nodes", 0)), " 끝의 주인을 쓰러뜨렸습니다." if s.get("boss", false) else ""], left, 14, Kit.ROOM.MUTED).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var why := ""
 	if wiped:
-		_label("원정대가 모두 쓰러져 전리품을 잃었습니다.", report, 16, RED)
+		why = "들고 있던 것도 모두 잃었습니다."
 	elif late:
-		_label("밤이 시작되고 %d초 뒤에 돌아왔습니다. 룬을 제외한 전리품의 절반을 잃었습니다." % int(e.LATE_DELAY), report, 15, GOLD2).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		why = "밤이 되고 %d초 뒤에 닿았습니다. 룬을 뺀 전리품의 절반을 잃었습니다." % int(e.LATE_DELAY)
 	elif s.get("auto", false):
-		_label("철수 규칙에 따라 자동으로 귀환했습니다.", report, 15)
-	if not fallen.is_empty():
-		_section("사망  ·  망령 기록에 추가", report)
-		var names := PackedStringArray()
-		for id in fallen:
-			var fm := _merc(str(id))
-			names.append(fm.display_name if fm != null else str(id))
-		_label(", ".join(names), report, 16, RED).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		why = "정해 둔 대로 저절로 돌아왔습니다."
+	if why != "":
+		_say(why, left, 14, Kit.ROOM.BAD if wiped or late else Color.TRANSPARENT).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+	var right := _box(root, true, 11)
+	right.name = "ReturnReport"
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sheet := Kit.board(right, "Paper")
+	sheet.theme = Kit.theme(Kit.PAGE, k)
+	sheet.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var column := _box(sheet, true, 9)
 	if not wiped:
-		_section("가져온 전리품", report)
-		var flow := HFlowContainer.new()
-		flow.add_theme_constant_override("h_separation", 8)
-		flow.add_theme_constant_override("v_separation", 6)
-		report.add_child(flow)
+		_say("가져온 것", column, 23, Color.TRANSPARENT, true)
 		if loot.is_empty():
-			_label("없음", flow, 14, MUTED)
-		for k in loot:
-			_tag("%s ×%d" % [e.loot_name(k), int(loot[k])], flow, TEXT, str(k))
-	if not survivors.is_empty() and not wiped:
-		var hurt := PackedStringArray()
-		var returned := PackedStringArray()
-		for id in survivors:
-			var m := _merc(str(id))
-			if m == null:
-				continue
-			var hp := MercCare3D.hp(m)
-			returned.append("%s  %d/%d" % [m.display_name, hp, m.max_hp])
-			if hp < m.max_hp:
-				hurt.append("%s  %d/%d" % [m.display_name, hp, m.max_hp])
-		_section("오늘 밤 방어", report)
-		var hp_text := "전원 체력 양호" if hurt.is_empty() else "부상 %d명" % hurt.size()
-		var state := _label("%d명 복귀  ·  %s  ·  %s" % [survivors.size(), hp_text, "공격·이동 속도 −%d%%" % roundi((1.0 - fatigue) * 100) if fatigue < 1.0 else "피로 없음"], report, 15)
-		state.mouse_filter = Control.MOUSE_FILTER_PASS
-		state.tooltip_text = "\n".join(returned)
-		if not hurt.is_empty():
-			_label("     ".join(hurt), report, 14, GOLD2).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		if fatigue < 1.0 and not late and GameTime.get_phase() == GameTime.Phase.DAY:
-			_label("일몰 전에 목욕탕에서 피로를 풀 수 있습니다.", report, 14, MUTED)
-	var foot := HBoxContainer.new()
-	foot.alignment = BoxContainer.ALIGNMENT_END
-	root.add_child(foot)
-	var ok := _button("원정 준비로", foot)
-	ok.name = "PrepareAgain"
-	ok.custom_minimum_size = Vector2(132, 40)
-	ok.pressed.connect(func():
+			_say("빈손으로 돌아왔습니다.", column, 15)
+		else:
+			_loot_grid(column, loot, 88 if loot.size() <= 5 else 58, 5 if loot.size() <= 5 else 7, true)
+	if not fallen.is_empty():
+		_say("돌아오지 못한 사람", column, 23 if wiped else 17, Kit.PAGE.BAD, true)
+		var row := _box(column, false, 14)
+		for id in fallen:
+			var who := _box(row, true, 3)
+			_face(str(id), who, 84 if wiped else 44).modulate = Color(0.62, 0.6, 0.66)
+			_window.middle(_say(_merc_name(str(id)), who, 14))
+		_say("추모관의 기록부에 이름이 올랐습니다.", column, 14, Kit.PAGE.MUTED)
+	if not survivors.is_empty():
+		_tonight(right, survivors, fatigue, late)
+	var foot := _box(right, false, 10)
+	var again := func():
 		e.last_summary = {}
-		_set_view(View.PREP))
-	var town := _button("마을로", foot, "gold")
+		_set_view(View.PREP)
+	var plain := [["다시 준비", "PrepareAgain", again]]
+	if fatigue < 1.0 and not late and not wiped and GameTime.get_phase() == GameTime.Phase.DAY:
+		plain.push_front(["목욕탕으로", "GoToBath", func():
+			var care := get_tree().get_first_node_in_group("care_ui")
+			close()
+			if care != null:
+				care.open_section("bath")])
+	for entry in plain:
+		var b := _button(entry[0], foot, "", entry[2])
+		b.name = entry[1]
+		b.custom_minimum_size.y = 62 * k
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_override("font", Kit.Style.head())
+		b.add_theme_font_size_override("font_size", maxi(12, roundi(17 * k)))
+	var town := _window.primary(foot, "마을로", close)
 	town.name = "ReturnToVillage"
-	town.custom_minimum_size = Vector2(132, 40)
-	town.pressed.connect(close)
-	# 전리품과 부상자가 많은 날에도 다음 행동은 창 밖으로 밀리지 않는다.
-	var height := 310
-	if wiped:
-		height = 274
-	elif late or s.get("auto", false) or not fallen.is_empty() or fatigue < 1.0 or loot.size() > 5:
-		height = 418
-	_live["compact"] = Vector2(724, height)
+	town.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	town.size_flags_stretch_ratio = 1.3
+
+
+func _tonight(parent: Node, survivors: Array, fatigue: float, late: bool) -> void:
+	var card := Kit.board(parent, "Card")
+	var column := _box(card, true, 9)
+	var head := _box(column, false, 8)
+	_wide(_say("오늘 밤", head, 17, Color.TRANSPARENT, true))
+	if fatigue < 1.0:
+		_say("지쳐서 공격과 이동이 %d%% 느립니다" % roundi((1.0 - fatigue) * 100), head, 14, Kit.ROOM.BAD)
+	var row := _box(column, false, 10)
+	var hurt := PackedStringArray()
+	for id in survivors:
+		var m := _merc(str(id))
+		var cell := _box(row, false, 8)
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_face(m.id, cell, 52)
+		var lines := _box(cell, true, 1)
+		lines.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_wide(_say(m.display_name, lines, 15, Color.TRANSPARENT, true))
+		var ratio := MercCare3D.hp_ratio(m)
+		var wounded := MercCare3D.is_wounded(m)
+		_say("다침" if wounded else "괜찮음", lines, 13, Kit.ROOM.BAD if wounded else Kit.ROOM.MUTED)
+		_bar(lines, ratio, GREEN if ratio > 0.5 else AMBER, 8)
+		cell.tooltip_text = "체력 %d/%d" % [MercCare3D.hp(m), m.max_hp]
+		if wounded:
+			hurt.append(m.display_name)
+	var advice := PackedStringArray()
+	if fatigue < 1.0 and not late:
+		advice.append("목욕탕에서 씻으면 피로가 풀립니다.")
+	if not hurt.is_empty():
+		advice.append("다친 사람은 치료소에 누울 수 있습니다.")
+	if not advice.is_empty():
+		_wide(_say(" ".join(advice), column, 13.5, Kit.ROOM.MUTED))
 
 
 # ── 매 프레임 갱신 ───────────────────────────────────────────
@@ -1285,11 +1370,12 @@ func _update_live() -> void:
 	if _live.has("scouting"):
 		var exploration := get_node("/root/ExplorationManager")
 		var progress: float = exploration.get_progress(exploration.RUINS_REGION)
-		(_live.scouting as Label).text = "북동쪽 폐허 정찰 중  %d%%" % roundi(progress * 100)
+		(_live.scouting as Label).text = "%d%%" % roundi(progress * 100)
 		(_live.scout_progress as ProgressBar).value = progress
 	if _live.has("fit"):
 		var n: int = e.nodes_before_sunset(true)
-		(_live["fit"] as Label).text = "일몰 전 탐색 가능  약 %d곳" % mini(n, DungeonNodeMap.LAYERS)
+		(_live["fit"] as Label).text = "%d곳쯤" % mini(n, DungeonNodeMap.LAYERS)
+		(_live["until"] as Label).text = _clock(e.time_to_sunset())
 		var reason: String = e.depart_block_reason()
 		(_live["go"] as Button).disabled = reason != ""
 		var status: Label = _live["status"]
@@ -1300,13 +1386,13 @@ func _update_live() -> void:
 		var total: float = maxf(1.0, GameTime.get_phase_duration())
 		var left: float = e.time_to_sunset()
 		(_live["sun"] as ProgressBar).value = left / total
-		(_live["sun_line"] as Label).text = "일몰까지  %s" % _clock(left) if e.state != e.State.LATE else "해가 졌습니다"
-		(_live["potions"] as Label).text = "남은 포션  %d개" % e.potions_left()
+		(_live["sun_line"] as Label).text = _clock(left) if e.state != e.State.LATE else "해가 졌습니다"
+		(_live["potions"] as Label).text = "남은 포션 %d병" % e.potions_left()
 		var step: Label = _live["step"]
 		var home: Button = _live["home"]
 		var home_seconds: float = e.projected_return_seconds()
 		if home_seconds >= 0.0:
-			home.text = "지금 귀환  ·  " + _return_forecast(home_seconds, left)
+			home.text = "지금 귀환 · " + _return_forecast(home_seconds, left)
 			home.tooltip_text = "늦으면 전리품 절반(룬은 빼고)을 잃고 밤이 시작된 뒤 %d초 후에 합류합니다." % int(e.LATE_DELAY)
 		match e.state:
 			e.State.OUTBOUND:
@@ -1334,11 +1420,11 @@ func _update_live() -> void:
 		if id >= 0 and e.map != null:
 			var kind: String = e.map.node_type(id)
 			if e.map.is_revealed(id, e.current_layer()):
-				info.text = "%s   ·   %s" % [DungeonNodeMap.TYPE_NAMES[kind], DungeonNodeMap.TYPE_HINTS[kind]]
+				info.text = "%s · %s" % [DungeonNodeMap.TYPE_NAMES[kind], DungeonNodeMap.TYPE_HINTS[kind]]
 			else:
 				info.text = "한 층 더 가까워지면 이곳의 정체가 드러납니다."
 		elif e.state == e.State.CHOOSING:
-			info.text = "금색 길 끝에서 다음 목적지를 고르세요."
+			info.text = "붉은 길 끝에서 다음에 갈 곳을 고르세요"
 		else:
 			info.text = ""
 	for key in ["side_hp", "node_hp"]:
@@ -1355,25 +1441,39 @@ func _update_live() -> void:
 			(parts[0] as ProgressBar).value = float(hp) / float(maxi(1, int(p.max_hp)))
 			(parts[1] as Label).text = "%d/%d" % [hp, int(p.max_hp)] if p.alive and hp > 0 else "쓰러짐"
 	if _live.has("enemy_targets") and e.battle != null:
-		var targets: Array[Button] = _live["enemy_targets"]
-		for index in targets.size():
+		for index in _live["enemy_targets"].size():
+			var row: Array = _live["enemy_targets"][index]
 			var enemy: Dictionary = e.battle.enemies[index]
 			var focused: bool = e.battle.focus_target == index and enemy.alive
-			targets[index].text = "%s%s  %d/%d" % ["집중  " if focused else "", enemy.name, int(enemy.hp), int(enemy.max_hp)]
-			targets[index].tooltip_text = targets[index].text
-			targets[index].disabled = not enemy.alive
-			targets[index].set_pressed_no_signal(focused)
+			(row[0] as Button).disabled = not enemy.alive
+			(row[0] as Button).set_pressed_no_signal(focused)
+			(row[0] as Button).tooltip_text = "%s  %d/%d" % [enemy.name, int(enemy.hp), int(enemy.max_hp)]
+			(row[1] as Label).modulate.a = 1.0 if enemy.alive else 0.45
+			(row[2] as ProgressBar).value = float(enemy.hp) / maxf(1.0, float(enemy.max_hp))
+			if row[3].get_meta("on", not focused) != focused:
+				row[3].set_meta("on", focused)
+				var mark: StyleBoxFlat = Kit.Style.flat(BLOOD if focused else Color("f3dfb2"), 0, Color("2a1a12"), maxi(2, roundi(2.4 * _window.k)))
+				mark.set_corner_radius_all(ceili(8 * _window.k))
+				row[3].add_theme_stylebox_override("panel", mark)
 	if _live.has("skill_buttons") and e.battle != null:
-		var skill_buttons: Dictionary = _live["skill_buttons"]
-		for slot in skill_buttons:
+		for slot in _live["skill_buttons"]:
+			var parts: Array = _live["skill_buttons"][slot]
 			var unit: Dictionary = e.battle.party[slot]
 			var skill: Dictionary = e.battle.next_skill(slot)
 			var wait := float(skill.cd) / maxf(e.battle.pace, 0.001)   # 화면(실제) 초
-			var button: Button = skill_buttons[slot]
-			var ready := ("준비" if wait <= 0.0 else "%d초" % ceili(wait)) if unit.alive else "쓰러짐"
-			button.text = "%s  ·  %s  %s" % [ready, unit.name, skill.name]
-			button.tooltip_text = "%s  ·  %s  ·  %s" % [unit.name, skill.name, ready]
+			var button: Button = parts[0]
 			button.disabled = not unit.alive or wait > 0.0 or e.battle.is_over()
+			button.tooltip_text = "%s · 놔두면 저절로 씁니다" % skill.name
+			(parts[1] as TextureRect).texture = Kit.skill_icon(str(skill.id), str(skill.kind))
+			(parts[1] as TextureRect).self_modulate = Color(0.42, 0.4, 0.42) if button.disabled else Color.WHITE
+			(parts[2] as Label).text = str(ceili(wait)) if unit.alive and wait > 0.0 else ""
+			(parts[3] as Label).text = str(skill.name)
+			(parts[4] as Label).text = "쓰러짐" if not unit.alive else ("기다리는 중" if wait > 0.0 else "지금 쓰기")
+			(parts[4] as Label).add_theme_color_override("font_color", Kit.ROOM.BAD if not unit.alive else (Kit.ROOM.MUTED if wait > 0.0 else Kit.CREAM))
+		for bottle in _live["bottles"]:
+			var left_over: int = bottle[2].potions.size()
+			(bottle[0] as Label).text = "포션 %d병 남음" % left_over if left_over > 0 else "포션 없음"
+			(bottle[1] as Control).modulate = Color.WHITE if left_over > 0 else Color(0.5, 0.46, 0.46)
 	if _live.has("event_bar") and e.battle == null and e.state == e.State.IN_NODE:
 		(_live["event_bar"] as ProgressBar).value = 1.0 - e.timer / e.EVENT_TIME
 	if _live.has("log"):
@@ -1384,15 +1484,13 @@ func _update_live() -> void:
 			for l in lines:
 				if l.kind == "loot" and not e.node_loot.is_empty():
 					continue  # 전리품은 위의 획득 목록에 한 번만 표시한다.
-				var color: String = {"kill": "e7c98a", "death": "e8907a", "potion": "9fd0ff", "heal": "8fd18b", "loot": "e0c060", "warn": "ff9a6a", "end": "f4dfac"}.get(l.kind, "c8c1d2")
-				text += "[color=#8f8798]%s[/color]  [color=#%s]%s[/color]\n" % [l.time, color, l.text]
+				var color: String = {"kill": "8a4d1c", "death": "9c2f24", "potion": "2b5f92", "heal": "356b28", "loot": "8a5a14", "warn": "9c2f24", "end": "3a2016"}.get(l.kind, "3a2016")
+				text += "[color=#8d7252]%s[/color]  [color=#%s]%s[/color]\n" % [l.time, color, l.text]
 			(_live["log"] as RichTextLabel).text = text
 	if _live.has("decide_hint"):
 		var left: float = e.time_to_sunset()
 		var home_seconds: float = e.projected_return_seconds()
-		(_live["decide_hint"] as Label).text = "일몰까지 %s  ·  귀환 %s  ·  체력 %d%%" % [_clock(left), _return_forecast(home_seconds, left), roundi(e.party_hp_ratio() * 100)]
-	if _subtitle != null and _view == View.NODE and e.battle != null:
-		_subtitle.text = "자동 전투 · %d초 경과" % int(e.battle.shown_elapsed())
+		(_live["decide_hint"] as Label).text = "해 지기까지 %s  ·  돌아가는 데 %s  ·  체력 %d%%" % [_clock(left), _return_forecast(home_seconds, left), roundi(e.party_hp_ratio() * 100)]
 
 
 static func _return_forecast(seconds: float, until_sunset: float, estimated: bool = false) -> String:

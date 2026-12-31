@@ -237,7 +237,8 @@ func _process(delta: float) -> void:
 		_hold(torso, look, _lift, _tip, wave, beat)
 	else:
 		_gesture(_right, torso, talk if _seat == 3 else 0.33 * talk, 0.0, beat)
-	_gesture(_left, torso, 0.35 * talk if _seat == 3 else talk, wave, beat + 1.9)
+	var greet := 0.0 if _mug else attention * (1.0 - wave) * (0.34 + 0.07 * sin(beat * 0.9))   # 빈손이면 한 손을 들고 이야기한다
+	_gesture(_left, torso, maxf(greet, 0.35 * talk if _seat == 3 else talk), wave, beat + 1.9)
 
 
 func _hold(torso: Basis, look: Basis, lift: float, tip: float, wave: float, beat: float) -> void:

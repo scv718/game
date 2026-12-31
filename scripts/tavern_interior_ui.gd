@@ -5,6 +5,8 @@ class_name TavernInteriorUI
 const GROUP := "tavern_interior_ui"
 const Stage := preload("res://scripts/tavern_stage_3d.gd")
 const Art := preload("res://scripts/tavern_style.gd")
+const Kit := preload("res://scripts/window_kit.gd")
+const Frame := preload("res://scripts/shop_frame.gd")
 const SKILL_TEXT := {
 	"pierce": "일직선으로 %d명을 꿰뚫는다 (공격력 ×%.1f)",
 	"multi": "가까운 적 %d명에게 동시에 쏜다 (공격력 ×%.1f)",
@@ -17,21 +19,19 @@ const SKILL_TEXT := {
 
 var _stage := Stage.new()
 var _page := Control.new()
-var _panel := PanelContainer.new()
+var k := 1.0
+var _panel := Frame.new()
 var _title: Label
-var _role: Label
-var _emblem := Art.Crest.new()
-var _stats := RichTextLabel.new()
-var _values: Array[Label] = []
 var _hire: Button
+var _cost: HBoxContainer
 var _note: Label
 var _gold: Label
 var _capacity: Label
 var _today: Label
 var _level: Label
-var _header := HBoxContainer.new()
-var _footer := HBoxContainer.new()
-var _switcher := HBoxContainer.new()
+var _header := HBoxContainer.new()   # 간판과 살림판
+var _footer: PanelContainer
+var _switcher: PanelContainer
 var _step: Label
 var _hints: Label
 var _chars := {}
@@ -68,7 +68,6 @@ static func open_in(tree: SceneTree) -> TavernInteriorUI:
 func _ready() -> void:
 	add_to_group(GROUP)
 	add_to_group("blocks_world_input")
-	theme = preload("res://scripts/command_theme.gd").create()
 	texture_filter = TEXTURE_FILTER_LINEAR
 	hide()
 	mouse_filter = MOUSE_FILTER_STOP
@@ -90,7 +89,6 @@ func _ready() -> void:
 	_page.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_page)
 	_build_frame()
-	_build_panel()
 	resized.connect(_layout)
 	_layout()
 	_board = get_tree().get_first_node_in_group("recruitment_ui")
@@ -130,106 +128,71 @@ void fragment() {
 	_page.add_child(wash)
 	wash.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_page.add_child(_header)
-	_header.add_theme_constant_override("separation", 12)
-	Art.icon(_header, "mug", 29)
-	Art.label(_header, "주점", 26, Art.PAPER, true)
-	_level = Art.label(_header, "", 15, Art.GOLD, true)
-	_divider(_header)
-	_today = Art.label(_header, "", 15, Art.GOLD)
-	_spacer(_header)
-	Art.icon(_header, "people", 19)
-	_capacity = Art.label(_header, "", 15, Art.PAPER, true)
-	_divider(_header)
-	Art.icon(_header, "coin", 20)
-	_gold = Art.label(_header, "", 16, Art.GOLD, true)
-	_divider(_header)
-	Art.button(_header, "고용 게시판", "board", _open_board).name = "BoardButton"
-	Art.button(_header, "나가기", "door", close).name = "ExitButton"
-	_page.add_child(_footer)
-	_footer.add_theme_constant_override("separation", 14)
-	_note = Art.label(_footer, "", 16, Art.PAPER, true)
-	_note.add_theme_constant_override("outline_size", 4)
-	_note.add_theme_color_override("font_outline_color", Color("160e09"))
-	_spacer(_footer)
-	_hints = Art.label(_footer, "", 14, Art.SOFT)
-	_page.add_child(_switcher)
-	_switcher.add_theme_constant_override("separation", 10)
-	Art.button(_switcher, "", "back", _cycle.bind(-1)).name = "Previous"
-	_step = Art.label(_switcher, "", 16, Art.PAPER, true)
-	_step.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_step.custom_minimum_size.x = 86
-	Art.button(_switcher, "", "next", _cycle.bind(1)).name = "Next"
-
-
-func _build_panel() -> void:
-	_panel.name = "Dossier"
 	_page.add_child(_panel)
-	var fill := Art.box(Color("191619f7"), Art.RIM, 22, 4)
-	fill.shadow_color = Color("090605aa")
-	fill.shadow_size = 14
-	fill.shadow_offset = Vector2(-2, 5)
-	_panel.add_theme_stylebox_override("panel", fill)
-	Art.trim(_panel)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 14)
-	_panel.add_child(col)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 13)
-	col.add_child(row)
-	_emblem.custom_minimum_size = Vector2(48, 52)
-	_emblem.size_flags_vertical = SIZE_SHRINK_CENTER
-	row.add_child(_emblem)
-	var names := VBoxContainer.new()
-	names.add_theme_constant_override("separation", 0)
-	row.add_child(names)
-	_role = Art.label(names, "", 14, Art.GOLD, true)
-	_title = Art.label(names, "", 29, Art.PAPER, true)
-	_spacer(row)
-	var back := Art.button(row, "", "close", select.bind(""))
-	back.name = "CloseDetail"
-	back.tooltip_text = "주점으로 돌아가기  (Esc)"
-	var band := PanelContainer.new()
-	band.add_theme_stylebox_override("panel", Art.box(Color("352a23"), Color("634f3b"), 10, 2))
-	band.set_meta("keep_style", true)
-	col.add_child(band)
-	var numbers := HBoxContainer.new()
-	band.add_child(numbers)
-	for item in [["체력", "heart"], ["공격력", "blade"], ["공격 간격", "time"], ["사거리", "range"]]:
-		if not _values.is_empty():
-			_divider(numbers)
-		var cell := VBoxContainer.new()
-		cell.add_theme_constant_override("separation", 4)
-		cell.size_flags_horizontal = SIZE_EXPAND_FILL
-		numbers.add_child(cell)
-		var label := Art.label(cell, item[0], 13, Art.SOFT)
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		var pair := HBoxContainer.new()
-		pair.alignment = BoxContainer.ALIGNMENT_CENTER
-		cell.add_child(pair)
-		Art.icon(pair, item[1], 15)
-		_values.append(Art.label(pair, "", 17, Art.PAPER, true))
-	_stats.name = "SkillsAndCommand"
-	_stats.bbcode_enabled = true
-	_stats.size_flags_vertical = SIZE_EXPAND_FILL
-	_stats.add_theme_font_override("normal_font", Art.typeface())
-	_stats.add_theme_font_override("bold_font", Art.typeface(true))
-	_stats.add_theme_font_size_override("normal_font_size", 15)
-	_stats.add_theme_font_size_override("bold_font_size", 15)
-	_stats.add_theme_color_override("default_color", Art.PAPER)
-	_stats.add_theme_constant_override("line_separation", 5)
-	col.add_child(_stats)
-	_hire = Art.button(col, "고용", "", func(): hire(_selected), true)
-	_hire.name = "HireButton"
-	_hire.tooltip_text = "선택한 용병 고용  (Enter)"
-	_panel.hide()
+	_panel.name = "Dossier"
+	_panel.setup(select.bind(""))
+	_panel.close_button.name = "CloseDetail"
+	_panel.close_button.tooltip_text = "주점으로 돌아가기  (Esc)"
+	_title = _panel._title
 
 
-func _divider(parent: HBoxContainer) -> void:
-	var line := ColorRect.new()
-	line.custom_minimum_size = Vector2(1, 18)
-	line.size_flags_vertical = SIZE_SHRINK_CENTER
-	line.color = Color("ccac6e80")
-	parent.add_child(line)
+## 간판·살림판·안내판·넘김판. 배율이 바뀌면 다시 만든다.
+func _dress() -> void:
+	theme = Kit.theme(Kit.ROOM, k)
+	Kit.clear(_header)
+	for old in [_footer, _switcher]:
+		if old != null:
+			old.queue_free()
+	var sign_board := Kit.board(_header, "Sign")
+	var left := HBoxContainer.new()
+	left.add_theme_constant_override("separation", roundi(12 * k))
+	sign_board.add_child(left)
+	Kit.label(left, "주점", "Title")
+	var words := VBoxContainer.new()
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	words.add_theme_constant_override("separation", 0)
+	left.add_child(words)
+	_level = Kit.label(words, "", "Accent")
+	_today = Kit.label(words, "", "Small")
+	_spacer(_header)
+	var purse := Kit.board(_header, "Sign")
+	var right := HBoxContainer.new()
+	right.add_theme_constant_override("separation", roundi(14 * k))
+	purse.add_child(right)
+	Kit.label(right, "용병", "Small")
+	_capacity = Kit.label(right, "", "Num")
+	_gold = Kit.price(right, "gold", 0, k)
+	_button(right, "고용 게시판", _open_board).name = "BoardButton"
+	_button(right, "나가기", close).name = "ExitButton"
+	_footer = Kit.board(_page, "Sign")
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", roundi(24 * k))
+	_footer.add_child(foot)
+	_note = Kit.label(foot, "", "Head")
+	_note.add_theme_font_size_override("font_size", roundi(15 * k))
+	_hints = Kit.label(foot, "", "Small")
+	_switcher = Kit.board(_page, "Sign")
+	var pager := HBoxContainer.new()
+	pager.name = "Pager"
+	pager.add_theme_constant_override("separation", roundi(10 * k))
+	_switcher.add_child(pager)
+	_button(pager, "◀", _cycle.bind(-1)).name = "Previous"
+	_step = Kit.label(pager, "", "Head")
+	_step.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_step.custom_minimum_size.x = 76 * k
+	_button(pager, "▶", _cycle.bind(1)).name = "Next"
+	_footer.visible = _selected == ""
+	_switcher.visible = _selected != ""
+
+
+func _button(parent: Control, text: String, action: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = FOCUS_NONE
+	b.size_flags_vertical = SIZE_SHRINK_CENTER
+	b.pressed.connect(action)
+	parent.add_child(b)
+	return b
 
 
 func _spacer(parent: HBoxContainer) -> void:
@@ -242,23 +205,35 @@ func _spacer(parent: HBoxContainer) -> void:
 func _layout() -> void:
 	if size.x <= 0 or size.y <= 0:
 		return
-	var factor := clampf(minf(size.x / 1280.0, size.y / 720.0), 0.62, 1.65)
-	_page.scale = Vector2.ONE * factor
-	_page.size = size / factor
-	var rect := _page.size
-	_header.position = Vector2(28, 16)
-	_header.size = Vector2(rect.x - 56, 38)
-	_footer.position = Vector2(30, rect.y - 48)
-	_footer.size = Vector2(rect.x - 60, 30)
-	_panel.size = Vector2(clampf(rect.x * 0.35, 403.0, 465.0), minf(680, rect.y - 92))
-	_panel.position = Vector2(rect.x - _panel.size.x - 24, 70 + maxf(0, rect.y - 92 - _panel.size.y) * 0.5)
-	_switcher.position = Vector2((rect.x - _panel.size.x - 36 - _switcher.size.x) * 0.5, rect.y - 58)
+	_page.size = size
+	var fresh := Kit.scale_for(size)
+	if fresh != k or _footer == null:
+		k = fresh
+		_panel.place(size, k)
+		_dress()
+		_instructions()
+		if visible:
+			_update_cost()
+			if _selected != "":
+				_show_info(_selected)
+	_panel.place(size, k)
+	_header.position = Vector2(28, 18) * k
+	_header.size = Vector2(size.x - 56 * k, 0)
+	_place_notes.call_deferred()
 	if visible and not _selected.is_empty():
 		_stage.focus(_selected, _panel_span(), true)
 
 
+## 글 길이에 맞춰 아래 두 판을 놓는다.
+func _place_notes() -> void:
+	_footer.reset_size()
+	_footer.position = Vector2(28 * k, size.y - _footer.size.y - 24 * k)
+	_switcher.reset_size()
+	_switcher.position = Vector2((_panel.position.x - _switcher.size.x) * 0.5, size.y - _switcher.size.y - 24 * k)
+
+
 func _panel_span() -> float:
-	return (_panel.size.x + 36) * _page.scale.x
+	return size.x - _panel.position.x
 
 
 func is_open() -> bool:
@@ -454,21 +429,24 @@ func _update_cost() -> void:
 	var inn := get_node_or_null("/root/InnCapacity")
 	var res := get_node_or_null("/root/VillageResources")
 	var gold: int = res.get_amount("gold") if res != null else 0
-	_gold.text = "%d 골드" % gold
-	_capacity.text = "용병  %d / %d" % [roster.get_count() if roster else 0, inn.get_mercenary_capacity() if inn else 0]
+	_gold.text = str(gold)
+	_capacity.text = "%d / %d" % [roster.get_count() if roster else 0, inn.get_mercenary_capacity() if inn else 0]
 	var clock := _time()
-	_level.text = "Lv.%d" % SquadRoster3D._core_level(get_tree(), "tavern")
-	_today.text = "%d일차   ·   %s" % [clock.get_day_number() if clock else 1, "전투 진행 중" if clock and clock.get_phase() == clock.Phase.NIGHT else "낮"]
-	if not _chars.has(_selected):
+	_level.text = "레벨 %d" % SquadRoster3D._core_level(get_tree(), "tavern")
+	_today.text = "%d일차 %s" % [clock.get_day_number() if clock else 1, "전투 진행 중" if clock and clock.get_phase() == clock.Phase.NIGHT else "낮"]
+	_panel.refresh_wallet()
+	if not _chars.has(_selected) or not is_instance_valid(_hire):
 		return
 	var c: Dictionary = _chars[_selected].candidate
 	var block := hire_block(c)
 	_hire.disabled = block != ""
-	_hire.text = "고용하기     %d 골드" % int(c.cost)
+	_hire.text = "고용하기"
 	if block == "골드 부족":
-		_hire.text = "%d 골드  ·  %d 골드 부족" % [int(c.cost), int(c.cost) - gold]
+		_hire.text = "%d골드 부족" % (int(c.cost) - gold)
 	elif block != "":
-		_hire.text = "%d 골드  ·  %s" % [int(c.cost), block]
+		_hire.text = block
+	Kit.clear(_cost)
+	_panel.costs(_cost, {"gold": int(c.cost)})
 
 
 func _preview(id: String) -> void:
@@ -482,16 +460,17 @@ func _instructions() -> void:
 	if _toast <= 0.0:
 		if _chars.has(_hover):
 			var c: Dictionary = _chars[_hover].candidate
-			_note.text = "%s    ·    %s %s    ·    %d 골드" % [c.name, MercCandidates.GRADE_NAMES[c.grade], MercenaryData.CLASS_NAMES_KO[c.merc_class], c.cost]
+			_note.text = "%s, %s %s, %d골드" % [c.name, MercCandidates.GRADE_NAMES[c.grade], MercenaryData.CLASS_NAMES_KO[c.merc_class], c.cost]
 		elif _hover == Stage.BOARD:
-			_note.text = "고용 게시판    ·    오늘의 용병을 한눈에 비교합니다."
+			_note.text = "고용 게시판: 오늘 온 용병을 한눈에 비교합니다"
 		elif _hover == Stage.KEEP:
-			_note.text = "주점 주인    ·    클릭하면 고용 게시판을 엽니다."
+			_note.text = "주점 주인: 누르면 고용 게시판을 엽니다"
 		elif _chars.is_empty():
-			_note.text = "오늘은 더 고용할 용병이 없습니다."
+			_note.text = "오늘은 더 고용할 용병이 없습니다"
 		else:
-			_note.text = "오늘의 용병  %d명    ·    인물을 클릭해 살펴보세요." % _chars.size()
-	_hints.text = "←  →  용병 선택      B  게시판      Esc  나가기" if _chars.size() else "B  게시판      Esc  나가기"
+			_note.text = "오늘 온 용병 %d명, 눌러서 살펴보세요" % _chars.size()
+	_hints.text = "← → 용병 고르기    B 게시판    Esc 나가기" if _chars.size() else "B 게시판    Esc 나가기"
+	_place_notes.call_deferred()
 
 
 func select(id: String) -> void:
@@ -508,7 +487,7 @@ func select(id: String) -> void:
 	if id != "":
 		_show_info(id)
 		_panel.modulate.a = 0.0
-		_panel_tween = create_tween()
+		_panel_tween = create_tween().set_parallel()
 		_panel_tween.tween_property(_panel, "modulate:a", 1.0, 0.2)
 	_stage.focus(id, _panel_span())
 
@@ -519,21 +498,97 @@ func _show_info(id: String) -> void:
 		return
 	var c: Dictionary = _chars[id].candidate
 	var kind := int(c.merc_class)
-	var tint := Color(MercCandidates.GRADE_COLORS[c.grade]).lightened(0.2)
-	_title.text = str(c.name)
-	_role.text = "%s   ·   %s" % [MercCandidates.GRADE_NAMES[c.grade], MercenaryData.CLASS_NAMES_KO[kind]]
-	_role.add_theme_color_override("font_color", tint)
-	_emblem.set_mark(Art.symbol(Art.CLASS_ICONS[kind]), tint)
-	_step.text = "%d   /   %d" % [_chars.keys().find(id) + 1, _chars.size()]
-	_switcher.reset_size()
-	_switcher.position.x = (_page.size.x - _panel.size.x - 36 - _switcher.size.x) * 0.5
-	_switcher.get_node("Previous").disabled = _chars.size() <= 1
-	_switcher.get_node("Next").disabled = _chars.size() <= 1
+	_step.text = "%d / %d" % [_chars.keys().find(id) + 1, _chars.size()]
+	for b in ["Previous", "Next"]:
+		_switcher.get_node("Pager/" + b).disabled = _chars.size() <= 1
+	_place_notes.call_deferred()
+	_panel.set_title(str(c.name))
+	_panel.set_wallet(["gold"])
+	Kit.clear(_panel.body)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", roundi(12 * k))
+	_panel.body.add_child(column)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", roundi(10 * k))
+	column.add_child(top)
+	var role := VBoxContainer.new()
+	role.alignment = BoxContainer.ALIGNMENT_CENTER
+	role.add_theme_constant_override("separation", 0)
+	role.size_flags_horizontal = SIZE_EXPAND_FILL
+	top.add_child(role)
+	Kit.label(role, MercenaryData.CLASS_NAMES_KO[kind], "Title")
+	var element := ElementSkills3D.element_of_look(str(c.look))
+	Kit.label(role, MercCandidates.GRADE_NAMES[c.grade] + ("" if element.is_empty() else ", %s 속성" % ElementSkills3D.ELEMENT_NAMES[element]), "Accent").add_theme_color_override("font_color", Color(MercCandidates.GRADE_COLORS[c.grade]).lightened(0.25))
 	var data := _numbers(c)
-	for i in _values.size():
-		_values[i].text = data[i]
-	_stats.text = info_text(c, true)
-	_stats.scroll_to_line(0)
+	var names := ["체력", "공격력", "공격 간격", "사거리"]
+	for i in 4:
+		var hole := Kit.board(top, "Socket")
+		hole.custom_minimum_size = Vector2(92, 66) * k
+		var cell := VBoxContainer.new()
+		cell.alignment = BoxContainer.ALIGNMENT_CENTER
+		cell.add_theme_constant_override("separation", 0)
+		hole.add_child(cell)
+		_panel.middle(Kit.label(cell, names[i], "Small"))
+		_panel.middle(Kit.label(cell, data[i], "Num"))
+	var sheet: VBoxContainer = _panel.paper(column)
+	Kit.label(sheet, CLASS_DESC[kind], "", true)
+	if c.has("traits") and not c.traits.is_empty():
+		_panel.rule(sheet)
+		Kit.label(sheet, "타고난 성격", "Head")
+		for trait_id in c.traits:
+			var entry: Array = MercCandidates.TRAITS.TRAITS[trait_id]
+			var line := HBoxContainer.new()
+			sheet.add_child(line)
+			var name_label := Kit.label(line, entry[0])
+			name_label.custom_minimum_size.x = 116 * k
+			name_label.add_theme_color_override("font_color", Color(MercCandidates.TRAITS.INK[entry[1]]))
+			Kit.label(line, entry[2], "Small", true).size_flags_vertical = SIZE_SHRINK_CENTER
+	_panel.rule(sheet)
+	Kit.label(sheet, "스킬", "Head")
+	var slots := ElementSkills3D.slots_for(MercCandidates.to_mercenary(c))
+	for slot in slots:
+		var def: Dictionary = slot.def
+		var passive := str(def.get("kind", "")) == "passive"
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", roundi(12 * k))
+		sheet.add_child(row)
+		_panel.socket(row, Kit.skill_icon(str(slot.id), str(def.get("kind", ""))), 36, false)
+		var words := VBoxContainer.new()
+		words.alignment = BoxContainer.ALIGNMENT_CENTER
+		words.size_flags_horizontal = SIZE_EXPAND_FILL
+		words.add_theme_constant_override("separation", 0)
+		row.add_child(words)
+		Kit.label(words, str(def.name)).add_theme_font_override("font", Kit.Style.head())
+		Kit.label(words, load("res://scripts/merc_detail_window_3d.gd")._skill_details(def, passive), "Small", true)
+		Kit.label(row, "레벨 %d" % int(slot.unlock) if int(slot.unlock) > 1 else "처음부터", "Small").size_flags_vertical = SIZE_SHRINK_CENTER
+	if slots.is_empty():
+		Kit.label(sheet, "가진 스킬이 없습니다", "Small")
+	_panel.rule(sheet)
+	Kit.label(sheet, "부대장을 맡으면", "Head")
+	Kit.label(sheet, _leader_words(str(c.grade)))
+	if MercenaryData.class_is_shooter(kind):
+		Kit.label(sheet, "감시탑에 세우면 사거리 %.0f" % (RangedSkills3D.TOWER_ARCHER_RANGE if kind == MercenaryData.MercClass.ARCHER else RangedSkills3D.TOWER_RANGE), "Small")
+	var foot := Kit.board(column, "Card")
+	var last := HBoxContainer.new()
+	last.add_theme_constant_override("separation", roundi(20 * k))
+	foot.add_child(last)
+	var roster := get_node_or_null("/root/MercenaryRoster")
+	var inn := get_node_or_null("/root/InnCapacity")
+	var room := VBoxContainer.new()
+	room.add_theme_constant_override("separation", 0)
+	room.alignment = BoxContainer.ALIGNMENT_CENTER
+	last.add_child(room)
+	Kit.label(room, "여관 자리", "Small")
+	Kit.label(room, "%d / %d" % [roster.get_count() if roster else 0, inn.get_mercenary_capacity() if inn else 0], "Num")
+	var gap := Control.new()
+	gap.size_flags_horizontal = SIZE_EXPAND_FILL
+	last.add_child(gap)
+	_cost = HBoxContainer.new()
+	last.add_child(_cost)
+	_hire = _panel.primary(last, "고용하기", func(): hire(_selected))
+	_hire.name = "HireButton"
+	_hire.tooltip_text = "선택한 용병 고용  (Enter)"
+	_hire.custom_minimum_size.x = 250 * k
 	_update_cost()
 
 
@@ -603,16 +658,20 @@ func info_text(c: Dictionary, detail_only := false) -> String:
 		lines.append("[color=%s]없음 (레어 등급부터 스킬을 쓴다)[/color]" % dim)
 	else:
 		lines.append("[color=%s]없음 · 근접 전투[/color]" % dim)
+	lines.append("")
+	lines.append("[b][color=#edc585]부대장 효과[/color][/b]")
+	lines.append(_leader_words(grade))
+	if not detail_only:
+		lines.append("고용 비용  골드 %d" % int(c.cost))
+	return "\n".join(lines)
+
+
+func _leader_words(grade: String) -> String:
 	var bonus: Array = SquadRoster3D.GRADE_BONUS.get(grade, SquadRoster3D.GRADE_BONUS["common"])
 	var ranks := maxi(0, SquadRoster3D._core_level(get_tree(), "tavern") - 1)
 	var health := float(bonus[0]) + float(SquadRoster3D.LEADER_BONUS_STEP.hp_mult) * ranks
 	var attack := int(bonus[1]) + int(SquadRoster3D.LEADER_BONUS_STEP.attack) * ranks
-	lines.append("")
-	lines.append("[b][color=#edc585]부대장 효과[/color][/b]")
-	lines.append("병사 체력 +%d%%   ·   병사 공격력 +%d" % [roundi(health * 100.0), attack])
-	if not detail_only:
-		lines.append("고용 비용  골드 %d" % int(c.cost))
-	return "\n".join(lines)
+	return "병사 체력 +%d%%, 병사 공격력 +%d" % [roundi(health * 100.0), attack]
 
 
 static func _skill_desc(skill: Dictionary) -> String:
@@ -654,7 +713,7 @@ func hire(id: String) -> bool:
 	_busy = false
 	if ok:
 		_toast = 2.8
-		_note.text = "%s 합류   ·   %d 골드를 지불했습니다." % [str(c.name), int(c.cost)]
+		_note.text = "%s 합류, %d골드를 냈습니다" % [str(c.name), int(c.cost)]
 		select("")
 	refresh()
 	return ok

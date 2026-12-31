@@ -12,6 +12,7 @@ const Kit := preload("res://scripts/window_kit.gd")
 const Style := preload("res://scripts/board_style.gd")
 const Icons := preload("res://scripts/item_icons.gd")
 const Events := preload("res://scripts/road_events.gd")
+const GOLD_ICON := preload("res://ui/icons/items/gold.png")
 const PARTY_ICON := preload("res://ui/icons/dock_mercenary.png")
 const ART := "res://ui/maps/continent.webp"
 const ART_SIZE := Vector2(3200, 2300)
@@ -1020,7 +1021,7 @@ func _draw_caravan() -> void:
 	var at := to_screen(_caravan_line[int(part * (_caravan_line.size() - 1))]) - Vector2(0, 16 * k)
 	draw_circle(at, 15 * k, Color("5c3416"))
 	draw_circle(at, 12.5 * k, PAPER)
-	draw_texture_rect(Icons.texture_for("gold"), Rect2(at - Vector2.ONE * 9 * k, Vector2.ONE * 18 * k), false)
+	draw_texture_rect(GOLD_ICON, Rect2(at - Vector2.ONE * 9 * k, Vector2.ONE * 18 * k), false)
 
 
 ## 이름은 화면 크기로 그린다. 중요한 곳부터 놓고, 이미 놓은 이름과 겹치면 뺀다(확대하면 나온다).

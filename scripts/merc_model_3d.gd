@@ -1079,6 +1079,37 @@ static func grade(mi: MeshInstance3D, outline: ShaderMaterial, lit := false) -> 
 	return mats
 
 
+## 창에서 크게 볼 때: 주점 손님과 같은 빛을 쓰고 외곽선을 가늘게 한다.
+func show_close(line: float) -> void:
+	for mat in _mats:
+		mat.shader = _graded_shader(true)
+	var outline := _mats[0].next_pass as ShaderMaterial   # 몸과 무기가 함께 쓰는 재질
+	outline.set_shader_parameter("width", outline.get_shader_parameter("width") * line)
+
+
+## 왼손에 방패나 활을 들었는지.
+func left_handed() -> bool:
+	return _rig.has("shield_hand") or _rig.weapon_hand.bone == "L_Hand"
+
+
+## 첫 자세를 바로 잡고, 손에 든 무기가 옆(right의 양쪽)과 위로 어디까지 가는지 잰다.
+func weapon_reach(right: Vector3, up: Vector3) -> Vector2:
+	_player.advance(0.0)
+	_skel.force_update_all_bone_transforms()
+	for node in _skel.get_children():
+		if node is BoneAttachment3D:
+			node.on_skeleton_update()
+	_upright()
+	var reach := Vector2.ZERO
+	for hand in _skel.find_children("*", "BoneAttachment3D", false, false):
+		for mesh: MeshInstance3D in hand.find_children("*", "MeshInstance3D", true, false):
+			if mesh.is_visible_in_tree():
+				for i in 8:
+					var tip := mesh.global_transform * mesh.get_aabb().get_endpoint(i)
+					reach = reach.max(Vector2(absf(tip.dot(right)), tip.dot(up)))
+	return reach
+
+
 static func _outline_material(width: float) -> ShaderMaterial:
 	if _outline_shader == null:
 		_outline_shader = Shader.new()
@@ -1107,7 +1138,15 @@ static func _graded_shader(lit := false) -> Shader:
 	if lit:
 		if _graded_lit == null:
 			_graded_lit = Shader.new()
-			_graded_lit.code = _graded_shader().code.replace("render_mode unshaded;", "")
+			# 방의 조명을 그대로 받으면 그림자가 얼굴을 가르고 차폐 음영이 점무늬로 번진다.
+			# 손으로 칠한 텍스처를 살리도록 음영은 옅은 두 단계로 직접 칠하고,
+			# 방의 필름 색조(흰색 5.4)를 거꾸로 풀어 피부가 회색으로 뜨지 않게 한다.
+			_graded_lit.code = _graded_shader().code.replace("ALBEDO = clamp(c, 0.0, 1.0);", """float key = smoothstep(-0.35, 0.45, dot(NORMAL, normalize(vec3(-0.45, 0.62, 0.64))));
+	c = clamp(c / gain, 0.0, 1.0) * mix(vec3(0.86, 0.76, 0.78), vec3(1.0, 0.975, 0.93), key) * 0.82;
+	vec3 y = c * 0.8642 + 0.0333;
+	vec3 b = 0.6 * (0.1 - y);
+	vec3 a = 0.88 * (1.0 - y);
+	ALBEDO = (sqrt(max(b * b - 4.0 * a * 0.2 * (0.01 - 0.3 * y), 0.0)) - b) / (2.0 * a);""")
 		return _graded_lit
 	if _graded == null:
 		_graded = Shader.new()

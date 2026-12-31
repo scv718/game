@@ -169,7 +169,7 @@ func _layout_window() -> void:
 	var right := Kit.page_rect(book, k, 1)
 	_region_panel.position = right.position
 	_region_panel.size = right.size
-	_view_switch.add_theme_stylebox_override("panel", Style.flat(Kit.PAGE.BG, 3 * k, Color("6b4a2c"), maxi(1, roundi(2 * k))))
+	_view_switch.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	_view_switch.reset_size()
 	_position_switch(book)
 	for b in _view_switch.get_child(0).get_children():

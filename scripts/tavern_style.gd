@@ -1,6 +1,7 @@
 extends RefCounted
 
-## 실내와 고용 게시판이 함께 쓰는 황동 장식·서체·직업 문장.
+## 실내와 고용 게시판이 함께 쓰는 서체·직업 문장·색.
+const Kit := preload("res://scripts/window_kit.gd")
 const INK := Color("171316")
 const PAPER := Color("fff2d7")
 const GOLD := Color("edc585")
@@ -28,17 +29,10 @@ const LINES := {
 	"next": "M9 4l8 8-8 8",
 }
 static var _icons := {}
-static var _fonts := {}
 
 
 static func typeface(bold := false) -> Font:
-	if not _fonts.has(bold):
-		var font := SystemFont.new()
-		font.font_names = PackedStringArray(["Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR"])
-		font.font_weight = 700 if bold else 500
-		font.oversampling = 2.0
-		_fonts[bold] = font
-	return _fonts[bold]
+	return Kit.Style.head() if bold else Kit.Style.BODY
 
 
 static func symbol(key: String) -> Texture2D:
@@ -85,82 +79,3 @@ static func icon(parent: Node, key: String, px: int, ink := GOLD) -> TextureRect
 	image.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	parent.add_child(image)
 	return image
-
-
-static func button(parent: Node, caption: String, key: String, action: Callable, primary := false) -> Button:
-	var b := Button.new()
-	b.text = caption
-	style_button(b, key, primary)
-	parent.add_child(b)
-	b.pressed.connect(action)
-	return b
-
-
-static func style_button(b: Button, key: String, primary := false) -> void:
-	var caption := b.text
-	b.focus_mode = Control.FOCUS_NONE
-	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	b.add_theme_font_override("font", typeface(true))
-	b.add_theme_font_size_override("font_size", 15 if not primary else 18)
-	b.add_theme_constant_override("h_separation", 8)
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		var ink := Color("29190b") if primary else PAPER
-		var fill := Color("d7aa65") if primary else Color("231b18e6")
-		var line := Color("ffe4a2") if primary else Color("926e47")
-		match state:
-			"hover":
-				fill = Color("f6cf8b") if primary else Color("503321")
-				line = GOLD
-			"pressed":
-				fill = Color("c68d43") if primary else INK
-			"disabled":
-				fill = Color("362e29")
-				ink = Color("c6b9a9")
-				line = Color("665342")
-		var style := box(fill, line, 5)
-		style.content_margin_left = 12 if caption != "" else 7
-		style.content_margin_right = style.content_margin_left
-		b.add_theme_stylebox_override(state, style)
-		var suffix: String = "" if state == "normal" else "_" + state
-		b.add_theme_color_override("font" + suffix + "_color", ink)
-		b.add_theme_color_override("icon_" + state + "_color", ink if primary else GOLD)
-	if not key.is_empty():
-		b.icon = symbol(key)
-		b.add_theme_constant_override("icon_max_width", 19)
-		if caption.is_empty():
-			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	b.custom_minimum_size.y = 46 if primary else 35
-	if not primary:
-		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-
-
-## 금속 띠의 양 끝을 짧은 금선과 못으로 마감한다.
-static func trim(control: Control) -> void:
-	control.set_meta("keep_style", true)
-	control.draw.connect(func():
-		var edge := control.size
-		var tint := Color("cdab71b9")
-		for delta in [Vector2.ONE, -Vector2.ONE, Vector2(1, -1), Vector2(-1, 1)]:
-			var p: Vector2 = (Vector2.ONE - delta) * edge * 0.5 + delta * 6
-			control.draw_polyline(PackedVector2Array([p + Vector2(23 * delta.x, 0), p + Vector2(6 * delta.x, 0), p + Vector2(0, 6 * delta.y), p + Vector2(0, 23 * delta.y)]), tint, 1, true)
-			control.draw_circle(p, 1.3, tint, true, -1, true)
-	)
-
-
-class Crest extends Control:
-	var mark: Texture2D
-	var tint: Color
-
-	func set_mark(image: Texture2D, ink: Color) -> void:
-		mark = image
-		tint = ink
-		queue_redraw()
-
-	func _draw() -> void:
-		if mark == null:
-			return
-		var points := PackedVector2Array([Vector2(2, 5), Vector2(24, 1), Vector2(46, 5), Vector2(44, 33), Vector2(39, 41), Vector2(24, 50), Vector2(9, 41), Vector2(4, 33), Vector2(2, 5)])
-		draw_colored_polygon(points, tint.darkened(0.75))
-		draw_polyline(points, tint.darkened(0.15), 1.5, true)
-		draw_colored_polygon(PackedVector2Array([points[1], points[2], points[3], points[4], points[5]]), Color(tint, 0.08))
-		draw_texture_rect(mark, Rect2(10, 10, 28, 28), false, tint)

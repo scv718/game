@@ -54,9 +54,8 @@ static func box(fill: Color, edge: Color, margin: int = 8) -> StyleBoxFlat:
 	style.bg_color = fill
 	style.border_color = edge
 	style.set_border_width_all(1)
-	style.set_corner_radius_all(2)
+	style.set_corner_radius_all(3)
 	style.set_content_margin_all(margin)
-	style.anti_aliasing = false
 	return style
 
 ## 창·패널 공통 바탕.

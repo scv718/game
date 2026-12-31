@@ -167,7 +167,10 @@ func _build_layout() -> void:
 	_close_button.text = "×"
 	_close_button.tooltip_text = "닫기 (Esc)"
 	_close_button.focus_mode = Control.FOCUS_NONE
-	_tabs.tab_changed.connect(func(idx): _card.visible = idx == 0)
+	_close_button.theme_type_variation = "Round"
+	_tabs.tab_changed.connect(func(idx):
+		_card.visible = idx == 0
+		_size_panel())
 	get_viewport().size_changed.connect(_fit_panel)
 	_fit_panel()
 
@@ -181,12 +184,13 @@ func _fit_panel() -> void:
 	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	panel.add_theme_stylebox_override("panel", theme.get_stylebox("panel", "Board"))
 	panel.position = Vector2(view.x - width - 28 * k, 64 * k)
-	panel.size = Vector2(width, view.y - 92 * k)
+	panel.size.x = width
+	_size_panel()
 	for side in ["left", "right", "top", "bottom"]:
 		panel.get_node("Margin").add_theme_constant_override("margin_" + side, roundi(18 * k))
 	_close_button.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_close_button.size = Vector2(40, 38) * k
-	_close_button.position = Vector2(width - 58 * k, 20 * k)
+	_close_button.size = Vector2.ONE * 36 * k
+	_close_button.position = Vector2(width - 24 * k, -12 * k)
 	_level_table.add_theme_constant_override("h_separation", roundi(26 * k))
 	(_facility_list.get_parent() as Control).custom_minimum_size.y = 150 * k
 	_upgrade_button.custom_minimum_size = Vector2(200, 0) * k
@@ -204,6 +208,13 @@ func _fit_panel() -> void:
 	if is_visible_in_tree():
 		_studio.arrange(panel.position.x)
 		_refresh_mercenaries()
+
+
+## 명단은 방 수만큼만, 다른 쪽은 화면 높이만큼 편다.
+func _size_panel() -> void:
+	var full := get_viewport_rect().size.y - 92 * k
+	var rooms := maxi(InnCapacity.get_mercenary_capacity(), MercenaryRoster.get_count())
+	$Panel.size.y = minf(full, (100 + 84 * rooms) * k) if _tabs.current_tab == 0 else full
 
 
 func _place_card() -> void:
@@ -327,7 +338,7 @@ func _person(m: MercenaryData, feet: Vector2, tall: float, front: bool) -> void:
 	b.tooltip_text = m.display_name + ("  부상" if MercCare3D.is_wounded(m) else "")
 	b.size = Vector2(width, tall + 30 * k)
 	b.position = feet - Vector2(b.size.x / 2, tall)
-	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if figure != null and figure.get_width() > 120 else CanvasItem.TEXTURE_FILTER_NEAREST
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if figure != null and figure.get_width() > 120 else CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	b.draw.connect(_draw_person.bind(b, figure, m.display_name, MercCare3D.is_wounded(m), tall, front))
 	b.pressed.connect(func():
 		if front:
@@ -550,9 +561,9 @@ func _refresh_mercenaries() -> void:
 	_refresh_summary()
 	_seat_people()
 	Kit.clear(_mercenary_list)
+	_size_panel()
 	if MercenaryRoster.get_count() == 0:
 		Kit.label(_mercenary_list, "보유 용병 없음")
-		return
 	for m in MercenaryRoster.get_mercenaries():
 		var card := PanelContainer.new()
 		card.name = "Room_" + m.id
@@ -566,8 +577,8 @@ func _refresh_mercenaries() -> void:
 		select.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		select.icon = Style.portrait(Kit.look_of(get_tree(), m.id))
 		select.expand_icon = true
-		select.add_theme_constant_override("icon_max_width", roundi(44 * k))
-		select.custom_minimum_size = Vector2(0, 51 * k)
+		select.add_theme_constant_override("icon_max_width", roundi(58 * k))
+		select.custom_minimum_size = Vector2(0, 60 * k)
 		select.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		select.clip_text = true
 		select.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -593,6 +604,12 @@ func _refresh_mercenaries() -> void:
 		detail_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		detail_button.pressed.connect(_open_detail.bind(m.id))
 		row.add_child(detail_button)
+	for i in InnCapacity.get_mercenary_capacity() - MercenaryRoster.get_count():
+		var room := PanelContainer.new()
+		room.custom_minimum_size.y = 76 * k
+		room.modulate.a = 0.6
+		_mercenary_list.add_child(room)
+		Kit.label(room, "빈 방", "Small").horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_mark_guest()
 
 

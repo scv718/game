@@ -90,25 +90,25 @@ func _run() -> void:
 	_check(not ui.elite_panel.visible, "day hides the mercenary portrait column")
 	ui.toggle_elites()
 	ui._layout()
-	_check(ui.elite_panel.visible, "mercenary button opens the portrait column by day")
+	_check(ui.elites_visible() and ui._field.visible, "deployment view keeps the edge portraits by day")
 	ui.toggle_elites()
 	ui._layout()
 	_check(not ui.elite_panel.visible and not ui.gate_summary.visible, "town hides combat controls")
-	_check(ui.top.position.y == 0 and ui.dock.get_rect().end.y > root.size.y - 40 and ui.dock.get_rect().end.x > root.size.x - 40, "clock hangs from the top and commands sit in the bottom right corner")
+	_check(ui._field.visible and ui._field.watch.clock.get_global_rect().position.y < 40 and ui._field.nav.bar[4].get_global_rect().end.x > root.size.x - 60, "clock hangs from the top and commands sit in the bottom right corner")
 	_check(ui.resource_labels.gold.text == str(resources.get_amount("gold")), "PC resource strip reads the live balance")
-	_check(ui.report.is_visible_in_tree() and ui.report.text.begins_with("오늘 밤"), "day checklist ends with the raid forecast")
+	_check(ui._field.board.day.is_visible_in_tree() and ui._field.board._rows.any(func(r): return r[0] == "report" and String(r[2]).begins_with("오늘 밤")), "day checklist carries the raid forecast")
 	var fold_key := InputEventKey.new()
 	fold_key.keycode = KEY_V
 	fold_key.pressed = true
 	Input.parse_input_event(fold_key)
 	await _frames(3)
-	_check(not ui.report.is_visible_in_tree() and ui.fold.is_visible_in_tree(), "V collapses the checklist without hiding its toggle")
+	_check(not ui._field.board.day.is_visible_in_tree() and ui._field.watch.clock.is_visible_in_tree(), "V collapses the checklist without hiding its toggle")
 	fold_key = fold_key.duplicate()
 	fold_key.pressed = false
 	Input.parse_input_event(fold_key)
-	ui.fold.pressed.emit()
+	ui._field.watch.clock.pressed.emit()
 	await _frames(2)
-	_check(ui.report.is_visible_in_tree(), "checklist expands from its heading")
+	_check(ui._field.board.day.is_visible_in_tree(), "checklist expands from the clock")
 	_check(ui.time_label.tooltip_text.begins_with("오늘 밤"), "day clock tooltip retains the raid forecast")
 	_check(not ui.has_node("BattleBanner"), "central raid banner is absent")
 	_check(ui.cycle_progress() < 0.5, "clock hand stays in the day half")
@@ -147,13 +147,13 @@ func _run() -> void:
 	await _frames(15)
 	ui._refresh()
 	_check(time.get_phase() == time.Phase.NIGHT, "actual day to night transition")
-	_check(ui.cycle_progress() >= 0.5 and ui.gate_summary.visible and ui.gate_summary.text.begins_with("거점"), "night clock and corner defense status are visible")
+	_check(ui.cycle_progress() >= 0.5 and ui._field.watch.gate_plate.is_visible_in_tree() and ui._field.watch.gate_plate.help != "", "night clock and corner defense status are visible")
 	_check(ui.gate_summary.tooltip_text.begins_with("남은 적"), "night defense tooltip lists remaining enemies")
-	ui.gate_summary.pressed.emit()
+	ui._field.watch.gate_plate.pressed.emit()
 	_check(ui.gate_panel.visible, "night defense status opens the gate controls")
-	ui.gate_summary.pressed.emit()
+	ui._field.watch.gate_plate.pressed.emit()
 	ui._layout()
-	_check(ui.elite_panel.visible and not ui.tags.marks.visible, "night portraits without field numbers")
+	_check(ui._field.line.heroes[0].is_visible_in_tree() and not ui.tags.marks.visible, "night portraits without field numbers")
 	_check(ui.management_buttons[0].disabled, "day facility commands disabled at night")
 	var actor: Node = roster.get_actor(ui.selected_id)
 	_check(is_instance_valid(actor), "selected roster mercenary has actual night actor")
@@ -214,7 +214,7 @@ func _run() -> void:
 	# 2026-12-11: 아침에 적이 남아 있으면 지휘 패널은 그대로, 다 물리치면 숨는다.
 	var spawner := get_first_node_in_group("first_encounter_spawner_3d")
 	if spawner.has_lingering():
-		_check(ui.elite_panel.visible, "lingering dawn keeps the command panel")
+		_check(ui._field.line.heroes[0].is_visible_in_tree() and ui._field.board.raid.is_visible_in_tree(), "lingering dawn keeps the command panel")
 		for e in spawner.get_enemies():
 			if is_instance_valid(e) and e.alive and e.is_in_group("enemies_3d"):
 				e.take_damage(99999)
@@ -313,13 +313,12 @@ func _run() -> void:
 
 func _check_layout(resolution: Vector2i) -> void:
 	var bounds := Rect2(Vector2.ZERO, Vector2(resolution))
-	var shown := [ui.top, ui.resource_panel, ui.dock, ui.checklist, ui.elite_panel, ui.context_panel, ui.unit_panel, ui.gate_summary, ui.plaque, ui.squad_row, ui.tray, ui.build_button, ui.command_tray, ui.shelf, ui.flip].filter(func(panel): return panel.visible)
+	var field: Control = ui._field
+	var shown: Array = [field.watch, field.board, field.line, field.nav].reduce(func(all, part): return all + part.get_children(), [])
+	shown = (shown + [ui.context_panel, ui.tray, ui.shelf]).filter(func(panel): return panel.is_visible_in_tree())
+	_check(shown.size() > 12, "HUD controls are on screen at %s" % resolution)
 	for panel in shown:
 		_check(bounds.encloses(panel.get_global_rect()), "panel inside %s: %s" % [resolution, panel.name])
 	for a in shown.size():
 		for b in range(a + 1, shown.size()):
 			_check(not shown[a].get_global_rect().intersects(shown[b].get_global_rect()), "%s and %s do not overlap at %s" % [shown[a].name, shown[b].name, resolution])
-	if ui.elite_panel.visible:
-		for card in ui.cards:
-			if card.panel.visible:
-				_check(ui.elite_panel.get_global_rect().encloses(card.panel.get_global_rect()), "portrait contained at %s" % resolution)

@@ -176,7 +176,7 @@ func _stand(look: String, slot: int, at: Vector3) -> Node3D:
 		for mesh: MeshInstance3D in soldier.find_children("*", "MeshInstance3D", true, false):
 			MercModel3D.grade(mesh, null, true)
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # 50명의 그림자를 다시 그리면 화면이 끊긴다
-		place.add_child(_spot())
+		place.add_child(spot())
 		soldier.player.seek(fposmod(slot * 0.763932, 2.0), true)
 	elif Guest.asset_paths(look)[0].begins_with(MercModel3D.DIR):
 		var leader := Guest.new()
@@ -195,7 +195,7 @@ func _stand(look: String, slot: int, at: Vector3) -> Node3D:
 
 
 ## 발밑 그늘.
-func _spot() -> MeshInstance3D:
+static func spot() -> MeshInstance3D:
 	var spot := MeshInstance3D.new()
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE * 1.1

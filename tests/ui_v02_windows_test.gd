@@ -36,16 +36,17 @@ func _run() -> void:
 		await _frames(4)
 		hud._layout()
 		await _frames(2)
-		_check(hud.dock.size.x < size.x * 0.3 and Rect2(Vector2.ZERO, size).encloses(hud.dock.get_global_rect()) and not hud.dock.get_rect().intersects(hud.build_button.get_rect()), "icon dock stays compact beside the build button at %s" % size)
-		_check(hud.resource_panel.position.y >= hud.top.position.y + hud.top.size.y, "clock and resources do not overlap at %s" % size)
-	_check(hud.build_button.is_visible_in_tree() and hud.build_button.icon != null, "1152 wide: build list is accessible from the build button")
+		var nav = hud._field.nav
+		_check(nav.bar.all(func(b): return Rect2(Vector2.ZERO, size).encloses(b.get_global_rect()) and b.global_position.x > size.x * 0.6 and not b.get_global_rect().intersects(nav.build.get_global_rect())), "icon dock stays compact beside the build button at %s" % size)
+		_check(hud._field.watch.resources.is_visible_in_tree() and not hud._field.watch.resources.get_global_rect().intersects(hud._field.watch.clock.get_global_rect()), "clock and resources do not overlap at %s" % size)
+	_check(hud._field.nav.build.is_visible_in_tree() and hud._field.nav.build.data.icon != null, "1152 wide: build list is accessible from the build button")
 	root.size = Vector2i(1600, 900)
 	await _frames(4)
 	hud._layout()
-	_check(hud.build_button.text.ends_with("(B)"), "1600 wide: shortcut is shown on the button after the board is rebuilt")
-	hud.speed_buttons[2].pressed.emit()
+	_check(hud._field.nav.build.help.ends_with("B"), "1600 wide: the button hint names its shortcut")
+	hud._field.watch.speeds[2].pressed.emit()
 	_check(is_equal_approx(root.get_node("GameTime").get_time_scale(), 2.0), "clock 2x button sets GameTime")
-	hud.speed_buttons[1].pressed.emit()
+	hud._field.watch.speeds[1].pressed.emit()
 	# 용병 상세창
 	var merc := MercenaryData.new()
 	merc.id = "ui_v02_mage"

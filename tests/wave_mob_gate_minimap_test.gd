@@ -68,7 +68,7 @@ func _run() -> void:
 	await _frames(7)
 	_check(time.get_phase() == time.Phase.NIGHT and main.find_child("MiniMap3D", true, false) == null, "night has no HUD minimap")
 	_check(not hud.tags.marks.visible, "no field numbers during night")
-	_check(hud.squad_row.is_visible_in_tree(), "squad cards remain visible")
+	_check(hud._field.line.parties[0].is_visible_in_tree(), "squad cards remain visible")
 	_check(main.find_child("ShowMinimap", true, false) == null, "no obsolete display toggle")
 
 	# 무리 행군: 서쪽 적이 옆으로 넓게 퍼져 출현한다

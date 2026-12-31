@@ -16,6 +16,7 @@ const GROUP := "shop_interior_ui"
 const ItemIcons := preload("res://scripts/item_icons.gd")
 ## 2026-12-23 방 안으로: 그림이 화면을 채우고, 간판·돈주머니·창은 매단 나무판이다.
 const Kit := preload("res://scripts/window_kit.gd")
+const Frame := preload("res://scripts/shop_frame.gd")
 const Style := preload("res://scripts/board_style.gd")
 ## 점원과 거래하는 일밖에 없는 가게는 들어가면 바로 그 판을 편다.
 ## 그림 대신 3D 방을 쓰는 가게(주점과 같은 무대). 방 스크립트와 점원 모델만 적으면 된다.
@@ -61,10 +62,9 @@ var _station_tag: Label
 var _title: Label
 var _status: Label
 var _note: Label
-var _panel: PanelContainer
-var _panel_title: Label
+var _panel := Frame.new()
 var _body: VBoxContainer
-var _scroll: ScrollContainer
+var _into: Container   # 지금 채우는 칸
 var _info := {}
 var _panel_mode := ""  # "station" / "keeper" / ""
 var _saved_scale := -1.0
@@ -117,7 +117,7 @@ func _ready() -> void:
 	var ambience := ShaderMaterial.new()
 	ambience.shader = preload("res://shaders/interior_ambience.gdshader")
 	_bg.material = ambience
-	_bg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -178,7 +178,7 @@ func _ready() -> void:
 	_keeper_shadow.visible = false
 	_keeper.add_child(_keeper_shadow)
 	_keeper_sprite = TextureRect.new()
-	_keeper_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_keeper_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_keeper_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_keeper_sprite.stretch_mode = TextureRect.STRETCH_SCALE
 	_keeper_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -218,21 +218,11 @@ func _tag() -> Label:
 
 
 func _build_panel() -> void:
-	_panel = Kit.board(self)
 	_panel.name = "ShopPanel"
-	var box := VBoxContainer.new()
-	_panel.add_child(box)
-	var head := HBoxContainer.new()
-	box.add_child(head)
-	_panel_title = Kit.label(head, "", "Head", true)
-	Kit.close_button(head, "Esc", close_panel)
-	_scroll = ScrollContainer.new()
-	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	box.add_child(_scroll)
+	add_child(_panel)
+	_panel.setup(close_panel)
 	_body = VBoxContainer.new()
-	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_scroll.add_child(_body)
+	_panel.body.add_child(_body)
 	_panel.visible = false
 
 
@@ -311,6 +301,7 @@ func close_panel() -> void:
 		_note.show()
 	_panel_mode = ""
 	_panel.visible = false
+	_purse.show()
 	_look()
 
 
@@ -319,8 +310,8 @@ func _look(id := "", instant := false) -> void:
 	if _stage.room == null:
 		return
 	var span := 0.0
-	if id != "":   # 물자 판은 왼쪽 목록과 오른쪽 상세로 나뉘어 가운데가 빈다
-		span = size.x - _panel.position.x if _panel.visible else 40.0 * k
+	if id != "":   # 가게 창과 물자 창은 같은 자리에 걸린다
+		span = size.x - _panel.position.x
 	if id != _stage._chosen or not is_equal_approx(span, _stage._focus_width):
 		_stage.focus(id, span, instant)
 
@@ -364,10 +355,10 @@ func _layout() -> void:
 	_sign[0].position = Vector2(28, 26) * k
 	_sign[0].size = Vector2.ZERO
 	_place_purse.call_deferred()
-	var wide := minf(500 * k, size.x * 0.46)
-	_panel.position = Vector2(size.x - wide - 28 * k, 108 * k)
-	_panel.size = Vector2(wide, size.y - 136 * k)
-	Kit.hang(_panel, k, 14 * k)
+	if _panel.k != k and _panel.visible:   # 배율이 바뀌면 창 안쪽도 다시 만든다
+		_panel.place(size, k)
+		_redraw_panel()
+	_panel.place(size, k)
 	for tag in [_station_tag, _keeper_tag]:
 		tag.add_theme_font_size_override("font_size", roundi(16 * k))
 	if ROOMS.has(kind):
@@ -509,7 +500,7 @@ func use_station() -> void:
 		"svc_alchemy":
 			_open_supply("alchemy", ["제조"], Stage.BOARD)
 		"svc_kitchen":
-			_open_supply("cooking")
+			_open_supply("cooking", [], Stage.KEEP)
 		"svc_smithy":
 			_show_forge()
 		"svc_runesmith":
@@ -523,11 +514,11 @@ func talk_to_keeper() -> void:
 		"svc_alchemy":
 			_open_supply("alchemy", ["물약 판매", "길드 성장"], Stage.KEEP)
 		"svc_kitchen":
-			_open_supply("cooking")
+			_open_supply("cooking", [], Stage.KEEP)
 		"svc_trading":
-			_open_supply("trade")
+			_open_supply("trade", [], Stage.KEEP)
 		"grocery":
-			_open_supply("grocery")
+			_open_supply("grocery", [], Stage.KEEP)
 		"svc_smithy":
 			_show_smith_counter()
 		"svc_runesmith":
@@ -542,21 +533,24 @@ func _open_supply(section: String, modes: Array = [], at := "") -> void:
 		supply.open_section(section, modes)
 
 
-func _open_panel(mode: String, title: String) -> void:
+func _open_panel(mode: String, title: String, wallet: Array) -> void:
 	if mode != _panel_mode:
 		_note.hide()
-		_scroll.scroll_vertical = 0
+		_sign[0].reset_size.call_deferred()
+	_purse.hide()
 	_panel_mode = mode
-	_panel_title.text = title
-	for c in _body.get_children():
-		_body.remove_child(c)
-		c.queue_free()
+	_panel.place(size, k)
+	_panel.set_title(title)
+	_panel.set_wallet(wallet)
+	Kit.clear(_body)
+	_into = _body
+	Kit.clear(_panel.tabs)
 	_panel.visible = true
-	_look(Stage.BOARD if mode in ["forge", "rune_altar", "rune_codex"] else Stage.KEEP)
+	_look(Stage.BOARD if mode in ["forge", "rune_altar"] or mode == "rune_codex" and _at_altar else Stage.KEEP)
 
 
 func _line(text: String, variation := "") -> Label:
-	return Kit.label(_body, text, variation, true)
+	return Kit.label(_into, text, variation, true)
 
 
 ## 재료 칸 한 줄: [아이콘 이름 ×필요 (보유 n)] … (룬 제단). 필요 0이면 보유만. 아이콘이 없는 재료는 이름만.
@@ -579,7 +573,7 @@ func _materials(cost: Dictionary, node_name := "") -> HFlowContainer:
 		l.theme_type_variation = "Small" if have >= need else "Bad"
 		chip.add_child(l)
 		row.add_child(chip)
-	_body.add_child(row)
+	_into.add_child(row)
 	return row
 
 
@@ -593,7 +587,7 @@ func _button(text: String, block: String, action: Callable, node_name := "") -> 
 	if node_name != "":
 		b.name = node_name
 	b.pressed.connect(action)
-	_body.add_child(b)
+	_into.add_child(b)
 	return b
 
 
@@ -607,6 +601,10 @@ func _after_action(message: String) -> void:
 	_note.text = message
 	_note.show()
 	_refresh_status()
+	_redraw_panel()
+
+
+func _redraw_panel() -> void:
 	match _panel_mode:
 		"forge":
 			_show_forge()
@@ -616,6 +614,8 @@ func _after_action(message: String) -> void:
 			_show_rune_altar()
 		"rune_counter":
 			_show_rune_counter()
+		"rune_codex":
+			_show_rune_codex()
 
 
 # ── 대장간 ───────────────────────────────────────────────────
@@ -625,7 +625,7 @@ var _forge_id := ""
 
 func _show_forge() -> void:
 	var tree := get_tree()
-	_open_panel("forge", "장비 강화")
+	_open_panel("forge", "모루", ["gold", "stone"])
 	var roster := get_node_or_null("/root/MercenaryRoster")
 	var mercs: Array = roster.get_mercenaries().filter(func(m): return m.alive) if roster != null else []
 	if mercs.is_empty():
@@ -634,87 +634,113 @@ func _show_forge() -> void:
 	if not mercs.any(func(m): return m.id == _forge_id):
 		_forge_id = mercs.front().id
 	var selected: MercenaryData = roster.get_mercenary(_forge_id)
-	var who := HBoxContainer.new()
-	_body.add_child(who)
-	Kit.picture(who, Style.portrait(Kit.look_of(tree, selected.id)), Vector2.ONE * 62 * k)
-	var names := VBoxContainer.new()
-	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	names.add_theme_constant_override("separation", 0)
-	who.add_child(names)
-	Kit.label(names, selected.display_name, "Head", true)
-	Kit.label(names, "%s   ·   장비 %d단계까지 강화 가능" % [selected.get_class_name_ko(), Smithy3D.level(tree)], "Small", true)
-	for part in Smithy3D.PARTS:
-		_forge_part(selected, part)
-	if mercs.size() == 1:
-		return
-	_line("용병 선택", "Head")
-	var grid := GridContainer.new()
-	grid.name = "ForgeRoster"
-	grid.columns = 2
-	_body.add_child(grid)
+	_body.add_theme_constant_override("separation", roundi(12 * k))
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", roundi(16 * k))
+	_body.add_child(top)
+	var roll := ScrollContainer.new()
+	roll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	roll.custom_minimum_size.x = minf(mercs.size() * 70 - 6, 412) * k + 2
+	top.add_child(roll)
+	var faces := HBoxContainer.new()
+	faces.name = "ForgeRoster"
+	faces.add_theme_constant_override("separation", roundi(8 * k))
+	roll.add_child(faces)
 	for m: MercenaryData in mercs:
 		var b := Button.new()
 		b.name = "ForgePick_" + m.id
-		b.text = m.display_name
+		b.theme_type_variation = "Tile"
 		b.tooltip_text = "%s  ·  %s" % [m.display_name, m.get_class_name_ko()]
-		b.clip_text = true
-		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		b.icon = Style.portrait(Kit.look_of(tree, m.id))
-		b.add_theme_constant_override("icon_max_width", roundi(36 * k))
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2.ONE * 62 * k
 		b.toggle_mode = true
 		b.button_pressed = m == selected
 		b.focus_mode = Control.FOCUS_NONE
+		var face := Kit.picture(b, Style.portrait(Kit.look_of(tree, m.id)), Vector2.ZERO)
+		face.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, roundi(4 * k))
 		b.pressed.connect(func():
 			_forge_id = m.id
 			_note.hide()
-			_scroll.scroll_vertical = 0
 			_show_forge())
-		grid.add_child(b)
+		faces.add_child(b)
+		if m == selected:
+			roll.ensure_control_visible.call_deferred(b)
+	var names := VBoxContainer.new()
+	names.alignment = BoxContainer.ALIGNMENT_CENTER
+	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	names.add_theme_constant_override("separation", 0)
+	top.add_child(names)
+	var who := Kit.label(names, selected.display_name, "Title")
+	who.clip_text = true
+	Kit.label(names, "%s, 공격력 %d, 체력 %d" % [selected.get_class_name_ko(), selected.attack_damage, selected.max_hp], "Small").clip_text = true
+	var pair := HBoxContainer.new()
+	pair.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pair.add_theme_constant_override("separation", roundi(12 * k))
+	_body.add_child(pair)
+	for part in Smithy3D.PARTS:
+		_forge_part(pair, selected, part)
 
 
-func _forge_part(merc: MercenaryData, part: String) -> void:
+## 직업마다 드는 무기 그림.
+static func _weapon_icon(merc: MercenaryData) -> String:
+	return {MercenaryData.MercClass.ARCHER: "bow", MercenaryData.MercClass.WARRIOR: "axe"}.get(merc.merc_class, "sword")
+
+
+func _forge_part(parent: Control, merc: MercenaryData, part: String) -> void:
 	var tree := get_tree()
 	var def: Dictionary = Smithy3D.PARTS[part]
 	var stage := Smithy3D.stage_of(merc, part)
 	var block := Smithy3D.enhance_block(tree, merc, part)
 	var stat: int = merc.attack_damage if part == "weapon" else merc.max_hp
-	var row := HBoxContainer.new()
-	_body.add_child(row)
-	Kit.label(row, "%s  %d단계" % [def.name.trim_suffix(" 강화"), stage]).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var effect := "%s %d" % [def.stat, stat]
+	var frame := Kit.board(parent, "Card")
+	frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", roundi(10 * k))
+	frame.add_child(column)
+	_panel.middle(Kit.label(column, def.name.trim_suffix(" 강화"), "Head"))
+	var sheet: VBoxContainer = _panel.paper(column)
+	sheet.alignment = BoxContainer.ALIGNMENT_CENTER
+	sheet.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sheet.add_theme_constant_override("separation", roundi(12 * k))
+	_panel.socket(sheet, ItemIcons.texture_for(_weapon_icon(merc) if part == "weapon" else "armor"), 104)
+	_panel.pips(sheet, Smithy3D.MAX_LEVEL, stage)
+	_panel.middle(Kit.label(sheet, "아직 강화하지 않음" if stage == 0 else "%d단계" % stage, "Small"))
+	var change := HBoxContainer.new()
+	change.alignment = BoxContainer.ALIGNMENT_CENTER
+	change.add_theme_constant_override("separation", roundi(14 * k))
+	column.add_child(change)
+	Kit.label(change, def.stat, "Small")
+	Kit.label(change, str(stat), "Title").add_theme_color_override("font_color", Kit.ROOM.MUTED if stage < Smithy3D.MAX_LEVEL else Kit.CREAM)
 	if stage < Smithy3D.MAX_LEVEL:
-		effect += " → %d" % (stat + int(def.per))
-	Kit.label(row, effect, "Good" if block == "" else "Small")
-	var text: String = def.name
-	if block.is_empty():
-		text += "     " + TownBuilder3D.cost_text(Smithy3D.enhance_cost(merc, part))
-	var action := _button(text, block, func():
+		Kit.label(change, "→", "Head")
+		Kit.label(change, str(stat + int(def.per)), "Title").add_theme_color_override("font_color", Kit.ROOM.GOOD)
+	var cost := HBoxContainer.new()
+	cost.alignment = BoxContainer.ALIGNMENT_CENTER
+	cost.custom_minimum_size.y = 26 * k
+	cost.add_theme_constant_override("separation", roundi(14 * k))
+	column.add_child(cost)
+	if stage < Smithy3D.MAX_LEVEL:
+		_panel.costs(cost, Smithy3D.enhance_cost(merc, part))
+	var action: Button = _panel.primary(column, "강화하기" if block == "" else block, func():
 		if Smithy3D.enhance(tree, merc, part):
-			_after_action("%s  ·  %s %d단계 완료" % [merc.display_name, def.name.trim_suffix(" 강화"), Smithy3D.stage_of(merc, part)]),
-		"Forge_%s_%s" % [merc.id, part])
-	if action.disabled:
-		action.add_theme_color_override("font_disabled_color", Kit.ROOM.MUTED)
-		if stage < Smithy3D.MAX_LEVEL:
-			action.tooltip_text = TownBuilder3D.cost_text(Smithy3D.enhance_cost(merc, part))
+			_after_action("%s  ·  %s %d단계 완료" % [merc.display_name, def.name.trim_suffix(" 강화"), Smithy3D.stage_of(merc, part)]))
+	action.name = "Forge_%s_%s" % [merc.id, part]
+	action.custom_minimum_size.y = 50 * k
+	action.disabled = block != ""
 
 
 func _show_smith_counter() -> void:
 	var tree := get_tree()
-	_open_panel("smith_counter", "대장간 점원")
-	var lv := Smithy3D.level(tree)
-	_line("%s Lv.%d  ·  %s" % [Smithy3D.NAME, lv, Smithy3D.LEVEL_EFFECTS.get(lv, "")], "Head")
-	var cost := Smithy3D.next_cost(tree)
-	if cost.is_empty():
-		_line("최고 레벨입니다.")
-		return
-	_line("다음 Lv.%d: %s" % [lv + 1, Smithy3D.LEVEL_EFFECTS.get(lv + 1, "")])
-	_line("비용: " + TownBuilder3D.cost_text(cost), "Small")
+	_open_panel("smith_counter", "대장간 점원", ["gold", "stone", "wood"])
 	var block := _day_block()
 	if block == "":
 		block = Smithy3D.upgrade_block(tree)
-	_button("Lv.%d로 올리기" % (lv + 1), block, func(): if Smithy3D.upgrade(tree): _after_action("대장간 Lv.%d" % Smithy3D.level(tree)), "SmithyUpgrade").theme_type_variation = "Primary"
+	_growth("대장간 키우기", "더 높은 단계까지 강화할 수 있습니다.", Smithy3D.LEVEL_EFFECTS, Smithy3D.level(tree), Smithy3D.next_cost(tree), block,
+		func(): if Smithy3D.upgrade(tree): _after_action("대장간 Lv.%d" % Smithy3D.level(tree)), "SmithyUpgrade")
+
+
+func _growth(heading: String, words: String, effects: Dictionary, now: int, cost: Dictionary, block: String, action: Callable, node_name: String) -> void:
+	_panel.growth(_body, heading, words, effects.keys().map(func(lv): return ["레벨 %d" % lv, effects[lv], lv]), now, cost, block, action, node_name)
+	_body.get_child(0).size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 
 # ── 룬 공방 ───────────────────────────────────────────────────
@@ -730,128 +756,186 @@ func _show_rune_altar() -> void:
 	var tree := get_tree()
 	var stock := Runes3D.stock(tree)
 	_altar = _altar.filter(func(id): return stock.has(id))
-	_open_panel("rune_altar", "룬 제단")
-	var row := HBoxContainer.new()
-	row.name = "AltarSlots"
-	_body.add_child(row)
+	_open_panel("rune_altar", "룬 제단", ["gold", "runebloom", "mana_crystal"])
+	_at_altar = true
+	_rune_tabs(false)
+	var columns := _panel.columns(_body)
+	columns[0].get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var ring := RuneRing.new()
+	ring.k = k
+	ring.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	columns[0].add_child(ring)
 	var open := Runes3D.altar_slots(tree)
-	for i in _altar.size():
-		var id: String = _altar[i]
-		_altar_slot(row, Runes3D.short_name(id), "누르면 내려놓습니다", func():
-			_altar.remove_at(i)
-			_show_rune_altar(), id).name = "AltarRune%d" % i
-	for i in range(_altar.size(), open):
-		_altar_slot(row, "빈 칸", "아래에서 룬을 고르세요")
-	for i in range(open, Runes3D.MAX_LEVEL + 1):
-		_altar_slot(row, "Lv.%d" % i, Runes3D.LOCK_REASON % (i + 1)).name = "AltarLocked%d" % (i + 1)
-	_altar_result(tree)
-	_line("가진 룬" if not stock.is_empty() else "보관 중인 룬이 없습니다", "Head")
+	for i in Runes3D.MAX_LEVEL + 1:
+		if i < _altar.size():
+			var id: String = _altar[i]
+			_altar_slot(ring.slots, id, "%s\n누르면 내려놓습니다" % Runes3D.name_of(id), func():
+				_altar.remove_at(i)
+				_show_rune_altar()).name = "AltarRune%d" % i
+		elif i < open:
+			_altar_slot(ring.slots, "+", "아래에서 룬을 고르세요")
+		else:
+			_altar_slot(ring.slots, "Lv.%d" % i, Runes3D.LOCK_REASON % (i + 1)).name = "AltarLocked%d" % (i + 1)
+	ring.filled = _altar.size()
+	var strip := Kit.board(columns[0], "Card")
+	strip.custom_minimum_size.y = 168 * k
+	_into = VBoxContainer.new()
+	strip.add_child(_into)
+	var head := HBoxContainer.new()
+	_into.add_child(head)
+	Kit.label(head, "가진 룬", "Head").size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	Kit.label(head, "누르면 제단에 오릅니다", "Small")
+	var roll := ScrollContainer.new()
+	roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_into.add_child(roll)
 	var grid := GridContainer.new()
 	grid.name = "AltarStock"
-	grid.columns = 3
-	_body.add_child(grid)
+	grid.columns = 6
+	grid.add_theme_constant_override("h_separation", roundi(6 * k))
+	grid.add_theme_constant_override("v_separation", roundi(6 * k))
+	roll.add_child(grid)
 	for id in stock:
 		var left: int = stock[id] - _altar.count(id)
-		var b := _button("%s ×%d" % [Runes3D.short_name(id), left], "", func():
+		var b := _rune_tile(grid, id, "%s %d" % [Runes3D.short_name(id), left], left > 0 and _altar.size() < open, func():
 			_altar.append(id)
 			_altar_made = ""
-			_show_rune_altar(), "AltarAdd_" + id)
-		b.disabled = left <= 0 or _altar.size() >= open
+			_show_rune_altar())
+		b.name = "AltarAdd_" + id
 		b.tooltip_text = Runes3D.describe([id])
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.reparent(grid)
-		_rune_icon(b, id)
 	if stock.is_empty():
 		_line("기본 룬은 던전의 정예나 보스를 쓰러뜨리면 얻습니다.", "Small").name = "RuneSourceHint"
-	_button("룬 도감", "", _show_rune_codex, "OpenRuneCodex")
+	_altar_result(tree, ring, columns[1])
 
 
-func _altar_slot(row: Control, text: String, tip: String, action := Callable(), id := "") -> Button:
+## 룬 그림 칸 하나와 아래 이름.
+func _rune_tile(parent: Control, id: String, caption: String, ready: bool, action: Callable, known := true) -> Button:
 	var b := Button.new()
-	b.text = text
+	b.theme_type_variation = "Tile"
+	b.focus_mode = Control.FOCUS_NONE
+	b.disabled = not ready
+	b.custom_minimum_size = Vector2(58, 72) * k
+	b.pressed.connect(action)
+	parent.add_child(b)
+	var column := VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, roundi(4 * k))
+	column.add_theme_constant_override("separation", 0)
+	b.add_child(column)
+	if known:
+		var art := Kit.picture(column, ItemIcons.texture_for(Runes3D.res_key(id)), Vector2.ZERO)
+		art.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		art.modulate = Color.WHITE if ready else Color(0.6, 0.57, 0.57)
+	else:
+		var mark := _panel.middle(Kit.label(column, "?", "Title"))
+		mark.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		mark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		mark.add_theme_color_override("font_color", Kit.ROOM.DISABLED_TEXT)
+	var words := _panel.middle(Kit.label(column, caption, "Small"))
+	words.clip_text = true
+	if ready and known:
+		words.add_theme_color_override("font_color", Kit.CREAM)
+	return b
+
+
+func _altar_slot(row: Control, id: String, tip: String, action := Callable()) -> Button:
+	var b := Button.new()
+	b.theme_type_variation = "Plate"
 	b.tooltip_text = tip
 	b.disabled = not action.is_valid()
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 64 * k)
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.clip_text = true
 	if action.is_valid():
+		b.toggle_mode = true
+		b.button_pressed = true
 		b.pressed.connect(action)
-		_rune_icon(b, id)
+		var art := Kit.picture(b, ItemIcons.texture_for(Runes3D.res_key(id)), Vector2.ZERO)
+		art.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, roundi(13 * k))
+	else:
+		b.text = id
+		if id != "+":
+			b.add_theme_font_size_override("font_size", maxi(12, roundi(13 * k)))
 	row.add_child(b)
 	return b
 
 
-func _rune_icon(b: Button, id: String) -> void:
-	b.icon = ItemIcons.texture_for(Runes3D.res_key(id))
-	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	b.expand_icon = true
-	b.add_theme_constant_override("icon_max_width", roundi(32 * k))
-
-
 ## 룬 그림 옆에 이름과 설명. 모르는 룬은 이름 대신 ???와 성격만 보인다.
 func _rune_card(id: String, known: bool) -> Control:
-	var card := HBoxContainer.new()
-	_body.add_child(card)
+	var card := VBoxContainer.new()
+	card.add_theme_constant_override("separation", roundi(6 * k))
+	_into.add_child(card)
 	if known:
-		Kit.picture(card, ItemIcons.texture_for(Runes3D.res_key(id)), Vector2.ONE * 48 * k)
-	var words := VBoxContainer.new()
-	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	words.add_theme_constant_override("separation", 0)
-	card.add_child(words)
-	if known:
-		Kit.label(words, "%s   (%s)" % [Runes3D.name_of(id), Runes3D.DEFS[id].use], "Accent").add_theme_color_override("font_color", Runes3D.color_of(id))
-		Kit.label(words, Runes3D.desc_of(id), "", true)
-		Kit.label(words, "스킬을 쓰면 " + Runes3D.skill_of(id), "Small", true)
+		_panel.socket(card, ItemIcons.texture_for(Runes3D.res_key(id)), 78)
+		_panel.middle(Kit.label(card, Runes3D.name_of(id), "Title"))
+		_panel.middle(Kit.label(card, Runes3D.DEFS[id].use + "에 좋음", "Good"))
+		_panel.rule(card)
+		Kit.label(card, Runes3D.desc_of(id), "", true)
+		Kit.label(card, "스킬에 붙이면", "Accent")
+		Kit.label(card, Runes3D.skill_of(id), "", true)
 	else:
-		Kit.label(words, "???", "Accent")
-		Kit.label(words, Runes3D.hint(id), "Small", true)
+		_panel.middle(Kit.label(card, "???", "Title"))
+		_panel.middle(Kit.label(card, Runes3D.hint(id), "", true))
 	return card
 
 
-func _altar_result(tree: SceneTree) -> void:
+func _altar_result(tree: SceneTree, ring: RuneRing, side: VBoxContainer) -> void:
+	var sheet := _panel.paper(side)
+	_into = sheet
 	if _altar.is_empty():
 		if _altar_made != "":
-			_line("완성했습니다", "Head")
+			ring.show_rune(_altar_made)
+			_panel.middle(_line("완성했습니다", "Accent"))
 			_rune_card(_altar_made, true).name = "AltarMade"
-		elif not Runes3D.stock(tree).is_empty():
-			_line("합칠 룬을 고르세요. 순서는 상관없습니다.", "Small")
+		else:
+			_panel.middle(_line("룬을 올리세요", "Title"))
+			_panel.rule(sheet)
+			_line("둘 넘게 올리면 하나로 합칩니다. 순서는 상관없습니다." if not Runes3D.stock(tree).is_empty() else "보관 중인 룬이 없습니다.")
+			_line("이미 합친 룬을 하나만 올리면 다시 나눌 수 있습니다.", "Small")
 		return
 	var request := Runes3D.craft_id()
 	if _altar.size() == 1:
 		var id: String = _altar[0]
 		_rune_card(id, true)
 		if Runes3D.elements_of(id).size() > 1:
-			_line("합성에 쓴 룬을 모두 돌려받습니다.", "Small")
+			_into = side
 			_materials(Runes3D.SPLIT_COST, "MatsSplit")
-			_button("나누기 (%s)" % _names(Runes3D.recipe_of(id)), Runes3D.split_block(tree, id), func():
+			var block := Runes3D.split_block(tree, id)
+			var part: Button = _panel.primary(side, "나누기" if block == "" else block, func():
 				if Runes3D.split(tree, id, request):
 					_altar.clear()
-					_after_action("%s을 나눴습니다" % Runes3D.name_of(id)), "RuneSplit")
+					_after_action("%s을 나눴습니다" % Runes3D.name_of(id)))
+			part.name = "RuneSplit"
+			part.disabled = block != ""
+			_panel.middle(_line("%s을 돌려받습니다" % _names(Runes3D.recipe_of(id)), "Small"))
 		return
 	var letters: Array = []
 	for part in _altar:
 		letters.append_array(Runes3D.elements_of(part))
-	_orbs("든 원소", letters).name = "AltarElements"
 	var made := Runes3D.mix(_altar)
 	if made.is_empty():
 		_line(Runes3D.NOT_READY, "Head").name = "AltarNotReady"
 		_line("룬과 골드는 쓰지 않습니다.", "Small")
+		_orbs("든 원소", letters).name = "AltarElements"
 		return
 	var id: String = made.id
 	var known := Runes3D.is_known(tree, id)
-	_rune_card(id, Runes3D.is_seen(tree, _altar)).name = "AltarResult"
+	var seen := Runes3D.is_seen(tree, _altar)
+	ring.show_rune(id if seen else "?")
+	_rune_card(id, seen).name = "AltarResult"
+	_panel.rule(sheet)
+	_orbs("든 원소", letters).name = "AltarElements"
 	_orbs("돌려받는 원소", made.left).name = "AltarLeft"
-	var cost := Runes3D.fuse_cost(tree, _altar)
-	if cost.is_empty():
-		_line("처음 해 보는 조합은 재료가 들지 않습니다.", "Good")
-	else:
-		_materials(cost, "MatsFuse")
 	var warn: bool = not made.opened.is_empty()
 	var asked := _altar_asked == Runes3D.mix_key(_altar)
 	if warn:
 		_line("%s이 풀립니다. 원소는 돌려받지만 다시 만들어야 합니다." % ", ".join(PackedStringArray(made.opened.map(func(p): return Runes3D.name_of(p)))), "Bad").name = "AltarOpens"
-	_button("그래도 합치기" if warn and asked else "합치기", Runes3D.fuse_block(tree, _altar), func():
+	_into = side
+	var cost := Runes3D.fuse_cost(tree, _altar)
+	if cost.is_empty():
+		_panel.middle(_line("처음 해 보는 조합은 재료가 들지 않습니다.", "Good"))
+	else:
+		_materials(cost, "MatsFuse")
+	var block := Runes3D.fuse_block(tree, _altar)
+	var fuse: Button = _panel.primary(side, block if block != "" else "그래도 합치기" if warn and asked else "합치기", func():
 		if warn and not asked:   # 큰 룬이 풀리는 조합은 한 번 더 묻는다
 			_altar_asked = Runes3D.mix_key(_altar)
 			_show_rune_altar()
@@ -860,7 +944,9 @@ func _altar_result(tree: SceneTree) -> void:
 			_altar.clear()
 			_altar_asked = ""
 			_altar_made = id
-			_after_action("%s 완성%s" % [Runes3D.name_of(id), "" if known else " · 새 룬을 알아냈습니다"]), "RuneFuse").theme_type_variation = "Primary"
+			_after_action("%s 완성%s" % [Runes3D.name_of(id), "" if known else " · 새 룬을 알아냈습니다"]))
+	fuse.name = "RuneFuse"
+	fuse.disabled = block != ""
 
 
 static func _names(ids: Array) -> String:
@@ -869,73 +955,188 @@ static func _names(ids: Array) -> String:
 
 ## 원소 구슬 한 줄: 이름표와 기본 룬 그림 ×개수.
 func _orbs(title: String, letters: Array) -> Control:
-	var row := HBoxContainer.new()
-	_body.add_child(row)
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", roundi(6 * k))
+	_into.add_child(row)
 	Kit.label(row, title + (": 없음" if letters.is_empty() else ""), "Small")
 	for c in Runes3D.BASE:
 		if letters.has(c):
-			Kit.picture(row, ItemIcons.texture_for(Runes3D.res_key(c)), Vector2.ONE * 26 * k)
-			Kit.label(row, "%s %d" % [Runes3D.ELEMENTS[c].name, letters.count(c)], "Small")
+			var orb := HBoxContainer.new()
+			orb.add_theme_constant_override("separation", roundi(2 * k))
+			row.add_child(orb)
+			Kit.picture(orb, ItemIcons.texture_for(Runes3D.res_key(c)), Vector2.ONE * 24 * k)
+			Kit.label(orb, "%s %d" % [Runes3D.ELEMENTS[c].name, letters.count(c)], "Small")
 	return row
 
 
-## 도감: 가장 많은 원소로 나눈 다섯 쪽. 아는 룬을 누르면 필요한 룬이 제단에 올라간다.
+var _codex_pick := ""
+
+
+var _at_altar := false   # 도감을 제단에서 폈는가, 점원에게서 폈는가
+
+
+## 제단은 합치기와 도감, 점원은 공방 키우기와 도감. 두 쪽을 깃발로 오간다.
+func _rune_tabs(codex: bool) -> void:
+	var grow := _panel.add_tab("룬 합치기" if _at_altar else "공방 키우기", _show_rune_altar if _at_altar else _show_rune_counter)
+	grow.name = "OpenRuneAltar" if _at_altar else "OpenRuneGrowth"
+	var book := _panel.add_tab("룬 도감", _show_rune_codex)
+	book.name = "OpenRuneCodex"
+	_panel.choose_tab(book if codex else grow)
+
+
+## 도감: 가장 많은 원소로 나눈 다섯 쪽. 아는 룬을 고르면 만드는 법이 보이고 제단에 올릴 수 있다.
 func _show_rune_codex() -> void:
 	var tree := get_tree()
-	_open_panel("rune_codex", "룬 도감")
-	var known := Runes3D.live_ids().filter(func(id): return Runes3D.is_known(tree, id))
-	_line("%d / %d 알아냄" % [known.size(), Runes3D.live_ids().size()], "Small").name = "RuneCodexCount"
+	_open_panel("rune_codex", "룬 제단" if _at_altar else "공방 점원", ["gold", "runebloom"])
+	_rune_tabs(true)
+	var ids := Runes3D.live_ids()
+	var known := ids.filter(func(id): return Runes3D.is_known(tree, id))
+	var page: Array = ids.filter(func(id): return Runes3D.page_of(id) == _codex_page)
+	if _codex_pick not in page:
+		var first: Array = page.filter(func(id): return id in known)
+		_codex_pick = first[0] if not first.is_empty() else page[0] if not page.is_empty() else ""
+	var columns := _panel.columns(_body)
+	columns[0].get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var shelf := Kit.board(columns[0], "Card")
+	shelf.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", roundi(10 * k))
+	shelf.add_child(left)
+	var head := HBoxContainer.new()
+	left.add_child(head)
+	Kit.label(head, "알아낸 룬", "Head").size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	Kit.label(head, "%d / %d" % [known.size(), ids.size()], "Num").name = "RuneCodexCount"
 	var tabs := HBoxContainer.new()
-	_body.add_child(tabs)
-	for page in Runes3D.BASE + ["="]:
-		var b := _button("균형" if page == "=" else Runes3D.ELEMENTS[page].name, "", func():
-			_codex_page = page
-			_show_rune_codex(), "CodexPage_" + ("even" if page == "=" else page))
+	left.add_child(tabs)
+	_into = tabs
+	for entry in Runes3D.BASE + ["="]:
+		var b := _button("균형" if entry == "=" else Runes3D.ELEMENTS[entry].name, "", func():
+			_codex_page = entry
+			_show_rune_codex(), "CodexPage_" + ("even" if entry == "=" else entry))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.theme_type_variation = "Primary" if page == _codex_page else ""
-		b.reparent(tabs)
-	for id in Runes3D.live_ids():
-		if Runes3D.page_of(id) != _codex_page:
-			continue
-		_rune_card(id, id in known).name = "Codex_" + id
-		var need := Runes3D.recipe_of(id).duplicate()
-		if id in known and need.size() > 1:
-			var short := need.any(func(part): return Runes3D.stock(tree).get(part, 0) < need.count(part))
-			_button("제단에 올리기 (%s)" % _names(need),
-				"제단 칸이 모자랍니다" if need.size() > Runes3D.altar_slots(tree) else ("룬이 모자랍니다" if short else ""), func():
-					_altar = need
-					_altar_made = ""
-					_show_rune_altar(), "CodexLoad_" + id)
-			var found := Runes3D.found_mixes(tree, id)
-			if not found.is_empty():
-				_line("내가 찾은 다른 조합: " + ", ".join(PackedStringArray(found.map(_names))), "Small").name = "CodexFound_" + id
-	_button("제단으로", "", _show_rune_altar, "OpenRuneAltar")
+		b.custom_minimum_size.y = 34 * k
+		b.toggle_mode = true
+		b.button_pressed = entry == _codex_page
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", roundi(8 * k))
+	grid.add_theme_constant_override("v_separation", roundi(8 * k))
+	left.add_child(grid)
+	for id in page:
+		var tile := _rune_tile(grid, id, Runes3D.short_name(id) if id in known else "", true, func():
+			_codex_pick = id
+			_show_rune_codex(), id in known)
+		tile.name = "Codex_" + id
+		tile.custom_minimum_size = Vector2(114, 122) * k
+		tile.toggle_mode = true
+		tile.button_pressed = id == _codex_pick
+	if _codex_pick == "":
+		return
+	var sheet := _panel.paper(columns[1])
+	_into = sheet
+	var id := _codex_pick
+	_rune_card(id, id in known)
+	var need := Runes3D.recipe_of(id).duplicate()
+	if id not in known or need.size() < 2:
+		return
+	_panel.rule(sheet)
+	Kit.label(sheet, "만드는 법", "Accent")
+	var recipe := HBoxContainer.new()
+	recipe.alignment = BoxContainer.ALIGNMENT_CENTER
+	recipe.add_theme_constant_override("separation", roundi(6 * k))
+	sheet.add_child(recipe)
+	for i in need.size():
+		if i > 0:
+			Kit.label(recipe, "+", "Head")
+		var one := VBoxContainer.new()
+		one.add_theme_constant_override("separation", 0)
+		recipe.add_child(one)
+		_panel.socket(one, ItemIcons.texture_for(Runes3D.res_key(need[i])), 38 if need.size() > 2 else 48)
+		_panel.middle(Kit.label(one, Runes3D.short_name(need[i]), "Small"))
+	var found := Runes3D.found_mixes(tree, id)
+	if not found.is_empty():
+		_line("내가 찾은 다른 조합: " + ", ".join(PackedStringArray(found.map(_names))), "Small").name = "CodexFound_" + id
+	var short := need.any(func(part): return Runes3D.stock(tree).get(part, 0) < need.count(part))
+	var block := "제단 칸이 모자랍니다" if need.size() > Runes3D.altar_slots(tree) else "룬이 모자랍니다" if short else ""
+	var load_button: Button = _panel.primary(columns[1], "제단에 올리기" if block == "" else block, func():
+		_altar = need
+		_altar_made = ""
+		_show_rune_altar())
+	load_button.name = "CodexLoad_" + id
+	load_button.disabled = block != ""
 
 
 func _show_rune_counter() -> void:
 	var tree := get_tree()
-	_open_panel("rune_counter", "룬 공방 점원")
+	_open_panel("rune_counter", "공방 점원", ["gold", "stone", "arcane_dust"])
+	_at_altar = false
+	_rune_tabs(false)
 	var lv := Runes3D.smith_level(tree)
-	_line("%s Lv.%d  ·  %s" % [Runes3D.SMITH_NAME, lv, Runes3D.LEVEL_EFFECTS.get(lv, "")], "Head")
-	if lv > Runes3D.ready_level():
-		_line("지금은 제단 %d칸만 쓸 수 있습니다. 남은 칸은 그 룬이 준비되면 열립니다." % Runes3D.altar_slots(tree), "Small")
-	var stock := Runes3D.stock(tree)
-	var parts := PackedStringArray()
-	for id in stock:
-		parts.append("%s ×%d" % [Runes3D.name_of(id), stock[id]])
-	_line("보관 룬: " + (", ".join(parts) if not parts.is_empty() else "없음"))
-	_materials({"runebloom": 0, "mana_crystal": 0}, "RuneMaterialStock")
-	_button("룬 도감", "", _show_rune_codex, "OpenRuneCodex")
-	var cost := Runes3D.next_cost(tree)
-	if cost.is_empty():
-		_line("최고 레벨입니다.")
-		return
-	_line("다음 Lv.%d: %s" % [lv + 1, Runes3D.LEVEL_EFFECTS.get(lv + 1, "")])
-	_line("비용: " + TownBuilder3D.cost_text(cost), "Small")
 	var block := _day_block()
 	if block == "":
 		block = Runes3D.upgrade_block(tree)
-	_button("Lv.%d로 올리기" % (lv + 1), block, func(): if Runes3D.upgrade(tree): _after_action("룬 공방 Lv.%d" % Runes3D.smith_level(tree)), "RunesmithUpgrade").theme_type_variation = "Primary"
+	_growth("공방 키우기", "제단에 룬을 더 많이 올릴 수 있습니다." if lv <= Runes3D.ready_level() else "지금은 제단 %d칸만 쓸 수 있습니다. 남은 칸은 그 룬이 준비되면 열립니다." % Runes3D.altar_slots(tree),
+		Runes3D.LEVEL_EFFECTS, lv, Runes3D.next_cost(tree), block, func(): if Runes3D.upgrade(tree): _after_action("룬 공방 Lv.%d" % Runes3D.smith_level(tree)), "RunesmithUpgrade")
+
+
+## 둥근 제단: 네 자리가 고리 위에 놓이고 가운데에 나올 룬이 뜬다.
+class RuneRing extends PanelContainer:
+	const GLOW := Color(0.5, 0.82, 1.0)
+	var k := 1.0
+	var filled := 0
+	var slots := Control.new()
+	var _center: TextureRect
+	var _mystery: Label
+
+	func _init() -> void:
+		theme_type_variation = "Socket"
+		slots.name = "AltarSlots"
+		add_child(slots)
+		slots.draw.connect(_paint)
+		slots.resized.connect(_place)
+		_center = Kit.picture(self, null, Vector2.ZERO)
+		_mystery = Kit.label(self, "?", "Title")
+		_mystery.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_mystery.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_mystery.hide()
+
+	func show_rune(id: String) -> void:
+		_mystery.visible = id == "?"
+		_center.texture = ItemIcons.texture_for(Runes3D.res_key(id)) if id != "?" else null
+
+	func _radius() -> float:
+		return minf(slots.size.x, slots.size.y) * 0.5 - 38 * k
+
+	func _spot(i: int) -> Vector2:
+		return slots.size * 0.5 + Vector2.UP.rotated(TAU * i / 4.0) * _radius()
+
+	func _place() -> void:
+		for i in slots.get_child_count():
+			var b: Control = slots.get_child(i)
+			b.size = Vector2.ONE * 66 * k
+			b.position = _spot(i) - b.size * 0.5
+		slots.queue_redraw()
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_SORT_CHILDREN and _center != null:
+			_center.custom_minimum_size = Vector2.ONE * 84 * k
+			for child in [_center, _mystery]:
+				child.size_flags_horizontal = SIZE_SHRINK_CENTER
+				child.size_flags_vertical = SIZE_SHRINK_CENTER
+			_mystery.add_theme_font_size_override("font_size", roundi(44 * k))
+
+	func _paint() -> void:
+		var c := slots.size * 0.5
+		slots.draw_rect(Rect2(Vector2.ZERO, slots.size), Color(0.13, 0.17, 0.36, 0.55))
+		for i in 6:
+			slots.draw_circle(c, _radius() * (1.15 - i * 0.16), Color(0.3, 0.45, 0.95, 0.05))
+		for ring in [_radius(), 56 * k]:
+			slots.draw_arc(c, ring, 0, TAU, 96, Color(GLOW, 0.16), 11 * k, true)
+			slots.draw_arc(c, ring, 0, TAU, 96, Color(GLOW, 0.75), 2.2 * k, true)
+		for i in filled:
+			var to := _spot(i)
+			slots.draw_line(c + (to - c).normalized() * 56 * k, to, Color(GLOW, 0.2), 9 * k, true)
+			slots.draw_line(c + (to - c).normalized() * 56 * k, to, Color(0.85, 0.96, 1.0, 0.9), 2.4 * k, true)
 
 
 func _time() -> Node:

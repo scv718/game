@@ -57,7 +57,11 @@ func inspect_damage(tower: Node3D, phase: String) -> void:
 	var percent := roundi(100.0 * (hp - damage) / maximum)
 	check(SiegeTarget3D.hp_of(tower) == hp - damage, phase + " tower receives siege damage")
 	check(ui.danger_target == tower and str(percent) + "%" in ui.repairs.text, phase + " report reflects tower HP")
-	await click(ui.repairs.get_global_rect().get_center())
+	var notices: Array = ui._field.board.tasks + [ui._field.board.alarm]
+	var shown := notices.filter(func(b): return b.is_visible_in_tree() and str(percent) + "%" in str(b.data.title))
+	check(shown.size() == 1, phase + " HUD shows the damaged tower")
+	if not shown.is_empty():
+		await click(shown[0].get_global_rect().get_center())
 	check(ui.context_panel.visible and ui.selected_building == tower, phase + " report selects the damaged tower")
 	ui.close_context()
 
@@ -83,11 +87,12 @@ func run() -> void:
 	await move(start + delta, delta, MOUSE_BUTTON_MASK_MIDDLE)
 	await mouse(start + delta, MOUSE_BUTTON_MIDDLE, false)
 	check((cam.position - p).length() > 0.5, "middle mouse world pan")
-	await click(ui.fold.get_global_rect().get_center())
-	check(ui.folded and not ui.report.is_visible_in_tree(), "click folds report")
-	await click(ui.fold.get_global_rect().get_center())
-	var parent = ui.dock.get_child(0)
-	await click(parent.get_child(0).get_global_rect().get_center())
+	var today = ui._field.board.day
+	await click(today.global_position + Vector2(40, 20) * ui._field.scale)
+	check(ui.folded and not today.is_visible_in_tree(), "click folds report")
+	await click(ui._field.watch.clock.global_position + Vector2(60, 40) * ui._field.scale)
+	check(today.is_visible_in_tree(), "clicking the clock opens the report again")
+	await click(ui._field.nav.bar[0].get_global_rect().get_center())
 	check(ui.open_menu != null and ui.open_menu.visible, "army menu")
 	if ui.open_menu != null:
 		await click(ui.find_child("Dock_squad", true, false).get_global_rect().get_center())

@@ -66,7 +66,7 @@ func _run() -> void:
 		var shop: Control = interior.open_in(self, kind)
 		await _frames(5)
 		_check(supply.visible and shop.visible, kind + " opens the counter")
-		_check(not shop._purse.visible and supply._close_button.is_visible_in_tree() and supply._close_button.text == "나가기", kind + " has a single visible exit")
+		_check(not shop._purse.visible and supply._close_button.is_visible_in_tree() and supply._close_button.tooltip_text.contains("마을로"), kind + " has a single visible exit")
 		await _click(supply._close_button.get_global_rect().get_center())
 		_check(not supply.visible and not shop.visible and shop._stage.room == null, kind + " leaves via the top button")
 		_check(is_equal_approx(clock.get_time_scale(), speed), kind + " restores time")

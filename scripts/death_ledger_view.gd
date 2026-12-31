@@ -349,7 +349,7 @@ func _raise_ghost(rec: DeathRecord) -> void:
 	if look != "":
 		_ghost.texture = Kit.figure(look)
 		_aura.visible = _ghost.texture != null
-	_ghost.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if _ghost.texture != null and _ghost.texture.get_width() > 120 else CanvasItem.TEXTURE_FILTER_NEAREST
+	_ghost.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if _ghost.texture != null and _ghost.texture.get_width() > 120 else CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	(_ghost.material as ShaderMaterial).set_shader_parameter("strength", {DeathRecord.Status.ACTIVE: 0.92, DeathRecord.Status.PENDING: 0.5}.get(rec.status, 0.22))
 
 

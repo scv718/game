@@ -13,7 +13,7 @@ const SkillMark := preload("res://scripts/skill_mark.gd")
 const RANKS := preload("res://scripts/skill_ranks_3d.gd")
 const PALETTE := Kit.PAGE
 const ItemIcons := preload("res://scripts/item_icons.gd")
-const SKILL_CONCEPT_ATLAS := preload("res://ui/icons/skills/skill_concepts_atlas.png")
+const Figure := preload("res://scripts/merc_figure_3d.gd")
 const ROLE_KO := {"elite": "정예", "leader": "부대장", "bench": "대기"}
 const FILTERS := [["", "전체"], ["elite", "정예"], ["leader", "부대장"], ["bench", "대기"]]
 
@@ -26,6 +26,7 @@ var _tabs: HBoxContainer
 var _left: VBoxContainer
 var _right: ScrollContainer
 var _who: VBoxContainer
+var _figure: Figure   # 창이 열려 있는 동안만 둔다
 var _tools: HBoxContainer
 var _count: Label
 var _search: LineEdit
@@ -123,7 +124,11 @@ func _build() -> void:
 	add_child(_right)
 	_skills = VBoxContainer.new()
 	_skills.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_right.add_child(_skills)
+	var inset := MarginContainer.new()   # 스크롤 막대에 글이 닿지 않게
+	inset.add_theme_constant_override("margin_right", 14)
+	inset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inset.add_child(_skills)
+	_right.add_child(inset)
 
 
 func _fit() -> void:
@@ -156,6 +161,13 @@ func open(merc_id: String = "") -> void:
 func close() -> void:
 	_naming = false
 	hide()
+	_drop_figure()
+
+
+func _drop_figure() -> void:
+	if _figure != null:
+		_figure.queue_free()
+	_figure = null
 
 
 func _set_filter(role: String) -> void:
@@ -306,7 +318,7 @@ func _build_name(parent: Node, merc: MercenaryData) -> void:
 
 func _draw_pencil(button: Button) -> void:
 	var s := button.size
-	var ink: Color = PALETTE.ACCENT if button.is_hovered() else PALETTE.TEXT
+	var ink: Color = Color.WHITE if button.is_hovered() else Kit.CREAM
 	var tip := Vector2(0.26, 0.74) * s
 	var end := Vector2(0.74, 0.26) * s
 	var side := Vector2(0.075, 0.075) * s
@@ -331,10 +343,13 @@ func _finish_naming(keep: bool) -> void:
 
 
 func _rebuild_detail() -> void:
+	if _figure != null and _figure.get_parent() != null:   # 체력이나 룬이 바뀔 때마다 모델을 다시 세우지 않는다
+		_figure.get_parent().remove_child(_figure)
 	Kit.clear(_who)
 	Kit.clear(_skills)
 	var merc: MercenaryData = MercenaryRoster.get_mercenary(selected_id)
 	if merc == null or not merc.alive:
+		_drop_figure()
 		Kit.label(_who, "아직 용병이 없습니다", "Title")
 		Kit.label(_who, "주점에서 용병을 고용하면 이 장부에 적힙니다.", "", true)
 		return
@@ -361,9 +376,20 @@ func _rebuild_detail() -> void:
 	var stage := PanelContainer.new()
 	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stage.set_meta("keep_style", true)
-	stage.add_theme_stylebox_override("panel", _stage_box())
 	_who.add_child(stage)
-	Kit.picture(stage, Kit.figure(Kit.look_of(get_tree(), merc.id)), Vector2(0, 120 * k))
+	stage.add_theme_stylebox_override("panel", _stage_box(Style.GRADES.get(grade_key, Style.GRADES.common)))
+	var shape := Kit.look_of(get_tree(), merc.id)
+	var sword := MercSwords3D.borrowed(merc)
+	if _figure != null and _figure.key != shape + "/" + sword:
+		_drop_figure()
+	if _figure != null:
+		stage.add_child(_figure)
+	else:
+		_figure = Figure.new()
+		stage.add_child(_figure)
+		if not _figure.setup(shape, sword):
+			_drop_figure()
+			Kit.picture(stage, Kit.figure(shape), Vector2(0, 120 * k))
 	# 체력
 	var hp := _hp(merc)
 	var life := HBoxContainer.new()
@@ -450,15 +476,20 @@ func _assign_bottle(merc: MercenaryData, id: String) -> void:
 	_refresh()
 
 
-func _stage_box() -> StyleBox:
+## 전신 뒤: 양피지 빛에 등급색을 조금 섞는다.
+func _stage_box(grade: Color) -> StyleBox:
 	var ramp := Gradient.new()
-	ramp.colors = PackedColorArray([Color("a9bac3"), Color("cbbd9f")])
+	ramp.colors = PackedColorArray([Color("f0ddb4").lerp(grade, 0.12), Color("8a6446").lerp(grade.darkened(0.45), 0.4)])
 	var texture := GradientTexture2D.new()
 	texture.gradient = ramp
-	texture.fill_to = Vector2(0, 1)
+	texture.width = 256
+	texture.height = 256
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.42)
+	texture.fill_to = Vector2(1.1, 0.9)
 	var box := StyleBoxTexture.new()
 	box.texture = texture
-	box.set_content_margin_all(6 * k)
+	box.set_content_margin_all(0)
 	return box
 
 
@@ -505,12 +536,9 @@ func _build_skills(merc: MercenaryData) -> void:
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(row)
-		var mark := SkillMark.new()
-		mark.setup(definition, 58 * k)
-		row.add_child(mark)
-		var icon_texture := _skill_icon(str(slot.get("id", "")))
-		if icon_texture != null:
-			Kit.picture(row, icon_texture, Vector2(44, 44) * k)
+		var hole := Kit.board(row, "Socket")
+		hole.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		Kit.picture(hole, Kit.skill_icon(str(slot.get("id", "")), str(definition.get("kind", ""))), Vector2.ONE * 50 * k)
 		var text := VBoxContainer.new()
 		text.add_theme_constant_override("separation", 0)
 		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -521,6 +549,10 @@ func _build_skills(merc: MercenaryData) -> void:
 		var details := str(definition.note) if ranked else _skill_details(definition, passive)
 		if not details.is_empty():
 			Kit.label(text, details, "Small", true)
+		var mark := SkillMark.new()   # 닿는 범위
+		mark.setup(definition, 40 * k)
+		mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(mark)
 		var state := "레벨 %d" % int(slot.unlock) if not unlocked else "항상" if passive else "%s초" % str(snappedf(float(definition.get("cooldown", 0.0)), 0.1)).trim_suffix(".0")
 		if ranked:
 			_build_rank(merc, i, slot, text, row, state)
@@ -569,25 +601,6 @@ func _build_rank(merc: MercenaryData, index: int, slot: Dictionary, text: Node, 
 		_refresh())
 	up.name = "RankUp%d" % index
 	up.disabled = change == "" or short
-
-
-func _skill_icon(skill_id: String) -> Texture2D:
-	var region: Rect2
-	match skill_id:
-		"f_meteor":
-			region = Rect2(0, 0, 627, 627)
-		"l_chain":
-			region = Rect2(627, 0, 627, 627)
-		"w_wave":
-			region = Rect2(0, 627, 627, 627)
-		"k_aegis":
-			region = Rect2(627, 627, 627, 627)
-		_:
-			return null
-	var atlas := AtlasTexture.new()
-	atlas.atlas = SKILL_CONCEPT_ATLAS
-	atlas.region = region
-	return atlas
 
 
 ## 스킬 자료를 한 줄로. 적을 것이 없으면 자료의 설명글을 쓴다.
@@ -685,11 +698,11 @@ func _build_runes(merc: MercenaryData) -> void:
 		_rune_face(b, id)
 
 
-## 종이 위에서 읽히게 룬 색을 짙게 쓴다.
+## 나무 단추 위에서 읽히게 룬 색을 밝게 쓴다.
 func _rune_face(b: Button, id: String) -> void:
-	b.add_theme_color_override("font_color", Runes3D.color_of(id).darkened(0.62))
+	b.add_theme_color_override("font_color", Runes3D.color_of(id).lightened(0.62))
 	b.icon = ItemIcons.texture_for(Runes3D.res_key(id))
-	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	b.expand_icon = true
 	b.add_theme_constant_override("icon_max_width", roundi(32 * k))
 	b.custom_minimum_size.y = 44 * k

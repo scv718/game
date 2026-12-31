@@ -14,7 +14,7 @@ func _init() -> void:
 func say(text: String, color: Color, anchor: Vector2, blocked: Array, area: Vector2) -> Label:
 	var label := Label.new()
 	label.text = text
-	label.add_theme_font_size_override("font_size", 19)
+	label.add_theme_font_size_override("font_size", roundi(19 * preload("res://scripts/window_kit.gd").scale_for(get_viewport_rect().size)))
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_color_override("font_outline_color", Color("#120c0a"))
 	label.add_theme_constant_override("outline_size", 6)

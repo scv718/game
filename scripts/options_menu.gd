@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+const Kit := preload("res://scripts/window_kit.gd")
+
 signal closed
 
 @export var from_title := false
@@ -42,6 +44,7 @@ func _ready() -> void:
 		resume_button.get_parent().add_child(_quit_button)
 	_build_pages()
 	get_viewport().size_changed.connect(_fit_options)
+	panel.minimum_size_changed.connect(_fit_options, CONNECT_DEFERRED)   # 줄바꿈 글의 높이는 한 번 그린 뒤에 정해진다
 	GameTime.time_scale_changed.connect(func(_scale: float): _refresh_game_speed())
 	GameSettings.language_changed.connect(_refresh_text)
 	_refresh_controls()
@@ -94,21 +97,20 @@ func _ask_quit() -> void:
 	if _quit_prompt != null:
 		return
 	var ko := GameSettings.locale == "ko"
-	var design := preload("res://scripts/command_theme.gd")
 	_quit_prompt = CenterContainer.new()
 	_quit_prompt.name = "QuitPrompt"
 	_quit_prompt.theme = panel.theme
 	$Backdrop.add_child(_quit_prompt)
 	_quit_prompt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", design.panel_box(20))
+	card.theme_type_variation = "Board"
 	_quit_prompt.add_child(card)
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 16)
 	card.add_child(content)
 	var title := Label.new()
 	title.text = "게임을 종료할까요?" if ko else "Quit the game?"
-	title.add_theme_font_size_override("font_size", 20)
+	title.theme_type_variation = "Title"
 	content.add_child(title)
 	var warning := Label.new()
 	warning.text = "마지막 저장 이후의 진행 내용은 사라질 수 있습니다." if ko else "Progress since your last save may be lost."
@@ -124,7 +126,7 @@ func _ask_quit() -> void:
 	var confirm := Button.new()
 	confirm.name = "ConfirmQuit"
 	confirm.text = "종료" if ko else "Quit"
-	confirm.add_theme_color_override("font_color", design.BAD)
+	confirm.theme_type_variation = "Primary"
 	confirm.pressed.connect(get_tree().quit)
 	actions.add_child(confirm)
 	for button in [cancel, confirm]:
@@ -167,6 +169,9 @@ func _other_window() -> Node:
 	var placement := get_tree().get_first_node_in_group("building_placement_3d")
 	if placement != null and placement.is_catalog_open():
 		return placement
+	var field := get_tree().get_first_node_in_group("field_huds")
+	if field != null and field.has_open_popup():
+		return field
 	if hud != null and is_instance_valid(hud.context_panel) and hud.context_panel.is_visible_in_tree():
 		return hud.context_panel
 	return null
@@ -219,7 +224,7 @@ func _show_page(id: String) -> void:
 		var key := str(row.name)
 		if key in ["GameSpeedRow", "SaveRow", "SaveStatus", "QuitGame"]:
 			row.visible = id == "Game"
-		elif key in ["DisplayRow", "ConfineMouse", "LanguageRow", "SpeedRow"]:
+		elif key in ["DisplayRow", "FieldHUDScale", "ConfineMouse", "LanguageRow", "SpeedRow"]:
 			row.visible = id == "Display"
 		elif key == "MuteAll" or key.begins_with("Volume_"):
 			row.visible = id == "Audio"
@@ -235,13 +240,24 @@ func _fit_options() -> void:
 	if not is_node_ready() or not visible:
 		return
 	var view := get_viewport().get_visible_rect().size
+	var k := Kit.scale_for(view)
+	panel.theme = Kit.theme(Kit.ROOM, k)
+	panel.add_theme_stylebox_override("panel", panel.theme.get_stylebox("panel", "Board"))
+	var column := resume_button.get_parent() as VBoxContainer
+	column.add_theme_constant_override("separation", roundi(11 * k))
+	for side in ["left", "top", "right", "bottom"]:
+		column.get_parent().add_theme_constant_override("margin_" + side, roundi(10 * k))
+	for row in column.get_children():
+		if row is HBoxContainer and row.name != "OptionsTabs":
+			row.add_theme_constant_override("separation", roundi(8 * k))
+			(row.get_child(0) as Control).custom_minimum_size.x = 110 * k
+	for button in [resume_button, _quit_button]:
+		if button != null:
+			button.custom_minimum_size.y = 44 * k
 	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	panel.size = Vector2(556, 452).max(panel.get_combined_minimum_size())
-	var fit := minf((view.x - 24.0) / panel.size.x, (view.y - 24.0) / panel.size.y)
-	var factor := minf(clampf(view.y / 900.0, 1.0, 2.0), fit)
-	panel.scale = Vector2.ONE * maxf(factor, 0.1)
-	panel.position = ((view - panel.size * panel.scale) * 0.5).round()
-
+	panel.custom_minimum_size = Vector2(620, 0) * k
+	panel.size = Vector2(620, 420) * k
+	panel.position = Vector2((view.x - panel.size.x) * 0.5, maxf(8.0, (view.y - maxf(panel.size.y, panel.get_combined_minimum_size().y)) * 0.42)).round()
 
 
 func _build_game_speed() -> void:
@@ -270,6 +286,8 @@ func _build_game_speed() -> void:
 
 ## 화면 모드(창 / 전체화면)와 마우스 가두기. F11 · Alt+Enter로도 전환된다.
 var display_buttons: Array[Button] = []
+const FieldScale := preload("res://ui/field_hud/preference.gd")
+var _scale_row: HBoxContainer
 var confine_check: CheckBox
 var _battle_view: Node
 var _detail_check: CheckBox
@@ -303,7 +321,8 @@ func _build_display(column: Node, index: int) -> void:
 	column.move_child(confine_check, index + 1)
 	GameSettings.display_changed.connect(_refresh_display)
 	_refresh_display()
-	var next := index + 2
+	_scale_row = FieldScale.add_row(column, index + 2)
+	var next := index + 3
 	if not from_title:
 		_battle_view = get_node_or_null("../VillageOverview3D")
 		if _battle_view != null:
@@ -433,7 +452,7 @@ func _build_save(column: Node, index: int) -> void:
 	column.move_child(row, index)
 	save_status = Label.new()
 	save_status.name = "SaveStatus"
-	save_status.modulate = Color(0.75, 0.72, 0.65)
+	save_status.theme_type_variation = "Small"
 	column.add_child(save_status)
 	column.move_child(save_status, index + 1)
 	_refresh_save()
@@ -516,6 +535,7 @@ func _refresh_controls() -> void:
 
 
 func _refresh_text(_locale: String = "") -> void:
+	FieldScale.localize(_scale_row, GameSettings.locale == "ko")
 	var tab_names := {"Game": "게임", "Display": "화면 및 조작", "Audio": "소리"}
 	for key in _page_buttons:
 		_page_buttons[key].text = tab_names[key] if GameSettings.locale == "ko" else key
@@ -549,14 +569,14 @@ func _on_language_selected(index: int) -> void:
 	GameSettings.set_language("ko" if index == 0 else "en")
 
 
-## 2026-12-03 UI v0.2(21_title_settings): 공통 토큰 — 창 바탕 1px 테두리, 제목은 기본 글자색 20px.
 func _apply_design() -> void:
-	var design := preload("res://scripts/command_theme.gd")
-	var panel: PanelContainer = $Backdrop/Panel
-	panel.theme = design.create()
 	panel.set_meta("keep_style", true)
-	panel.add_theme_stylebox_override("panel", design.panel_box(0))
-	var title: Label = $Backdrop/Panel/Margin/Column/TitleLabel
-	title.add_theme_color_override("font_color", design.TEXT)
-	title.add_theme_font_size_override("font_size", 20)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	panel.set_meta("own_theme", true)
+	title_label.theme_type_variation = "Title"
+	title_label.remove_theme_color_override("font_color")
+	title_label.remove_theme_font_size_override("font_size")
+	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	controls_label.theme_type_variation = "Small"
+	controls_label.remove_theme_color_override("font_color")
+	controls_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	resume_button.theme_type_variation = "Primary"

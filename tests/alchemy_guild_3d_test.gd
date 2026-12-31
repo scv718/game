@@ -62,7 +62,7 @@ func _run() -> void:
 	var prices: Dictionary = ui._economy.get_trade_prices()
 	_check(prices.has("herb") and prices.has("mooncap") and prices.has("arcane_dust") and not prices.has("ghost_essence"), "the market sells herbs, mooncaps and arcane dust (ghost essence stays dungeon-only)")
 	ui.open_section("trade")
-	_check(ui._title.text.begins_with("시장"), "the trading post is now the market (%s)" % ui._title.text)
+	_check(ui._menu._title.text.begins_with("시장"), "the trading post is now the market (%s)" % ui._menu._title.text)
 	ui.open_section("alchemy")
 	ui._mode_buttons["길드 성장"].pressed.emit()
 	guild_btn.pressed.emit()

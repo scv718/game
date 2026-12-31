@@ -18,15 +18,26 @@ const RESOURCE_NAMES := {"gold": "골드", "wood": "목재", "stone": "석재", 
 
 const FOOD_IDS := ["crop", "meat", "carrot", "apple", "herb", "mooncap"]
 
-## 2026-12-23 방 안으로: 왼쪽 판에서 물건을 고르고 오른쪽 판에서 재료를 보고 만든다. 전체 보기("")는 넓은 판 하나.
+const Frame := preload("res://scripts/shop_frame.gd")
+const FRAME_TITLES := {"grocery": "식료품점", "cooking": "주방", "alchemy": "연금술 길드", "trade": "시장"}
+## 2026-12-31 가게에서는 창 틀(shop_frame) 하나에 왼쪽 물건 칸, 오른쪽 양피지를 둔다. 전체 보기("")는 줄로 늘어놓은 넓은 판 하나.
 var k := 1.0
-var _shelf: VBoxContainer
+var _shelf := GridContainer.new()
 var _shelf_scroll: ScrollContainer
-var _menu: PanelContainer      # 왼쪽 판
-var _counter: PanelContainer   # 오른쪽 판
+var _menu: Frame               # 가게 창
+var _page: VBoxContainer       # 가게 창 안쪽
+var _paper: VBoxContainer      # 고른 물건을 적은 양피지
+var _strip: VBoxContainer      # 물건 칸 아래 띠(재료·가진 것·시장 돈)
+var _cost_row: HBoxContainer
+var _act: Button
+var _foot: Label
+var _batch := SpinBox.new()    # 한 번에 만들거나 팔 물약 수
+var _buying := true
+var _side_tabs := {}           # 사기·팔기
+var _counter: PanelContainer   # 전체 보기 판
+var _window_close: Button
 var _item_label: Label
 var _picked := ""
-var _guild_modes: HBoxContainer
 var _mode_buttons := {}
 var _guild_mode := "제조"
 
@@ -41,14 +52,13 @@ const CATEGORY_ORDER := {
 }
 const RESOURCE_CATEGORIES := {"wood": "자재", "stone": "자재", "crop": "식재료", "meat": "식재료", "carrot": "식재료",
 	"apple": "식재료", "herb": "약재", "mooncap": "약재", "arcane_dust": "약재", "ghost_essence": "약재", "runebloom": "룬 재료", "mana_crystal": "룬 재료"}
-var _category_bar: HBoxContainer
+var _category_bar := HBoxContainer.new()
 var _category := ""
 
 var _resources: Node = null
 var _economy: RefCounted
 var _cooking: Node
-var _meal_workbench: VBoxContainer
-var _meal_footer: VBoxContainer
+var _meal_workbench: HBoxContainer
 var _potions: RefCounted
 var _stock_label: RichTextLabel
 var _purse_label: Label   # 오늘 시장이 더 살 수 있는 돈
@@ -62,7 +72,6 @@ var _potion_rows: Dictionary = {}
 var _guild_row = null
 var _shop_rows: Array = []
 var _trade_rows: Dictionary = {}
-var _title: Label
 var _tabs: TabContainer
 var _section := ""
 var _action_busy := false
@@ -128,29 +137,22 @@ func _build_ui() -> void:
 	shade.color = Color(0.025, 0.035, 0.05, 0.8)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
-	_menu = Kit.board(self)
+	_menu = Frame.new()
 	_menu.name = "MenuBoard"
-	var menu := VBoxContainer.new()
-	_menu.add_child(menu)
-	_title = Kit.label(menu, SECTION_TITLES[""], "Head")
-	_guild_modes = HBoxContainer.new()
-	menu.add_child(_guild_modes)
+	add_child(_menu)
+	_menu.setup(close)
+	_menu.close_button.focus_mode = Control.FOCUS_ALL
 	for mode in ["제조", "물약 판매", "길드 성장"]:
-		var button := Button.new()
-		button.text = mode
-		button.toggle_mode = true
-		button.pressed.connect(_set_guild_mode.bind(mode))
-		_guild_modes.add_child(button)
-		_mode_buttons[mode] = button
-	_category_bar = HBoxContainer.new()
-	_category_bar.name = "CategoryBar"
-	menu.add_child(_category_bar)
-	_shelf_scroll = ScrollContainer.new()
-	_shelf_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	menu.add_child(_shelf_scroll)
-	_shelf = VBoxContainer.new()
-	_shelf.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_shelf_scroll.add_child(_shelf)
+		_mode_buttons[mode] = _menu.add_tab({"제조": "만들기", "물약 판매": "물약 팔기", "길드 성장": "길드 키우기"}[mode], _set_guild_mode.bind(mode))
+	for side in ["사기", "팔기"]:
+		_side_tabs[side] = _menu.add_tab(side, _set_side.bind(side == "사기"))
+	_page = VBoxContainer.new()
+	_menu.body.add_child(_page)
+	_batch.min_value = 1
+	_batch.max_value = 20
+	_batch.hide()
+	_batch.value_changed.connect(_on_quantity_changed)
+	add_child(_batch)
 	_counter = Kit.board(self)
 	_counter.name = "ItemBoard"
 	var content := VBoxContainer.new()
@@ -158,14 +160,15 @@ func _build_ui() -> void:
 	var heading := HBoxContainer.new()
 	content.add_child(heading)
 	_item_label = Kit.label(heading, "", "Title", true)
-	_close_button = Kit.close_button(heading, "Esc", close)
-	_close_button.focus_mode = Control.FOCUS_ALL
-	_close_button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_window_close = Kit.close_button(heading, "Esc", close)
+	_window_close.focus_mode = Control.FOCUS_ALL
+	_window_close.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_close_button = _window_close
 	_stock_label = RichTextLabel.new()
 	_stock_label.bbcode_enabled = true
 	_stock_label.fit_content = true
 	_stock_label.scroll_active = false
-	_stock_label.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_stock_label.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_stock_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(_stock_label)
 	_purse_label = Kit.label(content, "", "Accent")
@@ -178,12 +181,9 @@ func _build_ui() -> void:
 	_tabs = tabs
 	var production := _tab_list(tabs, "제작")
 	_meal_workbench = MealWorkbench.new()
-	production.add_child(_meal_workbench)
-	_meal_footer = VBoxContainer.new()
-	content.add_child(_meal_footer)
-	_meal_workbench.setup(_cooking, _meal_footer)
+	_menu.body.add_child(_meal_workbench)
+	_meal_workbench.setup(_cooking, _menu)
 	_meal_workbench.hide()
-	_meal_footer.hide()
 	for recipe_id in CookingRecipes.get_all_recipe_ids():
 		var recipe := CookingRecipes.get_recipe(recipe_id)
 		var row := _action_row(production, recipe.output, _recipe_name(recipe_id, recipe.display_name), "요리", _on_cook.bind(recipe_id))
@@ -197,8 +197,6 @@ func _build_ui() -> void:
 		if not PotionData.alternate(potion_id).is_empty():
 			var switch := CheckButton.new()
 			switch.text = "대체식"
-			for key in ["font_pressed_color", "font_hover_pressed_color"]:
-				switch.add_theme_color_override(key, Color("321d0f"))
 			switch.name = "Alternative_" + potion_id
 			switch.toggled.connect(_toggle_formula.bind(potion_id))
 			_potion_rows[potion_id].box.add_child(switch)
@@ -235,7 +233,7 @@ func _tab_list(tabs: TabContainer, title: String) -> VBoxContainer:
 func _action_row(parent: VBoxContainer, item_id: String, title: String, action: String, handler: Callable) -> Dictionary:
 	var card := PanelContainer.new()
 	parent.add_child(card)
-	var row := BoxContainer.new()   # 가게에서는 아래로, 전체 보기에서는 옆으로 늘어놓는다
+	var row := HBoxContainer.new()
 	card.add_child(row)
 	var head := HBoxContainer.new()
 	head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -245,7 +243,7 @@ func _action_row(parent: VBoxContainer, item_id: String, title: String, action: 
 	label.bbcode_enabled = true
 	label.fit_content = true
 	label.scroll_active = false
-	label.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	label.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	label.text = title
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -308,6 +306,8 @@ func _refresh() -> void:
 	var available := is_instance_valid(_resources)
 	if _section == "cooking":
 		_meal_workbench.refresh()
+	if _section != "":
+		_menu.refresh_wallet()
 	var stocks: Array[String] = []
 	for resource_id in RESOURCE_NAMES:
 		if _section != "" and resource_id != "gold":
@@ -411,58 +411,258 @@ func _trade_reason(id: String, count: int, buying: bool, price: int, total: int,
 	return ""
 
 
-## 가게에서는 이름이 판 위에 있으니 효과·재료를 줄로 나누고, 전체 보기에서는 한 줄로 적는다.
 func _describe(title: String, stock: int, inputs: Dictionary, effect: String) -> String:
-	if _section == "":
-		return "%s (보유 %d) — %s%s" % [title, stock, _requirements(inputs), " · " + effect if effect != "" else ""]
-	return "%s보유 %d\n%s" % [effect + "\n" if effect != "" else "", stock, _requirements(inputs, "\n")]
+	return "%s (보유 %d) — %s%s" % [title, stock, _requirements(inputs), " · " + effect if effect != "" else ""]
 
 
 static func _recipe_effect(recipe: RecipeData) -> String:
 	return "포만감 %d, 밤 준비로 먹으면 공격력 %d%% 오름" % [int(recipe.efficiency), roundi(DungeonManager.food_attack_bonus(int(recipe.efficiency)) * 100)]
 
 
-## 왼쪽 판의 물건마다 지금 할 수 있는지 한 줄로 적는다.
+## 물건 카드마다 값이나 가진 수, 지금 할 수 없으면 이유를 적는다.
 func _refresh_shelf() -> void:
+	if _paper == null:
+		return
 	for b in _shelf.get_children():
-		if not b.name.begins_with("Product_"):
-			continue
-		var state := _state_of(str(b.name).trim_prefix("Product_"))
-		b.text = "%s\n%s" % [b.get_meta("title"), state[0]]
-		var dim := Color(Kit.ROOM.DISABLED_TEXT)
-		if state[1]:
-			b.remove_theme_color_override("font_color")
-			b.remove_theme_color_override("icon_normal_color")
-		else:
-			b.add_theme_color_override("font_color", dim)
-			b.add_theme_color_override("icon_normal_color", Color(0.6, 0.55, 0.5))
+		if b.name.begins_with("Product_"):
+			var state := _state_of(str(b.name).trim_prefix("Product_"))
+			_menu.note(b, state[0], state[1], state[2])
+	_fill_side()
 
 
-## [한 줄 상태, 지금 할 수 있는가]
+## [카드 아래 한 줄, 지금 할 수 있는가, 값이면 그 물자 id]
 func _state_of(id: String) -> Array:
-	var owned := func(key: String) -> int: return _resources.get_amount(key) if is_instance_valid(_resources) else 0
 	if _section in ["trade", "grocery"]:
-		return ["보유 %d" % owned.call(id), true]
-	var inputs := {}
-	var ready := false
-	if _section == "cooking":
-		inputs = CookingRecipes.get_recipe(id).inputs
-		ready = not _recipe_rows[id].button.disabled
-	elif _guild_mode == "제조":
-		var locked := AlchemyGuild3D.potion_block(get_tree(), id) if is_inside_tree() else ""
-		if locked != "":
-			return [locked, false]
-		inputs = PotionData.alternate(id) if _alternative.get(id, false) else PotionData.get_definition(id).ingredients
-		ready = not _potion_rows[id].button.disabled
-	else:
-		var button: Button = _shop_rows[int(id)].button
+		var price: int = _economy.get_resource_price(id, "buy" if _buying else "sell")
+		return [str(price), true, "gold"] if price > 0 else ["거래하지 않음", false, ""]
+	if _guild_mode == "물약 판매":
 		var entry: Dictionary = AlchemyGuild3D.SHOP[int(id)]
-		return [button.tooltip_text if button.disabled and button.tooltip_text != "" else "골드 %d, 보유 %d" % [int(entry[_shop_rows[int(id)].direction]), owned.call(str(entry.id))], not button.disabled]
-	for key in inputs:
-		var gap: int = int(inputs[key]) - owned.call(key)
-		if gap > 0:
-			return ["%s %d 부족" % [RESOURCE_NAMES.get(key, PotionData.HERBS.get(key, key)), gap], false]
-	return ["만들 수 있음" if ready else "보관 공간 부족", ready]
+		if AlchemyGuild3D.level_of(AlchemyGuild3D.find(get_tree())) < int(entry.level):
+			return ["길드 레벨 %d" % int(entry.level), false, ""]
+		return [str(entry[_shop_rows[int(id)].direction]), true, "gold"]
+	var locked := AlchemyGuild3D.potion_block(get_tree(), id) if is_inside_tree() else ""
+	if locked != "":
+		return ["길드 레벨 %d" % PotionData.required_guild_level(id), false, ""]
+	return ["가진 것 %d" % _potions.get_stock(id), true, ""]
+
+
+func _amount_of(id: String) -> int:
+	return _resources.get_amount(id) if is_instance_valid(_resources) else 0
+
+
+static func _name_of(id: String) -> String:
+	return RESOURCE_NAMES.get(id, PotionData.HERBS.get(id, id))
+
+
+## 고른 물건을 오른쪽 양피지에 적고 단추를 맞춘다.
+func _fill_side() -> void:
+	if _paper == null or _section in ["", "cooking"] or _guild_mode == "길드 성장":
+		return
+	Kit.clear(_paper)
+	Kit.clear(_cost_row)
+	Kit.clear(_strip)
+	var product: Array = _products().get(_picked, [])
+	_act.visible = not product.is_empty()
+	if product.is_empty():
+		Kit.label(_paper, "거래할 수 있는 상품이 없습니다.", "", true)
+		return
+	_menu.socket(_paper, ItemIcons.texture_for(product[0]), 92)
+	_menu.middle(Kit.label(_paper, product[1], "Head", true))
+	var block := ""
+	var foot := ""
+	if _section in ["trade", "grocery"]:
+		var direction := "buy" if _buying else "sell"
+		var count := int(_trade_rows[_picked].quantity.value)
+		var price: int = _economy.get_resource_price(_picked, direction)
+		var have := _amount_of(_picked)
+		var after := have + (count if _buying else -count)
+		var market := get_tree().get_first_node_in_group("village_services")
+		_menu.fact(_paper, "가진 것", str(have))
+		_menu.fact(_paper, "하나에", "%d골드" % price)
+		_menu.fact(_paper, "사고 나면" if _buying else "팔고 나면", str(maxi(0, after)), "GOOD" if _buying else "BAD")
+		if _buying and _picked in PotionData.MARKET_HERBS and is_instance_valid(_resources):
+			_menu.fact(_paper, "오늘 남은 약초", "%d / 4" % PotionCraftService.market_remaining(_resources))
+		_menu.costs(_cost_row, {"gold": price * count}) if _buying else Kit.price(_cost_row, "gold", price * count, k)
+		block = _trade_reason(_picked, count, _buying, price, price * count, market.market_left() if market != null else -1)
+		_act.text = "%d개 %s" % [count, "사기" if _buying else "팔기"]
+		foot = "%s 골드 %d" % ["남는" if _buying else "받은 뒤", _amount_of("gold") + price * count * (-1 if _buying else 1)]
+		_show_owned() if _buying else _show_purse()
+	elif _guild_mode == "제조":
+		var potion := PotionData.get_definition(_picked)
+		var inputs: Dictionary = PotionData.alternate(_picked) if _alternative.get(_picked, false) else potion.ingredients
+		var count := int(_batch.value)
+		_menu.rule(_paper)
+		Kit.label(_paper, potion.description, "", true)
+		_menu.fact(_paper, "가진 것", "%d병" % _potions.get_stock(_picked))
+		var total := {}
+		for id in inputs:
+			total[id] = int(inputs[id]) * count
+			if block == "" and _amount_of(id) < total[id]:
+				block = "%s %d개 부족" % [_name_of(id), total[id] - _amount_of(id)]
+		if block == "" and not _can_exchange(total, {_potions.stock_key(_picked): count}):
+			block = "보관 공간 부족"
+		var locked := AlchemyGuild3D.potion_block(get_tree(), _picked)
+		block = locked if locked != "" else block
+		_menu.costs(_cost_row, total)
+		_act.text = "%d병 만들기" % count
+		foot = "만든 물약은 용병 창에서 나눠 줍니다"
+		_show_ingredients(inputs)
+	else:
+		var row: Dictionary = _shop_rows[int(_picked)]
+		var entry: Dictionary = AlchemyGuild3D.SHOP[int(_picked)]
+		var selling: bool = row.direction == "sell"
+		var count := int(_batch.value)
+		var have := _amount_of(str(entry.id))
+		var price := int(entry[row.direction])
+		_menu.fact(_paper, "가진 것", "%d병" % have)
+		_menu.fact(_paper, "하나에", "%d골드" % price)
+		_menu.fact(_paper, "팔고 나면" if selling else "사고 나면", "%d병" % maxi(0, have + (-count if selling else count)), "BAD" if selling else "GOOD")
+		Kit.price(_cost_row, "gold", price * count, k)
+		block = AlchemyGuild3D.shop_block(get_tree(), entry, row.direction)
+		if block == "" and selling and have < count:
+			block = "%d병 부족" % (count - have)
+		_act.text = "%d병 %s" % [count, "팔기" if selling else "사기"]
+		foot = "받은 뒤 골드 %d" % (_amount_of("gold") + price * count) if selling else ""
+		_show_purse()
+	_act.disabled = _action_busy or block != ""
+	var said := _feedback_label.text
+	_foot.text = block if block != "" and said == "" else said if said != "" else foot
+	_foot.theme_type_variation = "Bad" if block != "" and said == "" else String(_feedback_label.theme_type_variation) if said != "" else "Small"
+
+
+func _strip_title(text: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	_strip.add_child(row)
+	var head := Kit.label(row, text, "Head")
+	head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_theme_font_size_override("font_size", maxi(12, roundi(14 * k)))
+	return row
+
+
+func _show_owned() -> void:
+	_strip_title("지금 가진 것")
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", roundi(14 * k))
+	flow.add_theme_constant_override("v_separation", roundi(2 * k))
+	_strip.add_child(flow)
+	var products := _products()
+	for id in products:
+		if _amount_of(id) == 0 and products.size() > 12:
+			continue
+		Kit.price(flow, id, _amount_of(id), k, 15).tooltip_text = products[id][1]
+
+
+func _show_purse() -> void:
+	var market := get_tree().get_first_node_in_group("village_services")
+	if market == null or market.market_left() < 0:
+		_show_owned()
+		return
+	var row := _strip_title("오늘 마을이 더 사 줄 수 있는 돈")
+	Kit.label(row, "%d / %d" % [market.market_left(), market.market_total()], "Num")
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size.y = 12 * k
+	bar.max_value = maxi(1, market.market_total())
+	bar.value = market.market_left()
+	bar.add_theme_stylebox_override("fill", Kit.Style.flat(Color("d69a35"), 0, Color("0d0e18"), 1))
+	_strip.add_child(bar)
+	Kit.label(_strip, "시장, 식료품점, 연금술 길드가 함께 씁니다. 아침마다 다시 찹니다.", "Small", true)
+
+
+func _show_ingredients(inputs: Dictionary) -> void:
+	var head := _strip_title("한 병에 들어가는 재료")
+	if not PotionData.alternate(_picked).is_empty():
+		var swap := Button.new()
+		swap.name = "SwapFormula"
+		swap.text = "다른 재료로"
+		swap.toggle_mode = true
+		swap.focus_mode = Control.FOCUS_NONE
+		swap.set_pressed_no_signal(_alternative.get(_picked, false))
+		swap.toggled.connect(func(on: bool): _toggle_formula.call_deferred(on, _picked))
+		head.add_child(swap)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", roundi(16 * k))
+	_strip.add_child(row)
+	for id in inputs:
+		var item := HBoxContainer.new()
+		row.add_child(item)
+		_menu.socket(item, ItemIcons.texture_for(id), 40)
+		var words := VBoxContainer.new()
+		words.alignment = BoxContainer.ALIGNMENT_CENTER
+		words.add_theme_constant_override("separation", 0)
+		item.add_child(words)
+		Kit.label(words, "%s %d개" % [_name_of(id), int(inputs[id])])
+		Kit.label(words, "가진 것 %d" % _amount_of(id), "Small" if _amount_of(id) >= int(inputs[id]) else "Bad")
+
+
+## 가게 창 안쪽을 지금 구역에 맞게 다시 만든다.
+func _build_page() -> void:
+	_paper = null
+	Kit.clear(_page)
+	_page.visible = _section not in ["", "cooking"]
+	if not _page.visible:
+		return
+	if _section == "alchemy" and _guild_mode == "길드 성장":
+		_build_growth()
+		return
+	var columns := _menu.columns(_page)
+	columns[0].get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_category_bar = HBoxContainer.new()
+	_category_bar.name = "CategoryBar"
+	_category_bar.add_theme_constant_override("separation", roundi(6 * k))
+	columns[0].add_child(_category_bar)
+	_shelf_scroll = ScrollContainer.new()
+	_shelf_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_shelf_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_shelf_scroll.resized.connect(_size_products)
+	columns[0].add_child(_shelf_scroll)
+	_shelf = GridContainer.new()
+	_shelf.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for side in ["h_separation", "v_separation"]:
+		_shelf.add_theme_constant_override(side, roundi(8 * k))
+	_shelf_scroll.add_child(_shelf)
+	var strip := Kit.board(columns[0], "Card")
+	strip.custom_minimum_size.y = 118 * k
+	_strip = VBoxContainer.new()
+	strip.add_child(_strip)
+	_paper = _menu.paper(columns[1])
+	var amount := VBoxContainer.new()
+	amount.name = "Amount"
+	columns[1].add_child(amount)
+	_cost_row = HBoxContainer.new()
+	_cost_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_cost_row.add_theme_constant_override("separation", roundi(14 * k))
+	columns[1].add_child(_cost_row)
+	_act = _menu.primary(columns[1], "", _act_pressed)
+	_act.name = "ShopAction"
+	_foot = _menu.middle(Kit.label(columns[1], "", "Small"))
+	_foot.clip_text = true
+
+
+func _build_growth() -> void:
+	var guild := AlchemyGuild3D.find(get_tree())
+	var rows := [["레벨 1", "치유 포션과 상태를 풀어 주는 물약", 1]]
+	for level in AlchemyGuild3D.EFFECTS:
+		rows.append(["레벨 %d" % level, AlchemyGuild3D.EFFECTS[level], level])
+	_menu.growth(_page, "길드 키우기", "더 좋은 물약을 만들고 팔 수 있습니다.", rows, AlchemyGuild3D.level_of(guild) if guild != null else 1,
+		AlchemyGuild3D.next_cost(guild) if guild != null else {}, AlchemyGuild3D.upgrade_block(guild) if guild != null else "연금술 길드가 없습니다", _on_guild_upgrade, "GuildGrow")
+	_page.get_child(0).size_flags_vertical = Control.SIZE_EXPAND_FILL
+
+
+func _act_pressed() -> void:
+	if _section in ["trade", "grocery"]:
+		_on_trade(_picked, "buy" if _buying else "sell")
+	elif _guild_mode == "제조":
+		_on_potion(_picked, int(_batch.value))
+	else:
+		_on_guild_shop(int(_picked), _shop_rows[int(_picked)].direction, int(_batch.value))
+
+
+func _set_side(buying: bool) -> void:
+	_buying = buying
+	_feedback_label.text = ""
+	_dress()
+	_refresh()
 
 
 func _requirements(inputs: Dictionary, joiner := " · ") -> String:
@@ -504,10 +704,14 @@ func _on_cook(recipe_id: String) -> void:
 	_finish("cooking", result, "음식을 만들었습니다.")
 
 
-func _on_guild_shop(index: int, direction: String) -> void:
+func _on_guild_shop(index: int, direction: String, count := 1) -> void:
 	var entry: Dictionary = AlchemyGuild3D.SHOP[index]
-	if AlchemyGuild3D.shop_trade(get_tree(), entry, direction):
-		_feedback_label.text = "%s 1개를 %s." % [AlchemyGuild3D.shop_name(str(entry.id)), "샀습니다" if direction == "buy" else "팔았습니다"]
+	var done := 0
+	while done < count and AlchemyGuild3D.shop_trade(get_tree(), entry, direction):
+		done += 1
+	if done > 0:
+		_feedback_label.text = "%s %d개를 %s." % [AlchemyGuild3D.shop_name(str(entry.id)), done, "샀습니다" if direction == "buy" else "팔았습니다"]
+		_feedback_label.theme_type_variation = "Good"
 	_refresh()
 
 
@@ -516,6 +720,8 @@ func _on_guild_upgrade() -> void:
 	if guild != null and AlchemyGuild3D.upgrade(guild):
 		SoundBank.play(self, "ui_confirm")
 		_feedback_label.text = "%s Lv.%d · %s" % [AlchemyGuild3D.NAME, AlchemyGuild3D.level_of(guild), AlchemyGuild3D.EFFECTS.get(AlchemyGuild3D.level_of(guild), "")]
+	if _section == "alchemy" and _guild_mode == "길드 성장":
+		_build_page()
 	_refresh()
 
 
@@ -524,12 +730,16 @@ func _toggle_formula(enabled: bool, id: String) -> void:
 	_refresh()
 
 
-func _on_potion(potion_id: String) -> void:
+func _on_potion(potion_id: String, count := 1) -> void:
 	if _action_busy:
 		return
 	_action_busy = true
 	var result: Dictionary = _potions.craft(potion_id, _alternative.get(potion_id, false))
-	_finish("potion", result, "용병 상세에서 치유 포션을 장착하세요." if potion_id == "healing_potion" else "포션을 만들었습니다.")
+	var ok := func(r: Dictionary) -> bool: return bool(r.get("ok", r.get("success", false)))
+	var made := int(ok.call(result))
+	while made > 0 and made < count and ok.call(_potions.craft(potion_id, _alternative.get(potion_id, false))):
+		made += 1
+	_finish("potion", result, "%s %d병을 만들었습니다." % [PotionData.get_definition(potion_id).display_name, made])
 
 
 func _on_trade(resource_id: String, direction: String) -> void:
@@ -591,8 +801,6 @@ func _on_quantity_changed(_value: float) -> void:
 	if is_instance_valid(_resources):
 		_feedback_label.text = ""
 	_refresh()
-	if _section != "":
-		_place.call_deferred()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -609,10 +817,10 @@ func open() -> void:
 func open_section(section: String, only_modes: Array = []) -> void:
 	_set_section(section)
 	# 2026-11-20 가게 내부: 연금술 길드 작업대(플라스크) = 제조만, 점원 = 물약 판매·길드 성장만.
-	for mode in _mode_buttons:
-		_mode_buttons[mode].visible = only_modes.is_empty() or only_modes.has(mode)
-	if not only_modes.is_empty() and _section == "alchemy":
-		_set_guild_mode(str(only_modes[0]))
+	if _section == "alchemy":
+		for mode in _mode_buttons:
+			_mode_buttons[mode].visible = only_modes.is_empty() or only_modes.has(mode)
+		_set_guild_mode(str(only_modes[0]) if not only_modes.is_empty() else "제조")
 	var shop := ShopInteriorUI.find(get_tree())
 	$Shade.visible = shop == null or not shop.visible
 	_show_panel()
@@ -624,80 +832,84 @@ func get_section() -> String:
 
 func _set_section(section: String) -> void:
 	_section = section if SECTION_TITLES.has(section) else ""
-	_title.text = SECTION_TITLES[_section]
-	_item_label.text = _title.text
+	_title_text()
 	_guild_mode = "제조"
-	_menu.visible = _section != "" and _section != "cooking"
+	_buying = true
+	_menu.visible = _section != ""
+	_counter.visible = _section == ""
+	_close_button = _window_close if _section == "" else _menu.close_button
 	_meal_workbench.visible = _section == "cooking"
-	_meal_footer.visible = _section == "cooking"
-	_feedback_label.visible = _section != "cooking"
-	_tabs.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	for row in _recipe_rows.values() + _potion_rows.values() + _shop_rows + [_guild_row]:
-		row.box.vertical = _section != ""
-	_guild_modes.visible = _section == "alchemy"
-	_tabs.tabs_visible = _section == ""
-	var trading := _section in ["trade", "grocery"]
-	_tabs.set_tab_hidden(0, trading)
-	_tabs.set_tab_hidden(1, not trading and _section != "")
-	_tabs.current_tab = 1 if trading else 0
-	# 가게 창은 고른 상품 한 줄만 보이므로 스크롤 없이 내용만큼 늘린다(쓸데없는 스크롤바 방지).
-	for scroll in _tabs.get_children():
-		(scroll as ScrollContainer).vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if _section in ["", "cooking"] else ScrollContainer.SCROLL_MODE_DISABLED
 	_category = ""
+	_dress()
+	_build_page()
 	_build_shelf()
 	if is_instance_valid(_resources):
 		_feedback_label.text = ""
+	_place.call_deferred()
+
+
+func _title_text() -> void:
+	_item_label.text = SECTION_TITLES[_section]
+	_menu.set_title(FRAME_TITLES.get(_section, ""))
+
+
+## 이름판·깃발 탭·지갑을 지금 구역에 맞춘다.
+func _dress() -> void:
+	var trading := _section in ["trade", "grocery"]
+	var making: bool = _section == "alchemy" and not _mode_buttons["길드 성장"].visible
+	_menu.tabs.visible = trading or _section == "alchemy" and not making
+	for side in _side_tabs:
+		_side_tabs[side].visible = trading
+	if trading:
+		for mode in _mode_buttons:
+			_mode_buttons[mode].visible = false
+	_menu.choose_tab(_side_tabs["사기" if _buying else "팔기"] if trading else _mode_buttons[_guild_mode])
+	if _section == "alchemy":
+		_menu.set_title("조합 플라스크" if making else "길드 점원")
+	_menu.set_wallet(["gold", "herb"] if making else ["gold", "herb", "stone"] if _section == "alchemy" and _guild_mode == "길드 성장" else ["crop", "meat"] if _section == "cooking" else ["gold"])
 
 
 func _fit_counter() -> void:
 	k = Kit.scale_for(size)
 	theme = Kit.theme(Kit.ROOM, k)
-	# 위의 간판과 돈주머니 위로 밧줄이 지나가지 않게 한다.
-	Kit.hang(_menu, k, 32 * k)
 	Kit.hang(_counter, k, 12 * k)
-	for button in _shelf.get_children():
-		_size_product(button)
+	_menu.place(size, k)
+	_meal_workbench.build()
+	_build_page()
+	_build_shelf()
+	_refresh()
 	_place.call_deferred()
 
 
-## 가게에서는 두 판을 방 양쪽에 매달고, 전체 보기는 가운데 판 하나.
 func _place() -> void:
+	_menu.place(size, k)
 	_counter.size = Vector2.ZERO
-	if _section == "cooking":
-		_counter.size = (size - Vector2(40, 40)).min(Vector2(530, 740) * k)
-		_counter.position = Vector2(size.x - _counter.size.x - 24 * k, (size.y - _counter.size.y) / 2)
-		return
-	if _section == "":
-		_counter.size = (size - Vector2(40, 40)).min(Vector2(1010, 640) * k)
-		_counter.position = (size - _counter.size) / 2
-		return
-	var wide := minf(440 * k, size.x * 0.46)
-	_counter.size = Vector2(wide, 0)
-	_counter.position = Vector2(size.x - _counter.size.x - 28 * k, 26 * k)
-	var start := 116 * k
-	var tall := size.y - start - 28 * k
-	_shelf_scroll.custom_minimum_size.y = 0
-	var rest := _menu.get_combined_minimum_size().y
-	_shelf_scroll.custom_minimum_size.y = maxf(60 * k, minf(_shelf.get_combined_minimum_size().y, tall - rest))
-	_menu.size = Vector2(minf(372 * k, size.x * 0.42), 0)
-	_menu.position = Vector2(28 * k, start)
-	# 줄바꿈하는 글은 폭이 정해진 다음 프레임에야 제 높이를 안다. 그대로 두면 판이 화면 아래로 길게 남는다
-	await get_tree().process_frame
-	if _section != "":
-		_counter.size.y = 0
-		_counter.position.x = size.x - _counter.size.x - 28 * k
+	_counter.size = (size - Vector2(40, 40)).min(Vector2(1010, 640) * k)
+	_counter.position = (size - _counter.size) / 2
 
 
-func _size_product(button: Button) -> void:
-	button.custom_minimum_size = Vector2(0, 66 * k)
-	button.add_theme_constant_override("icon_max_width", roundi(44 * k))
-	button.add_theme_constant_override("h_separation", roundi(12 * k))
+## 카드가 칸을 꽉 채우게 줄 수에 맞춰 키운다. 세 줄이 넘으면 굴린다.
+func _size_products() -> void:
+	if _paper == null:
+		return
+	var count := _shelf.get_child_count()
+	if count == 0:
+		return
+	_shelf.columns = 2 if count <= 4 else 3 if count <= 6 else 4
+	var rows := clampi(ceili(float(count) / _shelf.columns), 2, 3)
+	var gap := 8 * k
+	var tall := maxf(96 * k, floorf((_shelf_scroll.size.y - gap * (rows - 1)) / rows))
+	for b in _shelf.get_children():
+		b.custom_minimum_size.y = tall
 
 
 func _set_guild_mode(mode: String) -> void:
 	_guild_mode = mode
 	_category = ""
 	_feedback_label.text = ""
+	_batch.set_value_no_signal(1)
+	_dress()
+	_build_page()
 	_build_shelf()
 	_refresh()
 
@@ -775,98 +987,72 @@ func _categories(products: Dictionary) -> Array:
 
 
 func _build_shelf() -> void:
-	for child in _shelf.get_children():
-		_shelf.remove_child(child)
-		child.queue_free()
-	for child in _category_bar.get_children():
-		_category_bar.remove_child(child)
-		child.queue_free()
+	if _paper == null:   # 물건 칸이 없는 쪽(전체 보기·주방·길드 성장)
+		_pick_product("")
+		return
+	Kit.clear(_shelf)
+	Kit.clear(_category_bar)
 	var all := _products()
 	var categories := _categories(all)
 	if not categories.has(_category):
-		_category = str(categories[0]) if not categories.is_empty() else ""
-	# 분류가 둘 이상일 때만 분류 줄을 보인다.
+		_category = ""
+	# 분류가 둘 이상일 때만 분류 줄을 보인다. 빈 이름 = 모두.
 	_category_bar.visible = categories.size() > 1
-	for category in categories:
+	for category in [""] + categories:
 		var tab := Button.new()
 		tab.name = "Category_" + str(category)
-		tab.text = str(category)
+		tab.text = str(category) if category != "" else "모두"
 		tab.toggle_mode = true
 		tab.focus_mode = Control.FOCUS_NONE
 		tab.set_pressed_no_signal(category == _category)
 		tab.pressed.connect(_set_category.bind(str(category)))
 		_category_bar.add_child(tab)
-	var products := {}
-	for id in all:
-		if all[id][2] == _category:
-			products[id] = all[id]
-	for id in products:
-		var p: Array = products[id]
-		var button := Button.new()
+	var shown := []
+	var order := all.keys()
+	order.sort_custom(func(a, b): return categories.find(all[a][2]) * 100 + all.keys().find(a) < categories.find(all[b][2]) * 100 + all.keys().find(b))
+	for id in order:
+		if _category != "" and all[id][2] != _category:
+			continue
+		var p: Array = all[id]
+		shown.append(id)
+		var button: Button = _menu.card(_shelf, ItemIcons.texture_for(p[0]), str(p[1]).trim_suffix("의 물약").trim_suffix(" 물약").trim_suffix(" 포션"))
 		button.name = "Product_" + str(id)
-		button.icon = ItemIcons.texture_for(p[0])
-		var stars := " " + "★".repeat(clampi(int(p[4]), 1, 5)) if _section in ["alchemy", "cooking"] else ""
-		button.set_meta("title", str(p[1]) + stars)
-		button.tooltip_text = "대상: %s" % p[3] if str(p[3]) != "" else ""
-		button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		button.expand_icon = true
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		_size_product(button)
-		button.toggle_mode = true
-		button.focus_mode = Control.FOCUS_NONE
+		button.tooltip_text = "%s\n대상: %s" % [p[1], p[3]] if str(p[3]) != "" else str(p[1])
 		button.pressed.connect(_pick_product.bind(str(id)))
-		_shelf.add_child(button)
 	# 아직 팔지 않는 룬 재료는 잠긴 칸으로 보여 조건을 알린다(Runes3D.market_block).
-	if _section == "trade" and _category == "룬 재료":
+	if _section == "trade" and _category in ["", "룬 재료"]:
 		for id in Runes3D.MATERIALS:
 			var block := Runes3D.market_block(get_tree(), id)
 			if block == "" or not _trade_rows.has(id):
 				continue
-			var locked := Button.new()
+			var locked: Button = _menu.card(_shelf, ItemIcons.texture_for(id), Runes3D.name_of(id))
 			locked.name = "Locked_" + id
-			locked.icon = ItemIcons.texture_for(id)
-			locked.text = "%s\n%s" % [Runes3D.name_of(id), block]
 			locked.tooltip_text = block
 			locked.disabled = true
-			locked.expand_icon = true
-			locked.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-			locked.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			locked.clip_text = true
-			_size_product(locked)
-			locked.focus_mode = Control.FOCUS_NONE
-			_shelf.add_child(locked)
-	_shelf_scroll.visible = _shelf.get_child_count() > 0
+			_menu.note(locked, block, false)
+	_size_products()
+	_pick_product(_picked if _picked in shown else str(shown[0]) if not shown.is_empty() else "")
 	_refresh_shelf()
-	_pick_product(str(products.keys()[0]) if not products.is_empty() else "")
 
 
 func _pick_product(id: String) -> void:
 	_picked = id
-	var preview_id := ""
-	if _section in ["alchemy", "trade", "grocery"] and not id.is_empty():
-		var product: Array = _products().get(id, [])
-		if not product.is_empty():
-			preview_id = str(product[0]).trim_prefix("potion:")
-	_herbal_preview.set_item(preview_id)
-	if _section != "":
-		_item_label.text = str(_products()[id][1]) if id != "" else AlchemyGuild3D.NAME if _section == "alchemy" else _title.text
+	var product: Array = _products().get(id, [])
+	_herbal_preview.set_item(str(product[0]).trim_prefix("potion:") if not product.is_empty() else "")
 	if is_instance_valid(_resources) and _feedback_label != null:
 		_feedback_label.text = ""
-	for button in _shelf.get_children():
-		button.set_pressed_no_signal(button.name == "Product_" + id)
-	for mode in _mode_buttons:
-		_mode_buttons[mode].set_pressed_no_signal(mode == _guild_mode)
-	for key in _recipe_rows:
-		_recipe_rows[key].row.visible = _section == ""
-	for key in _potion_rows:
-		_potion_rows[key].row.visible = _section == "" or (_section == "alchemy" and _guild_mode == "제조" and key == id)
-	_guild_row.row.visible = _section == "alchemy" and _guild_mode == "길드 성장"
-	for i in _shop_rows.size():
-		_shop_rows[i].row.visible = _section == "alchemy" and _guild_mode == "물약 판매" and str(i) == id
+	if _paper != null:
+		for button in _shelf.get_children():
+			button.set_pressed_no_signal(button.name == "Product_" + id)
+		var amount: Node = _act.get_parent().get_node("Amount")
+		Kit.clear(amount)
+		if id != "":
+			var trading := _section in ["trade", "grocery"]
+			Kit.stepper(amount, _trade_rows[id].quantity if trading else _batch, "개" if trading else "병", k)
 	for key in _trade_rows:
-		_trade_rows[key].row.visible = (_section == "" or (_section in ["trade", "grocery"] and key == id)) and Runes3D.market_block(get_tree(), key) == ""
-	_trade_hint.visible = _trade_rows.is_empty() or (_section == "grocery" and id == "")
-	_place.call_deferred()
+		_trade_rows[key].row.visible = Runes3D.market_block(get_tree(), key) == ""
+	_trade_hint.visible = _trade_rows.is_empty()
+	_fill_side()
 
 
 func _show_panel() -> void:
@@ -875,7 +1061,6 @@ func _show_panel() -> void:
 	if in_room:
 		shop.show_tags(false)
 	var leave := in_room and shop.kind in ShopInteriorUI.COUNTER_ONLY
-	_close_button.text = "나가기" if leave else "닫기" if in_room else "×"
 	_close_button.tooltip_text = "마을로 나가기 (Esc)" if leave else "닫기 (Esc)"
 	_refresh()
 	show()

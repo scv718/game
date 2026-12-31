@@ -186,7 +186,7 @@ func _ready() -> void:
 	_camera.set_cull_mask_value(20, false)
 	_terrain.add_child(_camera)
 	_camera.current = true
-	_map.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_map.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_map.resized.connect(_capture_terrain)
 
 
@@ -601,18 +601,18 @@ func _card(title: String, body: String, data: Dictionary, node_name: String, loo
 		b.add_theme_stylebox_override(st, box)
 	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(key, Color("#f3ebd7"))
-	var portrait := AtlasTexture.new()
+	var portrait: AtlasTexture
 	if data.kind == "worker":
+		portrait = AtlasTexture.new()
 		portrait.atlas = load(WorkerSprite3D.SHEET_DIR + look + ".png")
 		var cell := portrait.atlas.get_height() / 8
 		portrait.region = Rect2(0, 0, cell, cell)
 	else:
-		portrait.atlas = load(MercSprite3D.sheet_path(look))
-		portrait.region = MercSprite3D.portrait_region(portrait.atlas)
+		portrait = preload("res://scripts/board_style.gd").portrait(look)
 	b.icon = portrait
 	b.add_theme_constant_override("icon_max_width", 44)
 	b.add_theme_constant_override("h_separation", 10)
-	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	b.pressed.connect(func(): select(data))
 	b.set_drag_forwarding(func(_p): return _drag_card(b, data, portrait), Callable(), Callable())
 	_cards.add_child(b)
@@ -623,7 +623,7 @@ func _drag_card(button: Button, data: Dictionary, portrait: Texture2D) -> Varian
 	preview.texture = portrait
 	preview.custom_minimum_size = Vector2(44, 44)
 	preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	preview.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	preview.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	button.set_drag_preview(preview)
 	selected = data
 	message = ""

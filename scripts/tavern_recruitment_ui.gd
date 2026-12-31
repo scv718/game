@@ -4,7 +4,7 @@ class_name TavernRecruitmentUI
 ## 마을과 주점이 공유하는 고용 처리. 게시판에서 빠르게 고용하거나 실내로 돌아가 용병을 살펴본다.
 signal profile_requested(id: String)
 
-const Art := preload("res://scripts/tavern_style.gd")
+const Kit := preload("res://scripts/window_kit.gd")
 const Guest := preload("res://scripts/tavern_guest_3d.gd")
 
 const CANDIDATES := [
@@ -32,15 +32,17 @@ var _in_room := false
 var _models := {}  # 오늘 미고용 인물의 장면·동작 참조만 유지
 var _pending: Array[String] = []
 var _queued := false
+var k := 1.0
 @onready var _margin: MarginContainer = $Margin
 @onready var _capacity: Label = %Capacity
 
 
 func _ready() -> void:
+	set_meta("own_theme", true)
 	process_mode = PROCESS_MODE_ALWAYS
 	set_process(false)
+	_margin.set_meta("own_theme", true)
 	_margin.texture_filter = TEXTURE_FILTER_LINEAR
-	theme = preload("res://scripts/command_theme.gd").create()
 	add_to_group("recruitment_ui")
 	GameTime.phase_changed.connect(func(_phase, _day):
 		_queue_models()
@@ -54,15 +56,12 @@ func _ready() -> void:
 	_build_candidate_list()
 	var title := $Margin/Panel/Content/Heading/Title as Label
 	title.text = "고용 게시판"
-	title.add_theme_font_override("font", Art.typeface(true))
-	title.add_theme_font_size_override("font_size", 23)
-	title.add_theme_color_override("font_color", Art.PAPER)
-	_capacity.add_theme_color_override("font_color", Art.GOLD)
-	Art.style_button(_close_button, "")
-	Art.trim($Margin/Panel)
-	$Margin/Panel.add_theme_stylebox_override("panel", Art.box(Color("181416fc"), Art.RIM, 22))
-	$Margin/Panel/Content/Hint.text = "새 후보는 매일 아침 찾아옵니다. 정예 자리가 차면 부대 편성에서 부대장으로 배치할 수 있습니다."
-	$Margin/Panel/Content/Hint.add_theme_color_override("font_color", Art.SOFT)
+	title.theme_type_variation = "Title"
+	_capacity.theme_type_variation = "Num"
+	$Margin/Panel.theme_type_variation = "Board"
+	$Margin/Panel.set_meta("keep_style", true)
+	$Margin/Panel/Content/Hint.text = "새 용병은 매일 아침 찾아옵니다. 정예 자리가 차면 부대 편성에서 부대장으로 세울 수 있습니다."
+	$Margin/Panel/Content/Hint.theme_type_variation = "Small"
 	$Shade.color = Color("0a080bbb")
 	# HUD의 고정 노드 경로를 유지하면서 주점과 전경 버튼 위에 목록을 띄운다.
 	var layer := CanvasLayer.new()
@@ -133,8 +132,12 @@ func _exit_tree() -> void:
 
 func _fit() -> void:
 	var view := get_viewport_rect().size
-	var side := maxi(12, int((view.x - 850.0) * 0.5))
-	var spare := maxi(12, int((view.y - 602.0) * 0.5))
+	k = Kit.scale_for(view)
+	_margin.theme = Kit.theme(Kit.ROOM, k)
+	_merc_key = ""
+	_rebuild_merc_candidates()
+	var side := maxi(12, int((view.x - 780.0 * k) * 0.5))
+	var spare := maxi(12, int((view.y - 600.0 * k) * 0.5))
 	_margin.add_theme_constant_override("margin_left", side)
 	_margin.add_theme_constant_override("margin_right", side)
 	_margin.add_theme_constant_override("margin_top", spare)
@@ -175,8 +178,8 @@ func _build_candidate_list() -> void:
 		row.add_child(hire_button)
 	# 2026-11-05: 정예 용병 후보는 매일 바뀌는 여러 명(MercCandidates). 등급·외형·골드 비용이 있다.
 	var separator := Label.new()
-	separator.text = "정예 용병 · 오늘의 후보"
-	separator.add_theme_color_override("font_color", Color("c1af87"))
+	separator.text = "오늘 온 정예 용병"
+	separator.theme_type_variation = "Small"
 	_candidate_list.add_child(separator)
 	_merc_box = VBoxContainer.new()
 	_candidate_list.add_child(_merc_box)
@@ -186,7 +189,7 @@ func _build_candidate_list() -> void:
 func _refresh_candidate_states() -> void:
 	var caption := _capacity
 	if caption != null:
-		caption.text = "용병 %d / %d   ·   골드 %d" % [MercenaryRoster.get_count(), InnCapacity.get_mercenary_capacity(), VillageResources.get_amount("gold")]
+		caption.text = "용병 %d / %d     골드 %d" % [MercenaryRoster.get_count(), InnCapacity.get_mercenary_capacity(), VillageResources.get_amount("gold")]
 	for c in CANDIDATES:
 		var btn: Button = _hire_buttons.get(c.id)
 		if btn == null:
@@ -267,39 +270,55 @@ func _rebuild_merc_candidates() -> void:
 		child.queue_free()
 	_mercenary_hire_buttons.clear()
 	for c in candidates:
-		var card := PanelContainer.new()
-		card.set_meta("keep_style", true)
-		card.add_theme_stylebox_override("panel", Art.box(Color("2d2520"), Color("544432"), 11))
-		_merc_box.add_child(card)
+		var card := Kit.board(_merc_box, "Card")
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 14)
+		row.add_theme_constant_override("separation", roundi(14 * k))
 		card.add_child(row)
 		var kind := int(c.merc_class)
-		var ink := Color(MercCandidates.GRADE_COLORS[c.grade]).lightened(0.2)
-		Art.icon(row, Art.CLASS_ICONS[kind], 28, ink)
+		var ink := Color(MercCandidates.GRADE_COLORS[c.grade]).lightened(0.25)
+		var hole := Kit.board(row, "Socket")
+		hole.size_flags_vertical = SIZE_SHRINK_CENTER
+		Kit.picture(hole, Kit.Style.portrait(str(c.look)), Vector2.ONE * 66 * k)
 		var names := VBoxContainer.new()
 		names.size_flags_horizontal = SIZE_EXPAND_FILL
+		names.alignment = BoxContainer.ALIGNMENT_CENTER
+		names.add_theme_constant_override("separation", roundi(2 * k))
 		row.add_child(names)
-		Art.label(names, "%s    %s · %s" % [c.name, MercCandidates.GRADE_NAMES[c.grade],
-				MercenaryData.CLASS_NAMES_KO[kind]], 16, ink, true)
-		Art.label(names, "체력 %d    공격력 %d    %s" % [c.max_hp, c.attack_damage,
-				"감시탑 배치 가능" if MercenaryData.class_is_shooter(kind) else ("후방 치료" if MercenaryData.class_is_ranged(kind) else "근접")], 14, Art.SOFT)
+		var line := HBoxContainer.new()
+		names.add_child(line)
+		Kit.label(line, str(c.name), "Head")
+		Kit.label(line, "%s %s" % [MercCandidates.GRADE_NAMES[c.grade], MercenaryData.CLASS_NAMES_KO[kind]]).add_theme_color_override("font_color", ink)
+		Kit.label(names, "체력 %d, 공격력 %d, %s" % [c.max_hp, c.attack_damage,
+				"감시탑에 설 수 있음" if MercenaryData.class_is_shooter(kind) else ("뒤에서 치료" if MercenaryData.class_is_ranged(kind) else "근접")], "Small")
 		MercCandidates.TRAITS.chips(names, c.traits, MercCandidates.TRAITS.COLORS)
 		var id := str(c.id)
 		var hired := MercenaryRoster.get_mercenary(id) != null
 		var full := MercenaryRoster.get_count() >= InnCapacity.get_mercenary_capacity()
 		var poor := VillageResources.get_amount("gold") < int(c.cost)
-		if _in_room and not hired:
-			Art.button(row, "살펴보기", "", _inspect.bind(id))
-		var caption := "고용됨" if hired else ("정원 부족" if full else ("골드 부족" if poor else "고용"))
 		if not hired:
-			caption += "   %d 골드" % int(c.cost)
-		var btn := Art.button(row, caption, "", hire_candidate.bind(id))
-		btn.custom_minimum_size.x = 166
+			var price := Kit.price(row, "gold", int(c.cost), k)
+			price.get_parent().size_flags_vertical = SIZE_SHRINK_CENTER
+			if poor:
+				price.add_theme_color_override("font_color", Kit.ROOM.BAD)
+		if _in_room and not hired:
+			var look := Button.new()
+			look.text = "살펴보기"
+			look.focus_mode = FOCUS_NONE
+			look.size_flags_vertical = SIZE_SHRINK_CENTER
+			look.pressed.connect(_inspect.bind(id))
+			row.add_child(look)
+		var btn := Button.new()
+		btn.text = "고용됨" if hired else ("정원 부족" if full else ("골드 부족" if poor else "고용"))
+		btn.theme_type_variation = "Primary"
+		btn.focus_mode = FOCUS_NONE
+		btn.size_flags_vertical = SIZE_SHRINK_CENTER
+		btn.pressed.connect(hire_candidate.bind(id))
+		btn.custom_minimum_size.x = 118 * k
 		btn.disabled = hired or full or poor
+		row.add_child(btn)
 		_mercenary_hire_buttons[id] = btn
 	if candidates.is_empty():
-		Art.label(_merc_box, "오늘은 새로 찾아온 용병이 없습니다.", 16, Art.SOFT)
+		Kit.label(_merc_box, "오늘은 새로 찾아온 용병이 없습니다.")
 
 
 func _inspect(id: String) -> void:

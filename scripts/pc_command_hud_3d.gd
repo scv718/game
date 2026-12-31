@@ -5,11 +5,14 @@ extends "res://scripts/command_hud_3d.gd"
 ## 배치·전투 화면: 오른쪽 위 정예 초상과 부대 휘장, 지도 위 진지 깃발, 밤에는 아래 명령판.
 ## 두 화면은 elites_open으로 바뀌고(Tab), 밤에는 늘 전투 화면이다. 창 안 내용과 명령은 부모 HUD 것을 그대로 쓴다.
 
+const Field := preload("res://ui/field_hud/field_hud.gd")
 const Style := preload("res://scripts/board_style.gd")
 const Clock := preload("res://scripts/board_clock.gd")
 const Tags := preload("res://scripts/board_tags.gd")
 const Shelf := preload("res://scripts/worker_shelf.gd")
 const Construction := preload("res://scripts/construction_menu.gd")
+const Plate := preload("res://scripts/placing_plate.gd")
+const Kit := preload("res://scripts/window_kit.gd")
 const Preview := preload("res://scripts/post_preview_3d.gd")
 const NightPrep := preload("res://scripts/night_prep_3d.gd")
 const NightPrepUI := preload("res://scripts/night_prep_ui.gd")
@@ -50,6 +53,7 @@ var report: Button
 var repairs: Button
 var folded := false
 var tray: Construction
+var plate: Plate   # 짓는 동안 아래에 거는 판
 var build_button: Button
 var build_open := false
 var tray_title: Label
@@ -74,6 +78,7 @@ var _dawn_stock := {}
 var _slat_key := ""
 var _glide := Vector3.INF
 var _glide_last := Vector3.INF
+var _field: Field
 var _ready_done := false
 var _fought := false
 var _guide: DayGuide
@@ -107,6 +112,10 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_rescale)
 	GameTime.phase_changed.connect(_turn_board)
 	_mark_dawn()
+	_field = Field.new(self)
+	add_child(_field)
+	move_child(_field, 0)
+	_field.attach_orders()
 	_ready_done = true
 	_refresh()
 	_show_view.call_deferred(true)
@@ -126,10 +135,11 @@ func fs(points: float) -> int:
 func _rescale() -> void:
 	var next := _scale_for(get_viewport_rect().size)
 	if is_equal_approx(next, k):
+		_layout()
 		return
 	k = next
 	_close_menu()
-	for node in menus + [top, _left_summary, _left_toggle, resource_panel, plaque, elite_panel, squad_row, command_tray, tray, build_button, dock, flip, checklist, tags, shelf]:
+	for node in menus + [top, _left_summary, _left_toggle, resource_panel, plaque, elite_panel, squad_row, command_tray, tray, plate, build_button, dock, flip, checklist, tags, shelf]:
 		node.get_parent().remove_child(node)
 		node.queue_free()
 	menus.clear()
@@ -288,8 +298,15 @@ func _draw_left_toggle() -> void:
 
 
 func _toggle_left() -> void:
-	_left_folded = not _left_folded
+	if is_instance_valid(_field) and _field.visible and folded:
+		# 종이 제목을 눌러 접었을 때도 시계 한 번으로 다시 펼친다.
+		folded = false
+		_left_folded = false
+	else:
+		_left_folded = not _left_folded
 	_sync_left_toggle()
+	if is_instance_valid(_field) and _field.visible:
+		_field.watch.refresh(_field._battle)
 	_layout()
 	tags.refresh()
 
@@ -328,7 +345,7 @@ func _build_resources() -> void:
 		image.custom_minimum_size = Vector2(23, 23) * s
 		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		image.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cell.add_child(image)
 		var stack := _column(cell)
@@ -513,22 +530,15 @@ func _glyph(b: Button, glyph: String, room: float) -> void:
 		b.draw_set_transform(Vector2.ZERO))
 
 
-## 고른 병력 명령: 내용은 부모 것, 모양만 명령판과 맞춘다.
+## 선택 신호에는 바로 반응한다. 나머지 정보는 일반 갱신 주기에 같은 명령판에 그린다.
 func _refresh_unit_panel() -> void:
-	var before := _unit_key
-	super()
-	if unit_panel_box == null or _unit_key == before or unit_panel_box.get_child_count() < 4:
+	if not _ready_done or not is_instance_valid(unit_command):
 		return
-	var title: Label = unit_panel_box.get_child(0).get_child(0)
-	title.add_theme_font_override("font", Style.head())
-	title.add_theme_font_size_override("font_size", fs(17))
-	title.add_theme_color_override("font_color", Style.BONE)
-	for entry in [["SelectedRally", "rally"], ["SelectedAttack", "attack"], ["SelectedRetreat", "retreat"]]:
-		_glyph(unit_panel_box.find_child(entry[0], true, false), entry[1], 34)
-	for b in unit_panel_box.get_child(2).get_children():
-		b.add_theme_font_size_override("font_size", fs(13))
-	unit_panel_box.get_child(3).add_theme_font_size_override("font_size", fs(11.5))
-	_layout.call_deferred()
+	var actors: Array = unit_command.alive_selected()
+	var key := str(actors.map(func(a): return a.get_instance_id()))
+	if _unit_key != key:
+		_unit_key = key
+		_layout()
 
 
 func _look_of(id: String) -> String:
@@ -552,7 +562,7 @@ func _refresh_cards() -> void:
 			card.button.set_meta("face", look)
 			var picture := Style.portrait(look)
 			card.button.icon = picture
-			card.button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if picture != null and picture.get_width() < 100 else CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			card.button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if picture != null and picture.get_width() < 100 else CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 			var frame := Style.flat(Color("3a405a"), 0, Style.GRADES.get(str(merc.get_meta("grade", "common")), Style.BONE), maxi(2, roundi(2 * k)))
 			for state in ["normal", "hover", "pressed"]:
 				card.button.add_theme_stylebox_override(state, frame)
@@ -739,24 +749,6 @@ func post_pressed(post: String) -> void:
 		_center_on(DefensePosts3D.point_of(get_tree(), post))
 
 
-## 부대가 선 곳 [번호, 색, 월드 위치]. 낮에는 미리보기 자리, 밤에는 살아 있는 부대원의 가운데.
-func squad_marks() -> Array:
-	var sr := _squads()
-	if sr == null:
-		return []
-	if not UnitCommand3D.battle_on(get_tree()):
-		return preview.marks if is_instance_valid(preview) else []
-	var out := []
-	for i in sr.squads.size():
-		var men: Array = sr.get_actors(sr.squads[i].id).filter(func(a): return a.alive)
-		if not men.is_empty():
-			var at := Vector3.ZERO
-			for a in men:
-				at += a.global_position
-			out.append([i + 1, _squad_color(i), at / men.size()])
-	return out
-
-
 ## 깃발에 적을 내용: 정예 얼굴, 부대 칩 [번호, 색, 인원], 덧붙이는 말, 성문이 위험한지.
 func crew_of(post: String) -> Dictionary:
 	var sr := _squads()
@@ -791,12 +783,14 @@ func _build_board() -> void:
 	add_child(shelf)
 	tray = Construction.new(self, k)
 	add_child(tray)
+	plate = Plate.new(self, k)
+	add_child(plate)
 	build_button = _button("", self, toggle_build)
 	build_button.name = "BuildButton"
 	management_buttons.assign([build_button])
 	build_button.icon = _icon("dock_build")
 	build_button.add_theme_constant_override("icon_max_width", roundi(24 * k))
-	build_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	build_button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	build_button.set_meta("label", "건설 목록 열기와 닫기 (B)")
 	_dress(build_button, Style.wood(8 * k, 3 * k), 16)
 	tray_title = _say("", self, 17, Style.BONE, true)
@@ -811,10 +805,12 @@ func _build_board() -> void:
 	for b in [flip_town, flip_post]:
 		b.custom_minimum_size = Vector2(100, 46) * k
 		b.tooltip_text = "마을과 배치 화면 바꾸기 (Tab)"
-	for box in [[context_panel, 14], [unit_panel, 12], [gate_panel, 10]]:
+	for box in [[context_panel, 14], [gate_panel, 10]]:
 		var sheet: StyleBox = Style.wood(box[1] * k, 3 * k)
 		sheet.plain = SHEET
 		box[0].add_theme_stylebox_override("panel", sheet)
+	context_panel.theme = Kit.theme(Kit.ROOM, k)
+	context_panel.add_theme_stylebox_override("panel", context_panel.theme.get_stylebox("panel", "Board"))
 	_dress(gate_summary, Style.wood(7 * k * left_scale, 3 * k), 13 * left_scale, false)
 	events.z_index = 4   # 진지 깃발보다 앞
 	for label in events.get_children():
@@ -822,7 +818,7 @@ func _build_board() -> void:
 		label.add_theme_font_override("font", Style.BODY)
 		label.add_theme_font_size_override("font_size", fs(16))
 		label.add_theme_constant_override("outline_size", 1)
-		label.add_theme_stylebox_override("normal", Style.flat(Color(0.10, 0.07, 0.05, 0.94), 6 * k))
+		label.add_theme_stylebox_override("normal", Kit.Timber.box("plaque", k * 1.25, 14 * k, 6 * k))
 	checklist = _panel(self)
 	checklist.name = "FieldReport"
 	checklist.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
@@ -866,6 +862,12 @@ func _build_navigation() -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size = Vector2(160, 32) * k
 		_dress(b, Style.flat(Color(0, 0, 0, 0.0), 5 * k), 14, false)
+	for entry in [["집결", TacticalCommandUI.Command.REGROUP], ["공격", TacticalCommandUI.Command.FOCUS_TARGET], ["퇴각", TacticalCommandUI.Command.RETREAT]]:
+		var b := _button("전체 " + entry[0], army, func(): _close_menu(); _global_command(entry[1]))
+		b.set_meta("in_battle", true)
+		b.hide()
+		b.custom_minimum_size = Vector2(160, 32) * k
+		_dress(b, Style.flat(Color(0, 0, 0, 0.0), 5 * k), 14, false)
 	for entry in [["원정", "expedition", "P", "dungeon_prep"], ["지도", "map", "M", "world_map"], ["기록", "ledger", "L", "death_ledger"], ["메뉴", "menu", "Esc", "ui_cancel"]]:
 		_nav(row, entry[0], entry[1], _send_action.bind(entry[3])).tooltip_text = "%s (%s)" % [entry[0], entry[2]]
 
@@ -879,7 +881,7 @@ func _nav(row: Node, title: String, id: String, callback: Callable) -> Button:
 	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	b.add_theme_constant_override("icon_max_width", roundi(26 * k))
 	b.add_theme_constant_override("h_separation", 0)
-	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_dress(b, StyleBoxEmpty.new(), 12, false)
 	return b
 
@@ -1006,7 +1008,7 @@ func _fill_slat(b: Button, icon: Texture2D, text: String, chip: String) -> void:
 	var s := k * left_scale
 	b.text = text
 	b.icon = icon
-	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if icon == null or icon.get_width() < 150 or icon is AtlasTexture else CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if icon == null or icon.get_width() < 150 or icon is AtlasTexture else CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	if chip == "":
 		return
 	var tab: PanelContainer = b.get_child(0)
@@ -1044,7 +1046,12 @@ func _again_chip(slat: Button, callback: Callable) -> void:
 
 
 func _toggle_report() -> void:
-	folded = not folded
+	if is_instance_valid(_field) and _field.visible and _left_folded:
+		_left_folded = false
+		folded = false
+		_sync_left_toggle()
+	else:
+		folded = not folded
 	_refresh()
 
 
@@ -1086,6 +1093,10 @@ var _monster_icons := {}   # 들고 있지 않으면 0.2초마다 디스크에�
 
 func _monster(look: String) -> Texture2D:
 	if _monster_icons.has(look):
+		return _monster_icons[look]
+	var face := "res://ui/foes/%s.png" % look   # 3D 모델을 찍은 그림. 없는 적은 도트 시트로
+	if ResourceLoader.exists(face):
+		_monster_icons[look] = load(face)
 		return _monster_icons[look]
 	if not MonsterSprite3D.has_look(look):
 		return _icon("threat")
@@ -1204,6 +1215,8 @@ func _refresh_slats(battle: bool) -> void:
 		var notice: String = expedition.hud_notice()
 		if not notice.is_empty():
 			rows.push_front(["expedition", _icon("dock_expedition"), notice, "보기", Callable(expedition, "open"), false])
+	if is_instance_valid(_field):
+		_field.rows = rows
 	var title := "남은 적  %d" % get_tree().get_nodes_in_group("enemies_3d").size() if battle else ("해 지기 전에" if elites_visible() else "오늘 할 일")
 	fold.text = title + ("   +" if folded else "   −")
 	_task_scroll.visible = not folded
@@ -1351,6 +1364,8 @@ func _show_view(now: bool) -> void:
 
 func _process(delta: float) -> void:
 	super(delta)
+	if is_instance_valid(_field) and _field.visible and _field.prompt.text != _point_hint():
+		_layout()
 	var camera := _camera_control()
 	if _glide == Vector3.INF or camera == null:
 		return
@@ -1379,7 +1394,9 @@ func _building() -> bool:
 
 ## 판이 가리는 자리인지.
 func covered(rect: Rect2) -> bool:
-	for panel in [top, _left_summary, _left_toggle, resource_panel, checklist, plaque, elite_panel, squad_row, context_panel, shelf, tray, build_button, command_tray, unit_panel, dock, flip, gate_summary, gate_panel, open_menu]:
+	if is_instance_valid(_field) and _field.covers(rect):
+		return true
+	for panel in [top, _left_summary, _left_toggle, resource_panel, checklist, plaque, elite_panel, squad_row, context_panel, shelf, tray, plate, build_button, command_tray, unit_panel, dock, flip, gate_summary, gate_panel, open_menu]:
 		if is_instance_valid(panel) and panel.visible and panel.get_global_rect().intersects(rect):
 			return true
 	return false
@@ -1445,7 +1462,7 @@ func _refresh_context() -> void:
 		_say("체력 %d, 공격 %d" % [roundi(float(stats.max_hp) * entry[2]), int(stats.attack_damage)], lines, 12)
 	squad_window.leader_picker(sr, q, context)
 	_flat("부대 편성 창 (U)", context, toggle_squad_window).alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_say("깃발을 누르거나 휘장을 끌어 놓으면 그곳을 맡습니다", context, 12, Color("ffd9a0")).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_say("진지 이름판을 누르거나 방패를 끌어 놓으면 그곳을 맡습니다", context, 12, Color("ffd9a0")).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
 # ── 새로 고침과 배치 ─────────────────────────────────────────
@@ -1496,120 +1513,133 @@ func _refresh() -> void:
 	if build_open:
 		tray.refresh()
 	_refresh_slats(battle)
+	_field.refresh(battle)
 	tags.refresh()
 	if is_instance_valid(preview):
 		preview.sync(not battle and elites_visible())
 	_layout()
 
 
+
+func _event(text: String, urgent: bool) -> void:
+	if text.contains("우클릭/Esc 취소"):   # 짓는 동안에는 아래 판이 같은 말을 한다
+		return
+	# 지점 명령은 아래에서 실제 대기 상태로 그린다. 취소 뒤에 사라질 일반 알림으로 복제하지 않는다.
+	if is_instance_valid(_field) and _field.visible and text.contains("우클릭 취소") and not _point_hint().is_empty():
+		_place_messages()
+		return
+	super(text, urgent)
+	if is_instance_valid(_field) and _field.visible:
+		_place_messages()
+
+
+func _point_hint() -> String:
+	if _awaiting_point():
+		if roster.retreat_pick_active:
+			return "퇴각 지점을 클릭하세요 · 우클릭 취소"
+		if roster.is_move_order_active():
+			return "집결할 곳을 클릭하세요 · 우클릭 취소"
+		return "공격할 적이나 지점을 클릭하세요 · 우클릭 취소"
+	if is_instance_valid(unit_command):
+		match unit_command.target_order:
+			UnitCommand3D.TargetOrder.RALLY:
+				return "집결할 곳을 클릭하세요 · 우클릭 취소"
+			UnitCommand3D.TargetOrder.ATTACK:
+				return "공격할 적이나 지점을 클릭하세요 · 우클릭 취소"
+	return ""
+
+
+func _place_messages() -> void:
+	var mag := _field.scale.x
+	var view := get_viewport_rect().size
+	var left := _field.watch.clock.get_global_rect().end.x + 12 * mag
+	var right := _field.watch.dial.get_global_rect().position.x - 12 * mag
+	if gate_panel.visible:
+		right = minf(right, gate_panel.position.x - 12 * mag)
+	var room := maxf(96.0, right - left)
+	var top_y := 14 * mag
+	var prompt := _field.prompt
+	prompt.text = _point_hint()
+	prompt.visible = not prompt.text.is_empty()
+	if prompt.visible:
+		prompt.custom_minimum_size.x = minf(room / mag, Field.P.width(prompt.text, 15) + 24)
+		prompt.reset_size()
+		prompt.position = Vector2(clampf((view.x - prompt.size.x * mag) / 2, left, right - prompt.size.x * mag), top_y) / mag
+		top_y += (prompt.size.y + 5) * mag
+	var width := 0.0
+	for line: Label in events.get_children():
+		if line.visible:
+			var size_px := line.get_theme_font_size("font_size")
+			var ink := line.get_theme_font("font")
+			width = maxf(width, ink.get_string_size(line.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x + line.get_theme_stylebox("normal").get_minimum_size().x + 6 * mag)
+	events.size = Vector2(minf(maxf(96.0, width), minf(520 * mag, room)), 0)
+	events.position = Vector2(clampf((view.x - events.size.x) * 0.5, left, right - events.size.x), top_y).round()
+
+
+## 본편의 창·카탈로그와 명령 서비스는 공유하고 화면 가장자리의 표시만 교체한다.
+func _layout_field(view: Vector2, battle: bool) -> void:
+	for old in [top, resource_panel, _left_summary, _left_toggle, checklist, plaque, elite_panel, squad_row,
+			build_button, command_tray, elite_commands, flip, dock, gate_summary, tray_title]:
+		old.hide()
+	var post := elites_visible() and not battle
+	tags.set_process(post)
+	tags.visible = tags.visible and post
+	var placing := _building()
+	tray.visible = build_open and not placing and not battle
+	plate.visible = placing
+	if battle and selected_id != "":
+		context_panel.hide()
+	if battle or post or placing or tray.visible or context_panel.visible or _modal_open():
+		workers_open = false
+	shelf.visible = workers_open
+	_field.layout(view, battle)
+	var mag := _field.scale.x
+	var foot := view.y - (88 if battle else 185) * mag
+	var right := view.x - 12 * mag
+	for b in _field.line.parties:
+		right = minf(right, b.get_global_rect().position.x - 22 * mag)
+	if tray.visible or placing:
+		var left := 14 * mag
+		for b in _field.line.heroes:
+			left = maxf(left, b.get_global_rect().end.x + 14 * mag)
+		if placing:
+			var builder := _town_builder()
+			var tool := get_tree().get_first_node_in_group("building_placement")
+			plate.show_asset(builder.mode if builder != null and builder.is_active() else str(tool._building_type).get_file())
+		(plate if placing else tray).fit(view, left, view.x - 352 * mag)
+	if workers_open:
+		shelf.refresh()
+		shelf.fit(Vector2(right, 15 * mag), foot)
+	if open_menu != null:
+		for b in open_menu.find_children("*", "Button", true, false):
+			if b.has_meta("in_battle"):
+				b.visible = battle
+		open_menu.size = Vector2.ZERO
+		var anchor := menu_anchor.get_global_rect()
+		open_menu.position = Vector2(minf(anchor.position.x, right - open_menu.size.x), anchor.position.y - 8 * mag - open_menu.size.y).round()
+		if not battle:
+			open_menu.position.y = foot - open_menu.size.y
+	gate_panel.visible = battle and gates_open and gate_list.get_child_count() > 0
+	if gate_panel.visible:
+		gate_panel.size = Vector2(256, 0)
+		gate_panel.position = Vector2(view.x - 183 * mag - gate_panel.size.x, 18 * mag).round()
+		gate_panel.z_index = 5
+	if context_panel.visible:
+		scroll.custom_minimum_size.y = minf(context.get_combined_minimum_size().y, maxf(85, foot - 58 * k))
+		context_panel.size = Vector2(minf(maxf(RIGHT_W, 336 * k), 420), 0)
+		var origin := Vector2(minf(right, view.x - 187 * mag) - context_panel.size.x, 12 * mag)
+		_position_window(context_panel, origin, 0, foot)
+	_place_messages()
+	squad_window.fit()
+	core_alert.size = Vector2(600, 0)
+	core_alert.position = Vector2((view.x - 600) / 2, 120)
+
+
 func _layout() -> void:
 	if not _ready_done:
 		return
 	var view := get_viewport_rect().size
-	var battle := UnitCommand3D.battle_on(get_tree())
-	var post := elites_visible()
-	var side := SIDE * k
-	var floor_y := view.y - 16 * k
-	var gap := 10 * k
-	# 실제 판을 숨겨 접힌 자리에 마우스 입력 영역이 남지 않게 한다.
-	top.visible = not _left_folded
-	resource_panel.visible = not _left_folded
-	_left_summary.visible = _left_folded
-	_left_toggle.position = Vector2(side + 6 * k, 5 * k).round()
-	_left_summary.position = _left_toggle.position
-	_left_summary.size = Vector2.ZERO
-	top.size = Vector2.ZERO
-	top.position = Vector2(side, 0)
-	resource_panel.size = Vector2.ZERO
-	resource_panel.position = Vector2(side + 6 * k, dial.custom_minimum_size.y + 4 * k)
-	var placing := _building()
-	tray.visible = build_open and not placing and not battle
-	checklist.visible = not _left_folded and not tray.visible and not placing
-	checklist.position = Vector2(side + 6 * k, resource_panel.position.y + resource_panel.size.y + 10 * k)
-	if tray.visible:
-		tray.position = Vector2(checklist.position.x, _left_summary.get_rect().end.y + gap) if _left_folded else checklist.position
-		tray.fit(floor_y - tray.position.y)
-	gate_summary.visible = not _left_folded and battle and not gate_summary.text.is_empty()
-	gate_summary.size = Vector2(330 * k * left_scale, 0)
-	# 길목 질문·원정·수리·습격이 동시에 떠도 제목과 성문 상태는 항상 화면 안에 둔다.
-	var room := floor_y - checklist.position.y - fold.get_combined_minimum_size().y - gap
-	if gate_summary.visible:
-		room -= gate_summary.size.y + gap
-	var full := ceilf(slat_list.get_combined_minimum_size().y)
-	var height := minf(full, maxf(48.0 * k, floorf(room)))
-	_task_scroll.custom_minimum_size = Vector2(0, height)
-	_task_scroll.mouse_filter = Control.MOUSE_FILTER_STOP if full > height else Control.MOUSE_FILTER_IGNORE
-	checklist.size = Vector2.ZERO
-	var left_bottom := checklist.position.y + checklist.get_combined_minimum_size().y
-	gate_summary.position = Vector2(checklist.position.x, left_bottom + gap)
-	gate_panel.visible = gate_summary.visible and gates_open and gate_list.get_child_count() > 0
-	gate_panel.size = Vector2(256, 0)
-	gate_panel.position = Vector2(checklist.position.x + checklist.size.x + gap, checklist.position.y)
-	gate_panel.z_index = 5
-	# 오른쪽 아래
-	dock.size = Vector2.ZERO
-	dock.position = Vector2(view.x - side - dock.size.x, floor_y - dock.size.y)
-	flip.size = Vector2(dock.size.x, 0)
-	flip.position = Vector2(dock.position.x, dock.position.y - flip.size.y - 8 * k)
-	for b in [flip_town, flip_post]:
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var right_bottom := flip.position.y - gap
-	if open_menu != null:
-		open_menu.size = Vector2.ZERO
-		open_menu.position = Vector2(view.x - side - open_menu.size.x, dock.position.y - open_menu.size.y - 4 * k)
-	# 오른쪽 위
-	plaque.size = Vector2.ZERO
-	plaque.position = Vector2(view.x - side - plaque.size.x, 0)
-	plaque.visible = not post
-	elite_panel.visible = post
-	elite_panel.size = Vector2.ZERO
-	elite_panel.position = Vector2(view.x - side - elite_panel.size.x, 0)
-	squad_row.visible = post
-	squad_row.size = Vector2.ZERO
-	squad_row.position = Vector2(view.x - side - 12 * k - squad_row.size.x, elite_panel.size.y + 5 * k)
-	var ceiling := 12 * k + (plaque.size.y if not post else elite_panel.size.y + (squad_row.size.y if squad_row.get_child_count() > 0 else 0.0))
-	if post or placing or context_panel.visible or tray.visible or _modal_open():
-		workers_open = false
-	shelf.visible = workers_open
-	if workers_open:
-		shelf.refresh()
-		shelf.fit(Vector2(view.x - side, ceiling), right_bottom)
-	scroll.custom_minimum_size.y = minf(context.get_combined_minimum_size().y, maxf(90, right_bottom - ceiling - 40 * k))
-	context_panel.size = Vector2(minf(maxf(RIGHT_W, 336 * k), 420), 0)
-	_position_window(context_panel, Vector2(view.x - side - context_panel.size.x, ceiling), ceiling if not context_panel.has_meta("pc_position") else 0.0, right_bottom)
-	# 가운데 아래
-	unit_panel.visible = unit_panel.visible and battle
-	unit_panel.size = Vector2(396 * k, 0)
-	unit_panel.position = Vector2((view.x - unit_panel.size.x) / 2, floor_y - unit_panel.size.y)
-	command_tray.visible = battle and not unit_panel.visible
-	elite_commands.visible = command_tray.visible
-	command_tray.size = Vector2.ZERO
-	command_tray.position = Vector2((view.x - command_tray.size.x) / 2, floor_y - command_tray.size.y)
-	build_button.visible = not battle and not placing
-	build_button.text = "닫기 (B)" if tray.visible else "건설 (B)"
-	build_button.custom_minimum_size = Vector2(116 * k, 46 * k)
-	build_button.size = Vector2.ZERO
-	build_button.position = Vector2(dock.position.x - gap - build_button.size.x, floor_y - build_button.size.y)
-	var base: Control = unit_panel if unit_panel.visible else (command_tray if battle else build_button)
-	tray_title.visible = battle and not unit_panel.visible
-	if not _order_text.is_empty():
-		var expired := not _awaiting_point() if _order_waiting else _clock >= _order_expires
-		if not tray_title.visible or expired:
-			_order_text = ""
-	tray_title.text = "모두에게 명령" if _order_text.is_empty() else _order_text
-	var ink := Style.BONE if _order_text.is_empty() else (Style.BAD if _order_failed else Style.TORCH)
-	if tray_title.get_theme_color("font_color") != ink:
-		tray_title.add_theme_color_override("font_color", ink)
-	tray_title.size = Vector2.ZERO
-	tray_title.position = Vector2(base.position.x + (base.size.x - tray_title.size.x) / 2, base.position.y - tray_title.size.y - 2 * k)
-	var event_left := tray.position.x + tray.size.x + gap if tray.visible else checklist.position.x + checklist.size.x + gap
-	var event_right := dock.position.x - gap
-	events.size = Vector2(minf(510 * k, maxf(110.0, event_right - event_left)), 0)
-	var bottom := tray_title.position.y if tray_title.visible else (base.position.y if base.visible else floor_y)
-	events.position = Vector2((event_right + event_left - events.size.x) * 0.5, bottom - events.get_combined_minimum_size().y - gap)
-	squad_window.fit()
-	core_alert.position = Vector2((view.x - 600) / 2, 120)
-	core_alert.size = Vector2(600, 0)
+	_layout_field(view, UnitCommand3D.battle_on(get_tree()))
 
 
 func _position_window(window: Control, origin: Vector2, ceiling: float, bottom: float) -> void:
@@ -1649,6 +1679,12 @@ func _center_on(point: Vector3) -> void:
 		_glide = Vector3.INF
 		camera.pan_camera(point - camera.position)
 
+func _over_workers(at: Vector2) -> bool:
+	if is_instance_valid(_field) and _field.visible:
+		return _field.watch.worker.get_global_rect().has_point(at)
+	return worker_button.get_global_rect().has_point(at)
+
+
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
@@ -1658,11 +1694,17 @@ func _input(event: InputEvent) -> void:
 				dragging = null
 			if event.button_index == MOUSE_BUTTON_MIDDLE:
 				panning = false
-		elif workers_open and not shelf.get_global_rect().has_point(event.position) and not worker_button.get_global_rect().has_point(event.position):
+		elif workers_open and not shelf.get_global_rect().has_point(event.position) and not _over_workers(event.position):
 			workers_open = false
 			_layout()
 		elif open_menu != null and not open_menu.get_global_rect().has_point(event.position) and not menu_anchor.get_global_rect().has_point(event.position):
 			_close_menu()
+		elif event.button_index == MOUSE_BUTTON_LEFT and _field.visible and not _window_open() and get_viewport().gui_get_hovered_control() == null:
+			if gates_open:
+				gates_open = false
+				_layout()
+			if not UnitCommand3D.battle_on(get_tree()) and (selected_id != "" or selected_squad != ""):
+				close_context()
 	elif event is InputEventMouseMotion:
 		if dragging != null and dragging.visible:
 			dragging.set_meta("pc_position", event.position - drag_delta)
@@ -1674,6 +1716,10 @@ func _input(event: InputEvent) -> void:
 				camera.pan_camera(camera.ground_point_from_screen(pan_start) - camera.ground_point_from_screen(event.position))
 			pan_start = event.position
 			accept_event()
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE and gates_open and _field.visible and not _window_open():
+		gates_open = false
+		_layout()
+		accept_event()
 	elif event is InputEventKey and event.pressed and workers_open and event.keycode == KEY_ESCAPE and not _modal_open():
 		toggle_workers()
 		accept_event()

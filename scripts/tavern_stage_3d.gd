@@ -4,6 +4,7 @@ extends Control
 const Room := preload("res://scripts/tavern_room_3d.gd")
 const Guest := preload("res://scripts/tavern_guest_3d.gd")
 const Art := preload("res://scripts/tavern_style.gd")
+const Timber := preload("res://scripts/timber.gd")
 const KEEP := "@keeper"
 const BOARD := "@board"
 const ASPECT := 16.0 / 9.0
@@ -43,14 +44,12 @@ class Badge:
 		return ceilf(Art.typeface(true).get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x) + 54.0
 
 	static func paint(on: Control, at: Vector2, width: float, caption: String, mark: Texture2D, rim: Color, hot: bool) -> void:
-		var style := Art.box(Color("502f19") if hot else Color("191311ef"), Art.GOLD if hot else rim.darkened(0.25), 0, 3)
-		style.shadow_size = 4
-		style.shadow_color = Color(0, 0, 0, 0.56)
-		style.shadow_offset = Vector2(0, 2)
 		at = at.round()
-		on.draw_style_box(style, Rect2(at, Vector2(width, 29)))
-		on.draw_texture_rect(mark, Rect2(at + Vector2(10, 5), Vector2(19, 19)), false, rim)
-		on.draw_string(Art.typeface(true), at + Vector2(35, 20), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Art.PAPER)
+		var held: Array = []
+		Timber.paint(on.get_canvas_item(), Rect2(at, Vector2(width, 32)), "plaque_on" if hot else "plaque", 1.0, Color.WHITE, 5.0, held)
+		on.set_meta("held", held)   # 그린 재질을 다음 그리기까지 붙든다
+		on.draw_texture_rect(mark, Rect2(at + Vector2(11, 6), Vector2(19, 19)), false, rim)
+		on.draw_string(Art.typeface(true), at + Vector2(36, 21), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Art.PAPER)
 
 
 ## 의뢰판의 나무틀을 그대로 따라가므로 전환·창 조절 중에도 클릭 영역이 맞는다.
@@ -171,7 +170,8 @@ func _ready() -> void:
 	world.own_world_3d = true
 	world.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	world.gui_disable_input = true
-	world.msaa_3d = Viewport.MSAA_2X
+	world.msaa_3d = Viewport.MSAA_4X
+	world.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA
 	add_child(world)
 	_surface.name = "Interior"
 	_surface.texture_filter = TEXTURE_FILTER_LINEAR

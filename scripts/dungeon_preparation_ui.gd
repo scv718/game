@@ -273,7 +273,7 @@ func _build() -> void:
 	_reward_label.bbcode_enabled = true
 	_reward_label.fit_content = true
 	_reward_label.scroll_active = false
-	_reward_label.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_reward_label.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_reward_label.add_theme_font_size_override("normal_font_size", 13)
 	_reward_label.text = "-"
 	reward.add_child(_reward_label)
@@ -662,7 +662,7 @@ func _rebuild_food(prep: DungeonPreparation) -> void:
 			button.tooltip_text = meal_catalog.describe(food_id)
 		button.icon = ItemIcons.texture_for(food_id)
 		button.add_theme_constant_override("icon_max_width", 20)
-		button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		button.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		button.toggle_mode = true
 		button.button_pressed = food_id == current
 		button.add_theme_stylebox_override("pressed", _frame(CARD_ON, DESIGN.GOLD, 6))
