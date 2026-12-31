@@ -66,11 +66,8 @@ func _run() -> void:
 	var camera: Camera3D = cam_ctl.get_camera()
 	var target := actor_a.global_position + Vector3(10, 0, 6)
 
-	# 정예 하나 고르고 집결 → 클릭
-	hud.unit_command.select([actor_a])
-	await _frames(3)
-	var rally := hud.unit_panel.find_child("SelectedRally", true, false) as Button
-	await _click(rally.get_global_rect().get_center())
+	# 정예 하나 집결 → 클릭 (새 HUD에서 한 명은 우클릭으로 옮기고, 집결 단추는 여럿일 때 나온다)
+	roster.begin_move_order(["rally_a"])
 	_check(roster.is_move_order_active(), "rally mode waits for a ground click")
 	await _click(camera.unproject_position(target))
 	_check(not roster.is_move_order_active(), "ground click ends rally mode")
@@ -84,14 +81,17 @@ func _run() -> void:
 	_check(dist < 2.0, "elite walked to the clicked spot (%.1f left)" % dist)
 
 	# 우클릭 취소
-	await _click(rally.get_global_rect().get_center())
+	roster.begin_move_order(["rally_a"])
 	await _click(camera.unproject_position(target + Vector3(5, 0, 0)), MOUSE_BUTTON_RIGHT)
 	_check(not roster.is_move_order_active() and actor_a.defense_point.distance_to(target) < 1.5, "right click cancels without moving")
 
 	# 선택 없이 전체 집결 → 둘 다 클릭 지점 둘레로
 	hud.unit_command.clear_selection()
 	await _frames(3)
-	var global_rally := hud.elite_commands.get_node("GlobalRally") as Button
+	await _click(hud._field.nav.bar[0].get_global_rect().get_center())
+	await _frames(3)
+	var global_rally: Button = hud.menus[0].find_children("*", "Button", true, false).filter(func(b): return b.text == "전체 집결").front()
+	_check(global_rally.is_visible_in_tree(), "army menu offers the global rally at night")
 	await _click(global_rally.get_global_rect().get_center())
 	_check(roster.move_order_ids.size() == 2, "global rally without selection takes every elite out")
 	var spot := target + Vector3(5, 0, -3)

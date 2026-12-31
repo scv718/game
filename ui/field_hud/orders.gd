@@ -1,6 +1,6 @@
 extends Control
 
-## 한 명은 기술 상태와 지휘 스위치, 부대/복수는 네 가지 전술 명령.
+## 한 명은 기술 상태와 지휘 스위치, 부대/복수는 전술 명령 줄.
 const P := preload("res://ui/field_hud/ink.gd")
 const Hit := preload("res://ui/field_hud/hud_button.gd")
 const Badges := preload("res://ui/field_hud/badges.gd")
@@ -23,7 +23,6 @@ var switches := {}
 var actions := {}
 var _solo := false
 var _ranged := false
-var _multiple := false
 
 
 func _init(owner_hud) -> void:
@@ -44,7 +43,7 @@ func _init(owner_hud) -> void:
 		P.cast_shadow(b, "disc_20")
 		b.describe(TITLES[id], HELP[id])
 		switches[id] = b
-	for id in ["rally", "attack", "retreat", "point", "hold"]:
+	for id in ["rally", "attack", "retreat", "point", "hold", "autofire"]:
 		var b := Hit.new(self, "Selected" + id.capitalize(), Vector2.ZERO, Vector2(70, 95), _action.bind(id), _command.bind(id))
 		P.cast_shadow(b, "disc_23")
 		b.describe(TITLES[id], HELP[id])
@@ -61,11 +60,11 @@ func refresh(actors: Array, parties: Array[Hit], span: Vector2) -> void:
 	var squad_ids: Array = hud._selected_squad_ids(actors)
 	var fixed := actors.all(func(a): return a.drafted)
 	_solo = actors.size() == 1 and members.size() == 1 and members[0].get("merc_data") != null
-	_multiple = squad_ids.is_empty()
+	# 집결·공격을 받은 병력은 자리에 묶이므로, 부대도 여기서 풀 수 있어야 한다.
+	_ranged = actors.any(func(a): return a.merc_data != null and a.merc_data.is_shooter())
 	if _solo:
 		var unit: Node = members[0]
 		var merc: MercenaryData = unit.merc_data
-		_ranged = merc.is_shooter()
 		_name(hero, merc.display_name, "%s  레벨 %d" % [merc.get_class_name_ko(), merc.level])
 		hero.help += "\n우클릭 이동·공격  ·  Shift와 끌기로 대형 지정"
 		var slots := Ability.read(unit)
@@ -77,7 +76,7 @@ func refresh(actors: Array, parties: Array[Hit], span: Vector2) -> void:
 	else:
 		var title := "선택 병력 %d명" % actors.size()
 		var note := "용병 %d명 · 부대 %d개" % [members.size(), squad_ids.size()]
-		if _multiple:
+		if squad_ids.is_empty():
 			title = "용병 %d명" % actors.size()
 			note = "자리 고정" if fixed else "자유 전투"
 		elif members.is_empty() and squad_ids.size() == 1:
@@ -92,6 +91,7 @@ func refresh(actors: Array, parties: Array[Hit], span: Vector2) -> void:
 			note = "병력 %d명" % actors.size()
 		_name(band, title, note)
 		actions.hold.set_on(fixed)
+		actions.autofire.set_on(actors.all(func(a): return a.fire_at_will))
 		var mode: int = hud.unit_command.target_order
 		actions.attack.set_on(mode == UnitCommand3D.TargetOrder.ATTACK)
 		actions.rally.set_on(mode == UnitCommand3D.TargetOrder.RALLY)
@@ -106,7 +106,7 @@ func _arrange(span: Vector2) -> void:
 	var x := span.x * 0.5
 	var y := span.y
 	# 540p에서 오른쪽 끝이 메뉴와 닿을 때만 아래 조작판을 빈 쪽으로 옮긴다.
-	var half := (264 if _ranged else 230) if _solo else 150
+	var half := (264 if _ranged else 230) if _solo else (225 if _ranged else 188)
 	x = minf(x, span.x - (316 if span.x < 1180.0 else 354) - half)
 	hud.unit_panel.position = Vector2(x - half, y - 145).round()
 	hud.unit_panel.size = Vector2(half * 2, 145)
@@ -129,9 +129,9 @@ func _arrange(span: Vector2) -> void:
 	index = 0
 	for id in actions:
 		var b: Hit = actions[id]
-		b.visible = not _solo and (id != "hold" or _multiple) and (id != "point" or not _multiple)
+		b.visible = not _solo and (id != "autofire" or _ranged)
 		if b.visible:
-			b.position = Vector2(x - 148 + index * 75, y - 107).round()
+			b.position = Vector2(x - half + 2 + index * 75, y - 107).round()
 			index += 1
 
 
@@ -152,7 +152,7 @@ func _title(b: Hit, style: String) -> void:
 
 func _action(b: Hit, id: String) -> void:
 	P.stamp(b, "disc_23" + ("_on" if b.active else "") + b.suffix())
-	var glyph := "order_" + id if id != "hold" else ("icon_hold" if b.active else "icon_hold_off")
+	var glyph := "order_" + id if id not in ["hold", "autofire"] else "icon_" + id + ("" if b.active else "_off")
 	P.center(b, glyph, Vector2(35, 36 if b.button_pressed else 34))
 	P.label(b, Vector2(35, 81), TITLES[id], 14, P.CREAM, 0, 0, 2)
 

@@ -97,27 +97,33 @@ func _run() -> void:
 	var cmd: UnitCommand3D = get_first_node_in_group("unit_command_3d")
 	cmd.select([a, b])
 	await _frames(2)
-	var back: Button = null
-	for btn in hud.unit_panel.find_children("*", "Button", true, false):
-		if btn.text == "퇴각":
-			back = btn
-	_check(back != null, "unit panel has a retreat button")
-	_check(hud.unit_panel.find_children("*", "Button", true, false).any(func(x): return x.text.begins_with("퇴각 지점")), "unit panel has a retreat point button")
-	# 2026-11-30: 기본은 자동 전투, 버튼은 '자리 고정' 하나(이름 고정·켜짐은 눌린 모양). '멈춤'은 같은 일이라 뺐다.
-	var hold_btns: Array = hud.unit_panel.find_children("*", "Button", true, false).filter(func(x): return x.text == "자리 고정")
-	var names: Array = hud.unit_panel.find_children("*", "Button", true, false).map(func(x): return x.text)
-	_check(hold_btns.size() == 1 and not hold_btns[0].button_pressed and not names.has("멈춤") and not names.has("자동 전투로"), "unit panel has one fixed '자리 고정' toggle, off by default (%s)" % [names])
-	hold_btns[0].pressed.emit()
+	var orders: Dictionary = hud._field.orders.actions
+	_check(orders.retreat.is_visible_in_tree(), "unit panel has a retreat button")
+	_check(orders.point.is_visible_in_tree(), "unit panel has a retreat point button")
+	_check(orders.hold.is_visible_in_tree() and not orders.hold.active, "unit panel has a '자리 고정' toggle, off by default")
+	await _mouse(orders.hold.get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
 	await _frames(2)
-	var hold_on: Array = hud.unit_panel.find_children("*", "Button", true, false).filter(func(x): return x.text == "자리 고정")
-	_check(a.drafted and b.drafted and hold_on.size() == 1 and hold_on[0].button_pressed, "pressing it fixes both units and the button stays lit with the same name")
-	hold_on[0].pressed.emit()
+	_check(a.drafted and b.drafted and orders.hold.active, "pressing it fixes both units and the button stays lit")
+	await _mouse(orders.hold.get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
 	await _frames(2)
-	_check(not a.drafted and not b.drafted, "pressing it again returns them to auto battle")
-	for btn in hud.unit_panel.find_children("*", "Button", true, false):
-		if btn.text == "퇴각":
-			back = btn   # 토글하면 패널을 새로 그려서 다시 찾는다
-	back.pressed.emit()
+	_check(not a.drafted and not b.drafted and not orders.hold.active, "pressing it again returns them to auto battle")
+	# 부대도 같은 단추로 묶고 푼다(집결·공격 명령은 병사를 자리에 묶는다).
+	var troop: Array = squads.get_actors(squads.squads[0].id)
+	troop[0].merc_data.merc_class = MercenaryData.MercClass.ARCHER   # 첫날 부대에는 궁병이 없을 수 있다
+	cmd.select(troop)
+	await _frames(2)
+	_check(orders.hold.is_visible_in_tree() and orders.autofire.is_visible_in_tree(), "a squad has the hold and autofire toggles too")
+	for want in [true, false]:
+		await _mouse(orders.hold.get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
+		await _frames(2)
+		_check(troop.all(func(u): return u.drafted == want), "hold toggle switches the whole squad (%s)" % want)
+	await _mouse(orders.autofire.get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
+	await _frames(2)
+	_check(troop.all(func(u): return not u.fire_at_will) and not orders.autofire.active, "autofire toggle switches the whole squad")
+	cmd.toggle_fire()
+	cmd.select([a, b])
+	await _frames(2)
+	await _mouse(orders.retreat.get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
 	_check(a.state == MercenaryActor3D.MercState.RETREAT and b.state == MercenaryActor3D.MercState.RETREAT, "selected units retreat")
 	_check(WorldCoords3D.distance_xz(a.get_retreat_point(), spot) < 3.0 and WorldCoords3D.distance_xz(b.get_retreat_point(), spot) < 3.0, "they head for the flag")
 	_check(a.get_retreat_point().distance_to(b.get_retreat_point()) > 1.0, "retreat spots are spread out")
