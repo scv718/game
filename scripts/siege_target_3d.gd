@@ -11,7 +11,7 @@ class_name SiegeTarget3D
 
 ## houses_3d: 민가도 부순다(무너진 민가는 일꾼 자리·마을 규모에서 빠진다, SquadCapacity).
 ## watch_towers_3d: 2026-11-25 사용자 "감시탑도 부서져야" — 감시탑도 공성 대상이다(WatchTower3D, TOWER_HP).
-const GROUPS := ["buildings_3d", "service_buildings_3d", "walls_3d", "houses_3d", "watch_towers_3d"]
+const GROUPS := ["buildings_3d", "service_buildings_3d", "walls_3d", "houses_3d", "town_homes_3d", "watch_towers_3d"]
 const DEFAULT_HP := 150
 const CORE_HP := 300
 ## 감시탑: 돌 기단이라 민가(150)보다 튼튼하고 돌 성벽(400)보다 약하다.
@@ -228,17 +228,29 @@ static func dim_lights(node: Node3D, down: bool) -> void:
 			l.visible = time != null and time.get_phase() == time.Phase.NIGHT
 	for mi in (body if body != null else node).find_children("*", "MeshInstance3D", true, false):
 		_dim_panes(mi, down)
+		if mi.is_in_group(CityArt3D.FLAMES):
+			if down:
+				mi.set_meta(META_DOWN, true)
+				mi.visible = false
+			else:
+				mi.remove_meta(META_DOWN)
 
 
 ## 창문은 조명을 안 받는 노란 재질, 등불 번짐은 lantern_spill 표면이라 조명을 꺼도 빛난다. 무너진 동안만 어두운 재질로 덮는다.
 static func _dim_panes(mi: MeshInstance3D, down: bool) -> void:
 	if not down:
+		if mi.material_override == CityArt3D.material("dark"):
+			mi.material_override = CityArt3D.material("surface")
 		var before: Dictionary = mi.get_meta("lit_panes", {})
 		for s in before:
 			mi.set_surface_override_material(s, before[s])
 		mi.remove_meta("lit_panes")
 		return
-	if mi.mesh == null or mi.material_override != null or mi.has_meta("lit_panes"):
+	if mi.mesh == null or mi.material_override == CityArt3D.material("surface"):
+		if mi.mesh != null:
+			mi.material_override = CityArt3D.material("dark")
+		return
+	if mi.material_override != null or mi.has_meta("lit_panes"):
 		return
 	var kept := {}
 	for s in mi.mesh.get_surface_count():

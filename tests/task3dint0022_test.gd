@@ -126,7 +126,7 @@ const STRESS_BATCH_MS_LIMIT := 3000.0
 const RUNAWAY_MEMORY_GROWTH_LIMIT := 16 * 1024 * 1024
 
 ## Lumberyard 배치지(int0021과 동일 cell: starter tree 3그루가 work_radius 내).
-const YARD_SPOT := Vector3(32, 0, 30)
+const YARD_SPOT := Vector3(-137, 0, 171)
 ## Quarry는 StoneDeposit(600,300 px logical)에 스냅된다.
 const DEPOSIT_SPOT := Vector3(75, 0, 37.5)
 
@@ -516,7 +516,8 @@ func _build_quarry() -> void:
 	if _wait < SETTLE_FRAMES:
 		_wait += 1
 		return
-	var yards := get_nodes_in_group("lumberyards")
+	var yards := get_nodes_in_group("lumberyards").filter(   # 마을의 시작 벌목장은 뺀다
+		func(y): return WorldCoords3D.distance_xz(y.global_position, YARD_SPOT) < 4.0)
 	_check(yards.size() == 1, "one Lumberyard placed via the input path")
 	if yards.size() == 1:
 		_lumberyard = yards[0]

@@ -250,7 +250,7 @@ func _run() -> void:
 	_click(map, map.to_screen(Vector2(712, 1168)))
 	_check(map.selected == "gate_w" and Data.GATES.gate_w[0] == "서쪽 게이트", "the western gate keeps its map position and name")
 	_check(map._info.find_children("*", "Label", true, false).any(
-		func(l): return l.text.contains("우리 마을 북문으로")), "the western gate explains the north approach")
+		func(l): return l.text.contains("우리 도시의 두 앞문으로")), "the western gate explains where its raiders go")
 	_click(map, map.to_screen(Data.SITES.red_gate[1]))
 	_check(map.selected == "red_gate" and map._info.get_children().any(func(n): return n is Label and n.text.contains("휴전")) and not map._info.has_node("LinkButton"), "clicking a locked place says why and offers no button")
 	_check(Data.roads().all(func(r): return map.road_state(r) != "open" or not (r.a in NEIGHBOR or r.b in NEIGHBOR)), "no road into the locked country looks open")

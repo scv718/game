@@ -4,8 +4,14 @@ extends Control
 const P := preload("res://ui/field_hud/ink.gd")
 const Hit := preload("res://ui/field_hud/hud_button.gd")
 const CLOCK_ORIGIN := Vector2(12, 7.5)
-const GATES := ["west_gate", "north_gate", "east_gate", "south_gate"]
-const PATCH := [Vector2(66, 18), Vector2(114, 66), Vector2(66, 114), Vector2(18, 66)]
+const Town := preload("res://scripts/fortress_layout_3d.gd")
+const GATES := ["west_gate", "small_gate", "east_gate"]
+## 둥근 표지의 가운데와, 도시 가운데를 표지에 얹는 축척.
+const DIAL := Vector2(76, 76)
+const TOWN_MIDDLE := Vector2(60, 6)
+const DIAL_SCALE := 0.25
+## 원화(keep_base)에서 성문 그림만 오려 쓴다(옛 팔각 성벽은 덮는다).
+const GATE_ART := Rect2(132, 36, 40, 40)
 const SPEEDS := [GameTime.TIME_SCALE_PAUSE, GameTime.TIME_SCALE_1X, GameTime.TIME_SCALE_2X]
 const STOCK := ["gold", "wood", "stone", "food", "meal"]
 const ITEMS := ["gold", "wood", "stone", "crop", "meal"]
@@ -13,7 +19,9 @@ var hud
 var clock: Hit
 var resources: Hit
 var dial: Hit
-var gate_plate: Hit
+var gate_plate: Hit    # 정문
+var small_plate: Hit   # 작은 문
+var alert_plate: Hit   # 거점이나 뒷문이 상했을 때만
 var people: Hit
 var worker: Hit
 var speeds: Array[Hit] = []
@@ -22,7 +30,6 @@ var _progress := 0.0
 var _left := 0.0
 var _surge := -1.0
 var _gates: Array = []
-var _chosen_gate := 0
 var _keep := {}   # 거점이 맞았을 때만. 무너지면 지는 곳이라 성문보다 먼저 알린다
 var _dots := PackedVector2Array()
 var _icons: Array[Texture2D] = []
@@ -46,8 +53,9 @@ func _init(owner_hud) -> void:
 		_icons.append(hud._icon("items/" + item))
 	dial = Hit.new(self, "Stronghold", Vector2.ZERO, Vector2(152, 148), _paint_keep, _visit)
 	P.cast_shadow(dial, "keep_base")
-	gate_plate = Hit.new(self, "Gate", Vector2.ZERO, Vector2(120, 30), _paint_gate, _toggle_gates)
-	P.cast_shadow(gate_plate, "plate_gate")
+	gate_plate = _add_plate("Gate")
+	small_plate = _add_plate("SmallGate")
+	alert_plate = _add_plate("Alert")
 	people = Hit.new(self, "Personnel", Vector2.ZERO, Vector2(144, 57), _paint_people, hud.toggle_squad_window)
 	P.cast_shadow(people, "plate_workers")
 	people.describe("병사", "부대 편성 · U")
@@ -58,12 +66,23 @@ func _init(owner_hud) -> void:
 	worker.button_up.connect(people.queue_redraw)
 
 
+func _add_plate(tag: String) -> Hit:
+	var b := Hit.new(self, tag, Vector2.ZERO, Vector2(120, 30), Callable(), _toggle_gates)
+	b._draw_face = _paint_gate
+	P.cast_shadow(b, "plate_gate")
+	return b
+
+
 func layout(width: float, battle: bool) -> void:
 	dial.position = Vector2(roundf(width) - 169, 17)
 	people.position = Vector2(dial.position.x + 4, 165)
 	gate_plate.position = Vector2(dial.position.x + 16, 165)
 	people.visible = not battle
+	small_plate.position = gate_plate.position + Vector2(0, 33)
+	alert_plate.position = gate_plate.position - Vector2(126, 0)
 	gate_plate.visible = battle
+	small_plate.visible = battle
+	alert_plate.visible = battle and alert_plate.data.has("line")
 	resources.visible = not battle and not hud._left_folded and not hud.elites_visible()
 
 
@@ -178,17 +197,12 @@ func _paint_people(b: Hit) -> void:
 
 func _read_gates(battle: bool) -> void:
 	_gates.clear()
-	var lowest := 1.01
-	_chosen_gate = 0
 	var lines := PackedStringArray()
-	for i in 4:
+	for i in GATES.size():
 		var g := DefensePosts3D.gate_of(get_tree(), GATES[i])
 		var ratio := clampf(float(g.current_hp) / maxf(1.0, g.max_hp), 0, 1) if is_instance_valid(g) else 1.0
 		var broken: bool = is_instance_valid(g) and g.is_breached()
 		var stage := "fallen" if broken else ("danger" if ratio < 0.50 else ("warn" if ratio < 1.0 else ""))
-		if ratio < lowest:
-			lowest = ratio
-			_chosen_gate = i
 		var value := "붕괴" if broken else "%d%%" % clampi(roundi(ratio * 100), 1, 99 if ratio < 1.0 else 100)
 		var text := DefensePosts3D.name_of(GATES[i]) + " " + value
 		_gates.append({"stage": stage, "label": text})
@@ -202,41 +216,75 @@ func _read_gates(battle: bool) -> void:
 			_keep = {"stage": "danger", "label": text}
 	_dots.clear()
 	if battle:
-		# x는 화면 세로, -z는 가로. 같은 6px 칸에 겹친 적은 한 점으로 표시한다.
+		# 같은 칸에 겹친 적은 한 점으로 표시한다.
 		for foe in get_tree().get_nodes_in_group("enemies_3d"):
 			if not is_instance_valid(foe) or not foe.get("alive"):
 				continue
-			var p: Vector3 = foe.global_position
-			var v := Vector2(-p.z, p.x)
-			var d := v.length()
-			if d < 1.0:
-				continue
-			v = v.normalized() * minf(65.0, d * 0.47)
-			v = v.snapped(Vector2(7, 7))
-			if absf(v.x) <= 7 and absf(v.y) <= 7:
-				v.x = signf(v.x + 0.01) * 14
+			var v := (_on_dial(Vector2(foe.global_position.x, foe.global_position.z)) - DIAL).limit_length(63.0).snapped(Vector2(7, 7))
 			if v not in _dots:
 				_dots.append(v)
 	dial.describe("성문으로 이동", "\n".join(lines) + "\n성문을 누르면 그곳을 봅니다")
-	gate_plate.describe((_gates[_chosen_gate] if _keep.is_empty() else _keep).label, "성문 열기 · 닫기")
+	gate_plate.data.line = _gates[0]
+	small_plate.data.line = _gates[1]
+	alert_plate.data.erase("line")
+	if not _keep.is_empty():
+		alert_plate.data.line = _keep
+	elif not _gates[2].stage.is_empty():
+		alert_plate.data.line = _gates[2]
+	alert_plate.visible = battle and alert_plate.data.has("line")
+	for b: Hit in [gate_plate, small_plate, alert_plate]:
+		if b.data.has("line"):
+			b.describe(b.data.line.label, "성문 열기 · 닫기")
+		b.queue_redraw()
 	dial.queue_redraw()
-	gate_plate.queue_redraw()
+
+
+## 월드 (x, z) → 표지 위 자리. 화면처럼 -x가 위, -z가 오른쪽이다.
+static func _on_dial(p: Vector2) -> Vector2:
+	var d := p - TOWN_MIDDLE
+	return DIAL + Vector2(-d.y, d.x) * DIAL_SCALE
+
+
+static func _gate_spot(i: int) -> Vector2:
+	return _on_dial(Town.GATES[GATES[i].trim_suffix("_gate")].at)
 
 
 func _paint_keep(b: Hit) -> void:
 	P.stamp(b, "keep_base")
-	for v in _dots:
-		P.center(b, "keep_foe", v + Vector2(76, 76))
+	b.draw_circle(DIAL, 61.5, Color("27352f"), true, -1, true)
+	var wall := PackedVector2Array(Town.TOWN_WALL.map(_on_dial))
+	b.draw_colored_polygon(wall, Color("537546"))
+	var keep := _on_dial(Town.POST_POINTS["manor"])
+	for i in GATES.size():
+		b.draw_line(_gate_spot(i), Vector2(_gate_spot(i).x, keep.y), Color("b79b70"), 3.0, true)
+	wall.append(wall[0])
+	b.draw_polyline(wall, P.BLACK, 6.0, true)
+	b.draw_polyline(wall, Color("9597b3"), 3.5, true)
+	for t in Town.TOWERS:
+		var box := Rect2((_on_dial(t[0]) - Vector2(3.5, 3.5)).round(), Vector2(7, 7))
+		b.draw_rect(box, P.BLACK)
+		b.draw_rect(box.grow(-1), Color("5d80cf"))
+	b.draw_rect(Rect2(keep + Vector2(-8, -3), Vector2(16, 14)), P.BLACK)
+	b.draw_rect(Rect2(keep + Vector2(-7, -2), Vector2(14, 12)), Color("4a6fc0"))
+	b.draw_rect(Rect2(keep + Vector2(-2, 4), Vector2(4, 6)), P.BLACK)
+	b.draw_colored_polygon(PackedVector2Array([keep + Vector2(-12, 0), keep + Vector2(0, -14), keep + Vector2(12, 0)]), P.BLACK)
+	b.draw_colored_polygon(PackedVector2Array([keep + Vector2(-9, -1), keep + Vector2(0, -12), keep + Vector2(9, -1)]), Color("86a9f0"))
 	for i in _gates.size():
 		var level: String = _gates[i].stage
-		if not level.is_empty():
-			P.stamp(b, "keep_gate_" + level, PATCH[i])
+		if level.is_empty():
+			var at := (_gate_spot(i) - Vector2(10, 10)).round()
+			for cut in [Vector2(2, 0), Vector2(0, 2)]:   # 둥근 모서리 밖의 바탕은 빼고 옮긴다
+				b.draw_texture_rect_region(P.art("keep_base"), Rect2(at + cut, Vector2(20, 20) - cut * 2), Rect2(GATE_ART.position + cut * 2, GATE_ART.size - cut * 4))
+		else:
+			P.center(b, "keep_gate_" + level, _gate_spot(i))
+	for v in _dots:
+		P.center(b, "keep_foe", v + DIAL)
 
 
 func _paint_gate(b: Hit) -> void:
-	if _gates.is_empty():
+	if not b.data.has("line"):
 		return
-	var line: Dictionary = _gates[_chosen_gate] if _keep.is_empty() else _keep
+	var line: Dictionary = b.data.line
 	P.stamp(b, "plate_gate", Vector2.ZERO, Color(1.18, 1.18, 1.18) if b.is_hovered() or hud.gates_open else Color.WHITE)
 	var c := Color("ff9782") if line.stage in ["danger", "fallen"] else P.CREAM
 	P.label(b, Vector2(60, 15), line.label, 14, c)
@@ -248,11 +296,11 @@ func _toggle_gates() -> void:
 
 
 func _visit() -> void:
-	var p := dial.press_pos - Vector2(76, 76)
-	if p.length() < 23:
-		hud._center_on(Vector3.ZERO)
-		return
-	var i := posmod(roundi(p.angle() / (PI * 0.5)) + 1, 4)
-	var gate := DefensePosts3D.gate_of(get_tree(), GATES[i])
-	if is_instance_valid(gate):
-		hud._center_on(gate.global_position)
+	var goal: Vector2 = Town.POST_POINTS["manor"]
+	var near := dial.press_pos.distance_to(_on_dial(goal))
+	for i in GATES.size():
+		var d := dial.press_pos.distance_to(_gate_spot(i))
+		if d < near:
+			near = d
+			goal = Town.GATES[GATES[i].trim_suffix("_gate")].at
+	hud._center_on(Vector3(goal.x, 0, goal.y))

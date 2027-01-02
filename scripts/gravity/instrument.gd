@@ -19,7 +19,7 @@ var jewel: MeshInstance3D
 func compose() -> void:
 	var shader = Shader.new()
 	shader.code = """shader_type spatial;
-render_mode unshaded, cull_disabled, fog_disabled;
+render_mode cull_disabled, fog_disabled, specular_disabled;
 uniform bool rupture=false;
 uniform float t=0.0;
 uniform float power=1.0;
@@ -29,14 +29,21 @@ void fragment() {
 	if(rupture && UV.x>0.4){albedo=vec3(albedo.g,albedo.r*0.39,albedo.b*0.59);}
 	float k=UV.x;
 	if (k<0.4) {
-		ALBEDO=albedo*mix(1.04,0.58,dark);
+		// The stand is aged bronze and slate, lit like the city. Only the crystal glows.
+		vec3 metal=pow(albedo,vec3(2.2));
+		ALBEDO=mix(vec3(dot(metal,vec3(0.3,0.59,0.11))),metal,0.5)*mix(0.95,0.8,dark)+0.012;
+		// The carving's winding is mixed, so the flat face normal is taken toward the eye.
+		vec3 flat_normal=normalize(cross(dFdx(VERTEX),dFdy(VERTEX)));
+		NORMAL=flat_normal*sign(dot(flat_normal,VIEW));
 	} else if (k<1.5) {
-		ALBEDO=albedo*mix(0.11,1.0+0.16*sin(t*3.2),power);
+		ALBEDO=vec3(0.0);
+		EMISSION=albedo*mix(0.11,1.0+0.16*sin(t*3.2),power);
 	} else {
 		float pulse=0.65+0.35*cos(4.0*UV.y-1.7*t);
 		float rim=pow(1.0-abs(dot(NORMAL,VIEW)),2.5);
 		vec3 dim=vec3(0.025,0.042,0.082)+albedo*0.09;
-		ALBEDO=mix(dim,albedo*(1.0+pulse*0.25)+vec3(0.02,0.13,0.11)*rim, power);
+		ALBEDO=vec3(0.0);
+		EMISSION=mix(dim,albedo*(1.0+pulse*0.25)+vec3(0.02,0.13,0.11)*rim, power);
 	}
 }"""
 	material = ShaderMaterial.new()

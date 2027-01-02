@@ -99,7 +99,7 @@ func _run() -> void:
 			closest = minf(closest, units[i].defense_point.distance_to(units[j].defense_point))
 	_check(closest > 1.5, "every unit has its own place (closest pair %.1f)" % closest)
 
-	for post in ["west_gate", "north_gate", "east_gate", "south_gate"]:   # 네 성문 모두 건물에 걸려 겹치지 않는다
+	for post in ["west_gate", "small_gate", "east_gate"]:   # 세 성문 모두 건물에 걸려 겹치지 않는다
 		var g := DefensePosts3D.gate_of(self, post)
 		var places := []
 		for row in [[0, 12], [1, 4], [2, 8]]:
@@ -195,8 +195,8 @@ func _run() -> void:
 	ally.set_physics_process(true)
 	DefensePosts3D.assign_merc(self, "gh_0", "square")
 	_check(sword.hold_gate == null and sword.defense_point.distance_to(DefensePosts3D.point_of(self, "square")) < 30.0, "a unit posted to the square goes to the square")
-	DefensePosts3D.assign_merc(self, "gh_0", "north_gate")
-	_check(sword.hold_gate != null and sword.hold_gate.get_direction() == "north" and sword.hold_gate.to_local(sword.defense_point).z > 3.0,
+	DefensePosts3D.assign_merc(self, "gh_0", "small_gate")
+	_check(sword.hold_gate != null and sword.hold_gate.get_direction() == "small" and sword.hold_gate.to_local(sword.defense_point).z > 3.0,
 		"another gate gets the same places, on its inner side")
 	print("RESULT checks=%d failures=%d" % [checks, failures])
 	quit(1 if failures > 0 else 0)

@@ -171,6 +171,10 @@ func _run() -> void:
 func _glowing(node: Node) -> int:
 	var n := 0
 	for mi in node.find_children("*", "MeshInstance3D", true, false):
+		# 새 도시 모델(2027-01-02)은 창문도 한 재질 안에 있다. 어두운 재질이면 꺼진 것이다.
+		if mi.material_override == CityArt3D.material("surface"):
+			n += 1
+			continue
 		for s in mi.mesh.get_surface_count():
 			var mat: Material = mi.get_active_material(s)
 			if mat is BaseMaterial3D and mat.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:

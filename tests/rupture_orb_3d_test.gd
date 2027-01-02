@@ -17,13 +17,14 @@ func run() -> void:
 	res.add("gold", 100)
 	if not EngineerWorks3D.stone_production(self):
 		EngineerWorks3D.QUARRY_SITE.hire(get_first_node_in_group("site_quarry_3d"))
+	var setback: float = FortressLayout3D.GATES.west.door_at   # 문짝 줄에서 성벽 줄까지
 	var sides = [[], []]
 	var corner = null
 	for seg in get_nodes_in_group("town_wall_segments_3d"):
 		if not Ballista3D.can_mount(seg):
 			continue
 		var local = primary.to_local(seg.global_position)
-		if absf(local.z) < 0.1:
+		if absf(local.z + setback) < 0.1:
 			sides[int(local.x > 0)].append(seg)
 		var probe = Attack.new()
 		seg.add_child(probe)
@@ -53,10 +54,10 @@ func run() -> void:
 		var probe = Attack.new()
 		side[1].add_child(probe)
 		expect(
-			probe.candidates() == ["west_gate"] and not probe.choose(COMMAND, "east_gate"),
+			not "east_gate" in probe.candidates() and not probe.choose(COMMAND, "east_gate"),
 			"opposite gate excluded"
 		)
-		probe.fx.mark(primary.to_global(Vector3(3, 0, -25)), 0.5)
+		probe.fx.mark(primary.to_global(Vector3(3, 0, -25 - setback)), 0.5)
 		var a = probe.fx.tether.global_position.distance_to(probe.global_position + Vector3.UP * 5.35)
 		var b = probe.fx.tether.to_global(Vector3.UP).distance_to(probe.fx.crown.global_position)
 		print("TETHER ", probe.global_position, " ", a, " ", b)
@@ -92,7 +93,7 @@ func run() -> void:
 	clock_node._phase = clock_node.Phase.NIGHT
 	await ticks(52)
 	expect(orb.projecting() and not orb.choose(SUPPORT, "west_gate") and not orb.recharge(), "day-only controls")
-	var p = primary.to_global(Vector3(0, 0.001, -26))
+	var p = primary.to_global(Vector3(0, 0.001, -26 - setback))
 	var e = spawn("test_troll", p, COMMAND)
 	var common = spawn("front", p + Vector3.RIGHT * 2, MonsterRoles3D.Role.CHARGER)
 	var ally = make_defender()
@@ -118,7 +119,7 @@ func run() -> void:
 			world.add_child(roof)
 			roof.global_position = p + Vector3.UP * 11
 		if why == "outside":
-			e.global_position = primary.to_global(Vector3(11, 0.001, -26))
+			e.global_position = primary.to_global(Vector3(11, 0.001, -26 - setback))
 		if why == "offline":
 			mage.alive = false
 		if why == "wall":

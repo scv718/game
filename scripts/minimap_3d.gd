@@ -113,12 +113,8 @@ func _draw_base() -> void:
 	for p in FortressLayout3D.TOWN_WALL:
 		town.append(_xz_to_map(p))
 	_base.draw_colored_polygon(town, TOWN)
-	var stream := PackedVector2Array()
-	var z := VIEW.position.y
-	while z <= VIEW.end.y:
-		stream.append(_xz_to_map(Vector2(FortressLayout3D.stream_x(z), z)))
-		z += 6.0
-	_base.draw_polyline(stream, WATER, maxf(2.0, FortressLayout3D.STREAM_HALF * 2.0 * s))
+	var stream := PackedVector2Array(Array(FortressLayout3D.stream_line()).map(_xz_to_map))
+	_base.draw_polyline(stream, WATER, maxf(2.0, 11.0 * s))
 	for f in FortressLayout3D.FIELDS:
 		var fa := _xz_to_map((f[0] as Vector2) - (f[1] as Vector2))
 		var fb := _xz_to_map((f[0] as Vector2) + (f[1] as Vector2))

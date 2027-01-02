@@ -979,7 +979,7 @@ func elites_visible() -> bool:
 
 func _town_gates() -> Array:
 	var out: Array = get_tree().get_nodes_in_group("gates_3d").filter(func(g): return is_instance_valid(g) and g.get("passage_size") != null)
-	var order := {"west": 0, "north": 1, "east": 2, "south": 3}
+	var order := {"west": 0, "small": 1, "east": 2}
 	out.sort_custom(func(a, b): return order.get(a.get_direction(), 9) < order.get(b.get_direction(), 9))
 	return out
 
@@ -1903,7 +1903,7 @@ func _gravity_window(orb, who: String) -> void:
 	if orb.is_in_group("rupture_orbs_3d"):
 		_rupture_controls(orb)
 	else:
-		_muted(_label("밤에 북문 밖 36m · 반경 6m의 비행 억제 · 중복 효과 없음", context), 13).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_muted(_label("밤에 정문 밖 36m · 반경 6m의 비행 억제 · 중복 효과 없음", context), 13).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if GameTime.get_phase() != GameTime.Phase.DAY:
 		_label("배치는 낮에만 바꿀 수 있습니다", context)
 		return

@@ -53,8 +53,8 @@ func _run() -> void:
 	_check(core.current_hp == 0 and not core.alive, "keep durability reaches zero without forced damage")
 	_check(failed_events == 1, "defense failure emitted exactly once")
 	_check(paused and time.get_time_scale() == 0, "keep collapse pauses actual combat")
-	_check(core.get_node("DamagePresentation").damage_state == 0, "keep collapse shows Blender rubble")
-	_check(core.get_node_or_null("CollisionShape3D") == null, "collapsed keep releases its body collider")
+	# 2027-01-02: 영주 저택은 새 도시 모델 한 벌이라 무너진 모습이 따로 없다.
+	_check(core.get_children().all(func(n): return not n is CollisionShape3D), "collapsed keep releases its body colliders")
 	var shape_count := 0
 	for body in core.find_children("*", "StaticBody3D", true, false):
 		for child in body.get_children():
@@ -64,7 +64,7 @@ func _run() -> void:
 	var ui := get_first_node_in_group("command_hud_3d")
 	ui._refresh()
 	_check(ui.core_alert.visible and ui.restart_button != null and ui.restart_button.text == "새 게임", "HUD shows actual defense failure with a new game button")
-	_check(ui._field.watch.gate_plate.is_visible_in_tree() and ui._field.watch.gate_plate.accessibility_name == "거점 0/16", "night defense status uses actual keep durability")
+	_check(ui._field.watch.alert_plate.is_visible_in_tree() and ui._field.watch.alert_plate.accessibility_name == "거점 0/16", "night defense status uses actual keep durability")
 	_check(ui.event_items.any(func(entry): return entry.text.contains("거점 붕괴")), "failure is a critical combat event")
 	core.take_damage(8)
 	_check(failed_events == 1, "repeated damage cannot repeat failure")

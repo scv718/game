@@ -6,7 +6,8 @@ class_name TownBuilder3D
 ##   R로 90° 회전, 지을 때마다 집 모양(HOUSE_VARIANTS)이 바뀐다.
 ## - town_wall: 둘레 성벽과 같은 요새 성벽 구간을 짓는다. R로 45° 회전.
 ## - road_dirt / road_stone: 두 번 클릭해 흙길·돌길을 깐다(지면 그림, 길찾기 영향 없음).
-## - move: 성을 포함해 모든 건물(핵심 건물·민가·시설·생산 건물·성벽 구간·플레이어 성벽)을 집어 옮긴다.
+## - move: 핵심 건물·민가·시설·생산 건물·성벽 구간·플레이어 성벽을 집어 옮긴다. 영주 저택과 성벽 탑·문은 못 옮긴다
+##   (저택 마당·연못·담장과 문루가 땅 그림에 박혀 있어 옮기면 빈자리가 남는다).
 ##   클릭으로 집고, 다시 클릭으로 내려놓는다. R 90° 회전, 우클릭/Esc 취소(원위치).
 ## 마을 배치 스크립트(TownFill3D/TownWall3D/GroundTiles3D)의 공개 함수만 쓴다.
 
@@ -321,11 +322,9 @@ func _sync_model(xf: Transform3D, size: Vector3) -> void:
 	match mode:
 		"house":
 			key = house_kind()
-			path = String(TownFill3D.KINDS[key][0])
-			scale = Vector3.ONE * FortressLayout3D.BUILDING_SCALE
 		"watchtower", "mage_tower":
 			key = mode
-			path = String(TownFill3D.KINDS[key][0])
+			path = String(TownFill3D.TOWERS[key][0])
 			scale = Vector3.ONE * WatchTower3D.MODEL_SCALE
 		"torch":
 			key = "torch"
@@ -339,10 +338,6 @@ func _sync_model(xf: Transform3D, size: Vector3) -> void:
 			scale = Vector3.ONE * Ballista3D.MODEL_SCALE
 		"town_wall", "stone_wall":
 			key = _wall_style()
-			var st: Dictionary = TownWall3D.STYLES[key]
-			path = String(st["straight"])
-			var s := FortressLayout3D.BUILDING_SCALE
-			scale = Vector3(WALL_LENGTH / float(st["seg_len"]), s, s)
 	if key != _ghost_model_key:
 		_ghost_model_key = key
 		if _ghost_model != null and is_instance_valid(_ghost_model):
@@ -355,14 +350,18 @@ func _sync_model(xf: Transform3D, size: Vector3) -> void:
 		elif key == "palisade":
 			_ghost_model = TownWall3D.palisade_visual(WALL_LENGTH, FortressLayout3D.BUILDING_SCALE)
 			scale = _ghost_model.scale
+		elif key == SiegeTarget3D.STONE_STYLE:
+			_ghost_model = TownWall3D.stone_visual(WALL_LENGTH)
+			scale = _ghost_model.scale
+		elif mode == "house":
+			_ghost_model = Node3D.new()
+			var look := TownFill3D.next_look(get_tree(), key)
+			CityArt3D.home(_ghost_model, look[0], Vector2(look[1], look[2]), look[3])
 		elif path != "" and ResourceLoader.exists(path):
 			_ghost_model = (load(path) as PackedScene).instantiate() as Node3D
 		if _ghost_model != null:
 			_ghost_model.name = "Model"
 			_ghost_model.scale = scale
-			if mode == "house":
-				var capital := preload("res://scripts/capital_art_3d.gd")
-				capital.home(_ghost_model, key, capital.next_home(get_tree(), key))
 			_ghost.add_child(_ghost_model)
 			for mi in [_ghost_model] + _ghost_model.find_children("*", "MeshInstance3D", true, false):
 				if not mi is MeshInstance3D:
@@ -483,7 +482,7 @@ func _build_mount(point: Vector3) -> bool:
 	_pay(COSTS[mode])
 	if mode == "gravity_orb":
 		seg.add_child(Orb.new())
-		feedback.emit("중력 수정구 설치 · 클릭해 마법사 배치 · 북문 밖 36m, 반경 6m")
+		feedback.emit("중력 수정구 설치 · 클릭해 마법사 배치 · 정문 밖 36m, 반경 6m")
 		return true
 	if mode == "rupture_orb":
 		seg.add_child(Rupture.new())
@@ -641,7 +640,7 @@ func pick_movable(screen: Vector2) -> Node3D:
 
 static func movable_root(node: Node) -> Node3D:
 	while node != null:
-		if node is Gate3D:
+		if node is Gate3D or (node is CoreBuilding3D and node.core_type == "keep"):
 			return null
 		for group in ["movable_3d", "core_buildings_3d", "buildings_3d", "walls_3d"]:
 			if node.is_in_group(group):
@@ -744,10 +743,10 @@ static func lift_shapes(node: Node3D) -> Array:
 	return out
 
 
-## 성벽 구간은 둘레 모퉁이 탑(TownWallBody)에 끝이 파묻히게 이어지므로, 성벽을 놓고 옮길 때는 탑과의 겹침을 허용한다.
+## 성벽 구간은 둘레 모퉁이 탑(TownWallBody)에 끝이 파묻히고 남쪽 성벽은 바위(CityRocks) 위에 서므로, 성벽을 놓고 옮길 때는 둘과의 겹침을 허용한다.
 func _wall_join_excludes() -> Array[RID]:
 	var rids: Array[RID] = []
-	for body in _world().find_children("TownWallBody", "CollisionObject3D", true, false):
+	for body in _world().find_children("TownWallBody", "CollisionObject3D", true, false) + _world().find_children("CityRocks", "CollisionObject3D", true, false):
 		rids.append((body as CollisionObject3D).get_rid())
 	return rids
 

@@ -135,7 +135,7 @@ func _enemy_entry(e: EnemyActor3D) -> Dictionary:
 	var entry := {
 		"id": e.enemy_id, "name": e.display_name, "dir": e.direction,
 		"tier": str(e.get_meta("tier", "common")), "surge": int(e.get_meta("surge", 0)), "climber": e.can_climb,
-		"look": e.sprite_look, "model": e.model_id, "role": e.role,
+		"gate": str(e.get_meta("route_gate", "west")), "look": e.sprite_look, "model": e.model_id, "role": e.role,
 		"hp": e.current_hp, "max_hp": e.max_hp, "damage": e.attack_damage, "speed": e.move_speed,
 		"interval": e.attack_interval, "armor": e.armor, "siege": e.siege_multiplier, "range": e.attack_range,
 		"pos": [p.x, p.y, p.z], "route": e._waypoints.map(func(w: Vector3): return [w.x, w.z]),
@@ -181,7 +181,7 @@ func from_snapshot(data: Dictionary) -> int:
 			if carried:
 				_conceal(e)
 				_carry_hold.append(e)
-			var key := "%s:%d" % [carried, int(e.get_meta("surge"))]
+			var key := "%s:%s" % [carried, _pack_key(e)]
 			if not groups.has(key):
 				groups[key] = []
 			groups[key].append(e)
@@ -220,6 +220,7 @@ func _restore_enemy(scene: PackedScene, entry: Dictionary) -> EnemyActor3D:
 		e.set_meta("role", e.role)
 	e.set_meta("tier", str(entry.get("tier", "common")))
 	e.set_meta("surge", int(entry.get("surge", 0)))
+	e.set_meta("route_gate", str(entry.get("gate", "west")))
 	if e.can_climb:
 		e.set_meta("climber", true)
 	e.records_death = false
@@ -319,12 +320,13 @@ func spawn_encounter() -> int:
 	for dir in by_dir:
 		var spawn_world_point := get_spawn_world_point(dir, world)
 		var waypoints := build_route_waypoints(dir, spawn_world_point, world)
+		var routes := {"west": waypoints, "small": build_route_waypoints(dir, spawn_world_point, world, "small")}
 		var tiers: Array = by_dir[dir]
 		# TASK-025-2: 망령은 주 방향(서쪽) 예산을 쓴다. Threat/Wave 판정이 NIGHT 유일한 결정자다.
 		if dir == direction:
 			var mix := get_tree().get_first_node_in_group("ghost_spawn_mix")
 			if mix != null and mix.has_method("spawn_ghost_mix"):
-				ghost_count = mix.spawn_ghost_mix(world, spawn_world_point, waypoints, core, dir)
+				ghost_count = mix.spawn_ghost_mix(world, spawn_world_point, waypoints, core, dir, routes["small"])
 			for k in mini(ghost_count, tiers.size()):
 				tiers.pop_back()
 		var dir_enemies: Array = []
@@ -345,10 +347,15 @@ func spawn_encounter() -> int:
 			if climbers_left > 0 and cand != null and String(tiers[i]) == "common" and (not roles_enabled or int(cand.role) == MonsterRoles3D.Role.CHARGER):
 				make_climber(cand)
 				climbers_left -= 1
+		var order := {}   # 고비 → 지금까지 나온 수(고비마다 두 문으로 같은 비율로 갈린다)
 		for i in tiers.size():
 			var enemy: EnemyActor3D = made[i]
 			if enemy == null:
 				continue
+			var wave_part: int = int(surge_of[i]) if real_wave else 0
+			order[wave_part] = int(order.get(wave_part, -1)) + 1
+			var gate_id: String = gate_for(order[wave_part]) if dir == "west" else "small"
+			enemy.set_meta("route_gate", gate_id)
 			var slot := mob_slot(i, tiers.size(), dir)
 			var portal_pos := portal_exit_point(dir, i, tiers.size(), spawn_world_point)
 			enemy.position = portal_pos if portal_pos != Vector3.INF else spawn_world_point + slot
@@ -357,7 +364,7 @@ func spawn_encounter() -> int:
 			enemy.records_death = false
 			if real_wave:
 				enemy.set_meta("surge", int(surge_of[i]))
-			var route := lane_route(_mob_waypoints(dir, spawn_world_point, waypoints), spawn_world_point,
+			var route := lane_route(_mob_waypoints(dir, spawn_world_point, routes[gate_id]), spawn_world_point,
 				slot.dot(_lateral(dir)), gate_lane_caps())
 			jobs.append(_place.bind(enemy, world, route, core, defense_core, portal_pos != Vector3.INF))
 			# 전투로 사망한 Enemy를 _enemies에서 즉시 제거해 이전 Enemy reference 누수가
@@ -370,10 +377,10 @@ func spawn_encounter() -> int:
 				if not _surge_wait.has(int(surge_of[i])):
 					_surge_wait[int(surge_of[i])] = []
 				_surge_wait[int(surge_of[i])].append(enemy)
-		# 무리(지휘관)는 같은 고비 안에서만 묶는다(포탈 안에서 기다리는 지휘관을 따라 멈춰 서지 않게).
+		# 무리(지휘관)는 같은 고비, 같은 문으로 가는 적끼리만 묶는다(포탈 안에서 기다리는 지휘관을 따라 멈춰 서지 않게).
 		var by_surge := {}
 		for k in dir_enemies.size():
-			var sg: int = int(dir_enemies[k].get_meta("surge", 0))
+			var sg := _pack_key(dir_enemies[k])
 			if not by_surge.has(sg):
 				by_surge[sg] = []
 			by_surge[sg].append(dir_enemies[k])
@@ -646,15 +653,25 @@ func get_spawn_world_point(dir: String, world: Node) -> Vector3:
 		WorldMap.SPAWN_CANDIDATES.get(dir, WorldMap.SETTLEMENT_CENTER))
 
 
-## Main Road waypoint(world XZ) 중 spawn 지점보다 마을 쪽에 있는 지점만 선택해
-## road 접근 경로를 만든다. Spawn 지점보다 바깥(맵 가장자리 방향) 지점은 제외한다.
-## logical 폴리라인은 WorldCoords3D.polyline_to_world 단일 소스로 변환한다.
-func build_route_waypoints(dir: String, start: Vector3, world: Node) -> Array[Vector3]:
+## k번째 적이 갈 문. 앞에서부터 어디서 끊어도 정문 몫이 MAIN_GATE_SHARE에 가장 가깝다.
+static func gate_for(k: int) -> String:
+	return "west" if roundi((k + 1) * FortressLayout3D.MAIN_GATE_SHARE) > roundi(k * FortressLayout3D.MAIN_GATE_SHARE) else "small"
+
+
+static func _pack_key(e: Node) -> String:
+	return "%d:%s" % [int(e.get_meta("surge", 0)), str(e.get_meta("route_gate", "west"))]
+
+
+## 출현 지점에서 gate 문 안쪽까지의 길목(FortressLayout3D.enemy_route). 출현 지점보다 바깥 지점은 제외한다.
+## 도시의 길이 없는 방향(동·남)은 Main Road를 그대로 쓴다.
+func build_route_waypoints(dir: String, start: Vector3, world: Node, gate := "west") -> Array[Vector3]:
 	var waypoints: Array[Vector3] = []
-	var road_points := get_main_road_points(dir, world)
+	var road_points := PackedVector3Array(FortressLayout3D.enemy_route(dir, gate))
+	if road_points.is_empty():
+		road_points = get_main_road_points(dir, world)
+		road_points.reverse()
 	if road_points.is_empty():
 		return waypoints
-	road_points.reverse()
 	var axis: Vector3 = DIRECTION_AXIS_XZ.get(dir, Vector3.ZERO)
 	for v in road_points:
 		if (v - start).dot(axis) > 0.0:
@@ -763,9 +780,12 @@ func gate_lane_caps() -> Array:
 	var caps: Array = [
 		[Vector3(FRONTIER.NORTH_GATE_X, 0.0, FRONTIER.WALL_Z), FRONTIER.GATE_HALF],
 	]
-	var ring: Dictionary = FortressLayout3D.rings_for(self)[0]
-	for g in ring["gates"]:
-		caps.append([Vector3(g.x, 0.0, g.y), TownWall3D.gate_half_open(ring, g)])
+	for g in FortressLayout3D.ENEMY_ROADS:
+		var road: Array = FortressLayout3D.ENEMY_ROADS[g]
+		for p in road[0].slice(1, -1):
+			caps.append([Vector3(p.x, 0.0, p.y), float(road[1]) / 2.0])
+		var at: Vector2 = FortressLayout3D.GATES[g].at
+		caps.append([Vector3(at.x, 0.0, at.y), FortressLayout3D.gate_half_open(at)])
 	return caps
 
 

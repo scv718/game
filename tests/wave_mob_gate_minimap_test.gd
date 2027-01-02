@@ -2,7 +2,7 @@ extends SceneTree
 
 ## 2026-11-16 사용자 요청 3건:
 ##  1) 적이 일자로 한 줄로 오지 않고 넓은 무리로 온다(레인·깊이 분산).
-##  2) 서문을 2~3칸짜리 큰 성문으로(폭 2.5배, 문짝은 바깥으로 열림).
+##  2) 정문은 다른 문보다 넓은 큰 성문이고 문짝은 바깥으로 열린다.
 ##  3) 밤 전장은 부대 카드만 남기고 미니맵과 병력 위 번호를 표시하지 않는다.
 
 var checks := 0
@@ -53,12 +53,10 @@ func _run() -> void:
 		else:
 			others.append(g)
 	_check(west != null and not others.is_empty(), "west town gate and other town gates exist")
-	var normal_w: float = others[0].passage_size.x
-	_check(is_equal_approx(west.passage_size.x, normal_w * 2.5), "west gate passage is 2.5x wider (%.1f vs %.1f)" % [west.passage_size.x, normal_w])
-	_check(absf(TownWall3D.gate_half_open(FortressLayout3D.RINGS[0], FortressLayout3D.TOWN_GATES[0]) * 2.0 - west.passage_size.x) < 0.01, "layout half-open matches the west gate")
-	_check(west.doors_outward and not others[0].doors_outward, "only the wide gate swings its doors outward")
+	_check(others.all(func(g): return west.passage_size.x > g.passage_size.x * 1.5), "main gate passage is the widest (%.1f)" % west.passage_size.x)
+	_check(is_equal_approx(west.passage_size.x, FortressLayout3D.GATES["west"].width), "layout width matches the main gate")
 	var a_open: Array = west.door_angles(true)
-	_check(is_equal_approx(a_open[0], PI / 2.0) and is_equal_approx(a_open[1], PI / 2.0), "outward door angles (+90 / 180-90)")
+	_check(is_equal_approx(a_open[0], PI / 2.0) and is_equal_approx(a_open[1], -PI / 2.0), "main gate doors swing outward")
 	var shape := west.get_node("PassageBody/PassageShape").shape as BoxShape3D if west.has_node("PassageBody/PassageShape") else null
 	if shape != null:
 		_check(is_equal_approx(shape.size.x, west.passage_size.x), "closed passage collision spans the wide gate")
@@ -66,6 +64,14 @@ func _run() -> void:
 	var hud := get_first_node_in_group("command_hud_3d")
 	time.advance(time.get_phase_duration() + 0.1)
 	await _frames(7)
+	# 둥근 표지에서 성문 그림을 누르면 그 문으로 간다.
+	var watch: Node = main.find_child("Watch", true, false)
+	var cam: Node3D = main.get_node("CameraController3D")
+	for id in load("res://scripts/fortress_layout_3d.gd").GATES:
+		var at: Vector2 = load("res://scripts/fortress_layout_3d.gd").GATES[id].at
+		watch.dial.press_pos = watch._on_dial(at)
+		watch._visit()
+		_check(Vector2(cam.position.x, cam.position.z).distance_to(at) < 1.0, "the dial opens the %s gate" % id)
 	_check(time.get_phase() == time.Phase.NIGHT and main.find_child("MiniMap3D", true, false) == null, "night has no HUD minimap")
 	_check(not hud.tags.marks.visible, "no field numbers during night")
 	_check(hud._field.line.parties[0].is_visible_in_tree(), "squad cards remain visible")

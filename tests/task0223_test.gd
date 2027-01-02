@@ -10,7 +10,7 @@ extends SceneTree
 ##  3. 업그레이드 비용이 데이터 테이블에서 표시됨(초기 레벨 2 cost).
 ##  4. 업그레이드 버튼 → InnCapacity.upgrade() 반영, UI 갱신.
 ##  5. 최대 레벨에서 불가 사유 표시 + 버튼 비활성.
-##  6. 3D visual variation: 여관은 레벨 상승 시 prop(InnProps)가 증가.
+##  6. 여관은 레벨이 올라도 새 도시 모델 그대로다(InnProps 없음).
 ##  7. 비여관(주점 등)은 prop variation 없음.
 ##  8. 회귀: 기존 Roster UI(배치/용병) 무결성 유지.
 
@@ -124,12 +124,11 @@ func _run_checks() -> void:
 	_check(cost_label.text.contains("-"), "no upgrade cost shown at max level ('%s')"
 		% cost_label.text)
 
-	# 6. 3D visual variation: 여관 레벨별 prop 증가.
+	# 6. 여관 겉모습은 레벨과 상관없이 하나다(2027-01-02 새 도시).
 	var inn := _inn_node()
 	_check(inn != null, "inn building present")
 	if inn != null:
-		var base_props: int = _props_count(inn)
-		_check(base_props > 0, "inn level>=2 shows upgrade props (%d)" % base_props)
+		_check(inn.get_level() == inn_cap.get_max_level() and _props_count(inn) == 0, "inn keeps its town model at max level")
 
 	# 7. 비여관은 prop variation 없음.
 	var tavern: Node = null

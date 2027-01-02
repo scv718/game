@@ -130,6 +130,7 @@ func set_post(squad_id: String, post: String, zone := -1) -> void:
 	var squad := get_squad(squad_id)
 	if squad.is_empty():
 		return
+	squad.erase("auto_post")
 	if DefensePosts3D.POSTS.has(post):
 		zone = DefensePosts3D.zone_of(post)
 		squad["post"] = post
@@ -332,7 +333,7 @@ func muster() -> void:
 	var needed := mini(ceili(float(available) / size), TrainingGround3D.MAX_SQUADS - led.size())
 	while free.size() < needed:
 		_serial += 1
-		var squad := {"id": "squad_%d" % _serial, "name": "", "zone": MercenaryData.DefenseZone.WEST, "soldiers": 0, "elite_id": ""}
+		var squad := {"id": "squad_%d" % _serial, "name": "", "zone": MercenaryData.DefenseZone.WEST, "soldiers": 0, "elite_id": "", "auto_post": true}
 		squads.append(squad)
 		free.append(squad)
 	for k in free.size():
@@ -343,8 +344,17 @@ func muster() -> void:
 	_fill_leaders()
 	for i in squads.size():
 		squads[i].name = SQUAD_NAMES[i] if i < SQUAD_NAMES.size() else "%d부대" % (i + 1)
+		if squads[i].get("auto_post", false):
+			squads[i]["post"] = default_post(i, squads.size())
 	_muster_key = _available_key()
 	squads_changed.emit()
+
+
+## 2027-01-02: 플레이어가 자리를 정하지 않은 부대의 진지. 다섯 부대면 1~3번 정문, 4·5번 작은 문.
+## 그보다 적으면 1번 정문, 2번 작은 문 순서로 번갈아 선다.
+static func default_post(i: int, count: int) -> String:
+	var small := i >= 3 if count >= 5 else i % 2 == 1
+	return "small_gate" if small else "west_gate"
 
 
 ## 죽었거나 떠난 정예는 부대장 자리에서 내린다(부대는 남는다).

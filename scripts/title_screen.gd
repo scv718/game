@@ -117,12 +117,12 @@ func _refresh_text(_locale: String = "") -> void:
 
 func _update_slot(button: Button, slot: String, label: String) -> void:
 	var info := SaveGame3D.slot_info(slot)
-	button.disabled = info.is_empty()
-	if button.disabled:
+	button.disabled = info.get("old", true)
+	if info.is_empty():
 		button.text = "%s  ·  %s" % [label, _text("저장 없음", "Empty")]
 		button.tooltip_text = ""
 	else:
-		button.text = "%s  ·  %s" % [label, _text("%d일차", "Day %d") % int(info.day)]
+		button.text = "%s  ·  %s" % [label, _text(SaveGame3D.OLD_SAVE, "Old town save, cannot open") if info.old else _text("%d일차", "Day %d") % int(info.day)]
 		button.tooltip_text = str(info.saved_at)
 
 

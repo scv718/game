@@ -167,10 +167,14 @@ func layout(span: Vector2, battle: bool, left_edge: float) -> void:
 	_right_pitch = 75.0 if _small else 90.0
 	var height := 66 if _small else 78
 	var width := 54 if _small else 63
-	var upper := 203.0 if battle else 230.0
+	var upper := 236.0 if battle else 230.0   # 밤에는 성문 둘의 상태판 아래부터
 	var edge := span.y - (85.0 if battle else 185.0)
 	if _small and edge - upper < 366:
 		_right_pitch = 70.0
+	if battle and not _small and parties.size() > 1:   # 낮은 화면에서는 한 줄에 들어가는 만큼만 좁힌다
+		var tight := floorf((edge - upper - height) / (parties.size() - 1))
+		if tight >= height + 1:
+			_right_pitch = minf(_right_pitch, tight)
 	fit = maxi(1, floori((edge - upper - height) / _right_pitch) + 1)
 	_right_rows = maxi(1, ceili(float(parties.size()) / maxf(1, ceilf(float(parties.size()) / fit))))
 	bottom = edge - height - (_right_rows - 1) * _right_pitch

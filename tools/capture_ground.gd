@@ -21,7 +21,6 @@ func _run() -> void:
 	var tag := "new"
 	if "old" in OS.get_cmdline_user_args():
 		tag = "old"
-		GroundTiles3D.use_pixel_textures = false
 	root.size = Vector2i(1280, 720)
 	DisplayServer.window_set_size(root.size)
 	root.get_node("GameTime").set_auto_advance(false)

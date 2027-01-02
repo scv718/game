@@ -53,14 +53,19 @@ func _run() -> void:
 		var expected: int = {200: 100, 140: 70, 60: 30, 0: 0}[wall.current_hp]
 		_check(wall.get_node("DamagePresentation").damage_state == expected, "wall HP drives Blender state %d" % expected)
 	_check(wall.get_node_or_null("CollisionShape3D") == null, "destroyed wall no longer blocks physics or nav bake")
-	var buildings := get_nodes_in_group("core_buildings_3d")
+	# 2027-01-02: 핵심 건물 다섯은 새 도시 모델 한 벌이다. 체력이 줄어도 모델은 그대로 보인다.
+	for building in get_nodes_in_group("core_buildings_3d"):
+		building.set_visual_integrity(0.3)
+		_check(building.get_node("Visual").visible and building.get_node_or_null("DamagePresentation") == null, "%s keeps its town model when damaged" % building.name)
+		building.set_visual_integrity(1.0)
+	var buildings := []
 	for role in ["lumberyard", "quarry", "farm"]:
 		var building: Node = load("res://scenes/%s_3d.tscn" % role).instantiate()
 		world.add_child(building)
 		buildings.append(building)
 	await _frames(3)
 	for building in buildings:
-		var presentation := building.get_node_or_null("DamagePresentation")
+		var presentation: Node = building.get_node_or_null("DamagePresentation")
 		_check(presentation != null, "%s has damage presentation" % building.name)
 		if presentation == null:
 			continue

@@ -35,7 +35,7 @@ func _ready() -> void:
 	_model.name = "Model"
 	_model.scale = Vector3.ONE * MODEL_SCALE
 	add_child(_model)
-	BuildingDressing3D._toon_no_shadow(_model)
+	CityArt3D.dress(_model, "ballista_100")
 	_place_on_segment()
 
 

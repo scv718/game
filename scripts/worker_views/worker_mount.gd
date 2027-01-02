@@ -1,6 +1,7 @@
 extends RefCounted
 ## Independent body + prop mount. Coordinates use unscaled ArtModel space.
 ## One hand-held or racked tool. Stone carry is a separate demonstration only.
+const Finish = preload("res://scripts/field_finish.gd")
 var sockets: Dictionary
 var skeleton: Skeleton3D
 var player: AnimationPlayer
@@ -141,6 +142,7 @@ func setup(body: Node3D, data: Dictionary, read_prop: Callable, bank: AnimationL
         _tray_right = socket_frame(sockets.support.R_Hand).affine_inverse()
         _tray_left = socket_frame(sockets.support.L_Hand).affine_inverse()
         _edge = vec(sockets.marker.strike_m)
+    Finish.dress(body)
     sync("idle", 0, false)
     return true
 

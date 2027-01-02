@@ -29,7 +29,7 @@ static func preview(parent: Node3D) -> void:
 	ring.top_level = true
 	ring.build(
 		gate,
-		gate.to_global(Vector3.FORWARD * DEPTH),
+		gate.to_global(Vector3.FORWARD * (DEPTH + rules.setback)),
 		RADIUS,
 		0.26,
 		false,
@@ -44,7 +44,7 @@ func _ready() -> void:
 	position = Ballista3D.mount_offset(seg)
 	var gate := DefensePosts3D.gate_of(get_tree(), "west_gate")
 	ground = Ground.new(gate)
-	center = gate.to_global(Vector3.FORWARD * DEPTH)
+	center = gate.to_global(Vector3.FORWARD * (DEPTH + ground.setback))
 	var slots := WallRampart3D.slots_of(seg)
 	station = seg.to_global(Vector3(0, position.y, -position.z))
 	for slot in slots:

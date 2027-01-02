@@ -29,10 +29,8 @@ class_name MapLayout3D
 ## - 초반 나무는 마을 동남쪽(VALLEY_STARTER_TREES), 채석장은 개울 건너 동남쪽(외곽 링).
 ## - WorldMap(2D 공용, LOCK)은 그대로 두고 3D 런타임만 이 값을 쓴다. 위 "drift 없음" 원칙의
 ##   의도된 예외이며, 바뀐 값은 아래 static 함수 한 곳에서만 계산한다.
-## - 정착지 중심·clearing·집결지(RALLY_SPACES)·남쪽 농경지·성문 후보는 그대로다.
+## - 집결지는 FortressLayout3D.RALLY. 정착지 중심·clearing·남쪽 농경지·성문 후보는 그대로다.
 const OUTER_RING_SCALE := 3.78
-## 2026-10-28 영지 1.4배 확장: 성문 안쪽 방어 집결지도 같은 배율로 옮긴다(WorldMap 2D 값은 LOCK 유지).
-const RALLY_SCALE := 2.1
 const DEFENSE_PLAINS := Rect2(-800, -550, 1080, 1100)
 const WESTERN_RIDGE_X := -850.0
 const CORRUPTION_EDGE_X := -850.0
@@ -40,9 +38,10 @@ const CORRUPTION_EDGE_Z := -850.0
 ## 논리 px(1 unit = 8 px). 서쪽 = 서쪽 고개 너머 오염 지대, 북쪽 = 북쪽 고개 너머 균열.
 ## 2026-11-08 사용자: 서쪽 포탈(= 적 출현)을 바깥 성벽에서 더 멀리, 맵 서쪽 끝 가까이로.
 const VALLEY_SPAWNS := {"west": Vector2(-8480.0, 144.0), "north": Vector2(-144.0, -7360.0)}
-const FOREST_CENTERS := {"starter": Vector2(-705.0, -975.0), "large": Vector2(-840.0, 1209.0), "sparse": Vector2(1311.0, -975.0)}
-## 마을 성벽 동문 밖(성벽과 개울 사이)
-const VALLEY_STARTER_TREES := [Vector2(975.0, 471.0), Vector2(1041.0, 336.0), Vector2(907.5, 672.0)]
+## 벌목 숲 군락과 초반 나무(논리 px). 도시 그림·개울·성벽과 겹치지 않는 자리다.
+const FOREST_CENTERS := {"starter": Vector2(-988.14455, -1339.50793), "large": Vector2(-1186.0, 1573.5), "sparse": Vector2(1675.50793, -1339.50793)}
+## 뒷문 밖(성벽과 큰 강 사이)
+const VALLEY_STARTER_TREES := [Vector2(2200.0, -400.0), Vector2(2260.0, -560.0), Vector2(2150.0, 330.0)]
 
 const SETTLEMENT_CENTER := WorldMap.SETTLEMENT_CENTER
 const CLEARING_HALF := WorldMap.CLEARING_HALF
@@ -80,14 +79,14 @@ static func outer_stone_deposit() -> Vector2:
 
 
 static func outer_starter_trees() -> Array:
-	return VALLEY_STARTER_TREES.map(func(t): return spread_px(t))
+	return VALLEY_STARTER_TREES.duplicate()
 
 
 static func outer_forest_clusters() -> Array:
 	var out := []
 	for cluster in WorldMap.FOREST_CLUSTERS:
 		var c: Dictionary = cluster.duplicate(true)
-		var target: Vector2 = spread_px(FOREST_CENTERS[cluster["role"]]) if FOREST_CENTERS.has(cluster.get("role", "")) else outer(cluster["center"])
+		var target: Vector2 = FOREST_CENTERS[cluster["role"]] if FOREST_CENTERS.has(cluster.get("role", "")) else outer(cluster["center"])
 		var shift: Vector2 = target - cluster["center"]
 		c["center"] = cluster["center"] + shift
 		var trees := []
@@ -132,7 +131,7 @@ func get_rally_space(direction: String) -> Rect2:
 	var r: Rect2 = WorldMap.RALLY_SPACES.get(direction, Rect2())
 	if r.size == Vector2.ZERO:
 		return r
-	return Rect2(FortressLayout3D.spread(r.get_center() * RALLY_SCALE) - r.size / 2.0, r.size)
+	return Rect2(FortressLayout3D.RALLY[direction] * 8.0 - r.size / 2.0, r.size)
 
 
 func get_gate_anchor(direction: String) -> Vector2:

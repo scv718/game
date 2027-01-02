@@ -35,7 +35,7 @@ func _run() -> void:
 	_check(not SiegeTarget3D.is_target(keep), "keep is left to the core attack path")
 	_check(SiegeTarget3D.is_target(inn), "inn is a siege target")
 	var town_gates := get_nodes_in_group("gates_3d").filter(func(g): return g.get_script() == preload("res://scripts/town_gate_3d.gd"))
-	_check(town_gates.size() >= 4 and town_gates.all(func(g): return g.is_open()), "town gates start open in the day")
+	_check(town_gates.size() == FortressLayout3D.GATES.size() and town_gates.all(func(g): return g.is_open()), "town gates start open in the day")
 
 	# 습격 밤: 성문 폐쇄
 	time.advance(time.get_phase_duration() + .1)
@@ -71,8 +71,8 @@ func _run() -> void:
 	_check(saw_structure, "raider switches to structure attack on the nearby inn")
 	_check(hits[0] == 2 and hits[1] == 0, "inn takes two default-damage hits before the keep is touched (inn=%d keep=%d)" % hits)
 	_check(SiegeTarget3D.is_destroyed(inn), "inn is destroyed by natural attacks")
-	var presentation := inn.get_node_or_null("DamagePresentation")
-	_check(presentation != null and presentation.damage_state == 0, "destroyed inn shows the Blender rubble state")
+	# 2027-01-02: 새 도시 건물은 무너지면 모델 전체가 어두운 재질로 바뀐다.
+	_check(inn.find_children("*", "MeshInstance3D", true, false).any(func(m): return m.material_override == CityArt3D.material("dark")), "destroyed inn turns dark")
 	for i in 20:
 		await physics_frame
 	_check(enemy.get_structure_target() != inn, "raider leaves the destroyed inn")

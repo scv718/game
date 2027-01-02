@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## 성문 길목 지도(2026-12-26): 성문 여닫기·붕괴·수리가 전체 재굽기 없이 길 지도에 반영되는지 실제로 걸어서 본다.
-##  1. 열린 네 성문을 용병·일꾼·주민이 양방향으로 지나간다(멈춤·되돌아감 없이). 다리(PassageLink)는 꺼서 지도만으로 본다.
+##  1. 열린 세 성문을 용병·일꾼·주민이 양방향으로 지나간다(멈춤·되돌아감 없이). 다리(PassageLink)는 꺼서 지도만으로 본다.
 ##  2. 닫힌 문은 아무도 못 지나가고, 적은 문을 때린다.
 ##  3. 부서진 문으로 적이 들어오고, 수리하면 다시 막힌다. 무너진 성벽도 같다(이쪽은 전체 재굽기).
 ##  4. 전체 재굽기 도중에 여닫은 성문은 마지막 상태를 따른다.
@@ -108,7 +108,7 @@ func _send(unit: Dictionary, dest: Vector3) -> void:
 			unit.villager.pause = 1.0e9
 
 
-## 네 성문에서 동시에 건넌다. side = 떠나는 쪽(+1 안, -1 밖).
+## 세 성문에서 동시에 건넌다. side = 떠나는 쪽(+1 안, -1 밖).
 func _cross(units: Array, side: float) -> void:
 	for u in units:
 		u.node.global_position = _at(u.gate, u.x, FAR * side)
@@ -167,7 +167,7 @@ func _run() -> void:
 	gates = get_nodes_in_group("gates_3d").filter(func(g): return "passage_size" in g)
 	life = get_first_node_in_group("villager_life_3d")
 	life._check_left = INF
-	_check(gates.size() == 4, "four town gates")
+	_check(gates.size() == 3, "three town gates")
 	await _until(func(): return not nav._async_bake_active and not nav._rebuild_pending, 40.0)
 	_check(gates.all(func(g): return nav._gates.has(g) and nav._gates[g].open.get_polygon_count() > 0 and nav._gates[g].closed.get_polygon_count() > 0), "every gate has its own passage map")
 	var bakes := nav.nav_rebuild_count
@@ -200,7 +200,7 @@ func _run() -> void:
 				u.near = minf(u.near, _z(u.gate, u.node) * side)
 		for kind in ["용병", "일꾼", "주민"]:
 			var of: Array = units.filter(func(u): return u.kind == kind)
-			_check(of.all(func(u): return u.near > 0.4), "닫힌 네 성문을 %s이 %s에서 못 지나간다 (문까지 %s)" % [kind, "안" if side > 0.0 else "밖", of.map(func(u): return snappedf(u.near, 0.1))])
+			_check(of.all(func(u): return u.near > 0.4), "닫힌 세 성문을 %s이 %s에서 못 지나간다 (문까지 %s)" % [kind, "안" if side > 0.0 else "밖", of.map(func(u): return snappedf(u.near, 0.1))])
 	for u in units:   # 다음 장면에서 싸우지 않게 치운다
 		if u.kind == "주민":
 			life._remove(u.villager)
@@ -210,20 +210,20 @@ func _run() -> void:
 	var raiders := gates.map(func(g): return _raider(g.get_direction(), _at(g, 1, -FAR), true))
 	var full: Array = gates.map(func(g): return g.current_hp)
 	await _frames(8 * 60)
-	for i in 4:
+	for i in gates.size():
 		_check(gates[i].current_hp < full[i] and _z(gates[i], raiders[i]) < -0.4, "%s: 적이 닫힌 문을 때리고 못 들어온다 (문 %d→%d, 적 z %.1f)" % [
 			gates[i].get_direction(), full[i], gates[i].current_hp, _z(gates[i], raiders[i])])
 
 	# ── 3. 부서진 문 ──
-	for i in 4:
+	for i in gates.size():
 		raiders[i].siege_enabled = false
 		gates[i].take_damage(999999)
 		raiders[i]._calm_check_left = 0.0   # 부서지는 순간 한가해진 적: 기억해 둔 성문을 버리는지(전에는 문 가운데에 멈춰 섰다)
 		raiders[i]._calm_left = 0.0
 		raiders[i]._hit_recent = 0.0
 	_links_off()
-	var entered := await _until(func(): return range(4).all(func(i): return _z(gates[i], raiders[i]) > 4.0), 12.0)
-	_check(gates.all(func(g): return g.is_breached()) and entered, "부서진 네 성문으로 적이 들어온다 (%s)" % str(range(4).map(func(i): return [snappedf(_z(gates[i], raiders[i]), 0.1), raiders[i].state, raiders[i]._nav_dest.snappedf(0.1), raiders[i].velocity.snappedf(0.1)])))
+	var entered := await _until(func(): return range(gates.size()).all(func(i): return _z(gates[i], raiders[i]) > 4.0), 12.0)
+	_check(gates.all(func(g): return g.is_breached()) and entered, "부서진 세 성문으로 적이 들어온다 (%s)" % str(range(gates.size()).map(func(i): return [snappedf(_z(gates[i], raiders[i]), 0.1), raiders[i].state, raiders[i]._nav_dest.snappedf(0.1), raiders[i].velocity.snappedf(0.1)])))
 	for r in raiders:
 		r.queue_free()
 	for g in gates:
@@ -232,7 +232,7 @@ func _run() -> void:
 	_check(await _until(func(): return gates.all(func(g): return not _passable(g)), 10.0), "수리한 성문은 길 지도에서 다시 막힌다")
 	raiders = gates.map(func(g): return _raider(g.get_direction(), _at(g, 1, -FAR), false))
 	await _frames(6 * 60)
-	_check(range(4).all(func(i): return _z(gates[i], raiders[i]) < -0.4), "수리한 성문으로 적이 못 들어온다 (z %s)" % str(range(4).map(func(i): return snappedf(_z(gates[i], raiders[i]), 0.1))))
+	_check(range(gates.size()).all(func(i): return _z(gates[i], raiders[i]) < -0.4), "수리한 성문으로 적이 못 들어온다 (z %s)" % str(range(gates.size()).map(func(i): return snappedf(_z(gates[i], raiders[i]), 0.1))))
 	for r in raiders:
 		r.queue_free()
 	await _frames(3)
@@ -240,15 +240,15 @@ func _run() -> void:
 	# ── 바뀐 직후(길 지도는 1초쯤 늦다): 열자마자 내보낸 용병은 포기하지 않고, 부서진 문 앞의 적은 열린 다른 문으로 돌아가지 않는다 ──
 	for near in [4.0, FAR]:
 		var mercs := gates.map(func(g): return _merc(g))
-		for i in 4:
+		for i in gates.size():
 			mercs[i].global_position = _at(gates[i], 1.5, near)
 		await _frames(20)
-		for i in 4:
+		for i in gates.size():
 			gates[i].set_open(true)
 			mercs[i].order_move(_at(gates[i], 0, -FAR))
 		_links_off()
-		var out := await _until(func(): return range(4).all(func(i): return _z(gates[i], mercs[i]) < -4.0), 12.0)
-		_check(out, "문을 열자마자 내보낸 용병이 나간다 (안쪽 %.0f에서, z %s)" % [near, str(range(4).map(func(i): return snappedf(_z(gates[i], mercs[i]), 0.1)))])
+		var out := await _until(func(): return range(gates.size()).all(func(i): return _z(gates[i], mercs[i]) < -4.0), 12.0)
+		_check(out, "문을 열자마자 내보낸 용병이 나간다 (안쪽 %.0f에서, z %s)" % [near, str(range(gates.size()).map(func(i): return snappedf(_z(gates[i], mercs[i]), 0.1)))])
 		for a in mercs:
 			a.queue_free()
 		await _set_gates(false)
@@ -273,29 +273,36 @@ func _run() -> void:
 
 	# ── 3·4. 무너진 성벽(전체 재굽기)과 그 도중에 여닫은 성문 ──
 	var west: Node3D = gates.filter(func(g): return g.get_direction() == "west")[0]
-	var north: Node3D = gates.filter(func(g): return g.get_direction() == "north")[0]
-	var walls := get_nodes_in_group("town_wall_segments_3d")
-	walls.sort_custom(func(a, b): return absf(absf(west.to_local(a.global_position).x) - 40.0) + absf(west.to_local(a.global_position).z) * 9.0 < absf(absf(west.to_local(b.global_position).x) - 40.0) + absf(west.to_local(b.global_position).z) * 9.0)
+	var small: Node3D = gates.filter(func(g): return g.get_direction() == "small")[0]
+	# 정문과 나란한 성벽 가운데 안팎이 비어 있는(바로 뒤에 집이 없는) 가장 가까운 구간.
+	var map: RID = nav.get_navigation_map()
+	var bare := func(w: Node3D) -> bool:
+		return [-FAR, FAR].all(func(z):
+			var p := WorldCoords3D.flatten(w.global_position + west.global_basis.z.normalized() * z)
+			return WorldCoords3D.distance_xz(NavigationServer3D.map_get_closest_point(map, p), p) < 0.5)
+	var walls := get_nodes_in_group("town_wall_segments_3d").filter(func(w): return absf(w.global_basis.z.normalized().dot(west.global_basis.z.normalized())) > 0.99 and float(w.get_meta("wall_length", 0.0)) > 10.0 and bare.call(w))
+	walls.sort_custom(func(a, b): return a.global_position.distance_to(west.global_position) < b.global_position.distance_to(west.global_position))
+	print("무너뜨릴 성벽: ", walls[0].global_position)
 	var wall: Node3D = walls[0]
 	SiegeTarget3D.damage(wall, 999999)
 	_check(await _until(func(): return nav._async_bake_active, 5.0), "무너진 성벽은 전체 재굽기를 부른다")
-	north.set_open(true)
+	small.set_open(true)
 	_links_off()
 	var spot := func(z: float) -> Vector3: return WorldCoords3D.flatten(wall.global_position + west.global_basis.z.normalized() * z)
 	var through := func() -> bool: return _direct(spot.call(-FAR), spot.call(FAR))
 	_check(await _until(through, 60.0), "무너진 자리로 길이 난다")
-	_check(_passable(north), "굽는 도중에 연 북문은 결과가 놓인 뒤에도 열려 있다")
+	_check(_passable(small), "굽는 도중에 연 작은문은 결과가 놓인 뒤에도 열려 있다")
 	_check(not _passable(west), "닫아 둔 서문은 그대로 막혀 있다")
 	var r := _raider("", spot.call(-FAR), false)
 	_check(await _until(func(): return west.to_local(r.global_position).z > 4.0, 15.0), "무너진 성벽으로 적이 들어온다 (z %.1f)" % west.to_local(r.global_position).z)
 	r.queue_free()
 	SiegeTarget3D._restore_paid(wall, SiegeTarget3D.max_hp(wall))
 	_check(await _until(func(): return nav._async_bake_active, 5.0), "성벽 수리도 전체 재굽기를 부른다")
-	north.set_open(false)
+	small.set_open(false)
 	_links_off()
 	_check(await _until(func(): return not through.call(), 60.0), "수리한 성벽은 다시 막힌다")
 	await _frames(60)
-	_check(gates.all(func(g): return not _passable(g)), "굽는 도중에 닫은 북문까지 모두 막혀 있다")
+	_check(gates.all(func(g): return not _passable(g)), "굽는 도중에 닫은 작은문까지 모두 막혀 있다")
 	r = _raider("", spot.call(-FAR), false)
 	var nearest := INF   # 성벽 둘레를 돌아 들어올 수는 있다. 고친 자리만 본다
 	for i in 6 * 60:

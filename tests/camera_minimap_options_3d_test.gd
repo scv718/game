@@ -20,7 +20,7 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	var camera: Node = main.get_node("CameraController3D")
-	_check(is_equal_approx(camera._ortho_size_for_zoom(camera.min_zoom), 270.0), "world zoom out stops at 270")
+	_check(is_equal_approx(camera._ortho_size_for_zoom(camera.min_zoom), 290.0), "world zoom out stops at 290")
 	_check(camera.edge_scroll_direction_for_position(Vector2(1, 360), Vector2(1280, 720)) == Vector2.LEFT,
 		"left screen edge pans west only")
 	_check(camera.edge_scroll_direction_for_position(Vector2(1279, 360), Vector2(1280, 720)) == Vector2.RIGHT,

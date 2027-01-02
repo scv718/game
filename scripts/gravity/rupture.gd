@@ -7,7 +7,7 @@ signal impacted(id: String, before: int, after: int)
 const Effect = preload("res://scripts/gravity/rupture_effect.gd")
 const MASK = CollisionLayers3D.MASK_ACTOR_SOLID
 const KEY = &"rupture_reservation"
-const POSTS = ["west_gate", "north_gate", "east_gate", "south_gate"]
+const POSTS = ["west_gate", "small_gate", "east_gate"]
 const ROLES = [MonsterRoles3D.Role.COMMANDER, MonsterRoles3D.Role.SUPPORT]
 const SHOTS = 2
 const DUST = 2
@@ -86,8 +86,7 @@ func candidates() -> Array[String]:
 	if ids.is_empty():
 		return ids
 	var nearest := ids[0]
-	var opposite = POSTS[(POSTS.find(nearest) + 2) % 4]
-	return ids.filter(func(id): return id != opposite and dist[id] <= dist[nearest] * 2.25)
+	return ids.filter(func(id): return (id == "east_gate") == (nearest == "east_gate") and dist[id] <= dist[nearest] * 2.25)
 
 
 func _restore_post(saved: String) -> void:
@@ -143,7 +142,7 @@ func reason(e: EnemyActor3D) -> String:
 		return "dead"
 	if e.role != role or e.get_meta("tier", "") == "boss" or e.is_airborne():
 		return "role"
-	var p = ground.door.to_local(e.global_position)
+	var p = ground.local(e.global_position)
 	if absf(p.x) > 10 or -p.z < 8 or -p.z > 40:
 		return "outside"
 	if e.has_meta(KEY) and e.get_meta(KEY) != get_instance_id():

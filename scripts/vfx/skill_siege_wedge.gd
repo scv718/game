@@ -96,18 +96,8 @@ static func contact_point(enemy: EnemyActor3D, target: Node3D) -> Vector3:
 		var half: Vector2 = target.get_footprint_size() * WorldCoords3D.PX_TO_UNIT * 0.5
 		var p := target.to_local(from)
 		p.x = clampf(p.x, -half.x, half.x)
-		var pivots: Array = target.get_door_pivots() if target.has_method(&"get_door_pivots") else []
-		if not pivots.is_empty():
-			# gate_v2 문짝 한쪽은 폭 0.6인 판재 5장이다. 이음새에 걸리면
-			# 가장 가까운 판재 끝으로 옮겨 파손 단계가 달라도 빈틈에 뜨지 않게 한다.
-			var pivot: Node3D = pivots[0]
-			var scale: float = target.model_scale()
-			var width := 0.6 * scale
-			var edge := clampi(floori(p.x / width), -5, 4) * width
-			p.x = clampf(p.x, edge + 0.025 * scale, edge + width - 0.025 * scale)
-			p.z = pivot.position.z + signf(p.z - pivot.position.z) * 0.25 * scale
-		else:
-			p.z = clampf(p.z, -half.y, half.y)
+		# 도시 성문의 문짝은 통로 두께보다 얇다(문짝 줄 = 원점).
+		p.z = signf(p.z) * 0.4 if target.has_method(&"get_door_pivots") else clampf(p.z, -half.y, half.y)
 		return target.to_global(p)
 	var bounds := SiegeTarget3D.bounds(target)
 	return Vector3(clampf(from.x, bounds.position.x, bounds.end.x), from.y, clampf(from.z, bounds.position.z, bounds.end.z))

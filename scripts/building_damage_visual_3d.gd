@@ -2,11 +2,6 @@ extends Node3D
 
 const DIRECTORY := "res://assets/production/damage_states/"
 const GATE_RUINS := preload("res://assets/production/damage_states/gate_0.glb")
-const WATCHTOWER_DETAIL := {
-	70: preload("res://assets/production/capital/sentry70.res"),
-	30: preload("res://assets/production/capital/sentry30.res"),
-	0: preload("res://assets/production/capital/sentry0.res"),
-}
 
 var role := ""
 var damage_state := 100
@@ -38,14 +33,20 @@ func _update_model() -> void:
 		_model.queue_free()
 	_model = null
 	var path := "%s%s_%d.glb" % [DIRECTORY, role, damage_state]
-	if (damage_state < 100 or _replace_standing) and ResourceLoader.exists(path):
+	var item := "%s_%d" % [role, damage_state]
+	if damage_state < 100 and CityArt3D.mesh("builds", item) != null:
+		var body := MeshInstance3D.new()
+		body.name = item + "_Mesh"
+		_model = Node3D.new()
+		_model.add_child(body)
+		add_child(_model)
+		CityArt3D.dress(_model, item)
+	elif (damage_state < 100 or _replace_standing) and ResourceLoader.exists(path):
 		var scene: PackedScene = GATE_RUINS if role == "gate" and damage_state == 0 else load(path)
 		_model = scene.instantiate() as Node3D
 		add_child(_model)
 		BuildingDressing3D._toon_no_shadow(_model)
-		if role == "watchtower" and WATCHTOWER_DETAIL.has(damage_state):
-			BuildingDressing3D.add_detail(_model, WATCHTOWER_DETAIL[damage_state])
-		elif role == "gate":
+		if role == "gate":
 			var body := _owner.get_node_or_null("Visual/BodyMesh") as MeshInstance3D
 			if body != null and body.mesh != null:
 				var dimensions := body.mesh.get_aabb().size

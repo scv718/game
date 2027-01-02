@@ -10,7 +10,6 @@ const THATCH := 4
 
 @onready var _world: Node3D = $"../World3D"
 @onready var _pixels: PixelView3D = $"../PixelView3D"
-@onready var _ground: GroundTiles3D = _world.find_child("GroundTiles3D", true, false)
 @onready var _town_wall: Node3D = _world.find_child("TownWall3D", true, false)
 @onready var _controller: CameraController3D = $"../CameraController3D"
 
@@ -62,7 +61,6 @@ func _set_surface_detail(enabled: bool) -> void:
 	else:
 		_restore_materials()
 		get_viewport().msaa_3d = _previous_msaa
-	_ground.set_village_overview_detail(enabled)
 
 
 func _on_battle_node_added(node: Node) -> void:

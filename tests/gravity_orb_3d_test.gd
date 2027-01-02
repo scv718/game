@@ -1,7 +1,8 @@
 extends SceneTree
 
-const START := Vector3(9.95, 0.001, -39.586)
-const TARGET := Vector3(0, 0.001, -29.586)
+## 성벽 줄의 문 자리에서 잰 거리(문루가 깊어 문짝 줄과 다르다).
+var START := Vector3(9.95, 0.001, -39.586 - FortressLayout3D.GATES.west.door_at)
+var TARGET := Vector3(0, 0.001, -29.586 - FortressLayout3D.GATES.west.door_at)
 const Flight := preload("res://scripts/gargoyle_flight_3d.gd")
 var total := 0
 var failures := 0
@@ -118,7 +119,7 @@ func run() -> void:
 	await ticks(95)
 	expect(orb.projecting(), "armed")
 	expect(
-		orb.center.distance_to(primary.to_global(Vector3(0, 0, -36))) < 0.001 and orb.RADIUS == 6.0,
+		orb.center.distance_to(primary.to_global(Vector3(0, 0, -36 - FortressLayout3D.GATES.west.door_at))) < 0.001 and orb.RADIUS == 6.0,
 		"north gate 36/6"
 	)
 	var ground = orb.ground

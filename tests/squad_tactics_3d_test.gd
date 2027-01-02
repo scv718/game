@@ -60,6 +60,9 @@ func _run() -> void:
 		roster.add_mercenary(_merc("tac_leader_%d" % k, "대장 %d" % k, classes[k], "common"))
 	squads.muster()
 	await _frames(2)
+	# 2027-01-02: 부대가 두 성문에 나뉘어 선다. 일제 사격 피해는 부대가 한곳에 모인 상태로 재므로 모두 정문에 둔다.
+	for s in squads.squads:
+		squads.set_post(s.id, "west_gate")
 	_check(squads.squads.size() >= 3, "at least three squads (%d)" % squads.squads.size())
 	for k in 3:
 		squads.assign_elite(squads.squads[k].id, "tac_leader_%d" % k)

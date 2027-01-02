@@ -25,12 +25,14 @@ static func destination(unit: CharacterBody3D, defenders: Array[Node3D]) -> Vect
 		var gate: Node3D = unit._find_route_gate(unit._final_target, false)
 		if gate == null:
 			return Vector3.INF
-		var axis: Vector3 = unit.ENTRY_AXES[unit.direction]
+		var town: bool = gate.has_method("front")
+		var axis: Vector3 = gate.global_basis.z if town else unit.ENTRY_AXES[unit.direction]
 		# The west gatehouse is 2.5 times wider than the other gates. Land
 		# outside its roof silhouette in the defense camera, then walk in.
 		var width: float = gate.passage_size.x if "passage_size" in gate else 9.0
 		var depth := (gate.global_position - here).dot(axis)
-		var clearance := clampf(depth - 10.0, 5.0, width * 1.4)
+		var least := WorldCoords3D.distance_xz(gate.global_position, gate.front()) + 3.0 if town else 5.0
+		var clearance := clampf(depth - 10.0, least, maxf(least, width * 1.4))
 		goal = gate.global_position - axis * clearance
 		if depth <= clearance:
 			return Vector3.INF

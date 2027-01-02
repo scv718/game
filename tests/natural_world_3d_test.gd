@@ -23,9 +23,10 @@ func _run() -> void:
 	var ground:=main.get_node("World3D/Ground/GroundShape") as CollisionShape3D
 	_check(ground.shape.size==Vector3(half*2.0,1,half*2.0),"physical ground matches world bounds")
 	# 성벽 밖 빈 땅(서문 앞 들판·남쪽·동쪽 강 건너·북동·남서)
-	for p in [Vector2(-240,-120),Vector2(240,120),Vector2(0,360),Vector2(360,-300),Vector2(-480,480)]:
+	_check(FortressLayout3D.in_stream(Vector2(-240,-120)) and not placement._is_valid_position(Vector3(-240,0,-120)),"northern creek rejects construction")
+	for p in [Vector2(-240,-100),Vector2(300,120),Vector2(0,360),Vector2(360,-300),Vector2(-480,480)]:
 		_check(placement._is_valid_position(Vector3(p.x,0,p.y)),"open land accepts House at %s"%p)
-	_check(not placement._is_valid_position(Vector3.ZERO),"town square rejects a House")
+	_check(not placement._is_valid_position(Vector3(-16,0,40)),"town square rejects a House")
 	var river_pos:=Vector3(nature.river_x(180.0),0,180)
 	_check(not placement._is_valid_position(river_pos),"deep river rejects construction through existing overlap flow")
 	var tree:Node3D
@@ -38,13 +39,13 @@ func _run() -> void:
 	# The map sync is asynchronous; wait for the baked region rather than assuming
 	# two physics frames are sufficient on every machine.
 	for attempt in range(600):
-		if NavigationServer3D.map_get_closest_point(map,Vector3(55,0,35)).distance_to(Vector3(55,0,35))<1 				and not nav._async_bake_active and not nav._rebuild_pending:break
+		if NavigationServer3D.map_get_closest_point(map,Vector3(135,0,-6)).distance_to(Vector3(135,0,-6))<1 				and not nav._async_bake_active and not nav._rebuild_pending:break
 		await create_timer(.1).timeout
 	for i in 150:await physics_frame   # 굽기 뒤 길찾기 맵 반영
 	var square:=Vector3(0,0,20)   # 광장 한가운데(0,0)는 광장 구조물이라 길찾기 면 밖
 	_check(NavigationServer3D.map_get_closest_point(map,square).distance_to(square)<1,"town square road is walkable")
-	var path:=NavigationServer3D.map_get_path(map,square,Vector3(55,0,35),true)
-	_check(not path.is_empty() and path[-1].distance_to(Vector3(55,0,35))<1,"central clearing remains navigable")
+	var path:=NavigationServer3D.map_get_path(map,square,Vector3(135,0,-6),true)
+	_check(not path.is_empty() and path[-1].distance_to(Vector3(135,0,-6))<1,"central clearing remains navigable")
 	var crossing:=NavigationServer3D.map_get_path(map,Vector3(280,0,0),Vector3(430,0,0),true)
 	_check(not crossing.is_empty() and crossing[-1].distance_to(Vector3(430,0,0))<1,"ford connects both river banks")
 	var expanded:=NavigationServer3D.map_get_path(map,square,Vector3(0,0,600),true)

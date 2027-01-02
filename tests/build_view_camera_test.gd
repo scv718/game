@@ -132,7 +132,7 @@ func _run() -> void:
 			for i in 32:
 				cam._adjust_zoom_target(direction * cam.wheel_zoom_step)
 			cam._process(1.0)
-			var limit := 84.0 if direction == 1 else 270.0
+			var limit := 84.0 if direction == 1 else 290.0
 			_check(is_equal_approx(cam.get_camera().size, limit), "wheel limit %s at %s" % [limit, wh])
 		cam._on_phase_changed(1, 2)
 		cam._process(1.0)

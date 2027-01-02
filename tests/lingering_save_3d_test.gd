@@ -167,13 +167,13 @@ func _run() -> void:
 	_check(_closed_gates(main_b) == 0, "every town gate is open after the day fight")
 
 	# 적이 없는 낮(대기 적만): 플레이어가 닫은 북문은 저장·불러오기 뒤에도 닫혀 있다.
-	_town_gate(main_b, "north").set_open(false)
+	_town_gate(main_b, "small").set_open(false)
 	_check(service.save_slot(SLOT), "saving a quiet day works")
 	_check(service.load_slot_now(SLOT), "quiet day reloads")
 	await _frames(3)
-	_check(_town_gate(main_b, "north").is_closed() and _closed_gates(main_b) == 1, "player-closed north gate stays closed, others open")
+	_check(_town_gate(main_b, "small").is_closed() and _closed_gates(main_b) == 1, "player-closed small gate stays closed, others open")
 	_check(not spawner.has_lingering() and spawner._carry_hold.size() == carried and _in(main_b, "mercenaries_3d").size() == 0, "waiting-only save: no deployment, waiting enemies kept")
-	_town_gate(main_b, "north").set_open(true)
+	_town_gate(main_b, "small").set_open(true)
 
 	# 다음 밤: 대기 적이 한 번만 나온다.
 	time.advance(time.get_phase_duration() + 0.1)

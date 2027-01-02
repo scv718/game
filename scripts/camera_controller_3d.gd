@@ -41,7 +41,7 @@ var _previous_west_limit := -INF
 const DAY_SIZE := 195.0
 const NIGHT_SIZE := 165.0
 const BUILD_SIZE := 210.0   # 건물을 놓을 때는 성벽 앞까지 넓게 본다
-const FAR_SIZE := 270.0
+const FAR_SIZE := 290.0   # 두 문의 도시 전체가 한 화면에 들어오는 크기
 const NEAR_SIZE := 84.0
 ## 싸움터를 멀리서 볼 때만 병력과 적의 그림을 키운다. UNIT_NEAR보다 가까우면 건물과 맞춘 제 크기다. 판정은 그대로다.
 const UNIT_NEAR := 110.0

@@ -5,6 +5,8 @@ const Shelf := preload("res://scripts/worker_shelf.gd")
 const Style := preload("res://scripts/board_style.gd")
 const Prep := preload("res://scripts/night_prep_3d.gd")
 const GATE := "west_gate"
+## 적이 오는 두 앞문. 첫날 안내의 수비 인원은 둘을 합친 수다.
+const FRONT := ["west_gate", "small_gate"]
 
 var hud: Control
 var _visited := false
@@ -91,23 +93,25 @@ func _open_farm() -> void:
 
 
 func _north(coming: int, post: bool) -> Array:
-	var crew: Dictionary = hud.crew_of(GATE)
-	var count: int = crew.elites.size()
-	for group in crew.squads:
-		count += int(group[2])
+	var count := 0
+	for post_id in FRONT:
+		var crew: Dictionary = hud.crew_of(post_id)
+		count += crew.elites.size()
+		for group in crew.squads:
+			count += int(group[2])
 	var gate := DefensePosts3D.name_of(GATE)
 	var title := "오늘 밤 적 %d명" % coming if coming > 0 else "오늘 밤 습격 없음"
-	var note := "%s %d명 보기" % [gate, count] if count else gate + " 배치"
+	var note := "두 성문 %d명" % count if count else gate + " 배치"
 	var state := "done" if count > 0 and _visited else "todo"
 	var hint := "부대 휘장이나 정예를 고른 뒤 %s 깃발을 누르세요." % gate
 	if post:
-		title = "%s 수비 %d명" % [gate, count]
+		title = "두 성문 수비 %d명" % count
 		note = "위치 보기" if count else "부대 선택"
 		if _moving_to_gate():
 			note = gate + "에 배치"
 			state = "todo"
 	elif not _visited:
-		hint = "배치 화면에서 %s 수비를 확인합니다." % gate
+		hint = "배치 화면에서 두 성문 수비를 확인합니다."
 	if count == 0 and not _can_station():
 		return _task("report", "threat", title, "병력 없음", _north_action, "blocked", "배치할 병력이 없습니다.")
 	return _task("report", "threat", title, note, _north_action, state, hint)
@@ -122,10 +126,10 @@ func _moving_to_gate() -> bool:
 	var picked: Dictionary = hud.picked()
 	if picked.has("squad"):
 		var squad: Dictionary = hud._squads().get_squad(picked.squad)
-		return not squad.is_empty() and squad.soldiers > 0 and DefensePosts3D.post_of_squad(squad) != GATE
+		return not squad.is_empty() and squad.soldiers > 0 and DefensePosts3D.post_of_squad(squad) not in FRONT
 	if picked.has("elite"):
 		var merc: MercenaryData = hud.roster.get_mercenary(picked.elite)
-		return merc != null and merc.alive and DefensePosts3D.post_of_merc(merc) != GATE
+		return merc != null and merc.alive and DefensePosts3D.post_of_merc(merc) not in FRONT
 	return false
 
 
@@ -139,8 +143,7 @@ func _north_action() -> void:
 		hud.close_context()
 	else:
 		hud._center_on(DefensePosts3D.point_of(hud.get_tree(), GATE))
-		var crew: Dictionary = hud.crew_of(GATE)
-		if crew.squads.is_empty() and crew.elites.is_empty():
+		if FRONT.all(func(p): return hud.crew_of(p).squads.is_empty() and hud.crew_of(p).elites.is_empty()):
 			var sr: Node = hud._squads()
 			for group in sr.squads:
 				if group.soldiers > 0:

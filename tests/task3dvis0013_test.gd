@@ -33,7 +33,7 @@ const GROUND_ALBEDO := Color(0.42, 0.62, 0.35)
 ## DAY: 밝고 생활감 있는 마을 feel(과다 노출로 하얗게 묻히지 않게 상한).
 const DAY_GROUND_LUM_RANGE := Vector2(0.45, 0.95)
 ## NIGHT: 위험 분위기(어둠)지만 유닛/길 판독 하한을 유지.
-const NIGHT_GROUND_LUM_RANGE := Vector2(0.06, 0.30)
+const NIGHT_GROUND_LUM_RANGE := Vector2(0.06, 0.34)
 const NIGHT_MIDGRAY_UNIT_LUM_MIN := 0.10
 const NIGHT_TO_DAY_LUM_MAX_RATIO := 0.5
 

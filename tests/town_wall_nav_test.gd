@@ -4,9 +4,9 @@ extends SceneTree
 ## NavigationManager3D로 bake한 뒤, 사방 출현 지점에서 광장까지 경로가 성문을 통해서만 나는지 본다.
 ## (main_3d 전체 장면의 headless map 동기화 이상과 분리해 성벽 collider 계약만 검사한다.)
 
-## 광장 남쪽 보행 고리(가운데는 분수대 collider가 막는다).
-const PLAZA := Vector3(0.0, 0.0, 7.8)
-const KEEP_FRONT := Vector3(0.0, 0.0, -42.0)
+## 장터 광장의 우물 옆(가운데는 우물 collider가 막는다).
+const PLAZA := Vector3(FortressLayout3D.PLAZA.x - 8.0, 0.0, FortressLayout3D.PLAZA.y)
+const KEEP_FRONT := Vector3(FortressLayout3D.POST_POINTS["manor"].x, 0.0, FortressLayout3D.POST_POINTS["manor"].y)
 ## 3D 분지 배치(MapLayout3D)의 적 출현 지점: 북·남·동·서. 2026-12-10: 마을 넓이 2배(11-29) 뒤 좌표가 바뀌어
 ## 하드코딩 대신 MapLayout3D.outer_spawn_candidates()에서 읽는다(서쪽이 마지막).
 var SPAWNS: Array = []
@@ -47,15 +47,15 @@ func _initialize() -> void:
 func _physics_process(_d: float) -> bool:
 	_frame += 1
 	# bake 결과가 navigation map에 동기화될 때까지 몇 physics 프레임 기다린다.
-	if _frame < 60:
+	if _frame < 60 or (_frame < 1200 and NavigationServer3D.map_get_iteration_id(_nav.get_navigation_map()) < 2):
 		return false
-	_check(_wall.get_segment_count() > 10, "town wall and estate wall build segments (got %d)" % _wall.get_segment_count())
-	# 성채 담장 성문은 둘(a287fe1 영주 저택 담장: 서쪽 앞문·동쪽 뒷문).
-	_check(_wall.get_gate_centers().size() == FortressLayout3D.TOWN_GATES.size() + FortressLayout3D.ESTATE_GATES.size(),
-		"4 town gates + 2 estate gates (got %d)" % _wall.get_gate_centers().size())
+	_check(_wall.get_segment_count() > 10, "town wall builds segments (got %d)" % _wall.get_segment_count())
+	_check(_wall.get_gate_centers().size() == FortressLayout3D.GATES.size(),
+		"main, small and back gates (got %d)" % _wall.get_gate_centers().size())
 	_check(SPAWNS.size() == 4 and SPAWNS.all(func(p): return absf(p.x) < WorldCoords3D.WORLD_HALF_UNITS and absf(p.z) < WorldCoords3D.WORLD_HALF_UNITS),
 		"MapLayout3D outer-ring spawn candidates lie inside the world (%s)" % str(SPAWNS))
-	_check(_fill.get_skipped_count() == 0, "town fill places every layout entry off roads/core (skipped %d)" % _fill.get_skipped_count())
+	var expected: int = FortressLayout3D.FACILITIES.size() - TownFill3D.CORE_KINDS.size() + FortressLayout3D.HOMES.size() + TownFill3D.START_TOWERS.size()
+	_check(_fill.get_placed_count() == expected, "town fill places every layout entry (%d/%d)" % [_fill.get_placed_count(), expected])
 	var map: RID = _nav.get_navigation_map()
 	for sp in SPAWNS:
 		var path := NavigationServer3D.map_get_path(map, sp, PLAZA, true)
@@ -65,8 +65,8 @@ func _physics_process(_d: float) -> bool:
 	# 거점(성채 안)까지도 성채 문으로만 들어간다.
 	var keep_path := NavigationServer3D.map_get_path(map, SPAWNS[3], KEEP_FRONT, true)
 	_check(keep_path.size() > 0 and keep_path[keep_path.size() - 1].distance_to(KEEP_FRONT) < 1.0,
-		"west spawn reaches the manor front inside the estate wall")
-	_check(_crosses_only_gates(keep_path), "manor path passes the inner wall and estate wall only through gates")
+		"west spawn reaches the manor front")
+	_check(_crosses_only_gates(keep_path), "manor path passes the wall only through gates")
 	print("TOWN_WALL_NAV_RESULT=%s" % ("PASS" if _fails == 0 else "FAIL"))
 	quit(0 if _fails == 0 else 1)
 	return true
@@ -84,7 +84,7 @@ func _crosses_only_gates(path: PackedVector3Array) -> bool:
 					continue
 				var through_gate := false
 				for g in ring["gates"]:
-					if (hit as Vector2).distance_to(g) <= TownWall3D.gate_half_open(ring, g) + 0.5:
+					if (hit as Vector2).distance_to(g) <= FortressLayout3D.gate_half_open(g) + 0.5:
 						through_gate = true
 				if not through_gate:
 					return false

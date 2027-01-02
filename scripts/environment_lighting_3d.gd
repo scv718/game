@@ -32,23 +32,23 @@ const SHADOW_MAX_DISTANCE := 220.0
 const SSAO_RADIUS := 1.0
 const SSAO_INTENSITY := 1.2
 
-const NIGHT_LIGHT_ENERGY := 0.35
+const NIGHT_LIGHT_ENERGY := 0.407
 const NIGHT_LIGHT_COLOR := Color(0.68, 0.77, 1.0)
-const NIGHT_AMBIENT_COLOR := Color(0.40, 0.47, 0.63)
-const NIGHT_AMBIENT_ENERGY := 0.76
+const NIGHT_AMBIENT_COLOR := Color(0.434, 0.505, 0.658)
+const NIGHT_AMBIENT_ENERGY := 0.788
 
-## DAY/NIGHT 고정 look.
+## DAY/NIGHT 고정 look. 2027-01-02: 두 문의 도시 승인 그림의 빛.
 ## sun_rotation_degrees: (pitch, yaw, roll). pitch = 태양 고도(음수 = 하늘 방향),
 ## yaw는 화면상 그림자 방향을 결정한다(기존 캡처 도구 관례 -50/-35를 DAY 기본으로 승계).
 const PRESETS := {
 	# 통합(2026-10-27): 참고작(Thronefall·Northgard)처럼 해를 낮춰 그림자를 길고 진하게, 햇빛은 따뜻하게,
 	# 그늘(ambient)은 푸르게 해서 절벽·건물의 높이와 방향이 위에서도 읽히게 한다.
 	Phase.DAY: {
-		"sun_rotation_degrees": Vector3(-36.0, -38.0, 0.0),
-		"sun_energy": 1.15,
-		"sun_color": Color(1.0, 0.9, 0.78),
-		"ambient_color": Color(0.58, 0.64, 0.78),
-		"ambient_energy": 0.72,
+		"sun_rotation_degrees": Vector3(-47.5, 36.0, 0.0),
+		"sun_energy": 1.58,
+		"sun_color": Color(1.0, 0.946, 0.849),
+		"ambient_color": Color(0.632, 0.693, 0.776),
+		"ambient_energy": 0.76,
 		"background_color": Color(0.58, 0.72, 0.84),
 	},
 	# 통합(2026-10-27): 픽셀 렌더(toon·밝기 단계화)에서는 기존 밤 값이 거의 검게 뭉개져 달빛 수준으로 올렸다.
@@ -69,15 +69,15 @@ const PRESETS := {
 ## 오후(0.375)와 밤 한가운데(0.58~0.94)는 각각 DAY/NIGHT 프리셋과 일치한다.
 ## [t, 해 각도(pitch,yaw,roll), 햇빛 세기, 햇빛 색, 그늘 색, 그늘 세기, 하늘색]
 const TIME_KEYS := [
-	[0.00, Vector3(-14.0, -78.0, 0.0), 0.92, Color(1.0, 0.74, 0.6), Color(0.62, 0.58, 0.70), 0.66, Color(0.86, 0.68, 0.64)],   # 새벽·아침놀
-	[0.09, Vector3(-30.0, -66.0, 0.0), 1.05, Color(1.0, 0.86, 0.72), Color(0.58, 0.62, 0.77), 0.68, Color(0.66, 0.74, 0.84)],  # 아침
-	[0.22, Vector3(-58.0, -52.0, 0.0), 1.18, Color(1.0, 0.97, 0.93), Color(0.60, 0.66, 0.79), 0.73, Color(0.60, 0.76, 0.90)],  # 한낮
-	[0.375, Vector3(-36.0, -38.0, 0.0), 1.15, Color(1.0, 0.9, 0.78), Color(0.58, 0.64, 0.78), 0.72, Color(0.58, 0.72, 0.84)],  # 오후(DAY 프리셋)
-	[0.47, Vector3(-13.0, -14.0, 0.0), 0.86, Color(1.0, 0.68, 0.46), Color(0.60, 0.54, 0.62), 0.66, Color(0.92, 0.56, 0.36)],  # 해질녘
-	[0.52, Vector3(-24.0, 6.0, 0.0), 0.48, Color(0.78, 0.60, 0.86), Color(0.46, 0.45, 0.62), 0.72, Color(0.26, 0.18, 0.32)],   # 저녁
+	[0.00, Vector3(-14.0, 84.0, 0.0), 1.05, Color(1.0, 0.74, 0.6), Color(0.62, 0.58, 0.70), 0.66, Color(0.86, 0.68, 0.64)],   # 새벽·아침놀
+	[0.09, Vector3(-34.0, 56.0, 0.0), 1.40, Color(1.0, 0.89, 0.76), Color(0.61, 0.66, 0.77), 0.72, Color(0.66, 0.74, 0.84)],  # 아침
+	[0.16, Vector3(-47.5, 36.0, 0.0), 1.58, Color(1.0, 0.946, 0.849), Color(0.632, 0.693, 0.776), 0.76, Color(0.60, 0.76, 0.90)],  # 한낮
+	[0.375, Vector3(-47.5, 36.0, 0.0), 1.58, Color(1.0, 0.946, 0.849), Color(0.632, 0.693, 0.776), 0.76, Color(0.58, 0.72, 0.84)],  # 오후(DAY 프리셋)
+	[0.47, Vector3(-15.0, 8.0, 0.0), 1.05, Color(1.0, 0.68, 0.46), Color(0.60, 0.54, 0.62), 0.66, Color(0.92, 0.56, 0.36)],  # 해질녘
+	[0.52, Vector3(-24.0, 14.0, 0.0), 0.48, Color(0.78, 0.60, 0.86), Color(0.46, 0.45, 0.62), 0.72, Color(0.26, 0.18, 0.32)],   # 저녁
 	[0.58, Vector3(-55.0, 25.0, 0.0), NIGHT_LIGHT_ENERGY, NIGHT_LIGHT_COLOR, NIGHT_AMBIENT_COLOR, NIGHT_AMBIENT_ENERGY, Color(0.05, 0.07, 0.12)],  # 밤(NIGHT 프리셋)
 	[0.94, Vector3(-55.0, 25.0, 0.0), NIGHT_LIGHT_ENERGY, NIGHT_LIGHT_COLOR, NIGHT_AMBIENT_COLOR, NIGHT_AMBIENT_ENERGY, Color(0.05, 0.07, 0.12)],
-	[1.00, Vector3(-14.0, -78.0, 0.0), 0.92, Color(1.0, 0.74, 0.6), Color(0.62, 0.58, 0.70), 0.66, Color(0.86, 0.68, 0.64)],   # 다음 새벽
+	[1.00, Vector3(-14.0, 84.0, 0.0), 1.05, Color(1.0, 0.74, 0.6), Color(0.62, 0.58, 0.70), 0.66, Color(0.86, 0.68, 0.64)],   # 다음 새벽
 ]
 ## false면 낮·밤 두 프리셋만 쓴다(프리셋 고정 검사용).
 var follow_time_of_day := true
@@ -135,7 +135,7 @@ func _apply_shadow_config() -> void:
 	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
 	_sun.shadow_blur = 0.0
 	# 그림자를 완전히 검게 두지 않아 부드러운 깊이감만 남긴다.
-	_sun.shadow_opacity = 0.82
+	_sun.shadow_opacity = 0.85
 
 
 ## post-processing 예산 고정(태스크 금지 항목의 코드화).

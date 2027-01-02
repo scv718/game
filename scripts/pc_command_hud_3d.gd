@@ -765,9 +765,9 @@ func crew_of(post: String) -> Dictionary:
 		var men := _squad_count(sr, q, night)
 		if DefensePosts3D.post_of_squad(q) == post and men > 0:
 			out.squads.append([i + 1, _squad_color(i), men])
-	if post == "west_gate":
+	if post.ends_with("_gate"):
 		for gate in _town_gates():
-			if gate.get_direction() == "west" and gate.current_hp < gate.max_hp:
+			if gate.get_direction() == post.trim_suffix("_gate") and gate.current_hp < gate.max_hp:
 				out.note = "성문 %d%%" % roundi(100.0 * gate.current_hp / maxf(gate.max_hp, 1))
 				out.under = gate.current_hp < gate.max_hp * 0.5
 	return out

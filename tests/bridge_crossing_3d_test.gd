@@ -19,12 +19,10 @@ func _run():
 	current_scene = main
 	for i in 240: await physics_frame
 	var rb: Node3D = main.find_child("RiverBridge", true, false)
-	var cb: Node3D = null
-	for n in main.find_children("*", "Node3D", true, false):
-		if n.scene_file_path.ends_with("creek_bridge.glb"): cb = n
-	_ok(rb != null and cb != null, "두 다리가 장면에 있다")
+	# 2027-01-02: 두 문의 도시에는 동쪽 개울과 돌다리가 없다. 왕도 길은 큰 강 다리만 건넌다.
+	_ok(rb != null, "큰 강 다리가 장면에 있다")
 	Engine.time_scale = 2.0
-	for spec in [["creek", cb, Vector3(176.0, 0, 18.3), Vector3(222.0, 0, 24.8)], ["river", rb, Vector3(326.0, 0, 15.1), Vector3(396.0, 0, 8.6)], ["river_south", rb, Vector3(330.0, 0, -4.0), Vector3(392.0, 0, -8.0)], ["river_north", rb, Vector3(330.0, 0, 26.0), Vector3(392.0, 0, 24.0)]]:
+	for spec in [["river", rb, Vector3(326.0, 0, 15.1), Vector3(396.0, 0, 8.6)], ["river_south", rb, Vector3(330.0, 0, -4.0), Vector3(392.0, 0, -8.0)], ["river_north", rb, Vector3(330.0, 0, 26.0), Vector3(392.0, 0, 24.0)]]:
 		var bridge: Node3D = spec[1]
 		var a: MercenaryActor3D = load("res://scenes/mercenary_3d.tscn").instantiate()
 		a.merc_data = MercenaryData.new("cross_" + spec[0], "cross", 0)

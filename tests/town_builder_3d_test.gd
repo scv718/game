@@ -58,8 +58,9 @@ func _run() -> void:
 	resources.add("wood", 100)
 	var wood: int = resources.get_amount("wood")
 	_check(builder.begin("house"), "house mode starts by day")
-	builder.update_preview(Vector3(0, 0, 0))
-	_check(not builder._valid and not builder.click_at(Vector3(0, 0, 0)), "cannot build a house on the fountain plaza props")
+	var well := Vector3(FortressLayout3D.PLAZA.x, 0, FortressLayout3D.PLAZA.y)
+	builder.update_preview(well)
+	_check(not builder._valid and not builder.click_at(well), "cannot build a house on the fountain plaza props")
 	# 2026-11-21 미리보기(청사진): 파란/빨간 줄무늬 모델 + 발자국 격자
 	var pv: Dictionary = builder.preview_state()
 	_check(pv.visible and pv.model and pv.grid and not pv.valid and (pv.tint as Color).is_equal_approx(TownBuilder3D.INVALID), "blocked house shows a red blueprint (striped model + footprint grid) (%s)" % pv)
@@ -81,9 +82,10 @@ func _run() -> void:
 			inn = core
 	var inn_before := inn.global_position
 	builder.begin("move")
-	_check(TownBuilder3D.movable_root(inn.get_node("CollisionShape3D")) == inn, "inn is movable")
+	_check(TownBuilder3D.movable_root(inn.get_children().filter(func(n): return n is CollisionShape3D)[0]) == inn, "inn is movable")
 	builder.lift(inn)
-	var spot := _find_valid(Vector3(-40, 0, 60), 40)
+	# 성 안은 그려 둔 길바닥이라 마당 흙빛은 성 밖에 놓은 건물에만 생긴다(2027-01-02).
+	var spot := _find_valid(Vector3(-60, 0, 270), 40)
 	_check(spot.is_finite(), "found a free spot for the inn")
 	_check(builder.drop(), "inn is dropped at the new spot")
 	_check(inn.global_position.distance_to(inn_before) > 5.0 and inn.is_inside_tree(), "inn actually moved")
@@ -112,14 +114,9 @@ func _run() -> void:
 	builder.cancel()
 	_check(tavern.global_transform.is_equal_approx(tavern_before), "cancel returns the building to where it was")
 
-	# 성(거점) 옮기기
+	# 2027-01-02: 거점(영주 저택)은 도시 그림의 한가운데라 옮기지 않는다.
 	var keep: Node3D = main.get_node("World3D/Keep")
-	var keep_before := keep.global_position
-	builder.begin("move")
-	builder.lift(keep)
-	spot = _find_valid(Vector3(70, 0, 55), 40)
-	_check(spot.is_finite() and builder.drop(), "castle can be moved too")
-	_check(keep.global_position.distance_to(keep_before) > 5.0 and keep.is_defense_target(), "moved castle stays the defense target")
+	_check(TownBuilder3D.movable_root(keep.get_children().filter(func(n): return n is CollisionShape3D)[0]) == null and keep.is_defense_target(), "manor cannot be moved")
 
 	# 둘레 성벽 구간 옮기기
 	var segments := get_nodes_in_group("town_wall_segments_3d")

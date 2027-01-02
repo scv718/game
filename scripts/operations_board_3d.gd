@@ -443,10 +443,10 @@ func refresh() -> void:
 	_update_info()
 
 
-## 방어선 칸: 서쪽 전선(주 진지)을 왼쪽→오른쪽으로, 아래 줄에 예비 성문.
-## 칸을 누르거나 카드를 끌어 놓으면 고른 병력이 그 진지로 간다. 예비 성문은 그 방향 습격이 있거나 누가 서 있을 때만 밝다.
-const LANE_NOTES := {"front": "1선", "camp": "2선", "west_gate": "3선 · 성문", "square": "최후 방어선"}
-const RESERVE_DIR := {"north_gate": "north", "east_gate": "east", "south_gate": "south"}
+## 방어선 칸: 서쪽 전선(주 진지)을 왼쪽→오른쪽으로, 아래 줄에 예비 진지.
+## 칸을 누르거나 카드를 끌어 놓으면 고른 병력이 그 진지로 간다. 예비 진지는 그 방향 습격이 있거나 누가 서 있을 때만 밝다.
+const LANE_NOTES := {"front": "1선", "front_small": "1선", "west_gate": "2선 · 성문", "small_gate": "2선 · 성문", "camp": "3선", "square": "최후 방어선"}
+const RESERVE_DIR := {"lookout": "", "outer": "", "outer_small": "", "manor": "", "east_gate": "east"}
 
 
 func _build_lanes() -> void:
@@ -457,7 +457,7 @@ func _build_lanes() -> void:
 	var threats := threat_counts()
 	var towers := WatchTower3D.towers(get_tree())
 	var heading := Label.new()
-	heading.text = "북문 방어  ·  북쪽에서 몰려오는 적을 1선부터 막습니다"
+	heading.text = "두 앞문 방어  ·  북쪽에서 온 적이 정문과 작은 문으로 갈립니다"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heading.add_theme_color_override("font_color", Color("#c9bd98"))
 	_lanes.add_child(heading)
@@ -508,7 +508,7 @@ func _build_lanes() -> void:
 	for post in RESERVE_DIR:
 		var dir: String = RESERVE_DIR[post]
 		var lines: Array = occupants.get(post, [])
-		var note := ("적 %d" % int(threats[dir])) if threats.has(dir) else "습격 없음"
+		var note := "" if dir == "" else ("적 %d" % int(threats[dir])) if threats.has(dir) else "습격 없음"
 		reserve_row.add_child(_lane_slot(post, note, lines, threats.has(dir) or not lines.is_empty()))
 
 

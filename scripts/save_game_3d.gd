@@ -22,11 +22,13 @@ class_name SaveGame3D
 
 const DIR := "user://saves"
 const PENDING_PATH := "user://saves/pending_load.txt"
-const VERSION := 1
+## 2 = 두 문의 도시(2027-01-02). 예전 마을의 저장은 건물 자리가 달라 열지 않는다(파일은 그대로 둔다).
+const VERSION := 2
+const OLD_SAVE := "예전 마을 저장 · 열 수 없음"
 const WorldRoads := preload("res://scripts/world_roads.gd")
 const NightPrep := preload("res://scripts/night_prep_3d.gd")
 const ROOT_GROUPS := ["core_buildings_3d", "movable_3d", "buildings_3d", "walls_3d", "houses_3d", "gates_3d", "torch_posts_3d"]
-const SIEGE_GROUPS := ["buildings_3d", "service_buildings_3d", "walls_3d", "houses_3d", "town_wall_segments_3d", "torch_posts_3d", "watch_towers_3d"]
+const SIEGE_GROUPS := ["buildings_3d", "service_buildings_3d", "walls_3d", "houses_3d", "town_homes_3d", "town_wall_segments_3d", "torch_posts_3d", "watch_towers_3d"]
 
 signal saved(slot: String)
 signal loaded(slot: String)
@@ -78,12 +80,16 @@ static func has_slot(slot: String) -> bool:
 	return FileAccess.file_exists(_read_path(slot))
 
 
-## 슬롯 요약(메뉴 표시용): {day, saved_at} 또는 {}.
+## 슬롯 요약(메뉴 표시용): {day, saved_at, old} 또는 {}. old = 예전 마을 저장이라 열 수 없다.
 static func slot_info(slot: String) -> Dictionary:
 	var data := read_slot(slot)
 	if data.is_empty():
 		return {}
-	return {"day": int(data.get("day", 1)), "saved_at": str(data.get("saved_at", ""))}
+	return {"day": int(data.get("day", 1)), "saved_at": str(data.get("saved_at", "")), "old": not _opens(data)}
+
+
+static func _opens(data: Dictionary) -> bool:
+	return int(data.get("version", 0)) == VERSION
 
 
 static func read_slot(slot: String) -> Dictionary:
@@ -99,16 +105,6 @@ static func read_slot(slot: String) -> Dictionary:
 
 static func has_pending_load() -> bool:
 	return FileAccess.file_exists(PENDING_PATH)
-
-
-## Choose the perimeter before colliders, navigation and indexed wall slots
-## are built. Older saves retain their complete, editable original town.
-static func use_district_layout() -> bool:
-	if not has_pending_load():
-		return true
-	var slot := FileAccess.get_file_as_string(PENDING_PATH).strip_edges()
-	var data := read_slot(slot)
-	return data.is_empty() or data.get("world", {}).get("districts", false)
 
 
 static func take_pending_load() -> String:
@@ -174,7 +170,7 @@ static func _commit_draft(slot: String) -> bool:
 
 
 static func queue_load(slot: String) -> bool:
-	if slot_info(slot).is_empty():
+	if slot_info(slot).get("old", true):
 		return false
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
 	var file := FileAccess.open(PENDING_PATH, FileAccess.WRITE)
@@ -201,8 +197,8 @@ func load_slot_now(slot: String) -> bool:
 	if data.is_empty():
 		last_error = "저장 파일이 없거나 읽을 수 없습니다"
 		return false
-	if bool(data.get("world", {}).get("districts", false)) != get_tree().has_group("town_districts_3d"):
-		last_error = "다른 마을 배치의 저장입니다. 불러오기 메뉴에서 다시 여세요."
+	if not _opens(data):
+		last_error = OLD_SAVE
 		return false
 	apply(data)
 	loaded.emit(slot)
@@ -434,7 +430,6 @@ func _capture_world() -> Dictionary:
 		built_nodes.append(root)
 	var ground := _ground()
 	return {
-		"districts": get_tree().has_group("town_districts_3d"),
 		"baseline_count": _baseline.size(),
 		"baseline": baseline,
 		"built": built,
@@ -777,7 +772,6 @@ func _apply_state(root: Node3D, state: Dictionary) -> void:
 		for node in [root] + root.find_children("*", "Node3D", true, false):
 			if TrainingGround3D.is_ground(node):
 				node.set_meta(TrainingGround3D.META_LEVEL, int(state["training_level"]))
-				TrainingGround3D.refresh_look(node)
 	if state.has("care_level"):
 		for node in [root] + root.find_children("*", "Node3D", true, false):
 			if MercCare3D.is_facility(node):
@@ -888,6 +882,8 @@ func _apply_squads(data: Dictionary, fighting := false) -> void:
 			"elite_id": String(e.get("elite_id", ""))})
 		if String(e.get("post", "")) != "":
 			roster.squads.back()["post"] = String(e.get("post", ""))
+		if bool(e.get("auto_post", false)):
+			roster.squads.back()["auto_post"] = true
 	roster._serial = int(data.get("serial", roster.squads.size()))
 	roster._soldier_serial = int(data.get("soldier_serial", 0))
 	if fighting:

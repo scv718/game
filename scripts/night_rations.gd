@@ -30,7 +30,7 @@ static func forecast_groups(tree: SceneTree) -> Dictionary:
 			groups[str(squad.id)] = {"name": squad.name, "people": int(squad.soldiers)}
 		var present: int = squads.garrison.actors().size()
 		var need := maxi(0, WallGarrison3D.SIZE - present)
-		var slots := WallRampart3D.free_slots(tree, WallRampart3D.anchor(tree), need) if need > 0 else []
+		var slots := WallRampart3D.garrison_slots(tree, need) if need > 0 else []
 		groups[WALL] = {"name": "성벽 수비대", "people": present + slots.size()}
 	if mercs == null:
 		return groups

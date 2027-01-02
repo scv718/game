@@ -72,16 +72,16 @@ const UNREACHABLE_OBSERVE_FRAMES := 600
 
 ## Lumberyard 배치지: starter tree 3그루가 모두 work_radius(24 unit) 안에 들어오는
 ## cell로 골라 Worker 2명이 동시 벌목할 수 있게 한다(검증 9의 전제).
-const YARD_SPOT := Vector3(32, 0, 30)
+const YARD_SPOT := Vector3(-137, 0, 171)
 ## Quarry는 StoneDeposit(600,300 px logical)에 스냅된다.
 const DEPOSIT_SPOT := Vector3(75, 0, 37.5)
 ## Tree claim/regrowth 검증 대상: sparse forest 가장자리(생산 동선과 무관한 원거리).
 const REGROW_TREE_SPOT := Vector3(103.75, 0, -75)
-## Navigation obstacle probe: 직선 경로가 Keep footprint(중심 (0,-18.5), 반폭 2)를
+## Navigation obstacle probe: 직선 경로가 장비점(FortressLayout3D.FACILITIES.equipment)을
 ## 관통하므로 ARRIVED면 우회 성공이다.
-const KEEP_CENTER := Vector3(0, 0, -18.5)
-const OBSTACLE_START := Vector3(0, 0, 30)
-const OBSTACLE_TARGET := Vector3(0, 0, -40)
+const KEEP_CENTER := Vector3(-41, 0, 9)
+const OBSTACLE_START := Vector3(-60, 0, 9)
+const OBSTACLE_TARGET := Vector3(-20, 0, 9)
 const MIN_KEEP_CLEARANCE_UNITS := 2.9
 ## unreachable pen: wrk0011 sealed pen 기하(모서리 겹침 4벽)를 외곽 빈 땅에 재현.
 const PEN_CENTER := Vector3(112.5, 0, 112.5)
@@ -479,7 +479,7 @@ func _build_quarry() -> void:
 	if yards.size() == 1:
 		_lumberyard = yards[0]
 		_check(WorldCoords3D.distance_xz(_lumberyard.global_position,
-				Vector3(33, 0, 31)) < 0.01,
+				Vector3(-137, 0, 171)) < 0.01,
 			"placement snaps the building to the logical grid cell center")
 	_check(_wood() == _wood_baseline - 10,
 		"lumberyard cost deducts Wood exactly once (%d -> %d)" % [_wood_baseline, _wood()])

@@ -134,7 +134,7 @@ func _run() -> void:
 	for x in range(-60, 61, 6):
 		for z in range(-60, 61, 6):
 			var at := Vector3(x + 1, 0, z + 1)
-			if spot == Vector3.INF and placement._is_valid_position(at) and _on_nav(at).distance_to(at) < 0.5:
+			if spot == Vector3.INF and placement._is_valid_position(at) and [Vector3.ZERO, Vector3(-16, 0, 0), Vector3(16, 0, 0), Vector3(-16, 0, 13), Vector3(0, 0, 13), Vector3(16, 0, 13), Vector3(0, 0, -13)].all(func(d): return _on_nav(at + d).distance_to(at + d) < 0.5):
 				spot = at
 	_check(spot != Vector3.INF, "there is room for a building")
 	root.get_node("VillageResources").add("wood", 500)

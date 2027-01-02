@@ -26,6 +26,13 @@ const SERVICE_INFO := {
 	"svc_infirmary": {"ko": ["치료소", "다친 용병을 병상에 눕혀 빨리 낫게"], "en": ["Infirmary", "Treat the wounded"]},
 	"svc_bathhouse": {"ko": ["목욕탕", "원정 피로 풀기"], "en": ["Bathhouse", "Wash off fatigue"]},
 	"svc_engineer": {"ko": ["건축 길드", "강화 목책 · 돌 성벽 연구"], "en": ["Builders' Guild", "Unlock reinforced palisades and stone walls"]},
+	"guild_fighters": {"ko": ["전사 길드", ""], "en": ["Fighters' Guild", ""]},
+	"guild_mages": {"ko": ["마법사 길드", ""], "en": ["Mages' Guild", ""]},
+	"guild_hunters": {"ko": ["사냥꾼 길드", ""], "en": ["Hunters' Guild", ""]},
+	"guild_shadows": {"ko": ["그림자 길드", ""], "en": ["Shadows' Guild", ""]},
+	"barracks_1": {"ko": ["병영", "일반병 숙소"], "en": ["Barracks", "Soldiers' quarters"]},
+	"barracks_2": {"ko": ["병영", "일반병 숙소"], "en": ["Barracks", "Soldiers' quarters"]},
+	"barracks_3": {"ko": ["병영", "일반병 숙소"], "en": ["Barracks", "Soldiers' quarters"]},
 	"svc_farm": {"ko": ["농가", "곡물 생산"], "en": ["Farmstead", "Grow crops"]},
 }
 const HINT := {"ko": "클릭하여 이용", "en": "Click to use"}
@@ -57,7 +64,7 @@ var _seen := []
 ## 카메라나 마우스가 움직이면 바로, 아니면 여섯 화면마다 다시 그린다(2026-12-25 성능).
 func _process(_delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
-	var over_world := get_viewport().gui_get_hovered_control() == null and get_tree().has_group("town_districts_3d")
+	var over_world := get_viewport().gui_get_hovered_control() == null
 	z_index = 1 if over_world else 0
 	var now := [cam.global_transform, cam.size, _mouse, size] if cam != null else []
 	if now != _seen or Engine.get_process_frames() % 6 == 3:
@@ -85,7 +92,7 @@ func _draw() -> void:
 		var pos := building.global_position
 		if cam.is_position_behind(pos):
 			continue
-		var rect := _screen_rect(cam, building, t)
+		var rect := _rect_of(cam, building, building.get_meta("lot"))
 		if rect.has_point(mouse):
 			var depth := cam.global_position.distance_to(pos)
 			if depth < best_depth:
@@ -96,8 +103,7 @@ func _draw() -> void:
 		var st: String = svc.get_meta("service_type", "")
 		if not SERVICE_INFO.has(st) or not svc.is_visible_in_tree() or cam.is_position_behind(svc.global_position):
 			continue
-		var foot: Vector2 = svc.get_meta("footprint", Vector2(8, 8)) * 0.8
-		if _rect_of(cam, svc.global_position, Rect2(-foot / 2.0, foot)).has_point(mouse):
+		if _rect_of(cam, svc, svc.get_meta("footprint") * 0.9).has_point(mouse):
 			var d := cam.global_position.distance_to(svc.global_position)
 			if d < best_depth:
 				best_depth = d
@@ -106,8 +112,8 @@ func _draw() -> void:
 		if _hovered.has_meta("service_type"):
 			var st: String = _hovered.get_meta("service_type")
 			var lines: Array = SERVICE_INFO[st].get(GameSettings.locale, SERVICE_INFO[st]["en"])
-			var hint: Dictionary = HINT if ServiceInteractable3D.has_target(st) else HINT_SOON
-			_draw_box(font, mouse, lines, hint.get(GameSettings.locale, hint["en"]))
+			var hint: Dictionary = HINT if ServiceInteractable3D.has_target(st) and not st.begins_with("guild_") else ({} if st.begins_with("barracks_") else HINT_SOON)
+			_draw_box(font, mouse, lines, hint.get(GameSettings.locale, hint.get("en", "")))
 		else:
 			_draw_tooltip(font, mouse, _hovered.get("core_type"))
 
@@ -116,18 +122,13 @@ func _text(t: String) -> Array:
 	return INFO[t].get(GameSettings.locale, INFO[t]["en"])
 
 
-## 건물 몸체 상자(높이 BODY_HEIGHT)의 8개 꼭짓점을 화면에 투영한 경계 사각형
-func _screen_rect(cam: Camera3D, building: Node3D, t: String) -> Rect2:
-	var foot: Vector2 = BuildingDressing3D.CONFIG.get(t, [Vector2(6, 5)])[0]
-	return _rect_of(cam, building.global_position, BuildingDressing3D.BODY.get(t, Rect2(-foot / 2.0, foot)))
-
-
-func _rect_of(cam: Camera3D, origin: Vector3, body: Rect2) -> Rect2:
-	var r := Rect2(cam.unproject_position(origin), Vector2.ZERO)
-	for x in [body.position.x, body.end.x]:
-		for z in [body.position.y, body.end.y]:
+## 건물 몸체 상자(정면 가로 x 깊이, 높이 BODY_HEIGHT)의 8개 꼭짓점을 화면에 투영한 경계 사각형
+func _rect_of(cam: Camera3D, building: Node3D, lot: Vector2) -> Rect2:
+	var r := Rect2(cam.unproject_position(building.global_position), Vector2.ZERO)
+	for x in [-0.5, 0.5]:
+		for z in [-0.5, 0.5]:
 			for y in [0.0, BODY_HEIGHT]:
-				r = r.expand(cam.unproject_position(origin + Vector3(x, y, z)))
+				r = r.expand(cam.unproject_position(building.global_transform * Vector3(lot.x * x, y, lot.y * z)))
 	return r
 
 

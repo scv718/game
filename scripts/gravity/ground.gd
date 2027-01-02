@@ -26,13 +26,16 @@ var offsets: Array[Vector3] = []
 var footprint: Array[Vector3] = []
 var anchor: Vector3
 var stand_off: float
+## 문짝 줄에서 성벽 가운데 줄까지(문루가 깊다). 바깥 거리는 성벽에서 잰다.
+var setback: float
 var profiles: Array = []
 
 
 func _init(g: Node3D):
 	door = g
 	nav = g.get_world_3d().navigation_map
-	anchor = g.to_global(Vector3(0, 0, -72))
+	setback = setback_of(g)
+	anchor = g.to_global(Vector3(0, 0, -72 - setback))
 	stand_off = TownWall3D.STYLES.fortress.thick * FortressLayout3D.BUILDING_SCALE * 0.5 + RAD + 0.25
 	for pr in Profiles:
 		for tile in pr.data.patches:
@@ -61,8 +64,13 @@ func _init(g: Node3D):
 	offsets.sort_custom(func(a, b): return a.length_squared() < b.length_squared())
 
 
+static func setback_of(g: Node3D) -> float:
+	return FortressLayout3D.GATES[g.get_direction()].door_at if "passage_size" in g else 0.0
+
+
+## 성벽 가운데 줄의 문 자리를 원점으로 한 좌표(바깥 = -Z).
 func local(p: Vector3) -> Vector3:
-	return door.to_local(p)
+	return door.to_local(p) + Vector3(0, 0, setback)
 
 
 func height(xz: Vector2) -> float:
@@ -87,10 +95,6 @@ func on_map(p: Vector3) -> bool:
 func water(p: Vector3) -> bool:
 	return (
 		absf(p.x - Nature.river_x(p.z)) <= Nature.river_width(p.z) * 0.5 + RAD + MARGIN
-		or (
-			absf(p.z) < 565
-			and absf(p.x - Nature.tributary_center(p.z)) <= FortressLayout3D.STREAM_HALF + RAD + MARGIN
-		)
 		or FortressLayout3D.in_stream(Vector2(p.x, p.z), RAD + MARGIN)
 	)
 

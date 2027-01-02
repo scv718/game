@@ -1,50 +1,30 @@
 extends Node3D
 class_name TownWall3D
 
-## 통합(2026-10-27): 최전선 요새 크로스로드의 성벽과 담장. 평면은 FortressLayout3D.RINGS(외성벽 다각형,
-## 서쪽 내성벽, 영주 저택 담장)를 따르고, 고리마다 양식(STYLES: 요새 성벽 / 저택 벽돌 담장)이 다르다.
-## - 꼭짓점마다 탑, 성문 지점에 성문, 그 사이는 직선/무너진 구간을 길이에 맞춰 늘려 채운다.
-## - 충돌: 구간마다 정적 BoxShape(BUILDING layer). 내비게이션 bake가 이 collider를 읽어
-##   적·용병·주민은 성문으로만 드나든다. 성문 통로는 비워 둔다.
-##   플레이어 건설 벽(wall_3d, WALL layer)과 달리 공격 대상이 아닌 지형 취급이다.
-## - 밤: 탑과 성문 횃불 위치에 점광원(NIGHT에만).
+## 두 문의 도시 성벽(2027-01-02). 평면은 FortressLayout3D(TOWN_WALL·TOWERS·GATES·wall_pieces), 모델은 CityArt3D.
+## - 둘레 성벽은 구간(wall_pieces)마다 자기 충돌체와 모델을 가진 물체다: 부서지고, 고치고, 건설 모드에서 옮긴다.
+## - 탑과 문루에 물린 벽 조각은 한 몸(TownWallBody)이라 부서지지 않고 옮길 수 없다.
+## - 충돌: 정적 BoxShape(BUILDING layer). 내비게이션 bake가 이 collider를 읽어 적·용병·주민은 문으로만 드나든다.
+## - 플레이어가 짓는 목책·돌 성벽(TownBuilder3D)도 make_segment로 만든다.
 ## WorldContent3D 아래에 붙어 NavigationManager3D의 첫 bake보다 먼저 존재한다.
 
-const WALLS := "res://assets/production/lowpoly_walls/"
-const MANOR := "res://assets/production/capital/"
 const GATE_SCENE := preload("res://scenes/gate_3d.tscn")
-const NORTH_WARD := preload("res://scripts/ward_gate.gd")
 const TOWN_GATE_SCRIPT := preload("res://scripts/town_gate_3d.gd")
-## 양식별 GLB와 기준 치수(배율 1). corner = 꼭짓점 탑/문기둥, corner_light = 꼭짓점 불빛 여부.
+const RUIN := preload("res://scripts/city_ruin_3d.gd")
+## 양식별 기준 치수(배율 1). fortress = 둘레 성벽·플레이어 돌 성벽, palisade = 플레이어 목책.
 const STYLES := {
-	## 2026-11-29: 돌 성벽 v3(두께 6.0·높이 6.0, 통로 바깥 줄에 바리스타·마도구 자리). 탑·성문 GLB는 목책과 공유.
 	## 2026-11-17: 플레이어가 짓는 목책(뾰족 통나무). 돌 성벽(fortress)으로 업그레이드할 수 있다.
-	"palisade": {
-		"straight": "res://assets/production/frontier_props/front_stakes.glb", "broken": "res://assets/production/frontier_props/front_stakes.glb",
-		"corner": WALLS + "wall_tower.glb", "gate": WALLS + "wall_gate.glb",
-		"seg_len": 6.0, "thick": 1.4, "wall_h": 2.9, "corner_w": 7.0, "corner_h": 8.4, "corner_light": false,
-		"gate_open": 6.0, "gate_tower_w": 3.6, "gate_depth": 6.6, "gate_h": 7.6, "shadow": true,
-	},
-	"fortress": {
-		"straight": WALLS + "wall_straight.glb", "broken": WALLS + "wall_broken.glb",
-		"corner": WALLS + "wall_tower.glb", "gate": WALLS + "wall_gate.glb",
-		"seg_len": 8.0, "thick": 6.0, "wall_h": 6.0, "corner_w": 7.0, "corner_h": 8.4, "corner_light": true,
-		"gate_open": 6.0, "gate_tower_w": 3.6, "gate_depth": 6.6, "gate_h": 7.6, "shadow": true,
-	},
-	"garden": {
-		"straight": MANOR + "balustrade.res", "broken": MANOR + "balustrade.res",
-		"corner": MANOR + "corner_lantern.res", "gate": MANOR + "estate_arch.res",
-		"seg_len": 4.0, "thick": 0.6, "wall_h": 1.7, "corner_w": 0.95, "corner_h": 2.0, "corner_light": false,
-		"gate_open": 4.0, "gate_tower_w": 0.9, "gate_depth": 0.9, "gate_h": 2.6, "shadow": false,
-	},
+	"palisade": {"seg_len": 6.0, "thick": 1.4, "wall_h": 2.9},
+	"fortress": {"seg_len": 8.0, "thick": FortressLayout3D.WALL_THICK / FortressLayout3D.BUILDING_SCALE, "wall_h": FortressLayout3D.WALL_HEIGHT / FortressLayout3D.BUILDING_SCALE},
 }
-const FIRE_LIGHT := Color(1.0, 0.62, 0.32)
+## 어둠 속 사거리 판정용 불빛 반지름: 성벽 모퉁이, 문 양옆
+const CORNER_LIGHT := 9.0
+const GATE_LIGHT := 6.0
 
 var rings: Array = FortressLayout3D.RINGS
 var _body: StaticBody3D
 var _night_lights: Array = []
 var _segment_count := 0
-var _broken_xforms: Array[Transform3D] = []
 var _gate_centers: Array[Vector3] = []
 
 
@@ -53,10 +33,10 @@ func _ready() -> void:
 	_body.name = "TownWallBody"
 	_body.collision_layer = CollisionLayers3D.BUILDING
 	_body.collision_mask = 0
+	_body.add_to_group("terrain_footprints_3d")   # 문루·탑 상자 속에 길 지도 조각이 남지 않게 도려낸다
 	add_child(_body)
 	add_to_group("town_perimeter_3d")
-	for ring in rings:
-		_build_ring(ring)
+	_build_city_wall()
 	var game_time := get_node_or_null("/root/GameTime")
 	if game_time != null:
 		game_time.phase_changed.connect(_on_phase_changed)
@@ -73,79 +53,51 @@ func get_gate_centers() -> Array[Vector3]:
 	return _gate_centers
 
 
-## 무너진 구간의 중심(성벽 중심선 위)과 방향(basis.z = 안쪽). 보수 비계 배치용.
-func get_broken_transforms() -> Array[Transform3D]:
-	return _broken_xforms
+## 문 통로 반폭.
+static func gate_half_open(_ring: Dictionary, g: Vector2 = Vector2.INF) -> float:
+	return FortressLayout3D.gate_half_open(g)
 
 
-## 고리의 성문 통로 반폭(테스트·배치용). g를 주면 그 성문의 폭 배율(FortressLayout3D.GATE_WIDTH_MULT)을 반영한다.
-static func gate_half_open(ring: Dictionary, g: Vector2 = Vector2.INF) -> float:
-	var mult := FortressLayout3D.gate_width_mult(g) if g != Vector2.INF else 1.0
-	return float(STYLES[ring["style"]]["gate_open"]) / 2.0 * float(ring["scale"]) * mult
+func _build_city_wall() -> void:
+	var pieces := FortressLayout3D.wall_pieces()
+	for i in pieces.size():
+		var p: Dictionary = pieces[i]
+		var piece := make_segment("fortress", FortressLayout3D.BUILDING_SCALE, p.length, i)
+		piece.transform = Transform3D(p.basis, p.center)
+		add_child(piece)
+		_segment_count += 1
+	CityArt3D.part(self, "walls", "wall_fixed")
+	CityArt3D.flame(self, "walls", "flame_fixed")
+	CityArt3D.part(self, "walls", "towers")
+	for i in 10:
+		CityArt3D.part(self, "walls", "Lookout%02d" % i)
+	for t in FortressLayout3D.TOWERS:
+		_add_box(Transform3D(Basis.IDENTITY, Vector3(t[0].x, t[2] / 2.0, t[0].y)), Vector3(t[1] * 2.0, t[2], t[1] * 2.0))
+	for c in FortressLayout3D.TOWN_WALL:
+		_add_light(Vector3(c.x, 11.0, c.y), CORNER_LIGHT)
+	for g in FortressLayout3D.GATES:
+		_place_gate(g)
 
 
-func _build_ring(ring: Dictionary) -> void:
-	var s: float = ring["scale"]
-	var ref: Vector2 = ring["ref"]
-	var st: Dictionary = STYLES[ring["style"]]
-	for p in ring["points"]:
-		_place_tower(Vector3(p.x, 0, p.y), s, st)
-	var edge_index := 0
-	for e in FortressLayout3D.ring_edges(ring):
-		var a: Vector2 = e[0]
-		var b: Vector2 = e[1]
-		var length := a.distance_to(b)
-		var dir := (b - a) / length
-		var basis := _edge_basis(dir, (a + b) / 2.0, ref)
-		# 이 변 위의 성문(선에서 1u 이내)은 구간에서 잘라낸다.
-		var cuts: Array = []
-		for g in ring["gates"]:
-			if FortressLayout3D.seg_distance(g, a, b) < 1.0:
-				var mult := FortressLayout3D.gate_width_mult(g)
-				var gate_half := (float(st["gate_open"]) / 2.0 + float(st["gate_tower_w"])) * s * mult
-				var tg: float = (g - a).dot(dir)
-				cuts.append([tg - gate_half, tg + gate_half])
-				_place_gate(Vector3(g.x, 0, g.y), basis, s * mult, st)
-		cuts.sort_custom(func(x, y): return x[0] < y[0])
-		var k := 0
-		var tower_half := float(st["corner_w"]) * s / 2.0
-		var seg_len: float = st["seg_len"]
-		var cursor := tower_half
-		var runs: Array = []
-		for c in cuts:
-			runs.append([cursor, c[0]])
-			cursor = c[1]
-		runs.append([cursor, length - tower_half])
-		for r in runs:
-			var run: float = r[1] - r[0]
-			if run < 0.3:
-				continue
-			var n := maxi(1, int(round(run / (seg_len * s))))
-			var seg := run / float(n)
-			for i in n:
-				var t: float = r[0] + seg * (float(i) + 0.5)
-				var c2 := a + dir * t
-				var center := Vector3(c2.x, 0, c2.y)
-				var broken := _is_broken(ring["name"], edge_index, k)
-				# 구간마다 자기 충돌체를 가진 물체로 둔다(건설 모드에서 구간 단위로 옮기기·새로 짓기).
-				var piece := make_segment(String(ring["style"]), s, seg, broken)
-				piece.transform = Transform3D(basis, center)
-				if ring["name"] == "town_wall" and ring["style"] == "fortress" and not broken:
-					# End bits follow the local X axis of the wall, even on reversed edges.
-					var ends := (1 if i == 0 else 0) | (2 if i == n - 1 else 0)
-					if ends in [1, 2] and basis.x.dot(Vector3(dir.x, 0.0, dir.y)) < 0.0:
-						ends = 3 - ends
-					NORTH_WARD.fit(piece, ring["gates"][0], ends)
-				add_child(piece)
-				if broken:
-					_broken_xforms.append(Transform3D(basis, center))
-				k += 1
-				_segment_count += 1
-		edge_index += 1
+func _place_gate(g: String) -> void:
+	var spec: Dictionary = FortressLayout3D.GATES[g]
+	var frame := FortressLayout3D.gate_frame(g)
+	_gate_centers.append(Vector3(spec.at.x, 0.0, spec.at.y))
+	var gate := GATE_SCENE.instantiate() as Gate3D
+	gate.set_script(TOWN_GATE_SCRIPT)
+	gate.set("gate_id", g)
+	gate.set("passage_size", Vector2(spec.width, spec.depth))
+	gate.set("door_height", spec.door)
+	gate.setup(g)
+	gate.state = Gate3D.GateState.OPEN
+	gate.transform = frame
+	add_child(gate)
+	CityArt3D.boxes(_body, "gate_" + g, 14.0, frame)
+	for k in [-1.0, 1.0]:
+		_add_light(frame * Vector3(k * (float(spec.width) / 2.0 + 2.7), 4.2, 0.0), GATE_LIGHT)
 
 
-## 모델 로컬: 길이 = +X, 바깥 = -Z(Blender +Y가 glTF 변환 후 -Z). 오른손 basis를 유지하려고
-## 바깥이 기준점 쪽을 향하면 길이 방향을 뒤집는다.
+## 모델 로컬: 길이 = +X, 바깥 = -Z. 바깥이 기준점(ref) 쪽을 향하면 길이 방향을 뒤집는다(Frontier3D).
 static func _edge_basis(dir: Vector2, mid: Vector2, ref: Vector2) -> Basis:
 	var along := Vector3(dir.x, 0, dir.y)
 	var out := -along.cross(Vector3.UP)
@@ -153,78 +105,6 @@ static func _edge_basis(dir: Vector2, mid: Vector2, ref: Vector2) -> Basis:
 		along = -along
 		out = -out
 	return Basis(along, Vector3.UP, -out)
-
-
-func _place_tower(pos: Vector3, s: float, st: Dictionary) -> void:
-	var w: float = float(st["corner_w"]) * s
-	var h: float = float(st["corner_h"]) * s
-	var tower := _add_visual(st["corner"], Transform3D(Basis.IDENTITY.scaled(Vector3(s, s, s)), pos), st["shadow"])
-	if st == STYLES["fortress"]:
-		BuildingDressing3D.add_detail(tower, preload("res://assets/production/westmarch/tower_masonry.res"))
-	_add_box(Transform3D(Basis.IDENTITY, pos + Vector3(0, h / 2.0, 0)), Vector3(w, h, w))
-	if st["corner_light"]:
-		# 그림자를 끈 점광원이라 탑 몸체 안쪽 높이에 둬도 사방을 비춘다.
-		_add_light(pos + Vector3(0, h - 1.0 * s, 0), 2.2, 9.0)
-
-
-func _place_gate(pos: Vector3, basis: Basis, s: float, st: Dictionary) -> void:
-	_gate_centers.append(pos)
-	# 요새 성문은 TownGate3D가 자기 모델(탑·아치·문짝, 파손 단계)을 그린다(2026-11-08 v2).
-	if st != STYLES["fortress"]:
-		_add_visual(st["gate"], Transform3D(basis.scaled_local(Vector3(s, s, s)), pos), st["shadow"])
-	var along := basis.x
-	var out := -basis.z
-	var open: float = st["gate_open"]
-	var tw: float = st["gate_tower_w"]
-	var gh: float = st["gate_h"]
-	if st == STYLES["fortress"]:
-		var gate := GATE_SCENE.instantiate() as Gate3D
-		gate.set_script(TOWN_GATE_SCRIPT)
-		gate.set("passage_size", Vector2(open * s, 0.6 * s))
-		gate.set("door_height", gh * s * 0.7)
-		gate.set("doors_outward", s > float(FortressLayout3D.BUILDING_SCALE) + 0.01)
-		if absf(pos.x) > absf(pos.z):
-			gate.setup("west" if pos.x < 0 else "east")
-		else:
-			gate.setup("north" if pos.z < 0 else "south")
-		gate.state = Gate3D.GateState.OPEN
-		gate.transform = Transform3D(basis, pos)
-		add_child(gate)
-	for k in [-1.0, 1.0]:
-		var c: Vector3 = pos + along * k * (open / 2.0 + tw / 2.0) * s
-		_add_box(Transform3D(basis, c + Vector3(0, gh * s / 2.0, 0)),
-			Vector3(tw * s, gh * s, float(st["gate_depth"]) * s))
-		_add_light(c - out * minf(2.2, tw) * s + Vector3(0, minf(2.8, gh) * s, 0), 1.6, 6.0)
-
-
-func _is_broken(ring_name: String, edge_index: int, k: int) -> bool:
-	for b in FortressLayout3D.BROKEN:
-		if b[0] == ring_name and b[1] == edge_index and b[2] == k:
-			return true
-	return false
-
-
-static func _wall_model(path: String) -> Node3D:
-	var asset := load(path)
-	if asset is Mesh:
-		var detail := MeshInstance3D.new()
-		detail.mesh = asset
-		detail.name = asset.resource_name
-		return detail
-	return (asset as PackedScene).instantiate() as Node3D
-
-
-func _add_visual(path: String, xf: Transform3D, shadow: bool) -> Node3D:
-	var node := _wall_model(path)
-	node.transform = xf
-	add_child(node)
-	BuildingDressing3D._toon_no_shadow(node)
-	if not shadow:
-		return node
-	# 요새 성벽은 지형 실루엣이라 그림자를 남긴다.
-	for mi in node.find_children("*", "MeshInstance3D", true, false):
-		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	return node
 
 
 func _add_box(xf: Transform3D, size: Vector3) -> void:
@@ -236,17 +116,8 @@ func _add_box(xf: Transform3D, size: Vector3) -> void:
 	_body.add_child(cs)
 
 
-func _add_light(pos: Vector3, energy: float, light_range: float) -> void:
-	var l := OmniLight3D.new()
-	l.position = pos
-	l.light_color = FIRE_LIGHT
-	l.light_energy = energy
-	l.omni_range = light_range
-	l.omni_attenuation = 1.2
-	l.shadow_enabled = false
-	add_child(l)
-	_night_lights.append(l)
-	NightLight3D.register(l, light_range)
+func _add_light(pos: Vector3, radius: float) -> void:
+	_night_lights.append(CityArt3D.night_mark(self, pos, radius))
 
 
 func _on_phase_changed(phase: int, _day_number: int) -> void:
@@ -259,23 +130,23 @@ func _set_night(on: bool) -> void:
 		(l as OmniLight3D).visible = on
 
 
-## 성벽 한 구간(직선 또는 무너진 모양). 뿌리는 BUILDING layer StaticBody3D이고 바깥 = -Z, 길이 = +X.
-## 링 생성과 플레이어 건설(TownBuilder3D)이 같은 함수를 쓴다.
-static func make_segment(style_name: String, s: float, length: float, broken := false) -> StaticBody3D:
-	var st: Dictionary = STYLES[style_name]
-	var seg_len: float = st["seg_len"]
+## 성벽 한 구간. 뿌리는 BUILDING layer StaticBody3D이고 바깥 = -Z, 길이 = +X.
+## 둘레 성벽(piece_index = wall_pieces 번호)과 플레이어 건설(TownBuilder3D, -1)이 같은 함수를 쓴다.
+static func make_segment(style_name: String, s: float, length: float, piece_index := -1) -> StaticBody3D:
 	var piece := StaticBody3D.new()
 	piece.name = "WallSegment"
 	piece.collision_layer = CollisionLayers3D.BUILDING
 	piece.collision_mask = 0
 	piece.add_to_group("town_wall_segments_3d")
 	piece.add_to_group("movable_3d")
-	_dress_segment(piece, style_name, s, length, broken)
+	if piece_index >= 0:
+		piece.set_meta("wall_piece", piece_index)
+	_dress_segment(piece, style_name, s, length)
 	return piece
 
 
 ## 구간의 외형·충돌을 style로 (다시) 입힌다. 목책 → 돌 성벽 업그레이드도 이 함수로 바꾼다.
-static func _dress_segment(piece: StaticBody3D, style_name: String, s: float, length: float, broken := false) -> void:
+static func _dress_segment(piece: StaticBody3D, style_name: String, s: float, length: float) -> void:
 	var st: Dictionary = STYLES[style_name]
 	for child in piece.get_children():
 		if child is CollisionShape3D or child.has_meta("wall_visual"):
@@ -284,7 +155,7 @@ static func _dress_segment(piece: StaticBody3D, style_name: String, s: float, le
 	piece.set_meta("wall_style", style_name)
 	piece.set_meta("wall_length", length)
 	piece.set_meta("wall_scale", s)
-	_add_segment_visual(piece, style_name, s, length, broken)
+	_add_segment_visual(piece, style_name, s, length)
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(length, float(st["wall_h"]) * s, float(st["thick"]) * s)
 	var cs := CollisionShape3D.new()
@@ -293,23 +164,55 @@ static func _dress_segment(piece: StaticBody3D, style_name: String, s: float, le
 	piece.add_child(cs)
 
 
-static func _add_segment_visual(piece: StaticBody3D, style_name: String, s: float, length: float, broken := false) -> void:
-	var st: Dictionary = STYLES[style_name]
-	var visual: Node3D
-	if style_name == "palisade" and not broken:
-		visual = palisade_visual(length, s, bool(piece.get_meta(SiegeTarget3D.META_REINFORCED, false)))
-	else:
-		visual = _wall_model(st["broken"] if broken else st["straight"])
-		visual.set_meta("wall_visual", true)
-		visual.scale = Vector3(length / float(st["seg_len"]), s, s)
+static func _add_segment_visual(piece: StaticBody3D, style_name: String, s: float, length: float) -> void:
+	if style_name == "fortress":
+		var index := int(piece.get_meta("wall_piece", -1))
+		piece.add_child(stone_visual(length, index))
+		var flame := "flame_%03d" % index
+		if CityArt3D.mesh("walls", flame) != null:
+			CityArt3D.flame(piece, "walls", flame)
+		return
+	var visual := palisade_visual(length, s, bool(piece.get_meta(SiegeTarget3D.META_REINFORCED, false)))
 	piece.add_child(visual)
 	BuildingDressing3D._toon_no_shadow(visual)
-	if st["shadow"]:
-		for mi in [visual] + visual.find_children("*", "MeshInstance3D", true, false):
-			if mi is MeshInstance3D:
-				(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	if style_name == "fortress" and not broken:
-		BuildingDressing3D.add_detail(visual, preload("res://assets/production/westmarch/rampart.res"))
+	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+
+## 돌 성벽 외형. index < 0이면 플레이어가 짓는 구간(장식 없는 곧은 구간을 길이에 맞춰 늘린다).
+static func stone_visual(length: float, index := -1) -> MeshInstance3D:
+	var own: Array = CityArt3D.data().player_wall
+	var mi := MeshInstance3D.new()
+	mi.name = "StoneWall"
+	mi.mesh = CityArt3D.mesh("walls", "wall_%03d" % (index if index >= 0 else int(own[0])))
+	mi.material_override = CityArt3D.material("surface")
+	mi.set_meta("wall_visual", true)
+	mi.set_meta("whole", mi.mesh)
+	if index < 0:
+		mi.scale.x = length / float(own[1])
+	return mi
+
+
+## 돌 성벽 파손: 2/3·1/3 아래에서 성가퀴가 이지러지고, 무너지면 돌더미만 남는다.
+static var _worn := {}
+const CUSTOM_BITS := 0xFFF << Mesh.ARRAY_FORMAT_CUSTOM_BASE   # CUSTOM0~3의 형식(3비트씩)
+
+
+static func _wear_stone(mi: MeshInstance3D, ratio: float) -> void:
+	var whole: Mesh = mi.get_meta("whole")
+	var step := 1.0 if ratio > 0.67 else (0.5 if ratio > 0.34 else (0.15 if ratio > 0.0 else 0.0))
+	# SiegeTarget3D가 무너진 구간의 높이를 0.35배로 누르므로, 이미 낮은 돌더미는 그만큼 되돌린다.
+	mi.scale.y = 1.0 / 0.35 if step == 0.0 else 1.0
+	if step == 1.0:
+		mi.mesh = whole
+		return
+	var key := [whole.get_instance_id(), step]
+	if not _worn.has(key):
+		var m := ArrayMesh.new()
+		# 정점에 얹은 추가 값(CUSTOM)의 형식까지 그대로 넘겨야 표면이 만들어진다.
+		var custom := (whole as ArrayMesh).surface_get_format(0) & CUSTOM_BITS
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, RUIN.wall(whole.surface_get_arrays(0), whole.get_aabb().size.x, step), [], {}, custom)
+		_worn[key] = m
+	mi.mesh = _worn[key]
 
 
 ## 2026-12-11 목책 외형 교체(참고 사진: 뾰족하게 깎은 통나무 말뚝 + 안쪽 가로대). 예전 GLB 두 줄 + 상자 덮개를 대신한다.
@@ -319,10 +222,11 @@ static func _add_segment_visual(piece: StaticBody3D, style_name: String, s: floa
 ## - Lv2 강화 목책: 굵고 높은 말뚝 두 줄(엇갈림), 쇠 씌운 회청색 끝, 가로대 세 줄+쇠띠, 안쪽 버팀목 빗살, 바깥 돌 받침.
 ## - Lv3 돌 성벽은 STYLES["fortress"] 그대로(바리스타·성벽 궁수 자리와 두께를 공유).
 ## 체력 절반 아래면 말뚝 몇 개가 부러지고 맨 위 가로대가 빠진 메시로 바꾼다(show_damage).
-const PALISADE_LV1 := {"wood": Color(0.56, 0.48, 0.37), "rail": Color(0.45, 0.38, 0.29), "tip": Color(0.84, 0.74, 0.55)}
-const PALISADE_LV2 := {"wood": Color(0.64, 0.44, 0.26), "rail": Color(0.50, 0.33, 0.19), "tip": Color(0.62, 0.66, 0.72),
-	"iron": Color(0.24, 0.25, 0.28), "stone": Color(0.52, 0.50, 0.47)}
-const PALISADE_BERM := Color(0.52, 0.41, 0.27)
+## 색은 도시 나무·돌과 같은 선형 값이다(2027-01-02: 밝아진 낮 해에 옛 색이 하얗게 날아갔다).
+const PALISADE_LV1 := {"wood": Color(0.135, 0.092, 0.06), "rail": Color(0.1, 0.064, 0.04), "tip": Color(0.25, 0.185, 0.115)}
+const PALISADE_LV2 := {"wood": Color(0.115, 0.07, 0.042), "rail": Color(0.085, 0.053, 0.033), "tip": Color(0.17, 0.18, 0.19),
+	"iron": Color(0.052, 0.053, 0.048), "stone": Color(0.25, 0.231, 0.192)}
+const PALISADE_BERM := Color(0.15, 0.115, 0.075)
 static var _palisade_meshes := {}
 
 
@@ -489,6 +393,9 @@ static func show_damage(piece: Node3D, ratio: float, hit := false) -> void:
 		if not child.has_meta("wall_visual") or not child is Node3D:
 			continue
 		var n := child as Node3D
+		if n.has_meta("whole"):
+			_wear_stone(n as MeshInstance3D, ratio)
+			continue
 		if n.has_meta("palisade_key"):
 			var k: Array = n.get_meta("palisade_key")
 			var worn := palisade_mesh(float(k[0]), bool(k[1]), ratio < 0.5)

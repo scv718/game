@@ -795,13 +795,28 @@ func _move_towards(dest: Vector3, delta: float) -> bool:
 	return true
 
 
+const OPEN_GATE_PULL := 60.0
+
+
 func _find_route_gate(dest: Vector3, closed_only := true) -> Node3D:
 	var axis: Vector3 = ENTRY_AXES.get(direction, Vector3.ZERO)
 	var nearest: Node3D = null
 	var nearest_distance := INF
+	var here_in := FortressLayout3D.inside_town(Vector2(global_position.x, global_position.z))
+	var dest_in := FortressLayout3D.inside_town(Vector2(dest.x, dest.z))
 	for candidate in get_tree().get_nodes_in_group("gates_3d"):
 		var gate := candidate as Gate3D
-		if gate == null or (closed_only and not gate.is_closed()) or gate.get_direction() != direction:
+		if gate == null:
+			continue
+		if gate.has_method("is_outside"):
+			# 도시의 문: 가장 가까운 문으로 간다. 열렸거나 뚫린 문은 OPEN_GATE_PULL만큼 가깝게 친다.
+			if dest_in and gate.is_outside(global_position, here_in) and not gate.is_outside(dest, true):
+				var d := WorldCoords3D.distance_xz(global_position, gate.global_position) - (0.0 if gate.is_closed() else OPEN_GATE_PULL)
+				if d < nearest_distance:
+					nearest = gate
+					nearest_distance = d
+			continue
+		if (closed_only and not gate.is_closed()) or gate.get_direction() != direction:
 			continue
 		if (global_position - gate.global_position).dot(axis) >= 0.0 or (dest - gate.global_position).dot(axis) <= 0.0:
 			continue
@@ -809,7 +824,7 @@ func _find_route_gate(dest: Vector3, closed_only := true) -> Node3D:
 		if distance < nearest_distance:
 			nearest = gate
 			nearest_distance = distance
-	return nearest
+	return null if closed_only and nearest != null and not (nearest as Gate3D).is_closed() else nearest
 
 
 func _on_navigation_map_changed(map: RID) -> void:
@@ -1228,7 +1243,7 @@ func _start_gap_walk(wall: Node3D) -> void:
 	dir.y = 0.0
 	if dir.length() < 0.1:
 		return
-	_gap_exit = center + dir.normalized() * GAP_EXIT
+	_gap_exit = wall.exit_point(global_position) if wall.has_method("exit_point") else center + dir.normalized() * GAP_EXIT
 	_gap_left = GAP_WALK_SECONDS
 	_structure_target = null
 	_has_nav_dest = false
@@ -1698,6 +1713,12 @@ const AGGRO_GIVE_UP := 14.0
 var _aggro := false
 
 
+## 문짝과 문 앞(front) 중 가까운 쪽까지의 거리.
+static func _gate_distance(p: Vector3, gate: Node3D) -> float:
+	var d := WorldCoords3D.distance_xz(p, gate.global_position)
+	return minf(d, WorldCoords3D.distance_xz(p, gate.front())) if gate.has_method("front") else d
+
+
 func _overflow_target(delta: float) -> Node3D:
 	_overflow_cd -= delta
 	if _overflow_cd > 0.0 or not siege_enabled or can_climb:
@@ -1705,14 +1726,16 @@ func _overflow_target(delta: float) -> Node3D:
 	_overflow_cd = OVERFLOW_CHECK * randf_range(0.7, 1.3)
 	var gate: Node3D = null
 	for g in get_tree().get_nodes_in_group("gates_3d"):
-		if is_instance_valid(g) and g.has_method("is_closed") and g.is_closed() 				and WorldCoords3D.distance_xz(global_position, g.global_position) <= OVERFLOW_GATE_NEAR:
+		if is_instance_valid(g) and g.has_method("is_closed") and g.is_closed() and _gate_distance(global_position, g) <= OVERFLOW_GATE_NEAR:
 			gate = g
 			break
 	if gate == null:
 		return null
 	var crowd := 0
-	for e in EnemyGrid3D.near(get_tree(), gate.global_position, OVERFLOW_CROWD_RADIUS):
-		if is_instance_valid(e) and e.get("alive") != false and WorldCoords3D.distance_xz(e.global_position, gate.global_position) <= OVERFLOW_CROWD_RADIUS:
+	# 문루가 깊은 성문은 통로 안(문짝)과 통로 앞 어느 쪽이든 붐비면 된다.
+	var reach := OVERFLOW_CROWD_RADIUS + (WorldCoords3D.distance_xz(gate.front(), gate.global_position) if gate.has_method("front") else 0.0)
+	for e in EnemyGrid3D.near(get_tree(), gate.global_position, reach):
+		if is_instance_valid(e) and e.get("alive") != false and _gate_distance(e.global_position, gate) <= OVERFLOW_CROWD_RADIUS:
 			crowd += 1
 	if crowd < OVERFLOW_CROWD:
 		return null
@@ -2075,14 +2098,19 @@ func _tick_pack_member(delta: float) -> bool:
 	return true
 
 
-## 집결 지점: 같은 방향의 닫힌 성문 RALLY_DIST 앞, 성문이 없으면 거점 RALLY_DIST + 10 앞.
+## 집결 지점: 밖에서 본 닫힌 성문 RALLY_DIST 앞, 성문이 없으면 거점 RALLY_DIST + 10 앞.
 func _near_rally_point() -> bool:
 	for g in get_tree().get_nodes_in_group("gates_3d"):
 		if not is_instance_valid(g) or not g.has_method("is_closed") or not g.is_closed():
 			continue
-		if g.has_method("get_direction") and g.get_direction() != direction:
+		var at: Vector3 = g.global_position
+		if g.has_method("front"):
+			if not g.is_outside(global_position, FortressLayout3D.inside_town(Vector2(global_position.x, global_position.z))):
+				continue
+			at = g.front()
+		elif g.has_method("get_direction") and g.get_direction() != direction:
 			continue
-		if WorldCoords3D.distance_xz(global_position, g.global_position) <= MonsterPack3D.RALLY_DIST:
+		if WorldCoords3D.distance_xz(global_position, at) <= MonsterPack3D.RALLY_DIST:
 			return true
 	if is_instance_valid(_core_target) and _core_target.has_method("get_defense_distance"):
 		return _core_target.get_defense_distance(global_position) <= MonsterPack3D.RALLY_DIST + 10.0

@@ -39,7 +39,7 @@ var _variation_applied := false
 @onready var _trunk_visual: MeshInstance3D = $Visual/TrunkVisual
 @onready var _stump_visual: MeshInstance3D = $Visual/StumpVisual
 
-const PIXEL_TREE := preload("res://scripts/pixel_tree_visual_3d.gd")
+const Trees := preload("res://scripts/pixel_tree_visual_3d.gd")
 
 
 func _ready() -> void:
@@ -47,9 +47,9 @@ func _ready() -> void:
 	_stump_shape = CylinderShape3D.new()
 	_stump_shape.radius = 0.6
 	_stump_shape.height = 0.5
-	_apply_state()
 	_apply_visual_variation()
-	_apply_pixel_canopy()
+	_fit_meshes()
+	_apply_state()
 	# 첫 길 굽기보다 늦게 심은 나무(벌목장)는 길 그물에 없다. 벨 때는 굽지 않으므로 심을 때 한 번 알린다(한꺼번에 심어도 한 번).
 	NavigationPolicy3D.request_rebuild_debounced(get_tree())
 
@@ -61,9 +61,11 @@ func _on_depleted() -> void:
 		return
 	_regrow_timer = get_tree().create_timer(regrow_time)
 	_regrow_timer.timeout.connect(_regrow)
+	set_process(true)
 
 
 func _regrow() -> void:
+	set_process(false)
 	_regrow_timer = null
 	if not is_inside_tree() or state != State.STUMP:
 		return
@@ -84,15 +86,36 @@ func _apply_state() -> void:
 	_trunk_visual.visible = false
 	_stump_visual.visible = not mature
 	_trunk_collision.shape = _mature_shape if mature else _stump_shape
+	set_process(not mature and _regrow_timer != null)
 
-func _apply_pixel_canopy() -> void:
-	var variant := PIXEL_TREE.species_at(global_position.z) + posmod(hash(global_position), 3)
-	var height := 7.0 + float(variant % 3) * 2.0
-	_canopy_visual.mesh = PIXEL_TREE.mesh_for(variant)
-	_canopy_visual.material_override = null
+
+func _fit_meshes() -> void:
+	var art := Trees.palette(self)
+	var variant := Trees.species_at(global_position.z) + posmod(hash(global_position), 3)
+	var height := 8.8 + float(variant % 3) * 1.78
+	var canopy: Mesh = art.stands[Trees.KINDS[variant]]
+	_canopy_visual.mesh = canopy
+	_canopy_visual.material_override = art.foliage
 	_canopy_visual.position = Vector3.ZERO
-	_canopy_visual.scale = Vector3.ONE * height
-	_canopy_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_canopy_visual.scale = Vector3.ONE * (height / canopy.get_aabb().end.y)
+	_canopy_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_stump_visual.mesh = art.stands.Stump
+	_stump_visual.material_override = art.foliage
+	_stump_visual.position = Vector3.ZERO
+	# Reuse the former cylinder node for shoots while the tree is not yet harvestable.
+	_trunk_visual.mesh = art.stands.Sapling
+	_trunk_visual.material_override = art.foliage
+	_trunk_visual.position = Vector3(.44, 0.0, -.18)
+
+
+func _process(_delta: float) -> void:
+	if _regrow_timer == null or state != State.STUMP:
+		set_process(false)
+		return
+	var fraction := 1.0 - _regrow_timer.time_left / maxf(regrow_time, .001)
+	var growth := smoothstep(.41, .985, fraction)
+	_trunk_visual.visible = growth > .001
+	_trunk_visual.scale = Vector3.ONE * (.12 + growth * 1.48)
 
 
 ## 결정적 visual variation. 같은 위치면 항상 같은 결과고, gameplay footprint에는

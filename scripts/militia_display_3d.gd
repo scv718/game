@@ -2,6 +2,7 @@ extends VillageBody3D
 class_name MilitiaDisplay3D
 
 ## 일반병 전용 시각 표현. 공격 가능 여부와 표적, 피해 시각은 MercenaryActor3D가 결정한다.
+const Finish := preload("res://scripts/field_finish.gd")
 const Contact := preload("res://scripts/vfx/skill_contact.gd")
 const Mount := preload("res://scripts/militia_mounts_3d.gd")
 const SPEAR := "militia_spear"
@@ -59,6 +60,7 @@ static func attach(visual: Node3D, placeholder: MeshInstance3D, key: String) -> 
 	if not unit_model.setup(key, 0.0, track) or not unit_model._equip():
 		unit_model.free()
 		return null
+	Finish.dress(unit_model.body)
 	if placeholder != null:
 		placeholder.hide()
 	return unit_model
@@ -69,6 +71,7 @@ func _piece(part: String) -> Node3D:
 	var piece := model.instantiate() as Node3D
 	piece.name = part
 	add_child(piece)
+	Finish.dress(piece)
 	return piece
 
 
@@ -158,6 +161,7 @@ func _equip_pose() -> void:
 		arrow = _arrow_scene.instantiate() as Node3D
 		arrow.name = "Arrow"
 		add_child(arrow)
+		Finish.dress(arrow)
 	if _clock <= TAKE_TIME:
 		arrow.transform = back * Mount.ARROW_STOW
 	elif _clock < NOCK_TIME:

@@ -118,7 +118,7 @@ func _despawn_ghosts() -> void:
 
 ## NIGHT spawn 시 spawner가 호출한다. eligible candidate를 Ghost Actor로 spawn하고,
 ## 소비한 budget 수(ghost 수)를 반환해 spawner가 regular count에서 차감하게 한다.
-func spawn_ghost_mix(world: Node, spawn_point: Vector3, waypoints: Array, core: Vector3, direction: String) -> int:
+func spawn_ghost_mix(world: Node, spawn_point: Vector3, waypoints: Array, core: Vector3, direction: String, small_gate: Array = []) -> int:
 	if GameTime.get_phase() != GameTime.Phase.NIGHT:
 		return 0
 	_refresh_queue()
@@ -145,7 +145,7 @@ func spawn_ghost_mix(world: Node, spawn_point: Vector3, waypoints: Array, core: 
 			continue
 		if not _mark_active(record_id):
 			continue
-		var ghost := _try_spawn(record, world, spawn_point, waypoints, core, direction, spawned)
+		var ghost := _try_spawn(record, world, spawn_point, waypoints if small_gate.is_empty() or FirstEncounterSpawner3D.gate_for(spawned) == "west" else small_gate, core, direction, spawned)
 		if ghost == null:
 			# spawn failure recovery: candidate를 잃지 않고 큐 앞으로 복원한다.
 			_mark_pending(record_id)

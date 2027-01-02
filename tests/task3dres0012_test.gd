@@ -154,12 +154,20 @@ func _structure() -> void:
 
 ## -- IDENTIFY: top-down에서 종류 식별 가능(알베도 구분) --
 func _identify() -> void:
-	# 캐노피는 픽셀 나무 빌보드(ShaderMaterial)라 불투명 잎 픽셀 평균색 x tint로 판정한다.
-	var canopy_mat := (_tree_a.get_node("Visual/CanopyVisual") as MeshInstance3D).mesh.material as ShaderMaterial
-	var rock_mat: StandardMaterial3D = \
-		(_stone.get_node("Visual/RockVisual") as MeshInstance3D).mesh.material
-	var canopy: Color = _opaque_average(canopy_mat.get_shader_parameter("foliage")) \
-		* (canopy_mat.get_shader_parameter("tint") as Color)
+	# Sample leaves, not bark, from the 3D canopy's linear vertex colours.
+	var crown : MeshInstance3D = _tree_a.get_node("Visual/CanopyVisual")
+	var surface := crown.mesh.surface_get_arrays(0)
+	var spec : PackedVector2Array = surface[Mesh.ARRAY_TEX_UV2]
+	var ink : PackedColorArray = surface[Mesh.ARRAY_COLOR]
+	var canopy := Color.BLACK
+	var count := 0
+	for i in spec.size():
+		if int(spec[i].x) in [28,29,30,31,36]:
+			canopy += ink[i]
+			count += 1
+	_check(count > 0 and crown.mesh is ArrayMesh, "3D leaves assigned to the resource node")
+	canopy /= max(1,count)
+	var rock_mat: StandardMaterial3D = (_stone.get_node("Visual/RockVisual") as MeshInstance3D).mesh.material
 	var rock: Color = rock_mat.albedo_color
 	_check(canopy.g > canopy.r and canopy.g > canopy.b,
 		"tree canopy reads green from the top-down camera")
@@ -223,18 +231,3 @@ func _stump_link() -> void:
 			and (_tree_a.get_node("Visual/CanopyVisual") as MeshInstance3D).visible,
 			"regrowth restores the mature representation in the same Visual slot")
 		_finish()
-
-
-func _opaque_average(texture: Texture2D) -> Color:
-	var image := texture.get_image()
-	if image.is_compressed():
-		image.decompress()
-	var sum := Color(0, 0, 0, 0)
-	var count := 0
-	for y in image.get_height():
-		for x in image.get_width():
-			var c := image.get_pixel(x, y)
-			if c.a > 0.5:
-				sum += c
-				count += 1
-	return sum / float(maxi(count, 1))

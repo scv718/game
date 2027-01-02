@@ -77,7 +77,7 @@ func _run() -> void:
 	var kinds := {}
 	for n in get_nodes_in_group("service_buildings_3d"):
 		kinds[n.get_meta("service_type", "")] = true
-	_check(kinds.size() == 12 and kinds.has("svc_runesmith"), "TownFill3D raises 12 facility kinds (%d)" % kinds.size())
+	_check(kinds.size() == 19 and kinds.has("svc_runesmith"), "TownFill3D raises 19 facility kinds (%d)" % kinds.size())
 	for k in ["svc_kitchen", "svc_alchemy", "svc_trading", "svc_expedition", "svc_memorial"]:
 		_check(_service(k) != null and _service(k).get_node_or_null("Interact") is ServiceInteractable3D,
 			"%s has a click area" % k)

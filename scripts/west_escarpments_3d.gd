@@ -28,7 +28,7 @@ func _ready() -> void:
 	model.mesh = st.commit()
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/west_escarpments.gdshader")
-	mat.set_shader_parameter("grain",load(GroundTiles3D.GROUND_TEXTURES["tex_dirt"]))
+	mat.set_shader_parameter("grain",load("res://assets/production/northern_terrain/packed_earth.png"))
 	model.material_override = mat
 	add_child(model)
 	var rock := StaticBody3D.new()

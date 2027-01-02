@@ -6,24 +6,20 @@ class_name MercModel3D
 ## 공격은 stance 라이브러리에서 교대로 고르며, release 표식에서 전투 판정과 발사 위치를 맞춘다.
 ## - 대기·공격: 무기를 손에, 이동: 허리·등에 넣는다.
 ## - 지팡이는 머리가 위로 가게 한다. 아린은 손에 붙인 지팡이의 기울기를 클립에서 정한다. 방패는 세워서 몸 바깥에 둔다.
-## - 화면은 무조명 텍스처 + 외곽선(스프라이트도 무조명이라 밤낮 표현이 같다).
+## - 실제 조명과 표면별 재질을 적용한다. 보라색 망령은 기존 외곽선을 물려받는다.
+
+const Finish := preload("res://scripts/field_finish.gd")
 
 const DIR := "res://assets/production/ai_mercs/models/tripo/"
 const HEIGHT := 6.9 * 1.25 * WorldCoords3D.ACTOR_SCALE   # 캡처와 같은 키(도트 스프라이트 크기에 맞춘 값)
 const OUTLINE := 0.012
 const OUTLINE_PUSH := 0.4
-const RIM := 0.15   # 2026-12-21 사용자: 칙칙함 완화(0.5→0.15, 가장자리 어둡게 하는 양)
 const BASE_SPEED := 15.0 * WorldCoords3D.ACTOR_SCALE   # 캡처에서 달리기 재생 속도를 맞춘 이동 속도(unit/s)
 const MOVE_THRESHOLD := 0.05
 const STAFF_TILT := 0.15
 const TILT := deg_to_rad(30.0)   # 카메라 쪽으로 몸을 뒤로 젖힌다(내려다보는 카메라에서도 얼굴·몸이 보이게, 캡처와 같은 값)
-const SAT := 1.1   # 텍스처 채도·대비(캡처와 같은 값)
-const CON := 1.05   # 1.2는 남색·검정 옷을 검게 눌렀다
-const GAIN := 1.08   # 밝기
 
 static var _rigs := {}
-static var _graded: Shader
-static var _graded_lit: Shader   # 주점용: 같은 색 보정 + 방 조명 음영
 static var _outline_shader: Shader
 
 var _model: Node3D
@@ -75,6 +71,7 @@ var _fired_frame := -1
 var _tick_seconds := 1.0 / 60.0
 var _mats: Array[ShaderMaterial] = []
 var _aegis := 0.0
+var _ghost_line := false
 var weapon_hand: Node3D
 var weapon_back: Node3D
 var shield_hand: Node3D
@@ -197,6 +194,7 @@ static func attach(visual: Node3D, body_mesh: MeshInstance3D, look: String, swor
 		return null
 	var m := MercModel3D.new()
 	m.name = "MercModel3D"
+	m._ghost_line = visual.get_parent() is GhostActor3D
 	m._rig = _rigs[look] if sword == "" else MercSwords3D.fit(_rigs, look, sword)
 	visual.add_child(m)
 	var instance := scene.instantiate() as Node3D
@@ -239,7 +237,7 @@ func _build(model: Node3D) -> bool:
 		var b: AABB = rel * mi.get_aabb()
 		aabb = b if aabb.size == Vector3.ZERO else aabb.merge(b)
 		mi.extra_cull_margin = 50.0   # 스킨 메시는 쉬는 자세 상자로 잘려 몸이 사라질 수 있다
-	var outline := _outline_material(OUTLINE * aabb.size.y)
+	var outline := _outline_material(OUTLINE * aabb.size.y) if _ghost_line else null
 	for mi in _model.find_children("*", "MeshInstance3D", true, false):
 		_shade(mi, outline)
 	var mc := aabb.get_center()
@@ -1054,38 +1052,18 @@ func _weapon(d: Dictionary, path: String, outline: ShaderMaterial, dynamic: bool
 
 
 func _shade(mi: MeshInstance3D, outline: ShaderMaterial) -> void:
-	_mats.append_array(grade(mi, outline))
+	_mats.append_array(grade(mi, outline if _ghost_line else null))
 
 
-## 용병 색 보정 셰이더를 입힌다. 주점 손님(tavern_guest_3d)도 써서 필드와 같은 색으로 보인다.
+## 주점과 훈련장에서도 같은 재질을 쓰며 실내에 맞는 반사광을 더한다.
 static func grade(mi: MeshInstance3D, outline: ShaderMaterial, lit := false) -> Array[ShaderMaterial]:
-	var mats: Array[ShaderMaterial] = []
-	if mi.mesh == null:
-		return mats
-	for si in mi.mesh.get_surface_count():
-		var src := mi.mesh.surface_get_material(si) as StandardMaterial3D
-		if src == null:
-			continue
-		var mat := ShaderMaterial.new()
-		mat.shader = _graded_shader(lit)
-		mat.set_shader_parameter("tex", src.albedo_texture)
-		mat.set_shader_parameter("tint", src.albedo_color)
-		mat.set_shader_parameter("rim", RIM)
-		mat.set_shader_parameter("sat", SAT)
-		mat.set_shader_parameter("con", CON)
-		mat.set_shader_parameter("gain", GAIN)
-		mat.next_pass = outline
-		mi.set_surface_override_material(si, mat)
-		mats.append(mat)
-	return mats
+	return Finish.paint(mi, lit, outline)
 
 
-## 창에서 크게 볼 때: 주점 손님과 같은 빛을 쓰고 외곽선을 가늘게 한다.
-func show_close(line: float) -> void:
+## 장부의 독립 뷰포트에는 광원이 없어 셰이더 안에서 초상용 조명을 계산한다.
+func show_close(_line: float) -> void:
 	for mat in _mats:
-		mat.shader = _graded_shader(true)
-	var outline := _mats[0].next_pass as ShaderMaterial   # 몸과 무기가 함께 쓰는 재질
-	outline.set_shader_parameter("width", outline.get_shader_parameter("width") * line)
+		mat.set_shader_parameter("portrait", true)
 
 
 ## 왼손에 방패나 활을 들었는지.
@@ -1133,48 +1111,6 @@ void fragment() { ALBEDO = line_col; }
 	mat.set_shader_parameter("width", width)
 	mat.set_shader_parameter("push", OUTLINE_PUSH)
 	return mat
-
-
-static func _graded_shader(lit := false) -> Shader:
-	if lit:
-		if _graded_lit == null:
-			_graded_lit = Shader.new()
-			# 방의 조명을 그대로 받으면 그림자가 얼굴을 가르고 차폐 음영이 점무늬로 번진다.
-			# 손으로 칠한 텍스처를 살리도록 음영은 옅은 두 단계로 직접 칠하고,
-			# 방의 필름 색조(흰색 5.4)를 거꾸로 풀어 피부가 회색으로 뜨지 않게 한다.
-			_graded_lit.code = _graded_shader().code.replace("ALBEDO = clamp(c, 0.0, 1.0);", """float key = smoothstep(-0.35, 0.45, dot(NORMAL, normalize(vec3(-0.45, 0.62, 0.64))));
-	c = clamp(c / gain, 0.0, 1.0) * mix(vec3(0.86, 0.76, 0.78), vec3(1.0, 0.975, 0.93), key) * 0.82;
-	vec3 y = c * 0.8642 + 0.0333;
-	vec3 b = 0.6 * (0.1 - y);
-	vec3 a = 0.88 * (1.0 - y);
-	ALBEDO = (sqrt(max(b * b - 4.0 * a * 0.2 * (0.01 - 0.3 * y), 0.0)) - b) / (2.0 * a);""")
-		return _graded_lit
-	if _graded == null:
-		_graded = Shader.new()
-		_graded.code = """
-shader_type spatial;
-render_mode unshaded;
-uniform sampler2D tex : source_color, filter_linear_mipmap;
-uniform vec4 tint : source_color = vec4(1.0);
-uniform float rim = 0.0;
-uniform float flash = 0.0;
-uniform float aegis = 0.0;
-uniform float sat = 1.0;
-uniform float con = 1.0;
-uniform float gain = 1.0;
-void fragment() {
-	vec3 c = texture(tex, UV).rgb * tint.rgb;
-	float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-	c = mix(vec3(l), c, sat);
-	c = ((c - 0.18) * con + 0.18) * gain;
-	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
-	c *= 1.0 - rim * f;
-	c = mix(c, vec3(0.73, 0.88, 1.0), aegis * smoothstep(0.21, 0.74, f));
-	c = mix(c, vec3(0.9, 0.15, 0.1), flash);
-	ALBEDO = clamp(c, 0.0, 1.0);
-}
-"""
-	return _graded
 
 
 ## 달리기 클립의 엉덩이 직선 이동(루트 모션)을 뺀다(제자리 달리기, 캡처와 같은 계산). 같은 클립에 두 번 해도 결과가 같다.

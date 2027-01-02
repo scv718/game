@@ -4,20 +4,19 @@ class_name TrainingDrill3D
 ## 훈련장 연습(2026-11-18, 사용자: "허수아비에 병사들이 목재창 휘두르거나 활쏘기"). 낮에 훈련장 마당에서
 ## 창병이 허수아비를 찌르고, 궁병이 사선에서 과녁에 활을 쏜다. 장식용(충돌 없음, 실제 병력과 무관).
 ## 일반병이 한 명도 없으면 비워 두고, 밤에는 숨긴다(병사들이 출전).
-## 자리는 Blender 모델(build_yard_market.training_yard) 좌표. Blender (x, y) = 모델 로컬 (x, 0, -y).
+## 자리는 새 도시 훈련장 모델 좌표. Blender (x, y) = 모델 로컬 (x, 0, -y).
 
-## 2026-11-18 큰 마당(18 x 13): 허수아비 셋(두 줄), 과녁 넷. Blender YARD_DUMMIES/YARD_TARGETS/YARD_SHOOT_Y와 같은 값.
-## 창병은 허수아비 옆에 서서 옆으로 찌른다(앞에 서면 위에서 볼 때 허수아비를 가린다). 궁수는 사선에 선다.
-const SPEAR_SPOTS := [Vector2(-8.1, 1.6), Vector2(-1.9, 1.6), Vector2(-6.1, -1.8)]
-const SPEAR_TARGETS := [Vector2(-7.0, 1.6), Vector2(-3.0, 1.6), Vector2(-5.0, -1.8)]
-const BOW_SPOTS := [Vector2(2.4, -3.2), Vector2(4.4, -3.2), Vector2(6.4, -3.2), Vector2(8.0, -3.2)]
-const BOW_TARGETS := [Vector2(2.4, 5.0), Vector2(4.4, 5.0), Vector2(6.4, 5.0), Vector2(8.0, 5.0)]
-## 마당의 허수아비 간격(1.65)과 궁수 사선(최소 2.4)에 맞춘 전시 크기.
-const DRILL_SCALE := 0.39
+## 허수아비 셋, 과녁 셋(DrillRange 모델의 자리). 창병은 허수아비 옆에 서서 옆으로 찌르고, 궁수는 앞쪽 사선에 선다.
+const SPEAR_SPOTS := [Vector2(-6.6, -0.96), Vector2(-2.0, -2.38), Vector2(2.9, -0.88)]
+const SPEAR_TARGETS := [Vector2(-4.59, -0.96), Vector2(0.0, -2.38), Vector2(4.85, -0.88)]
+const BOW_SPOTS := [Vector2(6.9, -4.4), Vector2(10.2, -3.6)]
+const BOW_TARGETS := [Vector2(5.79, 2.72), Vector2(9.45, 2.72)]
+## 허수아비·과녁 크기에 맞춘 전시 크기.
+const DRILL_SCALE := 0.55
 const DRILL_ANGLE := deg_to_rad(70.0)
-const DUMMY_DISTANCE := 2.07
-const BULLSEYE_HEIGHT := 1.79
-const BULLSEYE_DEPTH := 0.22
+const DUMMY_DISTANCE := 2.9
+const BULLSEYE_HEIGHT := 3.0
+const BULLSEYE_DEPTH := 0.45
 const SWING_EVERY := 1.4
 const SHOOT_EVERY := 2.2
 const ARROW_COLOR := Color(0.85, 0.75, 0.45)

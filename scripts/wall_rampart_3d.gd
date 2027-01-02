@@ -62,7 +62,7 @@ static func anchor(tree: SceneTree) -> Vector3:
 		if n != null and n.is_inside_tree() and (best == null or n.global_position.x < best.global_position.x):
 			best = n
 	if best != null:
-		return best.global_position
+		return best.front() if best.has_method("front") else best.global_position
 	return DefensePosts3D.point_of(tree, "west_gate")
 
 
@@ -88,6 +88,21 @@ static func free_slots(tree: SceneTree, near: Vector3, count: int, ignore: Node 
 			cands.append({"pos": p, "segment": n, "d": WorldCoords3D.distance_xz(p, near)})
 	cands.sort_custom(func(a, b): return a.d < b.d)
 	return cands.slice(0, count)
+
+
+## 성벽 수비대 자리: 적이 오는 두 문(정문·작은 문) 둘레에 번갈아 고르게 선다.
+static func garrison_slots(tree: SceneTree, count: int) -> Array:
+	var near := [anchor(tree)]
+	for g in tree.get_nodes_in_group("gates_3d"):
+		if g.has_method("front") and g.gate_id == "small" and g.is_inside_tree():
+			near.append(g.front())
+	var lists := near.map(func(p): return free_slots(tree, p, count))
+	var out := []
+	for i in count:
+		for list in lists:
+			if out.size() < count and i < list.size() and not out.any(func(s): return s.pos == list[i].pos):
+				out.append(list[i])
+	return out
 
 
 static func is_ranged(actor: Node) -> bool:

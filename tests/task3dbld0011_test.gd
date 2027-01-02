@@ -335,14 +335,16 @@ func _static_collision() -> void:
 	_check(select_hit.get("collider") == _interact_of("tavern"),
 		"selection probe hits the Interact area, not the building body (2D convention)")
 	# nav bake가 건물 본체를 장애물로 편입했는지: 건물 관통 직선 경로가 우회되는지 확인.
-	var from := Vector3(0.0, 0.0, -12.0)
-	var to := Vector3(0.0, 0.0, -25.0)
+	var body: AABB = _buildings["keep"].get_defense_bounds()
+	var middle := body.get_center()
+	var from := Vector3(middle.x, 0.0, body.end.z + 4.0)
+	var to := Vector3(middle.x, 0.0, body.position.z - 4.0)
 	var path := NavigationServer3D.map_get_path(_nav_manager.get_navigation_map(), from, to, true)
 	_check(_nav_manager.is_target_reachable(from, to),
 		"destination behind the keep stays reachable")
 	var detoured := false
 	for point in path:
-		if absf(point.x) > 0.5:
+		if absf(point.x - middle.x) > 0.5:
 			detoured = true
 	_check(path.size() > 2 and detoured,
 		"navigation routes around the static keep collision (baked obstacle)")
@@ -376,13 +378,11 @@ func _visual_slot() -> void:
 		"no visual mesh lives outside the Visual slot")
 	_check(physics_inside_slot == 0,
 		"Visual slot holds no collision/physics nodes (visual/logic separation)")
-	var body_mesh: MeshInstance3D = tavern.get_node("Visual/BodyMesh")
-	var inn_mesh: MeshInstance3D = _buildings["inn"].get_node("Visual/BodyMesh")
-	var tavern_color: Color = body_mesh.material_override.albedo_color
-	var inn_color: Color = inn_mesh.material_override.albedo_color
-	_check(tavern_color != inn_color,
-		"placeholder colors differ per core_type (top-down identifiability)")
-	_check(tavern.get_node("Visual/NameLabel").text == "주점",
+	# 2027-01-02: 자리표시 상자 대신 새 도시 모델이 종류를 구별한다.
+	var looks: Array = [tavern, _buildings["inn"]].map(func(b: Node): return b.get_node("Visual").find_children("*", "MeshInstance3D", true, false).map(func(m): return m.mesh).filter(func(m): return m != null))
+	_check(not looks[0].is_empty() and not looks[1].is_empty() and looks[0] != looks[1],
+		"models differ per core_type (top-down identifiability)")
+	_check(tavern.get_building_label() == "주점",
 		"nameplate shows the legacy building label")
 	_enter(Phase.NO_2D_DEP)
 

@@ -1,6 +1,6 @@
 extends SceneTree
 
-const EXPECTED_CHECKS := 25
+const EXPECTED_CHECKS := 24
 
 var _checks := 0
 var _failures := 0
@@ -60,7 +60,7 @@ func _run() -> void:
 	var nav := get_first_node_in_group("navigation_3d")
 	await _wait_navigation(nav)
 	var gates := get_nodes_in_group("gates_3d")
-	_check(gates.size() == 4, "four town gates join the existing combat system")
+	_check(gates.size() == FortressLayout3D.GATES.size(), "three town gates join the existing combat system")
 	var west: Gate3D
 	var directions := {}
 	for gate in gates:
@@ -69,7 +69,7 @@ func _run() -> void:
 			"town gate starts open with a clear passage: " + gate.get_direction())
 		if gate.get_direction() == "west":
 			west = gate
-	_check(directions.size() == 4, "town gates have distinct cardinal directions")
+	_check(directions.size() == FortressLayout3D.GATES.size(), "town gates have distinct names")
 	if west == null:
 		_check(false, "west gate exists")
 		quit(1)
@@ -149,7 +149,7 @@ func _run() -> void:
 	time.set_auto_advance(true)
 	await process_frame
 	await process_frame
-	_check(tactical.get_node("%GateList").get_child_count() == 4, "night command panel lists all four town gates")
+	_check(tactical.get_node("%GateList").get_child_count() == gates.size(), "night command panel lists every town gate")
 	_check(tactical.get_node("TacticalPanel/GateScroll").get_global_rect().end.y < tactical.get_node("TacticalPanel/TimeHint").get_global_rect().position.y,
 		"gate list stays above the tactical time controls")
 	var enemies: Array = spawner.get_enemies()

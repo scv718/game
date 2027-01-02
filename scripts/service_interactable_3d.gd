@@ -22,6 +22,8 @@ const TARGETS := {
 	"svc_runesmith": ["", ""],
 	## 2026-11-20: 대장간 = 가게 내부(모루 강화·점원 업그레이드).
 	"svc_smithy": ["", ""],
+	## 2027-01-02: 네 길드는 이름만 보여 준다(기능은 나중에).
+	"guild_fighters": ["", ""], "guild_mages": ["", ""], "guild_hunters": ["", ""], "guild_shadows": ["", ""],
 }
 ## 2026-11-20 가게 내부 화면으로 들어가는 시설(ShopInteriorUI: 가운데 작업대 + 점원).
 const INTERIOR := ["svc_alchemy", "svc_smithy", "svc_runesmith", "svc_kitchen", "svc_trading"]

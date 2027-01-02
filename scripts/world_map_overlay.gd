@@ -24,7 +24,7 @@ const ContinentMap := preload("res://scripts/continent_map.gd")
 const Roads := preload("res://scripts/world_roads.gd")
 const Terrain := preload("res://scripts/natural_world_3d.gd")
 const Frontier := preload("res://scripts/frontier_3d.gd")
-const Zones := preload("res://scripts/map_zones_3d.gd")
+const Zones := preload("res://scripts/countryside/country_roads.gd")
 const TOWN_ICON := preload("res://ui/maps/town.png")
 const STATE_KO := {ExplorationRegion.DiscoveryState.UNKNOWN: "미발견", ExplorationRegion.DiscoveryState.EXPLORING: "탐험 중", ExplorationRegion.DiscoveryState.DISCOVERED: "발견 완료"}
 const WORLD_SIZE := 3072
@@ -642,13 +642,11 @@ func _draw_natural_world_map(bounds: Rect2, unit: float) -> void:
 	# 서쪽 오염 지대와 방벽의 통로, 동쪽 강과 지류, 실제 유적 입구로 이어지는 길.
 	var west := PackedVector2Array([bounds.position])
 	var river := PackedVector2Array()
-	var creek := PackedVector2Array()
+	var creek := Transform2D(0.0, Vector2.ONE * unit, 0.0, center) * FortressLayout3D.stream_line()
 	for z in range(-int(half), int(half) + 1, 16):
 		var edge := Frontier.WALL_X + 68.0 * cos((z - Frontier.WEST_GATE_Z) * 0.011) + 38.0 * sin(z * 0.024)
 		west.append(center + Vector2(edge, z) * unit)
 		river.append(center + Vector2(Terrain.river_x(z), z) * unit)
-		if abs(z) <= 560:
-			creek.append(center + Vector2(Terrain.tributary_center(z), z) * unit)
 	west.append(Vector2(bounds.position.x, bounds.end.y))
 	draw_colored_polygon(west, Color("99818e"))
 	var gap := center + Vector2(Frontier.WALL_X, Frontier.WEST_GATE_Z) * unit
@@ -658,7 +656,7 @@ func _draw_natural_world_map(bounds: Rect2, unit: float) -> void:
 		draw_dashed_line(gap + Vector2(0, direction * 6 * k), end, Color("54483e"), 5 * k, 6 * k)
 	draw_polyline(river, Color("50859a"), 42.0 * unit, true)
 	draw_polyline(river, Color("8eb6bf"), 21.0 * unit, true)
-	draw_polyline(creek, Color("6496a6"), 15.0 * unit, true)
+	draw_polyline(creek, Color("6496a6"), 11.0 * unit, true)
 	var trail := PackedVector2Array([center])
 	for p in Zones.DUNGEON_TRAIL:
 		trail.append(center + p * unit)

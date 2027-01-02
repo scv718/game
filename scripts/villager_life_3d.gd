@@ -30,6 +30,7 @@ class Villager:
 	var sprite: AnimatedSprite3D
 	var model: VillageBody3D
 	var home: Vector3
+	var goal: Vector3
 	var path := PackedVector3Array()
 	var path_i := 0
 	var pause := 0.0
@@ -55,6 +56,10 @@ func _on_phase_changed(phase: int, _day: int) -> void:
 		for v in villagers:
 			v.going_home = true
 			v.pause = 0.0
+			# 도시가 넓어 낮에 멀리 간 주민은 가장 가까운 집으로 들어간다.
+			for house: Node3D in _homes():
+				if WorldCoords3D.distance_xz(house.global_position, v.node.global_position) < WorldCoords3D.distance_xz(v.home, v.node.global_position):
+					v.home = _ground_point(house.global_position)
 			_route(v, v.home)
 	else:
 		_check_left = 0.0
@@ -80,20 +85,26 @@ func _process(delta: float) -> void:
 
 
 func _fill() -> void:
-	var houses := get_tree().get_nodes_in_group("houses_3d")
+	var houses := _homes()
 	if houses.is_empty() or not _nav_ready():
 		return
 	var want := target_count()
 	while villagers.size() > want:
 		_remove(villagers.back())
 	while villagers.size() < want:
-		var house: Node3D = houses[villagers.size() % houses.size()]
+		var house: Node3D = houses[int(fposmod(villagers.size() * 0.618034, 1.0) * houses.size())]   # 온 도시에 고루
 		_spawn(_ground_point(house.global_position))
+
+
+## 일꾼 자리를 주는 민가와 풍경 민가 모두에 주민이 산다.
+func _homes() -> Array:
+	return (get_tree().get_nodes_in_group("houses_3d") + get_tree().get_nodes_in_group("town_homes_3d")).filter(func(h): return not SiegeTarget3D.is_destroyed(h))
 
 
 func _spawn(home: Vector3) -> void:
 	var v := Villager.new()
 	v.home = home
+	v.goal = home
 	v.node = Node3D.new()
 	v.node.name = "Villager%d" % villagers.size()
 	v.node.add_to_group("villagers_3d")
@@ -161,18 +172,51 @@ func _route(v: Villager, dest: Vector3) -> void:
 	v.path_i = 0
 
 
+## 후보 셋 가운데 다른 주민들의 목적지에서 가장 먼 곳. 한 골목에 몰리지 않게 한다.
 func _next_destination(v: Villager) -> Vector3:
+	var best := v.home
+	var room := -1.0
+	for i in 3:
+		var at := _somewhere()
+		var gap := INF
+		for other: Villager in villagers:
+			if other != v:
+				gap = minf(gap, WorldCoords3D.distance_xz(other.goal, at))
+		if gap > room:
+			room = gap
+			best = at
+	v.goal = best
+	return _ground_point(best)
+
+
+## 장터 광장, 성 안 길, 시설 마당, 대저택 앞, 집 앞 가운데 한 곳.
+func _somewhere() -> Vector3:
 	var roll := _rng.randf()
-	var tree := get_tree()
-	if roll < 0.4:
-		var plaza := FortressLayout3D.PLAZA
-		return _ground_point(plaza + Vector3(_rng.randf_range(-PLAZA_SPREAD, PLAZA_SPREAD), 0, _rng.randf_range(-PLAZA_SPREAD, PLAZA_SPREAD)))
-	var group := "core_buildings_3d" if roll < 0.7 else "houses_3d"
-	var nodes := tree.get_nodes_in_group(group)
-	if nodes.is_empty():
-		return v.home
-	var n: Node3D = nodes[_rng.randi() % nodes.size()]
-	return _ground_point(n.global_position)
+	if roll < 0.2:
+		return _around(Vector2(FortressLayout3D.PLAZA.x, FortressLayout3D.PLAZA.y), PLAZA_SPREAD)
+	if roll < 0.65:
+		return _on_street()
+	if roll < 0.75:
+		return _around(FortressLayout3D.POST_POINTS.manor, PLAZA_SPREAD)
+	var nodes := _homes() if roll > 0.9 else get_tree().get_nodes_in_group("core_buildings_3d") + get_tree().get_nodes_in_group("service_buildings_3d")
+	return _on_street() if nodes.is_empty() else (nodes[_rng.randi() % nodes.size()] as Node3D).global_position
+
+
+func _around(at: Vector2, spread: float) -> Vector3:
+	return Vector3(at.x + _rng.randf_range(-spread, spread), 0.0, at.y + _rng.randf_range(-spread, spread))
+
+
+## 성 안 길 위의 한 점(긴 길일수록 자주).
+func _on_street() -> Vector3:
+	var streets := FortressLayout3D.ROADS.filter(func(r): return FortressLayout3D.inside_town(r[0].lerp(r[1], 0.1)) and FortressLayout3D.inside_town(r[0].lerp(r[1], 0.9)))
+	var left := _rng.randf() * float(streets.reduce(func(sum, r): return sum + r[0].distance_to(r[1]), 0.0))
+	for r in streets:
+		var span: float = r[0].distance_to(r[1])
+		if left <= span:
+			var side: Vector2 = (r[1] - r[0]).normalized().orthogonal() * _rng.randf_range(-0.8, 0.8) * float(r[2])
+			return _around(r[0].lerp(r[1], left / span) + side, 0.0)
+		left -= span
+	return _around(Vector2(FortressLayout3D.PLAZA.x, FortressLayout3D.PLAZA.y), PLAZA_SPREAD)
 
 
 ## 건물 위치에서 가장 가까운 걸을 수 있는 땅(건물 앞 길가). 길찾기 면은 지붕 위에도 있으므로
@@ -201,7 +245,7 @@ func _ground_point(p: Vector3) -> Vector3:
 ## 길찾기 면이 다 구워졌는지(처음 몇 프레임은 비어 있어 원점만 돌려준다).
 func _nav_ready() -> bool:
 	var map := _nav_map()
-	return map != RID() and NavigationServer3D.map_get_closest_point(map, FortressLayout3D.PLAZA) != Vector3.ZERO
+	return map != RID() and NavigationServer3D.map_get_closest_point(map, Vector3(FortressLayout3D.PLAZA.x, 0.0, FortressLayout3D.PLAZA.y)) != Vector3.ZERO
 
 
 func _nav_map() -> RID:

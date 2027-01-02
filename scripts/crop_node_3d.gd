@@ -28,15 +28,6 @@ const STAGE_NAMES := {
 	GrowthStage.HARVESTED: "HARVESTED",
 }
 
-## 시각 성장 표현 색상(단계별 최소 표현). READY일 때 가장 성숙한 색.
-const STAGE_COLORS := {
-	GrowthStage.SEED: Color(0.45, 0.35, 0.2),
-	GrowthStage.GROWING: Color(0.4, 0.6, 0.3),
-	GrowthStage.READY: Color(0.9, 0.78, 0.28),
-	GrowthStage.HARVESTED: Color(0.3, 0.28, 0.2),
-}
-
-## READY 시각 mesh 크기(최소 표현 상한). DESIGN_TUNING.
 const READY_SCALE := 1.0
 const SEED_SCALE := 0.25
 
@@ -53,14 +44,8 @@ var growth_elapsed: float = 0.0
 var _claimed_by: Node = null
 
 var _visual: MeshInstance3D = null
-var _material: StandardMaterial3D = null
-var _mat_base := Color(0.4, 0.6, 0.3)
-const MAP_ART := preload("res://scripts/map_pixel_art_3d.gd")
-const TREE_ART := preload("res://scripts/pixel_tree_visual_3d.gd")
-const ITEM_ICONS := preload("res://scripts/item_icons.gd")
-const CROP_ART := ["crop_seed", "crop_growing", "crop_ready"]
-var _has_crop_art := false
-var _produce_sprite: Sprite3D
+var _perennial: MeshInstance3D
+const Trees := preload("res://scripts/pixel_tree_visual_3d.gd")
 
 
 func setup(p_data: CropData) -> void:
@@ -84,42 +69,22 @@ func _ready() -> void:
 
 
 func _build_visual() -> void:
-	if crop_data.id != "wheat":
-		_produce_sprite = Sprite3D.new()
-		_produce_sprite.texture = ITEM_ICONS.texture_for(raw_resource_id)
-		_produce_sprite.pixel_size = 0.08
-		_produce_sprite.position.y = 0.42
-		_produce_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		_produce_sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-		_produce_sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-		add_child(_produce_sprite)
-		if crop_data.perennial:
-			_visual = MeshInstance3D.new()
-			_visual.mesh = TREE_ART.mesh_for(3)
-			_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(_visual)
-			_produce_sprite.pixel_size = 0.036
-			_produce_sprite.position = Vector3(0.21, 1.55, 0.52)
-		return
-	_has_crop_art = CROP_ART.all(func(id): return MAP_ART.texture_for(id) != null)
-	if _has_crop_art:
-		_visual = MAP_ART.add_sprite(self, CROP_ART[0], Vector3.ZERO, Vector2(1.45, 1.45))
-		_visual.name = "CropVisual"
-		_material = (_visual.mesh as QuadMesh).material
-		return
+	var art := Trees.palette(self)
+	var garden := art.garden()
+	var label := "apples" if crop_data.perennial else crop_data.id
 	_visual = MeshInstance3D.new()
 	_visual.name = "CropVisual"
-	_material = StandardMaterial3D.new()
-	_material.roughness = 1.0
-	var stem := CylinderMesh.new()
-	stem.top_radius = 0.06
-	stem.bottom_radius = 0.09
-	stem.height = 0.7
-	_visual.mesh = stem
-	_visual.material_override = _material
-	_visual.position = Vector3(0.0, 0.35, 0.0)
+	_visual.mesh = garden.get(label, garden.wheat)
+	_visual.material_override = art.woodwork
+	_visual.rotation.y = posmod(hash(global_position), 6283) * .001
 	add_child(_visual)
-	# 잎/이삭 placeholder: 최소 성장 표현(스케일 단계)만으로도 충분하므로 상단 Mesh만 쓴다.
+	if crop_data.perennial:
+		_perennial = MeshInstance3D.new()
+		_perennial.name = "FruitTree"
+		_perennial.mesh = art.stands.Beech0
+		_perennial.material_override = art.foliage
+		_perennial.rotation.y = _visual.rotation.y
+		add_child(_perennial)
 
 
 func _physics_process(delta: float) -> void:
@@ -205,34 +170,15 @@ func get_stage_name() -> String:
 
 
 func _apply_visual() -> void:
-	if _produce_sprite != null:
-		if crop_data.perennial:
-			_visual.scale = Vector3.ONE * [0.7, 1.45, 2.35, 2.35][stage]
-			_produce_sprite.visible = stage == GrowthStage.READY
-		else:
-			_produce_sprite.visible = stage != GrowthStage.HARVESTED
-			_produce_sprite.scale = Vector3.ONE * [0.4, 0.7, 1.0, 0.0][stage]
-		return
 	if _visual == null:
 		return
-	if _has_crop_art:
+	_visual.set_instance_shader_parameter("crop", 1.0 if stage == GrowthStage.READY else 0.25)   # 익어야 제 색이 든다
+	if _perennial:
+		_perennial.scale = Vector3.ONE * ([.7, 1.45, 2.35, 2.35][stage] / _perennial.mesh.get_aabb().end.y)
+		_visual.visible = stage == GrowthStage.READY
+	else:
 		_visual.visible = stage != GrowthStage.HARVESTED
-		if _visual.visible:
-			_material.albedo_texture = MAP_ART.texture_for(CROP_ART[stage])
-		return
-	_material.albedo_color = STAGE_COLORS.get(stage, _mat_base)
-	match stage:
-		GrowthStage.SEED:
-			_visual.visible = true
-			_visual.scale = Vector3.ONE * SEED_SCALE
-		GrowthStage.GROWING:
-			_visual.visible = true
-			_visual.scale = Vector3.ONE * (SEED_SCALE + 0.4)
-		GrowthStage.READY:
-			_visual.visible = true
-			_visual.scale = Vector3.ONE * READY_SCALE
-		GrowthStage.HARVESTED:
-			_visual.visible = false
+		_visual.scale = Vector3.ONE * [SEED_SCALE, .65, READY_SCALE, READY_SCALE][stage]
 
 
 func _exit_tree() -> void:

@@ -66,7 +66,7 @@ func _run() -> void:
 	var squad_cards := board._cards.get_children().filter(func(c): return str(c.name).begins_with("OpsSquad_"))
 	_check(squad_cards.size() == squads.squads.size() and squads.squads.size() > 0, "every squad has a card (%d)" % squad_cards.size())
 	var lane_names := board._lanes.find_children("Lane_*", "Button", true, false).map(func(b): return str(b.name))
-	_check(lane_names.has("Lane_front") and lane_names.has("Lane_camp") and lane_names.has("Lane_west_gate") and lane_names.has("Lane_square") and lane_names.has("Lane_north_gate"), "main posts and reserve gates are slots (%s)" % [lane_names])
+	_check(lane_names.has("Lane_front") and lane_names.has("Lane_camp") and lane_names.has("Lane_west_gate") and lane_names.has("Lane_square") and lane_names.has("Lane_small_gate"), "main posts and reserve gates are slots (%s)" % [lane_names])
 	var lane_squad: Dictionary = squads.squads[0]
 	board.select({"kind": "squad", "id": lane_squad.id})
 	(board._lanes.find_child("Lane_square", true, false) as Button).pressed.emit()
@@ -115,7 +115,7 @@ func _run() -> void:
 	var front_world: Vector3 = DefensePosts3D.point_of(self, "front")
 	_check(DefensePosts3D.rally(self, MercenaryData.DefenseZone.WEST, "front").distance_to(front_world) < 0.1 and front_world.x < -150.0, "the front post is out past the west gate (%.0f)" % front_world.x)
 	board.select({"kind": "squad", "id": sq.id})
-	var camp_button := board._post_buttons.get_child(1) as Button
+	var camp_button := board._post_buttons.get_children().filter(func(b): return b.text == DefensePosts3D.name_of("camp"))[0] as Button
 	_check(not camp_button.disabled and camp_button.text == DefensePosts3D.name_of("camp"), "selecting a unit enables the camp command")
 	camp_button.pressed.emit()
 	_check(squads.get_squad(sq.id).get("post") == "camp" and camp_button.disabled, "camp command deploys the selected squad and clears selection")

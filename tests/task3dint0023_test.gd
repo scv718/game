@@ -49,7 +49,7 @@ const REGRESSION_SMOKE_LOG := "res://test_results/task3dint0023_regression_smoke
 const PX := WorldCoords3D.PX_TO_UNIT
 
 ## task3dint0021 회귀와 동일한 검증된 배치 cell.
-const YARD_SPOT := Vector3(32, 0, 30)
+const YARD_SPOT := Vector3(-137, 0, 171)
 const DEPOSIT_SPOT := Vector3(75, 0, 37.5)
 const SETTLE_FRAMES := 8
 const ENCOUNTER_ENEMY_COUNT := 3
@@ -290,11 +290,12 @@ func _build_yard() -> void:
 	_wait += 1
 	if _wait < SETTLE_FRAMES:
 		return
-	var yards := get_nodes_in_group("lumberyards")
+	var yards := get_nodes_in_group("lumberyards").filter(   # 마을의 시작 벌목장은 뺀다
+		func(y): return WorldCoords3D.distance_xz(y.global_position, YARD_SPOT) < 4.0)
 	_check(yards.size() == 1, "lumberyard places through the live input path")
 	if yards.size() == 1:
 		_check(WorldCoords3D.distance_xz(yards[0].global_position,
-				Vector3(33, 0, 31)) < 0.01,
+				Vector3(-137, 0, 171)) < 0.01,
 			"placement snaps to the logical grid cell center")
 	_check(_wood() == _wood_before_yard - 10,
 		"lumberyard cost deducts Wood exactly once (%d -> %d)"

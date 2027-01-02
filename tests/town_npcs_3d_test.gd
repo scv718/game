@@ -44,18 +44,6 @@ func _run() -> void:
 	_check(npcs.guards.all(func(g):
 		var model := g.find_child("MilitiaDisplay", true, false) as MilitiaDisplay3D
 		return model != null and not model.archer and model.shield != null and model.player.current_animation == "idle" and g.find_children("*", "AnimatedSprite3D", true, false).is_empty()), "each gate guard carries a spear and shield with no duplicate sprite")
-	# 카메라 쪽 간판: 정면이 동·서인 시설(대장간·건축 길드·룬 공방·창고·시장)마다 하나, 건물 부지 밖 정면 쪽
-	_check(npcs.signs.size() == npcs.SIGNS.size(), "one camera-facing sign per sideways shop (%d)" % npcs.signs.size())
-	var sign_ok: bool = npcs.signs.all(func(n):
-		var b: Node3D = kinds.get(String(n.get_meta("service_type")))
-		if b == null:
-			return false
-		var foot: Vector2 = b.get_meta("footprint")
-		var rect := Rect2(Vector2(b.global_position.x, b.global_position.z) - foot / 2.0, foot)
-		var p := Vector2(n.global_position.x, n.global_position.z)
-		return not rect.has_point(p) and rect.grow(3.0).has_point(p))
-	_check(sign_ok, "signs stand just outside their shop")
-	_check(npcs.sign_spot("svc_alchemy").is_empty(), "camera-facing shops get no extra sign")
 	var yard := get_first_node_in_group("training_drill_3d") as TrainingDrill3D
 	_check(yard != null and yard.drillers.size() == yard.SPEAR_SPOTS.size() + yard.BOW_SPOTS.size(), "all training positions have a soldier")
 	if yard != null:

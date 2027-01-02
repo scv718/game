@@ -494,8 +494,10 @@ func _refresh_save(update_status := true) -> void:
 		var info := SaveGame3D.slot_info(slot)
 		var slot_name := "수동 저장" if slot == "manual" else "아침 자동 저장"
 		var button: Button = load_buttons[slot]
-		button.disabled = info.is_empty() or service == null
+		button.disabled = info.get("old", true) or service == null
 		button.text = "%s 불러오기 · %d일차" % [slot_name, int(info.day)] if not info.is_empty() else "%s 없음" % slot_name
+		if info.get("old", false):
+			button.text = "%s · %s" % [slot_name, SaveGame3D.OLD_SAVE]
 		button.tooltip_text = "저장 시각 %s · 지금 진행은 사라집니다" % info.saved_at if not info.is_empty() else ""
 	if update_status:
 		save_status.text = "낮에 저장할 수 있습니다. 매일 아침 자동으로 저장합니다." if reason == "" else reason

@@ -12,7 +12,7 @@ class_name MageTower3D
 const ORB_RANGE := 30.0      # 임시: 감시탑 마법사 24보다 길게
 const ORB_SPLASH := 3.5      # 임시
 const ORB_POWER := 1.0       # 임시: 범위 안 적마다 공격력 x1
-const ORB_COLOR := Color("8fc8ff")
+const ORB_COLOR := Color("86b0d8")
 ## 구슬 중심(모델 좌표 x MODEL_SCALE). Blender build_mage_tower.py의 ORB_Z 8.3, ORB_Y 0.7(뒤쪽 = Godot -Z).
 const ORB_LOCAL := Vector3(0, 8.3 * WatchTower3D.MODEL_SCALE, -0.7 * WatchTower3D.MODEL_SCALE)
 const FAMILY := "mage_tower"

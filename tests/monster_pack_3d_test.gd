@@ -95,8 +95,9 @@ func _run() -> void:
 		e.queue_free()
 
 	# ── 행군 → 집결 → 돌격 ──
-	var gate_x := -97.0
-	var band := _band(Vector3(-150, 0, 0))
+	var gate: Vector2 = load("res://scripts/fortress_layout_3d.gd").GATES["west"].at
+	var gate_x := gate.x
+	var band := _band(Vector3(gate_x - 53.0, 0, gate.y))
 	var leader: EnemyActor3D = band[0]
 	var members: Array = band[1]
 	var pack: MonsterPack3D = MonsterPack3D.form(leader, members)
@@ -158,7 +159,7 @@ func _run() -> void:
 	await _frames(2)
 
 	# ── 지휘관을 먼저 잡으면 무리가 흩어진다 ──
-	var band2 := _band(Vector3(-170, 0, 0))
+	var band2 := _band(Vector3(gate_x - 68.0, 0, gate.y))
 	var leader2: EnemyActor3D = band2[0]
 	var members2: Array = band2[1]
 	var pack2: MonsterPack3D = MonsterPack3D.form(leader2, members2)

@@ -23,7 +23,7 @@ func _run() -> void:
 		await process_frame
 	print("TOWNSFOLK ", life.villagers.size())
 	var cam := get_first_node_in_group("camera_controller_3d")
-	cam.focus_area(FortressLayout3D.PLAZA, Vector2(40, 22))
+	cam.focus_area(Vector3(FortressLayout3D.PLAZA.x, 0, FortressLayout3D.PLAZA.y), Vector2(40, 22))
 	for i in 90:
 		await process_frame
 	await RenderingServer.frame_post_draw
