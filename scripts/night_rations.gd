@@ -3,7 +3,6 @@ extends RefCounted
 const Meals := preload("res://scripts/meal_catalog.gd")
 const WALL := "wall"
 const PER_BOWL := 5
-const ZONE_LABELS := ["대기", "북쪽", "동쪽", "남쪽", "서쪽"]
 
 var plans := {}
 var priority: Array[String] = []
@@ -77,7 +76,7 @@ static func deployed_groups(tree: SceneTree) -> Dictionary:
 static func _add_group(groups: Dictionary, id: String, zone: int) -> void:
 	if groups.has(id):
 		return
-	var name := "독립 용병 · " + str(ZONE_LABELS[clampi(zone, 0, ZONE_LABELS.size() - 1)])
+	var name := "독립 용병 · " + (DefensePosts3D.zone_gate_name(zone) if zone != MercenaryData.DefenseZone.NONE else "대기")
 	if id == WALL:
 		name = "성벽 수비대"
 	elif not id.begins_with("zone:"):

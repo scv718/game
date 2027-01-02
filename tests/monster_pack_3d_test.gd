@@ -116,7 +116,7 @@ func _run() -> void:
 	_check(rallied, "pack stops to rally before the west gate")
 	_check(leader.global_position.x < gate_x - 20.0, "rally point is in front of the gate (x=%.1f)" % leader.global_position.x)
 	_check(leader.get_intent_text() == "..." or pack.stage == MonsterPack3D.Stage.CHARGE, "commander shows ... while gathering")
-	_check(hud.event_items.any(func(it): return String(it.text).contains("모읍니다")), "HUD warns the commander is gathering")
+	_check(hud.event_items.any(func(it): return String(it.text).contains("적 지휘관 집결")), "HUD warns the commander is gathering")
 	var charged := false
 	for i in 720:
 		await physics_frame

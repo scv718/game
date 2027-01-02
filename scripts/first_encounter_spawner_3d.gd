@@ -347,14 +347,12 @@ func spawn_encounter() -> int:
 			if climbers_left > 0 and cand != null and String(tiers[i]) == "common" and (not roles_enabled or int(cand.role) == MonsterRoles3D.Role.CHARGER):
 				make_climber(cand)
 				climbers_left -= 1
-		var order := {}   # 고비 → 지금까지 나온 수(고비마다 두 문으로 같은 비율로 갈린다)
+		var gates := gates_for(surge_of if real_wave else tiers.map(func(_t): return 0))
 		for i in tiers.size():
 			var enemy: EnemyActor3D = made[i]
 			if enemy == null:
 				continue
-			var wave_part: int = int(surge_of[i]) if real_wave else 0
-			order[wave_part] = int(order.get(wave_part, -1)) + 1
-			var gate_id: String = gate_for(order[wave_part]) if dir == "west" else "small"
+			var gate_id: String = gates[i] if dir == "west" else "small"
 			enemy.set_meta("route_gate", gate_id)
 			var slot := mob_slot(i, tiers.size(), dir)
 			var portal_pos := portal_exit_point(dir, i, tiers.size(), spawn_world_point)
@@ -656,6 +654,22 @@ func get_spawn_world_point(dir: String, world: Node) -> Vector3:
 ## k번째 적이 갈 문. 앞에서부터 어디서 끊어도 정문 몫이 MAIN_GATE_SHARE에 가장 가깝다.
 static func gate_for(k: int) -> String:
 	return "west" if roundi((k + 1) * FortressLayout3D.MAIN_GATE_SHARE) > roundi(k * FortressLayout3D.MAIN_GATE_SHARE) else "small"
+
+
+## 적마다 갈 문. surges = 적마다의 고비 번호, 고비마다 처음부터 다시 세어 같은 비율로 가른다.
+static func gates_for(surges: Array) -> Array:
+	var order := {}
+	return surges.map(func(part):
+		order[part] = int(order.get(part, -1)) + 1
+		return gate_for(order[part]))
+
+
+## 다음 습격이 두 앞문으로 갈리는 수 {"west": 정문, "small": 작은 문}. 출현과 같은 규칙이고, 망령은 빼고 센다.
+func gate_forecast(wave: int) -> Dictionary:
+	var tiers: Array = wave_plan(wave).filter(func(e): return e.dir == "west").map(func(e): return e.tier)
+	var real := force_wave_scaling or (wave_scaling and get_tree().get_script() == null)
+	var gates := gates_for(surge_plan(tiers) if real else tiers.map(func(_t): return 0))
+	return {"west": gates.count("west"), "small": gates.count("small")}
 
 
 static func _pack_key(e: Node) -> String:

@@ -88,7 +88,7 @@ func tick_leader(delta: float, near_rally: bool, engaged: bool) -> void:
 				stage = Stage.RALLY
 				_rally_left = RALLY_TIMEOUT
 				leader.show_pack_intent("...", Color(1.0, 0.9, 0.5), RALLY_TIMEOUT)
-				_hud_event("적 지휘관이 무리를 모읍니다 · 성문 앞 " + _dir_ko(), true)
+				_hud_event("적 지휘관 집결 · %s 앞" % DefensePosts3D.gate_name(str(leader.get_meta("route_gate", "west"))), true)
 		Stage.RALLY:
 			_rally_left -= delta
 			var gathered := alive_members().all(func(m): return WorldCoords3D.distance_xz(m.global_position, leader.global_position) <= RALLY_GATHER + FORMATION_SPACING * 2.0)
@@ -138,7 +138,3 @@ func _hud_event(text: String, urgent: bool) -> void:
 	var hud := leader.get_tree().get_first_node_in_group("command_hud_3d")
 	if hud != null and hud.has_method("_event"):
 		hud._event(text, urgent)
-
-
-func _dir_ko() -> String:
-	return DefensePosts3D.approach_name(direction)

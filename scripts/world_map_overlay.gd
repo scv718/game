@@ -717,9 +717,11 @@ func _draw_landmarks(scale_f: float) -> void:
 		"west": Color(0.8, 0.3, 0.3),
 	}
 	for dir in gate_anchors:
+		if DefensePosts3D.gate_name(dir) == "":   # 북쪽과 남쪽에는 문이 없다
+			continue
 		var pos: Vector2 = _layout_point(gate_anchors[dir])
 		var col: Color = gate_colors.get(dir, Color.WHITE)
-		_draw_landmark_marker(world_to_map(pos), col, 3.0, _direction_name(dir) + (" 성문" if GameSettings.locale == "ko" else " Gate"), font, font_size, label_offset)
+		_draw_landmark_marker(world_to_map(pos), col, 3.0, DefensePosts3D.gate_name(dir) if GameSettings.locale == "ko" else _direction_name(dir) + " Gate", font, font_size, label_offset)
 	
 	# Spawn Candidates / Portals
 	var spawn_candidates: Dictionary = _world_map.get("SPAWN_CANDIDATES")

@@ -1268,7 +1268,9 @@ func _tonight_preview() -> Array[String]:
 			strong += 1
 	out.append("오늘 밤 습격 예상")
 	for dir in counts:
-		out.append("%s %d" % [DefensePosts3D.approach_name(dir), counts[dir]])
+		var gates: Dictionary = spawner.gate_forecast(next) if dir == "west" else {dir: counts[dir]}
+		for gate in gates:
+			out.append("%s %d" % [DefensePosts3D.gate_name(gate), gates[gate]])
 	if strong > 0:
 		out.append("강적 %d" % strong)
 	return out

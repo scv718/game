@@ -27,8 +27,6 @@ const POSTS := {
 ## 진지가 없는 배치(방향만)를 이름으로 보일 때 쓰는 기본 진지.
 const ZONE_DEFAULT := {MercenaryData.DefenseZone.WEST: "west_gate", MercenaryData.DefenseZone.NORTH: "small_gate",
 	MercenaryData.DefenseZone.EAST: "east_gate", MercenaryData.DefenseZone.SOUTH: "square"}
-## 적이 오는 세계 방향 → 화면 기준 방위(화면 위 = 서쪽).
-const APPROACH := {"west": "북쪽", "north": "동쪽", "east": "남쪽", "south": "서쪽"}
 
 
 static func name_of(post: String) -> String:
@@ -41,10 +39,6 @@ static func gate_name(direction: String) -> String:
 
 static func zone_gate_name(zone: int) -> String:
 	return name_of(ZONE_DEFAULT.get(zone, ""))
-
-
-static func approach_name(direction: String) -> String:
-	return APPROACH.get(direction, direction)
 
 
 static func zone_of(post: String) -> int:

@@ -29,6 +29,8 @@ func _run() -> void:
 	_check(plan.call(5) == [w, w, w, s, s] and plan.call(1) == [w] and plan.call(2) == [w, s] and plan.call(3) == [w, s, w], "default posts split the squads between both front gates")
 	var time := root.get_node("GameTime")
 	time.set_auto_advance(false)
+	root.size = Vector2i(1920, 1080)
+	root.content_scale_size = root.size
 	var main: Node = load("res://scenes/main_3d.tscn").instantiate()
 	root.add_child(main)
 	current_scene = main
@@ -48,6 +50,35 @@ func _run() -> void:
 	squads.set_zone(squads.squads[4].id, MercenaryData.DefenseZone.WEST)
 	squads.muster()
 	_check(_posts(squads) == ["square", w, w, s, w], "posts chosen by the player survive a new muster (%s)" % [_posts(squads)])
+	# 배치 화면: 이름판과 두 길의 적 표시는 줌과 자리가 바뀌어도 서로 겹치지 않는다
+	hud._set_view(true)
+	for i in 60: await process_frame
+	var tags: Control = hud.find_child("BoardTags", true, false)
+	tags.refresh()
+	var cam: Node3D = main.get_node("CameraController3D")
+	var home := cam.position
+	var clashes := 0
+	var flags_seen := 999
+	var omens_seen := 999
+	for size in [290.0, 230.0, 180.0, 130.0]:
+		for shift in [Vector3.ZERO, Vector3(-30, 0, 20)]:
+			for i in 30:
+				cam.position = home + shift
+				cam._target_size = size
+				cam._camera.size = size
+				await process_frame
+			var flags: Array = tags.flags.values().filter(func(b): return b.visible).map(func(b): return b.get_rect())
+			var omens: Array = tags.omens.values().filter(func(o): return o.visible).map(func(o): return Rect2(o.position + Vector2(-17, -2) * tags.k, Vector2(34, 97) * tags.k))
+			if size == 290.0 and shift == Vector3.ZERO:
+				flags_seen = flags.size()
+				omens_seen = omens.size()
+			var all := flags + omens
+			for i in all.size():
+				for j in i:
+					clashes += int(all[i].intersects(all[j]))
+	_check(flags_seen == 6 and omens_seen == 2, "every main post and both roads are marked (%d, %d)" % [flags_seen, omens_seen])
+	_check(clashes == 0, "deployment tags never overlap (%d)" % clashes)
+	hud._set_view(false)
 	# 주민: 50초 동안 걷게 한 뒤 가장 붐비는 반경 12 안의 사람 수
 	var life: VillagerLife3D = get_first_node_in_group("villager_life_3d")
 	var wait := 0
@@ -70,5 +101,17 @@ func _run() -> void:
 	_check(not watch.alert_plate.visible, "no alert plate while the manor is whole")
 	var parties: Array = hud._field.line.parties
 	_check(not parties.any(func(b): return b.get_rect().intersects(watch.small_plate.get_rect())), "squad badges stay clear of the gate plates")
+	# 예고한 수 = 실제로 두 길로 갈린 수(고비를 나눈 실제 웨이브)
+	var spawner: Node = main.get_node("FirstEncounterSpawner3D")
+	spawner.force_wave_scaling = true
+	for wave in [1, 7]:
+		root.get_node("WaveManager")._wave_index = wave
+		spawner._night_active = false
+		spawner._enemies.clear()
+		spawner.spawn_encounter()
+		var went := {"west": 0, "small": 0}
+		for foe in spawner._enemies:
+			went[str(foe.get_meta("route_gate"))] += 1
+		_check(went == spawner.gate_forecast(wave) and went.west > went.small, "wave %d splits as forecast (%s, %s)" % [wave, went, spawner.gate_forecast(wave)])
 	print("TWIN_GATE_POSTS=%d/%d" % [checks - failures, checks])
 	quit(0 if failures == 0 else 1)

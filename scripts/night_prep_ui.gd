@@ -13,7 +13,7 @@ const Self := preload("res://scripts/night_prep_ui.gd")
 const Meals := preload("res://scripts/meal_catalog.gd")
 const Ink := preload("res://ui/field_hud/ink.gd")
 const Badges := preload("res://ui/field_hud/badges.gd")
-const WALL := preload("res://ui/build/gate.png")
+const WALL := preload("res://ui/build/stone_wall.png")
 const PICTURES := {"ammo": preload("res://ui/prep/ammo.png"), "charge": preload("res://ui/prep/charge.png"),
 	"trap": preload("res://ui/prep/trap.png"), "oil": preload("res://ui/prep/oil.png")}
 const GROUP := "night_prep_ui"

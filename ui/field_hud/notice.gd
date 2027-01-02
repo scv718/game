@@ -228,7 +228,8 @@ func _read_forecast() -> void:
 		_enemies.append([row[2], int(row[1]), row[0]])
 		_deployments += int(row[1])
 		lines.append("%s  %d" % [row[0], row[1]])
-	_countdown = "북쪽에서 온다" if _deployments > 0 else ""
+	var gates: Dictionary = hud.raid_gates()
+	_countdown = "" if gates.is_empty() else "%s %d · %s %d" % [DefensePosts3D.gate_name("west"), gates.west, DefensePosts3D.gate_name("small"), gates.small]
 	raid.describe("오늘 밤 적 %d" % _deployments, "\n".join(lines))
 	raid.queue_redraw()
 

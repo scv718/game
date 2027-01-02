@@ -1088,6 +1088,14 @@ func raid_forecast() -> Array:
 	return out
 
 
+## 오늘 밤 두 앞문으로 갈리는 적 수 {"west", "small"}. 습격이 없으면 빈 사전.
+func raid_gates() -> Dictionary:
+	var spawner := hud.get_parent().get_node_or_null("FirstEncounterSpawner3D")
+	if spawner == null or raid_forecast().is_empty():
+		return {}
+	return spawner.gate_forecast(WaveManager.get_wave_index() + 1)
+
+
 var _monster_icons := {}   # 들고 있지 않으면 0.2초마다 디스크에서 다시 읽는다
 
 
@@ -1166,7 +1174,7 @@ func _day_slats() -> Array:
 		if bench > 0:
 			out.append(["bench", _icon("dock_mercenary"), "미배치 용병 %d" % bench, "편성", toggle_squad_window, false])
 		out.append_array(_prep_slats())
-		out.append(["report", _icon("threat"), "오늘 밤 북쪽에서 적 %d" % coming if coming > 0 else "오늘 밤 습격 없음", "길 보기", func(): _center_on(DefensePosts3D.point_of(get_tree(), "front")), false])
+		out.append(["report", _icon("threat"), "오늘 밤 적 %d명" % coming if coming > 0 else "오늘 밤 습격 없음", "길 보기", func(): _center_on(DefensePosts3D.point_of(get_tree(), "front")), false])
 		return out
 	var places: Array = Shelf.sites(get_tree())
 	if not places.any(func(s): return s is Farm3D):

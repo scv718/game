@@ -41,8 +41,8 @@ func _ready() -> void:
 	mat.albedo_color = PLACEHOLDER_COLOR
 	mat.roughness = 1.0
 	_body_mesh.material_override = mat
-	refresh_visual()
 	preload("res://scripts/building_damage_visual_3d.gd").attach(self, "wall", true)
+	refresh_visual()
 
 func take_damage(amount: int) -> void:
 	if amount <= 0 or current_hp <= 0:
@@ -103,6 +103,10 @@ func refresh_visual() -> void:
 		return
 	for dir_name in WorldCoords3D.DIRECTION_XZ:
 		_update_link(dir_name)
+	var model := get_node_or_null("DamagePresentation") as Node3D
+	if model != null:   # 모델은 x로 길다. 이웃이 z쪽에만 있으면 돌려 잇는다
+		var along_x := _has_neighbor(Vector3.LEFT) or _has_neighbor(Vector3.RIGHT)
+		model.rotation.y = PI / 2 if not along_x and (_has_neighbor(Vector3.FORWARD) or _has_neighbor(Vector3.BACK)) else 0.0
 
 
 func _update_link(dir_name: String) -> void:

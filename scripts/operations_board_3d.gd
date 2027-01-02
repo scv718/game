@@ -457,7 +457,7 @@ func _build_lanes() -> void:
 	var threats := threat_counts()
 	var towers := WatchTower3D.towers(get_tree())
 	var heading := Label.new()
-	heading.text = "두 앞문 방어  ·  북쪽에서 온 적이 정문과 작은 문으로 갈립니다"
+	heading.text = "두 앞문 방어  ·  적은 정문과 작은 문으로 갈림"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heading.add_theme_color_override("font_color", Color("#c9bd98"))
 	_lanes.add_child(heading)

@@ -1,5 +1,5 @@
 extends SceneTree
-## 성 밖에 짓는 건물(감시탑·마력탑·농장·벌목장·바리스타)과 부서진 단계를 도시 재질(shaders/city/surface.gdshader)로 다시 굽는다(개발 도구).
+## 성 밖에 짓는 건물(감시탑·마력탑·농장·벌목장·바리스타·작은 성벽·작은 성문)과 부서진 단계를 도시 재질(shaders/city/surface.gdshader)로 다시 굽는다(개발 도구).
 ## 모양은 그대로다.  godot --path . -s res://tools/city/bake_builds.gd
 ## 첫 표면은 도시 셰이더, 둘째 표면(있으면)은 마법 빛이다. 표면 이름이나 꼭짓점 색으로 나무·돌·석판·쇠·천을 가르고, UV2.x에 재질 번호, UV에 미터 단위 자리를 적는다.
 
@@ -23,6 +23,14 @@ const BUILDS := {
 	"lumberyard_70": [1.0, "damage_states/lumberyard_70.glb"],
 	"lumberyard_30": [1.0, "damage_states/lumberyard_30.glb"],
 	"lumberyard_0": [1.0, "damage_states/lumberyard_0.glb"],
+	"wall_100": [1.0, "damage_states/wall_100.glb"],
+	"wall_70": [1.0, "damage_states/wall_70.glb"],
+	"wall_30": [1.0, "damage_states/wall_30.glb"],
+	"wall_0": [1.0, "damage_states/wall_0.glb"],
+	"gate_100": [1.0, "damage_states/gate_100.glb"],
+	"gate_70": [1.0, "damage_states/gate_70.glb"],
+	"gate_30": [1.0, "damage_states/gate_30.glb"],
+	"gate_0": [1.0, "damage_states/gate_0.glb"],
 	"ballista_100": [2.0, "lowpoly_walls/ballista.glb"],
 }
 ## 도시 모델의 평균 색(선형)
@@ -44,6 +52,8 @@ const NAMED := {
 	"pal_iron": [5, IRON, 1.0], "pal_steel_dark": [5, IRON, 1.2], "pal_steel": [5, IRON, 2.0],
 	"pal_cloth_red": [12, CLOTH, 1.0], "pal_cloth_blue": [12, CLOTH, 1.0], "pal_cloth_dark": [12, LINEN, 0.45], "pal_cloth_white": [12, LINEN, 1.0],
 	"pal_fire": [8, GLOW, 1.0], "pal_gold": [47, Color(0.15, 0.1, 0.06), 1.0], "pal_potion_blue": [MAGIC, Color.WHITE, 1.0],
+	"Slate_0": [1, STONE, 1.0], "Slate_1": [1, STONE, 0.85], "Slate_2": [1, STONE, 1.12], "Slate_3": [1, STONE, 0.95],
+	"Gate oak": [2, WOOD, 1.1], "Gate iron": [5, IRON, 1.2],
 	"Splintered oak": [2, WOOD, 1.1], "Weathered slate": [15, SLATE, 0.9],
 	"pal_barn_red": [23, WOOD, 1.1], "pal_barn_red_dark": [2, WOOD, 0.75], "pal_leather": [2, WOOD, 0.9], "pal_roof_ochre_dark": [2, WOOD, 0.9],
 	"pal_hay": [10, Color(0.26, 0.185, 0.085), 1.0], "pal_wheat": [10, Color(0.26, 0.19, 0.09), 1.0], "pal_dirt_dark": [12, EARTH, 1.0],

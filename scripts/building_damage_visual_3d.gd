@@ -34,27 +34,28 @@ func _update_model() -> void:
 	_model = null
 	var path := "%s%s_%d.glb" % [DIRECTORY, role, damage_state]
 	var item := "%s_%d" % [role, damage_state]
-	if damage_state < 100 and CityArt3D.mesh("builds", item) != null:
+	var replaced := damage_state < 100 or _replace_standing
+	if replaced and CityArt3D.mesh("builds", item) != null:
 		var body := MeshInstance3D.new()
 		body.name = item + "_Mesh"
 		_model = Node3D.new()
 		_model.add_child(body)
 		add_child(_model)
 		CityArt3D.dress(_model, item)
-	elif (damage_state < 100 or _replace_standing) and ResourceLoader.exists(path):
+	elif replaced and ResourceLoader.exists(path):
 		var scene: PackedScene = GATE_RUINS if role == "gate" and damage_state == 0 else load(path)
 		_model = scene.instantiate() as Node3D
 		add_child(_model)
 		BuildingDressing3D._toon_no_shadow(_model)
-		if role == "gate":
-			var body := _owner.get_node_or_null("Visual/BodyMesh") as MeshInstance3D
-			if body != null and body.mesh != null:
-				var dimensions := body.mesh.get_aabb().size
-				if dimensions.z > dimensions.x:
-					_model.rotation.y = PI / 2
-					_model.scale = Vector3(dimensions.z / 6.0, dimensions.y / 4.0, dimensions.x / 2.0)
-				else:
-					_model.scale = Vector3(dimensions.x / 6.0, dimensions.y / 4.0, dimensions.z / 2.0)
+	if role == "gate" and _model != null:
+		var frame := _owner.get_node_or_null("Visual/BodyMesh") as MeshInstance3D
+		if frame != null and frame.mesh != null:
+			var dimensions := frame.mesh.get_aabb().size
+			if dimensions.z > dimensions.x:
+				_model.rotation.y = PI / 2
+				_model.scale = Vector3(dimensions.z / 6.0, dimensions.y / 4.0, dimensions.x / 2.0)
+			else:
+				_model.scale = Vector3(dimensions.x / 6.0, dimensions.y / 4.0, dimensions.z / 2.0)
 	_update_visibility()
 
 func _update_visibility() -> void:
